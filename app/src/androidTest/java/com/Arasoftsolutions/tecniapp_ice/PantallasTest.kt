@@ -5,6 +5,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import androidx.navigation.Navigation
 import androidx.navigation.fragment.FragmentNavigator
+import android.graphics.Bitmap
+import android.view.ViewGroup
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.auth.FirebaseAuth
@@ -30,12 +34,14 @@ class PantallasTest {
                 ActivityScenario.launch(RegistroActivity::class.java).use { escenario ->
                     escenario.onActivity { activity ->
                         val vista = activity.findViewById<android.view.View>(android.R.id.content)
+                        (vista as ViewGroup).removeAllViews()
                         Navigation.setViewNavController(vista, NavController(activity))
                         activity.supportFragmentManager.beginTransaction()
                             .replace(android.R.id.content, Class.forName(clase).newInstance() as Fragment)
                             .commitNow()
                     }
-                    Thread.sleep(700)
+                    Thread.sleep(900)
+                    capturar(clase.substringAfterLast('.'))
                     escenario.recreate()
                     Thread.sleep(300)
                     escenario.moveToState(Lifecycle.State.CREATED)
@@ -53,6 +59,14 @@ class PantallasTest {
     fun principalSinSesionNoSeCierra() {
         assumeTrue(FirebaseAuth.getInstance().currentUser == null)
         ActivityScenario.launch(ActivityMain::class.java).use { Thread.sleep(1500) }
+    }
+
+    /** Deja una imagen por pantalla en files/capturas para revisarlas con adb pull. */
+    private fun capturar(nombre: String) {
+        val instrumentacion = InstrumentationRegistry.getInstrumentation()
+        val carpeta = File(instrumentacion.targetContext.getExternalFilesDir(null), "capturas").apply { mkdirs() }
+        val imagen = instrumentacion.uiAutomation.takeScreenshot() ?: return
+        File(carpeta, "$nombre.png").outputStream().use { imagen.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
     private fun destinos(): List<String> {

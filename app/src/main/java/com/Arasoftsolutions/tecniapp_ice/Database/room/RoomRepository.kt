@@ -65,7 +65,7 @@ class   RoomRepository(context: Context) {
         /**
          * Número de pasos con progreso (`done += 100`) dentro de [syncSubregion]:
          * agencias, pueblos, localizaciones, vehículos y medidores = 5.
-         * IMPORTANTE (AUDITORIA.md §C5): si se agrega/quita un paso en `syncSubregion`,
+         * IMPORTANTE: si se agrega/quita un paso en `syncSubregion`,
          * actualizar esta constante o la barra de progreso quedará descalibrada.
          */
         const val SUBREGION_SYNC_STEPS = 5
@@ -103,23 +103,13 @@ class   RoomRepository(context: Context) {
         }
     }
 
-    // ----- Lecturas observables -----
-    fun observarMedidores(subregionId: String): Flow<List<MedidorEntity>> =
-        db.medidorDao().observarPorSubregion(subregionId)
-
     fun observarTodosLosMedidores(): Flow<List<MedidorEntity>> = db.medidorDao().observarTodos()
 
     fun observarPueblos(subregionId: String): Flow<List<PueblosEntity>> =
         db.puebloDao().observarPorSubregion(subregionId)
 
-    fun observarLocalizacionesPorPueblo(puebloId: Int): Flow<List<LocalizacionesEntity>> =
-        db.localizacionDao().observarPorPueblo(puebloId)
-
     fun observarTodasLasLocalizaciones(): Flow<List<LocalizacionesEntity>> =
         db.localizacionDao().observarTodas()
-
-    fun observarLocalizacionesDePueblos(puebloIds: List<Int>): Flow<List<LocalizacionesEntity>> =
-        if (puebloIds.isEmpty()) flowOf(emptyList()) else db.localizacionDao().observarPorPueblos(puebloIds)
 
     fun observarAgencias(regionId: String): Flow<List<AgenciaEntity>> =
         db.agenciaDao().observarPorRegion(regionId)
@@ -155,9 +145,6 @@ class   RoomRepository(context: Context) {
 
     fun observarVehiculoPorPlaca(placa: Long): Flow<VehiculosEntity?> =
         vehiculoDao.observarPorPlaca(placa)
-
-    fun observeVehiculo(vehiculoId: String): Flow<VehiculosEntity?> =
-        vehiculoDao.observarPorVehiculoId(vehiculoId)
 
     fun observeTimeline(vehiculoId: String): Flow<List<VehiculoLogEntity>> =
         vehiculoLogDao.observeTimeline(vehiculoId)
@@ -195,20 +182,6 @@ class   RoomRepository(context: Context) {
 
     suspend fun upsertVehiculo(entity: VehiculosEntity) = withContext(Dispatchers.IO) {
         vehiculoDao.upsertVehiculo(entity)
-    }
-
-    suspend fun actualizarKmActual(placa: String, km: Double) = withContext(Dispatchers.IO) {
-        val vehiculo = vehiculoDao.buscarPorVehiculoId(placa) ?: return@withContext
-        val updatedAt = System.currentTimeMillis()
-        vehiculoDao.actualizarKilometrajeByVehiculoId(placa, km, updatedAt)
-        firebase.actualizarVehiculoKm(placa, km)
-    }
-
-    suspend fun actualizarSubregion(placa: String, subregion: String?) = withContext(Dispatchers.IO) {
-        val vehiculo = vehiculoDao.buscarPorVehiculoId(placa) ?: return@withContext
-        val updatedAt = System.currentTimeMillis()
-        vehiculoDao.upsertVehiculo(vehiculo.copy(subregion = subregion, updatedAt = updatedAt))
-        firebase.actualizarVehiculoCampos(placa, mapOf("subregion" to subregion))
     }
 
     suspend fun cerrarRegistro(placa: String, cerrado: Boolean) = withContext(Dispatchers.IO) {
@@ -287,11 +260,6 @@ class   RoomRepository(context: Context) {
 
     suspend fun markLogsSynced(logIds: List<String>) = withContext(Dispatchers.IO) {
         if (logIds.isNotEmpty()) vehiculoLogDao.markState(logIds, "SYNCED")
-    }
-
-    suspend fun markLogError(logId: String, reason: String) = withContext(Dispatchers.IO) {
-        val payload = JSONObject().put("error", reason).toString()
-        vehiculoLogDao.markSingle(logId, "ERROR", payload)
     }
 
     suspend fun actualizarMantenimiento(
@@ -397,12 +365,6 @@ class   RoomRepository(context: Context) {
         db.medidorDao().insertAll(listOf(medidor))
     }
 
-    suspend fun insertarMedidores(medidores: List<MedidorEntity>) {
-        if (medidores.isNotEmpty()) {
-            db.medidorDao().insertAll(medidores)
-        }
-    }
-
     suspend fun contarMedidores(subregionId: String): Int =
         db.medidorDao().contarPorSubregion(subregionId)
 
@@ -457,11 +419,6 @@ class   RoomRepository(context: Context) {
 
     suspend fun obtenerVehiculoPorPlaca(placa: Long): VehiculosEntity? =
         db.vehiculoDao().buscarPorPlaca(placa)
-
-
-    suspend fun obtenerVehiculosCatalogoLocal(): List<VehiculosEntity> = withContext(Dispatchers.IO) {
-        db.vehiculoDao().getAll()
-    }
 
     suspend fun obtenerRegistroDiarioPorFecha(vehiculoId: Int, fecha: String): RegistroDiarioEntity? {
         val vehiculoKey = resolveVehiculoKey(vehiculoId)
@@ -532,9 +489,6 @@ class   RoomRepository(context: Context) {
         )
     }
 
-    suspend fun obtenerMaterialPorCodigo(codigo: String): MaterialEntity? =
-        db.materialDao().obtenerPorCodigo(codigo)
-
     suspend fun buscarLocalizacion(
         puebloId: Int,
         calleId: Int,
@@ -566,64 +520,6 @@ class   RoomRepository(context: Context) {
             "registroCerrado" to vehiculo.registroCerrado
         ))
         db.vehiculoDao().insertAll(listOf(vehiculo))
-    }
-
-    suspend fun registrarKilometrajeVehicular(
-        placa: String,
-        kilometrajeFinal: Double,
-        timestamp: Long = System.currentTimeMillis()
-    ) = withContext(Dispatchers.IO) {
-        val placaLong = VehiculoPlacaUtils.parsePlacaLong(placa) ?: return@withContext
-        val vehiculo = vehiculoDao.buscarPorPlaca(placaLong) ?: return@withContext
-        addLogAndUpdateKm(
-            VehiculoLogEntity(
-                logId = "km_${vehiculo.vehiculoId}_$timestamp",
-                vehiculoId = vehiculo.vehiculoId,
-                tipo = "KM",
-                timestamp = timestamp,
-                km = kilometrajeFinal,
-                payloadJson = JSONObject().put("placa", placa.trim()).toString(),
-                syncState = "PENDING"
-            )
-        )
-    }
-
-    suspend fun registrarMantenimientoVehicular(
-        placa: String,
-        vehiculoId: Int?,
-        tipo: String,
-        fecha: Long?,
-        valorAlMomento: Double?,
-        observaciones: String?,
-        proximoKm: Double?,
-        proximoHoras: Double?,
-        proximoFecha: Long?,
-        registradoEn: Long = System.currentTimeMillis()
-    ) = withContext(Dispatchers.IO) {
-        val targetVehiculo = when {
-            vehiculoId != null -> vehiculoDao.buscarPorId(vehiculoId)
-            else -> VehiculoPlacaUtils.parsePlacaLong(placa)?.let { vehiculoDao.buscarPorPlaca(it) }
-        } ?: return@withContext
-        val payload = JSONObject()
-            .put("placa", placa.trim())
-            .put("tipo", tipo)
-            .put("fecha", fecha)
-            .put("observaciones", observaciones)
-            .put("proximoKm", proximoKm)
-            .put("proximoHoras", proximoHoras)
-            .put("proximoFecha", proximoFecha)
-            .toString()
-        addLogAndUpdateKm(
-            VehiculoLogEntity(
-                logId = "mant_${targetVehiculo.vehiculoId}_$registradoEn",
-                vehiculoId = targetVehiculo.vehiculoId,
-                tipo = "MANTENIMIENTO",
-                timestamp = registradoEn,
-                km = valorAlMomento,
-                payloadJson = payload,
-                syncState = "PENDING"
-            )
-        )
     }
 
     suspend fun eliminarVehiculo(id: Int) = withContext(Dispatchers.IO) {
@@ -967,7 +863,7 @@ class   RoomRepository(context: Context) {
     // ----- Sincronización -----
 
     /**
-     * Compuerta de descarga incremental por catálogo (AUDITORIA.md §A12). Decide si hace falta
+     * Compuerta de descarga incremental por catálogo. Decide si hace falta
      * re-descargar el catálogo completo comparando un timestamp remoto pequeño (`_meta/lastUpdated`
      * mantenido por Cloud Function, o el max `updatedAt` en vehículos) contra el último aplicado
      * localmente en DataStore.
@@ -1020,7 +916,6 @@ class   RoomRepository(context: Context) {
         bytes
     }
 
-
     suspend fun syncMateriales(): Long = withContext(Dispatchers.IO) {
         val locales = db.materialDao().observarMaterialesSnapshot().associateBy { it.codigo }
         val remoteTs = firebase.obtenerMetaMateriales()
@@ -1042,7 +937,6 @@ class   RoomRepository(context: Context) {
         remoteTs?.let { dataStore.setSyncMeta("materiales", it) }
         bytes
     }
-
 
     suspend fun syncInventarioVehiculo(vehiculoId: Int, vehiculoKey: String): Long = withContext(Dispatchers.IO) {
         // Con la suscripción activa los datos ya están al día: no volver a bajarlos.
@@ -1116,7 +1010,6 @@ class   RoomRepository(context: Context) {
         SyncLog.w(TAG, "[INV_DIAG][FETCH_CANDIDATES] vehiculoIdLocal=$vehiculoIdLocal result=no_items")
         return null to emptyList()
     }
-
 
     suspend fun syncLuminariasAgencia(agencia: String): Long = withContext(Dispatchers.IO) {
         val agenciaValue = agencia.trim()
@@ -1212,7 +1105,6 @@ class   RoomRepository(context: Context) {
         return candidates
     }
 
-
     private suspend fun resolveVehiculoKey(vehiculoId: Int): String {
         val vehiculo = db.vehiculoDao().buscarPorId(vehiculoId)
         return vehiculo?.vehiculoId?.takeIf { it.isNotBlank() }
@@ -1231,8 +1123,6 @@ class   RoomRepository(context: Context) {
         val syncStartedAt = System.currentTimeMillis()
         SyncLog.i(TAG, "[SYNC_SUBREGION] start subregion=$subregionId totalSteps=$total")
 
-        // Si quieres transacción atómica, descomenta y usa withTransaction:
-        // db.withTransaction {
         val canonicalSubregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
             ?: throw IllegalArgumentException("Subregión inválida: $subregionId")
         SyncLog.i(TAG, "[SYNC_SUBREGION] canonicalSubregion=$canonicalSubregion")
@@ -1319,7 +1209,7 @@ class   RoomRepository(context: Context) {
         progress(done, total, "Descargando localizaciones…", downloadedBytes)
         SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=local/localizaciones puebloCount=${idsPueblos.size} localizaciones=${localizacionesFiltradas.size} bytes=$downloadedBytes")
 
-        // Compuerta incremental de vehículos (AUDITORIA.md §A12): solo re-descarga la subregión
+        // Compuerta incremental de vehículos: solo re-descarga la subregión
         // si el mayor `updatedAt` remoto avanzó desde el último sync. Clave por subregión para no
         // invalidar unas subregiones por cambios en otras.
         val vehiculoMetaKey = "vehiculos_sub_$canonicalSubregion"
@@ -1341,7 +1231,7 @@ class   RoomRepository(context: Context) {
         done += 100
         progress(done, total, "Descargando vehículos…", downloadedBytes)
 
-        // Compuerta incremental de MEDIDORES (AUDITORIA.md §A12) — el mayor consumo del proyecto
+        // Compuerta incremental de MEDIDORES — el mayor consumo del proyecto
         // fuera de Averías. Antes se borraba y re-descargaba TODA la subregión en cada sync. Ahora
         // solo se re-descarga si el `_meta` de la subregión avanzó (lo mantiene una Cloud Function
         // en cada alta/baja/edición de medidor), o si Room no tiene medidores para la subregión
@@ -1372,7 +1262,6 @@ class   RoomRepository(context: Context) {
         done += 100
         progress(done, total, "Descargando medidores…", downloadedBytes)
         SyncLog.i(TAG, "[SYNC_SUBREGION] completed subregion=$canonicalSubregion totalBytes=$downloadedBytes tookMs=${System.currentTimeMillis()-syncStartedAt}")
-        // }
     }
 
     /**
@@ -1428,7 +1317,7 @@ class   RoomRepository(context: Context) {
     }
 
     /**
-     * Botón "Actualizar catálogo de medidores" (AUDITORIA.md §A12 / Fase 3): fuerza la re-descarga
+     * Botón "Actualizar catálogo de medidores": fuerza la re-descarga
      * completa del catálogo de medidores de la subregión, IGNORANDO la compuerta `_meta`. Debe
      * dispararse solo desde una acción explícita del usuario, nunca desde el sync general.
      * Devuelve los bytes descargados. Tras forzar, alinea el `_meta` local con el remoto para no
@@ -1511,7 +1400,7 @@ class   RoomRepository(context: Context) {
             if (nuevasOCambiadas.isNotEmpty()) db.agenciaDao().insertAll(nuevasOCambiadas)
         }
 
-        // Compuerta incremental de vehículos (AUDITORIA.md §A12): clave "vehiculos_all" (nodo
+        // Compuerta incremental de vehículos: clave "vehiculos_all" (nodo
         // completo), independiente de la clave por subregión de syncSubregion.
         val vehiculosRemoteTs = firebase.obtenerVehiculosMaxUpdatedAt()
         val hayVehiculosLocales = db.vehiculoDao().getAll().isNotEmpty()
@@ -1721,7 +1610,6 @@ class   RoomRepository(context: Context) {
         inventarioRealtimeListener = null
         luminariasRealtimeListener = null
     }
-
 }
 
 private fun VehiculoLogEntity.toRegistroDiarioEntity(vehiculoId: Int): RegistroDiarioEntity {

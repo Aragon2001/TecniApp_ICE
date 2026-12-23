@@ -65,14 +65,6 @@ class DataStoreManager private constructor(private val appContext: Context) {
         dataStore.edit { prefs -> prefs[Keys.NOTIFICATIONS_ENABLED] = value }
     }
 
-    suspend fun setAutoSyncEnabled(value: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.AUTO_SYNC_ENABLED] = value }
-    }
-
-    suspend fun setGpsEnabled(value: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.GPS_ENABLED] = value }
-    }
-
     suspend fun setDarkThemeEnabled(value: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.DARK_THEME_ENABLED] = value }
     }
@@ -116,7 +108,7 @@ class DataStoreManager private constructor(private val appContext: Context) {
     }
 
     /**
-     * Marca de sincronización por catálogo (AUDITORIA.md §A12): último timestamp remoto
+     * Marca de sincronización por catálogo: último timestamp remoto
      * (`_meta/lastUpdated` de la Cloud Function, o el max `updatedAt` en el caso de vehículos)
      * ya aplicado localmente. Se usa como compuerta para NO re-descargar catálogos que no
      * cambiaron. `name` identifica el catálogo (p. ej. "tecnicos", "materiales",

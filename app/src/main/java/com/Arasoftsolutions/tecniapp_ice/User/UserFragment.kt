@@ -17,7 +17,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AgenciaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.RegionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.SubregionesEntity
@@ -491,7 +490,7 @@ class UserFragment : Fragment() {
             agencia = agencyName,
             agenciaId = agencyId,
             placaVehiculo = vehiclePlate,
-            // La contraseña NO se persiste en texto plano (ver AUDITORIA.md §A5). El cambio
+            // La contraseña NO se persiste en texto plano. El cambio
             // de credencial real se hace vía FirebaseAuth.updatePassword() más abajo.
             password = null
         )
@@ -512,7 +511,6 @@ class UserFragment : Fragment() {
                 applyUserSelections()
                 updateSummary()
                 Toast.makeText(requireContext(), R.string.profile_save_success, Toast.LENGTH_SHORT).show()
-                (activity as? ActivityMain)?.refreshNavHeader()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -570,7 +568,6 @@ class UserFragment : Fragment() {
                     .into(binding.imageProfile)
                 applyUserSelections()
                 Toast.makeText(requireContext(), R.string.profile_photo_updated, Toast.LENGTH_SHORT).show()
-                (activity as? ActivityMain)?.refreshNavHeader()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

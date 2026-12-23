@@ -1,42 +1,15 @@
 <resources>
     <!-- Default screen margins, per the Android Design guidelines. -->
-    <dimen name="activity_horizontal_margin">16dp</dimen>
-    <dimen name="activity_vertical_margin">16dp</dimen>
-    <dimen name="nav_header_vertical_spacing">8dp</dimen>
-    <dimen name="nav_header_height">176dp</dimen>
-    <dimen name="fab_margin">16dp</dimen>
-    <dimen name="averia_notification_corner">14dp</dimen>
-    <dimen name="averia_notification_padding">12dp</dimen>
-    <dimen name="averia_notification_icon_size">28dp</dimen>
-    <dimen name="averia_notification_map_height">180dp</dimen>
-    <dimen name="averia_notification_action_spacing">8dp</dimen>
-    <dimen name="averia_notification_line_spacing">2dp</dimen>
-    <dimen name="notification_large_icon_width">420dp</dimen>
-    <dimen name="notification_large_icon_height">240dp</dimen>
-    <dimen name="street_view_collapsed_width">180dp</dimen>
-    <dimen name="street_view_collapsed_height">120dp</dimen>
-    <dimen name="street_view_expanded_width">260dp</dimen>
-    <dimen name="street_view_expanded_height">180dp</dimen>
     <dimen name="street_view_peek_height">140dp</dimen>
     <dimen name="street_view_handle_width">32dp</dimen>
     <dimen name="street_view_handle_height">4dp</dimen>
-    <dimen name="localizacion_card_radius">20dp</dimen>
-    <dimen name="localizacion_card_spacing">12dp</dimen>
-    <dimen name="glass_corner_radius">22dp</dimen>
-    <dimen name="glass_stroke_width">1dp</dimen>
     <dimen name="permission_card_stroke_pending">1dp</dimen>
     <dimen name="permission_card_stroke_granted">2dp</dimen>
     <dimen name="login_min_height">640dp</dimen>
-    <dimen name="glass_card_padding">16dp</dimen>
-    <dimen name="glass_icon_main">44dp</dimen>
-    <dimen name="glass_icon_action">22dp</dimen>
-    <dimen name="glass_chip_height">30dp</dimen>
     <dimen name="tablet_content_max_width">680dp</dimen>
     <dimen name="padding_screen">16dp</dimen>
     <dimen name="max_content_width">9999dp</dimen>
     <dimen name="text_size_title">24sp</dimen>
     <dimen name="text_size_label">18sp</dimen>
-    <dimen name="text_size_body">14sp</dimen>
-    <dimen name="averia_map_padding">80</dimen>
 
 </resources>

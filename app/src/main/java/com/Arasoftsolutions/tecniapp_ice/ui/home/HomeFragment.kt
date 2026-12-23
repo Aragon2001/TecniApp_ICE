@@ -27,9 +27,10 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.navOptions
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
-import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealth
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
@@ -62,7 +63,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private val locale = Locale("es", "CR")
     private val dateFormatter = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", locale)
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", locale)
     private val dataStore by lazy { DataStoreManager.getInstance(requireContext().applicationContext) }
     private val roomRepository by lazy { RoomRepository.getInstance(requireContext().applicationContext) }
     private val synchronizer by lazy { Synchronizer(roomRepository) }
@@ -91,7 +91,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private var textNetworkLabel: TextView? = null
     private var textNetworkDetail: TextView? = null
     private var layoutChartRows: LinearLayout? = null
-    private var textStatsScheduledVisits: TextView? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -110,14 +109,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val attendedCount: TextView = view.findViewById(R.id.text_attended_count)
         val kilometrajeValue: TextView = view.findViewById(R.id.text_kilometraje)
         val statsDamagedLights: TextView = view.findViewById(R.id.text_stats_damaged_lights)
-        val statsPendingAverias: TextView = view.findViewById(R.id.text_stats_pending_averias)
         val cardPending: View = view.findViewById(R.id.card_pending)
         val cardKilometraje: View = view.findViewById(R.id.card_kilometraje)
         val cardAttended: View = view.findViewById(R.id.card_attended)
-        val actionAverias: View = view.findViewById(R.id.action_averias)
         val actionMedidor: View = view.findViewById(R.id.action_medidor)
-        val actionReportes: View = view.findViewById(R.id.action_reportes)
-        val actionSettings: View = view.findViewById(R.id.action_settings)
         val kilometrajeLabel: TextView = view.findViewById(R.id.text_kilometraje_label)
         val etmAlertText: TextView = view.findViewById(R.id.text_etm_alert)
         val etmAlertCard: MaterialCardView = view.findViewById(R.id.card_etm_alert)
@@ -129,13 +124,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         textNetworkLabel = view.findViewById(R.id.text_network_label)
         textNetworkDetail = view.findViewById(R.id.text_network_detail)
         layoutChartRows = view.findViewById(R.id.layout_chart_rows)
-        textStatsScheduledVisits = view.findViewById(R.id.text_stats_scheduled_visits)
 
         // Accesos rápidos nuevos
         val actionLuminarias: View? = view.findViewById(R.id.action_luminarias)
-        val actionVehiculo: View? = view.findViewById(R.id.action_vehiculo)
         val actionInventario: View? = view.findViewById(R.id.action_inventario)
-        val actionPlanillas: View? = view.findViewById(R.id.action_planillas)
 
         // ── Campos de instancia ────────────────────────────────────────────
         syncButton = syncActionButton
@@ -172,22 +164,22 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             ejecutarOperacionSiRegistroCompleto { navigateTo(R.id.nav_mi_vehiculo) }
         }
         view.findViewById<View>(R.id.card_luminarias_stat).setOnClickListener {
-            ejecutarOperacionSiRegistroCompleto { navigateTo(R.id.nav_luminarias) }
+            ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
         }
-        actionAverias.setOnClickListener {
-            ejecutarOperacionSiRegistroCompleto { navigateTo(R.id.nav_averias) }
-        }
-        actionMedidor.setOnClickListener { navigateTo(R.id.nav_medidor) }
-        actionReportes.setOnClickListener { navigateTo(R.id.nav_reportes) }
-        actionSettings.setOnClickListener { navigateTo(R.id.nav_settings) }
+        actionMedidor.setOnClickListener { abrirEncima(R.id.nav_medidor) }
         actionLuminarias?.setOnClickListener {
-            ejecutarOperacionSiRegistroCompleto { navigateTo(R.id.nav_luminarias) }
+            ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
         }
-        actionVehiculo?.setOnClickListener {
-            ejecutarOperacionSiRegistroCompleto { navigateTo(R.id.nav_mi_vehiculo) }
+        actionInventario?.setOnClickListener { abrirEncima(R.id.nav_inventario) }
+        view.findViewById<View>(R.id.action_agenda).setOnClickListener {
+            ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_programacion) }
         }
-        actionInventario?.setOnClickListener { navigateTo(R.id.nav_inventario) }
-        actionPlanillas?.setOnClickListener { navigateTo(R.id.nav_planillas) }
+        etmAlertCard.setOnClickListener { navigateTo(R.id.nav_mi_vehiculo) }
+        view.findViewById<View>(R.id.btn_ver_pendientes).setOnClickListener {
+            ejecutarOperacionSiRegistroCompleto {
+                navigateTo(R.id.nav_averias, bundleOf(AveriasFragment.ARG_INITIAL_ESTADO to Estado.PENDIENTE.name))
+            }
+        }
 
         // ── Red (callback CM para el dot del header) ───────────────────────
         connectivityManager = requireContext()
@@ -204,7 +196,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 launch {
                     while (true) {
                         dateText.text = formatCurrentDate()
-                        delay(1_000)
+                        delay(30_000)
                     }
                 }
 
@@ -234,9 +226,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
                 launch {
                     vm.averiasPendientesPorAgencia.collect { items ->
-                        statsPendingAverias.text = formatPendingAverias(items)
-                        val count = items.count { it.pendientes > 0 }
-                        textStatsScheduledVisits?.text = count.toString()
                         updateAgencyChart(items)
                     }
                 }
@@ -282,7 +271,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     }
                 }
 
-                // ── Banner de salud de red (nuevo) ─────────────────────────
+                launch {
+                    vm.siguiente.collect { averia -> pintarSiguiente(view, averia) }
+                }
+
+                // ── Banner de salud de red ─────────────────────────
                 launch {
                     vm.networkHealth.collect { health ->
                         renderNetworkBanner(health)
@@ -312,7 +305,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         textNetworkLabel = null
         textNetworkDetail = null
         layoutChartRows = null
-        textStatsScheduledVisits = null
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -339,19 +331,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val ctx = requireContext()
         val (bgColorRes, iconTintRes, labelRes, detailRes) = when (health) {
             NetworkHealth.OFFLINE -> BannerStyle(
-                R.color.error_500, R.color.white,
+                R.color.state_danger, R.color.on_state_danger,
                 R.string.network_health_offline, R.string.network_health_offline_detail
             )
             NetworkHealth.CONNECTED_NO_INTERNET -> BannerStyle(
-                R.color.averia_notification_pending, R.color.white,
+                R.color.state_warning, R.color.on_state_warning,
                 R.string.network_health_no_internet, R.string.network_health_no_internet_detail
             )
             NetworkHealth.SLOW -> BannerStyle(
-                R.color.warning_yellow, R.color.on_light,
+                R.color.state_warning, R.color.on_state_warning,
                 R.string.network_health_slow, R.string.network_health_slow_detail
             )
             NetworkHealth.UNSTABLE -> BannerStyle(
-                R.color.status_assigned, R.color.white,
+                R.color.state_warning, R.color.on_state_warning,
                 R.string.network_health_unstable, R.string.network_health_unstable_detail
             )
             NetworkHealth.STABLE -> return
@@ -381,6 +373,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val pending = items.filter { it.pendientes > 0 }
             .sortedByDescending { it.pendientes }
             .take(5)
+        view?.findViewById<View>(R.id.text_sin_pendientes)?.isVisible = pending.isEmpty()
         if (pending.isEmpty()) return
 
         val ctx = requireContext()
@@ -402,8 +395,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
             // Etiqueta de agencia
             row.addView(TextView(ctx).apply {
-                text = item.agencia.split(" ").firstOrNull()?.take(10) ?: item.agencia.take(10)
-                textSize = 11.5f
+                text = item.agencia.split(" ").firstOrNull() ?: item.agencia
+                textSize = 15f
                 maxLines = 1
                 setTextColor(ContextCompat.getColor(ctx, R.color.dark_gray))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.30f)
@@ -411,11 +404,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
             // Barra proporcional
             val pct = item.pendientes.toFloat() / maxCount.toFloat()
-            val barColorRes = when {
-                pct >= 0.7f -> R.color.danger_red
-                pct >= 0.4f -> R.color.status_assigned
-                else -> R.color.success_green
-            }
             val barHeight = dp8 + dp4
             val barContainer = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -425,7 +413,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             // Segmento coloreado
             barContainer.addView(View(ctx).apply {
                 background = GradientDrawable().apply {
-                    setColor(ContextCompat.getColor(ctx, barColorRes))
+                    setColor(ContextCompat.getColor(ctx, if (index == 0) R.color.primary else R.color.outline))
                     cornerRadius = dp4.toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(0, barHeight, pct)
@@ -441,8 +429,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             // Contador
             row.addView(TextView(ctx).apply {
                 text = item.pendientes.toString()
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.on_light))
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.10f)
@@ -476,12 +464,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         cardIds.forEachIndexed { index, id ->
             root.findViewById<View>(id)?.let { card ->
                 card.alpha = 0f
-                card.translationY = 28f * density
+                card.translationY = 14f * density
                 card.animate()
                     .alpha(1f)
                     .translationY(0f)
-                    .setStartDelay(80L + index * 65L)
-                    .setDuration(300)
+                    .setStartDelay(index * 40L)
+                    .setDuration(320)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
             }
@@ -750,8 +738,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private fun formatDisplayName(user: UserEntity?): String {
         if (user == null) return getString(R.string.home_header_default_user)
-        val full = listOfNotNull(user.nombre, user.apellidosCompletos)
-            .joinToString(" ").trim()
+        val full = user.nombre?.trim().orEmpty()
         if (full.isNotBlank()) return full
         return user.email?.takeIf { it.isNotBlank() }
             ?: user.uid.ifBlank { getString(R.string.home_header_default_user) }
@@ -777,13 +764,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val date = dateFormatter.format(now).replaceFirstChar { char ->
             if (char.isLowerCase()) char.titlecase(locale) else char.toString()
         }
-        val time = timeFormatter.format(now)
-        return getString(R.string.home_header_date_format, date, time)
-    }
-
-    private fun formatPendingAverias(items: List<HomeViewModel.AveriasPendientesPorAgencia>): String {
-        if (items.isEmpty()) return getString(R.string.home_cards_placeholder)
-        return items.joinToString("\n") { "• ${it.agencia} ${it.pendientes}" }
+        return date
     }
 
     private fun formatRelativeSync(timestamp: Long?): String {
@@ -864,14 +845,41 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }.start()
     }
 
+    private fun pintarSiguiente(root: View, averia: AveriaEntity?) {
+        root.findViewById<View>(R.id.card_siguiente).isVisible = averia != null
+        root.findViewById<View>(R.id.card_sin_casos).isVisible = averia == null
+        if (averia == null) return
+        val enAtencion = Estado.fromLabel(averia.estado) == Estado.EN_ATENCION
+        root.findViewById<TextView>(R.id.text_siguiente_etiqueta).setText(
+            if (enAtencion) R.string.home_siguiente_en_atencion else R.string.home_siguiente
+        )
+        root.findViewById<TextView>(R.id.text_siguiente_causa).text =
+            listOf(averia.causaClor, averia.causa, averia.observacionesClor)
+                .firstOrNull { !it.isNullOrBlank() }
+                ?: getString(R.string.averia_caso_format, averia.caseId)
+        root.findViewById<TextView>(R.id.text_siguiente_lugar).text =
+            listOf(averia.localizacion ?: averia.direccion, averia.nombreAgencia ?: averia.agencia)
+                .filter { !it.isNullOrBlank() }.joinToString(" · ")
+        root.findViewById<View>(R.id.btn_siguiente).setOnClickListener {
+            ejecutarOperacionSiRegistroCompleto {
+                AveriaDeepLink.pendingCaseId = averia.caseId
+                navigateTo(R.id.nav_averias)
+            }
+        }
+    }
+
+    /** Sección que no está en la barra: Atrás regresa a Inicio. */
+    private fun abrirEncima(destino: Int) {
+        findNavController().navigate(destino, null, navOptions { launchSingleTop = true })
+    }
+
+    /** Cambia de pestaña. */
     private fun navigateTo(destinationId: Int, args: Bundle? = null) {
         val navController = findNavController()
         val options = navOptions {
             launchSingleTop = true
-            restoreState = true
             popUpTo(navController.graph.startDestinationId) {
                 inclusive = false
-                saveState = true
             }
         }
         navController.navigate(destinationId, args, options)

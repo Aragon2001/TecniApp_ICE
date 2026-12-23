@@ -61,7 +61,6 @@
                                 android:textColor="@color/on_surface"
                                 android:textSize="28sp"
                                 android:textStyle="bold"
-                                android:letterSpacing="-0.02"
                                 tools:text="T-07" />
 
                             <TextView
@@ -70,7 +69,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="12sp"
+                                android:textSize="14sp"
                                 tools:text="Grúa canasta" />
 
                             <TextView
@@ -78,7 +77,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="12sp"
+                                android:textSize="14sp"
                                 tools:text="Agencia Norte · Subregión A" />
 
                             <TextView
@@ -86,7 +85,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="11sp"
+                                android:textSize="13sp"
                                 android:visibility="gone" />
                         </LinearLayout>
 
@@ -117,22 +116,22 @@
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipEstadoHeader"
-                            style="@style/Widget.Material3.Chip.Suggestion"
+                            style="@style/Tecni.Chip.Status"
                             android:layout_width="wrap_content"
                             android:layout_height="28dp"
                             android:layout_marginEnd="8dp"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
+                            android:textColor="@color/on_primary"
+                            android:textSize="13sp"
                             app:chipBackgroundColor="@color/success_500"
                             tools:text="Mantenimiento ÓPTIMO" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipEtmEstadoHeader"
-                            style="@style/Widget.Material3.Chip.Suggestion"
+                            style="@style/Tecni.Chip.Status"
                             android:layout_width="wrap_content"
                             android:layout_height="28dp"
-                            android:textColor="@color/white"
-                            android:textSize="11sp"
+                            android:textColor="@color/on_primary"
+                            android:textSize="13sp"
                             app:chipBackgroundColor="@color/error_500"
                             tools:text="ETM pendiente" />
                     </LinearLayout>
@@ -159,9 +158,8 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="11sp"
-                                android:textAllCaps="true"
-                                android:letterSpacing="0.05"
+                                android:textSize="13sp"
+                                android:textAllCaps="false"
                                 tools:text="kilometraje " />
 
                             <TextView
@@ -190,9 +188,8 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/mi_vehiculo_kpi_km_hoy"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="11sp"
-                                android:textAllCaps="true"
-                                android:letterSpacing="0.05" />
+                                android:textSize="13sp"
+                                android:textAllCaps="false" />
 
                             <TextView
                                 android:id="@+id/tvHeroKmHoy"
@@ -219,9 +216,8 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/mi_vehiculo_label_mantenimiento"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="11sp"
-                                android:textAllCaps="true"
-                                android:letterSpacing="0.05" />
+                                android:textSize="13sp"
+                                android:textAllCaps="false" />
 
                             <TextView
                                 android:id="@+id/tvEstadoMensaje"
@@ -254,25 +250,20 @@
                     android:background="@drawable/bg_motivacion_card"
                     android:padding="14dp">
 
-                    <!-- top accent line -->
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="2dp"
-                        android:layout_marginBottom="8dp"
-                        android:background="@color/status_in_progress" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="⏱️"
-                        android:textSize="20sp" />
+                    <ImageView
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_speedometer"
+                            app:tint="@color/primary" />
 
                     <TextView
                         android:id="@+id/tvKpiKmHoy"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:textColor="@color/status_in_progress"
+                        android:textColor="@color/on_surface"
                         android:textSize="22sp"
                         android:textStyle="bold"
                         tools:text="120" />
@@ -283,18 +274,18 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/mi_vehiculo_kpi_km_hoy"
                         android:textColor="@color/on_surface_variant"
-                        android:textSize="11sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <!-- mantenimientos KPI -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardKpiMantenimientos"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginEnd="6dp"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="0dp"
+                    app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
@@ -305,24 +296,20 @@
                         android:background="@drawable/bg_motivacion_card"
                         android:padding="14dp">
 
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="2dp"
-                            android:layout_marginBottom="8dp"
-                            android:background="@color/status_assigned" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="🔧"
-                            android:textSize="20sp" />
+                        <ImageView
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_build"
+                            app:tint="@color/accent_warning" />
 
                         <TextView
                             android:id="@+id/tvKpiMantenimientos"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:textColor="@color/status_assigned"
+                            android:textColor="@color/on_surface"
                             android:textSize="22sp"
                             android:textStyle="bold"
                             tools:text="3" />
@@ -333,7 +320,7 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/mi_vehiculo_kpi_mantenimientos"
                             android:textColor="@color/on_surface_variant"
-                            android:textSize="11sp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -341,10 +328,10 @@
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardKpiAlertas"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="0dp"
+                    app:cardCornerRadius="20dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
@@ -355,24 +342,20 @@
                         android:background="@drawable/bg_motivacion_card"
                         android:padding="14dp">
 
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="2dp"
-                            android:layout_marginBottom="8dp"
-                            android:background="@color/danger_red" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="⚡"
-                            android:textSize="20sp" />
+                        <ImageView
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_warning"
+                            app:tint="@color/accent_danger" />
 
                         <TextView
                             android:id="@+id/tvKpiAlertas"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:textColor="@color/danger_red"
+                            android:textColor="@color/on_surface"
                             android:textSize="22sp"
                             android:textStyle="bold"
                             tools:text="1" />
@@ -383,7 +366,7 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/mi_vehiculo_kpi_alertas"
                             android:textColor="@color/on_surface_variant"
-                            android:textSize="11sp" />
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -394,10 +377,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/outline_variant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -412,7 +395,7 @@
                         android:layout_marginBottom="12dp"
                         android:text="@string/mi_vehiculo_uso_mensual"
                         android:textColor="@color/on_surface"
-                        android:textSize="14sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
@@ -430,27 +413,27 @@
                         android:visibility="gone">
 
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_ene" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="Ene"/>
+                            <TextView android:id="@+id/tvMesLabel_ene" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Ene"/>
                             <View android:id="@+id/viewBarra_ene" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_feb" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="Feb"/>
+                            <TextView android:id="@+id/tvMesLabel_feb" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Feb"/>
                             <View android:id="@+id/viewBarra_feb" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_mar" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="Mar"/>
+                            <TextView android:id="@+id/tvMesLabel_mar" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Mar"/>
                             <View android:id="@+id/viewBarra_mar" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_abr" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="Abr"/>
+                            <TextView android:id="@+id/tvMesLabel_abr" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Abr"/>
                             <View android:id="@+id/viewBarra_abr" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_may" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="May"/>
+                            <TextView android:id="@+id/tvMesLabel_may" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="May"/>
                             <View android:id="@+id/viewBarra_may" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_jun" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="11sp" tools:text="Jun"/>
+                            <TextView android:id="@+id/tvMesLabel_jun" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Jun"/>
                             <View android:id="@+id/viewBarra_jun" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
                         </LinearLayout>
                     </LinearLayout>
@@ -463,7 +446,7 @@
                         android:gravity="center"
                         android:text="@string/mi_vehiculo_uso_mensual_placeholder"
                         android:textColor="@color/on_surface_variant"
-                        android:textSize="13sp"
+                        android:textSize="14sp"
                         android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -482,11 +465,10 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="@string/mi_vehiculo_reportes_inteligentes_titulo"
-                    android:textAllCaps="true"
+                    android:textAllCaps="false"
                     android:textColor="@color/on_surface_variant"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="0.08" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvAccionRegistrar"
@@ -494,7 +476,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/mi_vehiculo_cta_registrar"
                     android:textColor="@color/status_in_progress"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -520,11 +502,10 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="@string/mi_vehiculo_historial_mantenimientos_titulo"
-                    android:textAllCaps="true"
+                    android:textAllCaps="false"
                     android:textColor="@color/on_surface_variant"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:letterSpacing="0.08" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
 
             </LinearLayout>
@@ -543,7 +524,7 @@
                     android:gravity="center"
                     android:text="@string/mi_vehiculo_historial_vacio"
                     android:textColor="@color/on_surface_variant"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
                     android:visibility="gone" />
             </LinearLayout>
 
@@ -554,7 +535,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 app:cardBackgroundColor="@android:color/transparent"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
@@ -566,12 +547,13 @@
                     android:orientation="horizontal"
                     android:padding="18dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="14dp"
-                        android:text="⭐"
-                        android:textSize="28sp" />
+                    <ImageView
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="start|center_vertical"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_check"
+                            app:tint="@color/accent_success" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -584,7 +566,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/mi_vehiculo_motivacion"
                             android:textColor="@color/on_surface"
-                            android:textSize="14sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -594,7 +576,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/mi_vehiculo_motivacion_detalle"
                             android:textColor="@color/on_surface_variant"
-                            android:textSize="12sp"
+                            android:textSize="14sp"
                             android:lineSpacingMultiplier="1.4" />
                     </LinearLayout>
                 </LinearLayout>
@@ -626,7 +608,7 @@
                     android:gravity="center"
                     android:text="@string/mi_vehiculo_sin_asignar"
                     android:textColor="@color/on_surface_variant"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
@@ -672,7 +654,7 @@
                     android:paddingBottom="7dp"
                     android:text="@string/mi_vehiculo_cta_configurar"
                     android:textColor="@color/on_surface"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -705,7 +687,7 @@
                     android:paddingBottom="7dp"
                     android:text="@string/mi_vehiculo_cta_registro_etm"
                     android:textColor="@color/on_surface"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -714,7 +696,7 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/mi_vehiculo_cta_registro_etm"
                     android:src="@drawable/ic_edit"
-                    app:backgroundTint="#1E3D9CFF"
+                    app:backgroundTint="@color/state_info"
                     app:fabSize="mini"
                     app:tint="@color/status_in_progress" />
             </LinearLayout>
@@ -737,7 +719,7 @@
                     android:paddingBottom="7dp"
                     android:text="@string/mi_vehiculo_cta_registrar"
                     android:textColor="@color/on_surface"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -746,7 +728,7 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/mi_vehiculo_cta_registrar"
                     android:src="@drawable/ic_add"
-                    app:backgroundTint="#1E27AE60"
+                    app:backgroundTint="@color/state_success"
                     app:fabSize="mini"
                     app:tint="@color/success_green" />
             </LinearLayout>
@@ -761,7 +743,7 @@
             android:src="@drawable/ic_add"
             app:backgroundTint="@color/status_in_progress"
             app:fabSize="normal"
-            app:tint="@color/white" />
+            app:tint="@color/on_primary" />
     </LinearLayout>
 
 </FrameLayout>

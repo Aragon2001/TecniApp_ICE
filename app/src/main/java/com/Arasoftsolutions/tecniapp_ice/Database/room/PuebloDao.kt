@@ -29,10 +29,4 @@ interface PuebloDao {
 
     @Query("SELECT id FROM pueblos WHERE subregion_id_normalizado = :subregionId")
     suspend fun obtenerIdsPorSubregion(subregionId: String): List<Int>
-
-    @Query("DELETE FROM pueblos WHERE subregion_id_normalizado = :subregionId")
-    suspend fun limpiarSubregion(subregionId: String)
-
-    @Query("DELETE FROM pueblos WHERE subregion_id_normalizado != :subregionId")
-    suspend fun eliminarFueraDeSubregion(subregionId: String)
 }

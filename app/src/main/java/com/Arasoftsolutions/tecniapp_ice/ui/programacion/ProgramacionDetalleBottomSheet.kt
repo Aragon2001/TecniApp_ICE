@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
+import com.Arasoftsolutions.tecniapp_ice.R
+import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.text.InputType
@@ -7,7 +10,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -109,6 +111,15 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
             else -> item.estado
         }
         binding.chipEstado.text = estadoLabel
+        val (fondo, texto) = when (item.estado) {
+            ProgramacionRepository.ESTADO_PENDIENTE,
+            ProgramacionRepository.ESTADO_REABIERTA -> R.color.state_warning to R.color.on_state_warning
+            ProgramacionRepository.ESTADO_EN_ATENCION -> R.color.state_info to R.color.on_state_info
+            ProgramacionRepository.ESTADO_ATENDIDA -> R.color.state_success to R.color.on_state_success
+            else -> R.color.state_danger to R.color.on_state_danger
+        }
+        binding.chipEstado.setChipBackgroundColorResource(fondo)
+        binding.chipEstado.setTextColor(ContextCompat.getColor(requireContext(), texto))
     }
 
     private fun configurarBotones(
@@ -136,6 +147,8 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         binding.btnReabrir.isEnabled = !isSupervisor && isTecnicoPrincipal &&
             item.estado == ProgramacionRepository.ESTADO_ATENDIDA
 
+        // Solo se ofrecen las acciones que el estado permite.
+        listOf(binding.btnIniciar, binding.btnFinalizar, binding.btnReabrir).forEach { it.isVisible = it.isEnabled }
         binding.tilMotivoReapertura.isVisible = binding.btnReabrir.isEnabled
 
         // Mostrar sección de atención solo si el técnico puede interactuar
@@ -311,14 +324,11 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
             mostrarError("No queda disponible de ${itemInv.descripcionMaterial}.")
             return
         }
-        val input = EditText(requireContext()).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            hint = "Máx: ${formatCantidad(disponibleRestante)}"
-        }
+        val (vista, input) = campoDeDialogo("Cantidad", InputType.TYPE_CLASS_NUMBER)
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(itemInv.descripcionMaterial)
             .setMessage("Cantidad a usar (disponible: ${formatCantidad(disponibleRestante)})")
-            .setView(input)
+            .setView(vista)
             .setPositiveButton("Agregar") { _, _ ->
                 val cantidad = input.text?.toString()?.toIntOrNull() ?: 0
                 if (cantidad <= 0) {

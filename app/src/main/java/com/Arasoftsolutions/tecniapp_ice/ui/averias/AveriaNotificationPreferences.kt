@@ -82,7 +82,7 @@ object AveriaNotificationPreferences {
     }
 
     fun setSelectedAgencies(context: Context, agencies: Collection<String>) {
-        // A16.2: capturamos el estado previo ANTES de escribir para poder diferenciar
+        // capturamos el estado previo ANTES de escribir para poder diferenciar
         // qué agencias se agregaron vs. se quitaron y disparar sync/purga en consecuencia.
         val previous = getSelectedAgencies(context)
         val cleaned = agencies.map { it.trim() }
@@ -93,7 +93,7 @@ object AveriaNotificationPreferences {
             putBoolean(KEY_HAS_EXPLICIT_DATA, true)
         }
         pushFiltersToFirebase(context)
-        // A16.2: sync inmediata de las agencias EXTRA agregadas / purga de las quitadas.
+        // sync inmediata de las agencias EXTRA agregadas / purga de las quitadas.
         AveriaExtraAgencySyncCoordinator.onSelectionChanged(context, previous, cleaned)
     }
 
@@ -107,18 +107,6 @@ object AveriaNotificationPreferences {
         trySend(getSelectedAgencies(context)).isSuccess
         preferences.registerOnSharedPreferenceChangeListener(listener)
         awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-
-    fun addAgency(context: Context, agency: String) {
-        val current = getSelectedAgencies(context).toMutableSet()
-        current += agency.trim()
-        setSelectedAgencies(context, current)
-    }
-
-    fun removeAgency(context: Context, agency: String) {
-        val current = getSelectedAgencies(context)
-            .filterNot { it.equals(agency, ignoreCase = true) }
-        setSelectedAgencies(context, current)
     }
 
     fun normalizedAgencies(context: Context): Set<String> =

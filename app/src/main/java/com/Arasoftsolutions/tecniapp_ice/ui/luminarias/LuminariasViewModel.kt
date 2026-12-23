@@ -285,27 +285,6 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(estadoSeleccionado = estado)
     }
 
-    fun agregarMaterial(codigo: String, descripcion: String, cantidad: Double) {
-        if (cantidad <= 0) {
-            _mensaje.value = LuminariaMensaje.Error("Ingresa una cantidad válida")
-            return
-        }
-        val actuales = _uiState.value.materialesSeleccionados.toMutableList()
-        val index = actuales.indexOfFirst { it.codigo == codigo }
-        if (index >= 0) {
-            val existente = actuales[index]
-            actuales[index] = existente.copy(cantidad = existente.cantidad + cantidad)
-        } else {
-            actuales.add(LuminariaMaterialSeleccionado(codigo, descripcion, cantidad))
-        }
-        _uiState.value = _uiState.value.copy(materialesSeleccionados = actuales)
-    }
-
-    fun eliminarMaterial(codigo: String) {
-        val actualizados = _uiState.value.materialesSeleccionados.filterNot { it.codigo == codigo }
-        _uiState.value = _uiState.value.copy(materialesSeleccionados = actualizados)
-    }
-
     fun actualizarMaterialesSeleccionados(materiales: List<LuminariaMaterialSeleccionado>) {
         _uiState.value = _uiState.value.copy(materialesSeleccionados = materiales)
     }
@@ -420,23 +399,6 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                 nuevasObservaciones = observaciones
             )
             _mensaje.value = LuminariaMensaje.Exito("Reparación actualizada")
-        }
-    }
-
-    fun reasignarVehiculo(id: Long, nuevoVehiculoId: Int) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            val reparacion = repository.obtenerReparacionLuminaria(id)
-            if (reparacion == null) {
-                _mensaje.value = LuminariaMensaje.Error("No se encontró la luminaria")
-                return@launch
-            }
-            val estado = LuminariaEstado.fromRaw(reparacion.estado)
-            if (estado != LuminariaEstado.PENDIENTE) {
-                _mensaje.value = LuminariaMensaje.Error("Solo puedes reasignar luminarias pendientes")
-                return@launch
-            }
-            repository.actualizarVehiculoLuminaria(id, nuevoVehiculoId)
-            _mensaje.value = LuminariaMensaje.Exito("Camión reasignado")
         }
     }
 

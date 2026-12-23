@@ -3,7 +3,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 // ─────────────────────────────────────────────────────────────────────────────
 // CORRECCIONES aplicadas en este archivo:
 //
-// FIX-4: RegistroDiarioEntity ahora contiene TODOS los campos ETM
+// RegistroDiarioEntity ahora contiene TODOS los campos ETM
 //        (cerrado, kmFinal, actividad, cuenta, numeroCaso, lugar,
 //        horasLaboradas, combustible, observaciones).
 //
@@ -23,7 +23,7 @@ data class RegistroDiarioEntity(
     val registradoPor:  String? = null,
     val syncStatus:     String  = "PENDING",
 
-    // FIX-4: campos ETM que antes no existían en el modelo
+    // campos ETM que antes no existían en el modelo
     val cerrado:        Boolean = false,
     val kmFinal:        Double? = null,            // km fin (valorFinal)
     val actividad:      String? = null,

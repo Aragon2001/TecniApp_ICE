@@ -623,7 +623,6 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
     }
 }
 
-
     private fun actualizarSubregionUsuario(subregion: AdminManagementViewModel.SubregionUsuario?) {
         subregionUsuario = subregion
         actualizarSubregiones(subregionesCatalogo)
@@ -1436,14 +1435,6 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
         val matchById = subregionesDisponibles.firstOrNull { it.id.equals(codigo, ignoreCase = true) }
         val matchByName = subregionesDisponibles.firstOrNull { it.nombre.equals(codigo, ignoreCase = true) }
         return matchById?.nombre ?: matchByName?.nombre ?: codigo
-    }
-
-    private fun parseVehiculoId(text: String?): Int? {
-        val raw = text?.trim().orEmpty()
-        if (raw.isEmpty()) return null
-        val candidate = raw.split(" - ").firstOrNull()?.trim().takeUnless { it.isNullOrEmpty() }
-            ?: raw
-        return candidate.toIntOrNull()
     }
 
     private data class MedidorForm(

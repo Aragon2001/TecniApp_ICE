@@ -24,11 +24,6 @@ object UpdateDownloader {
     /** El worker y la pantalla principal pueden pedir el mismo APK a la vez. */
     private val mutex = Mutex()
 
-    fun apkFileFor(context: Context, info: UpdateInfo): File? {
-        val dir = context.getExternalFilesDir(UPDATES_DIR) ?: return null
-        return File(dir, "tecniapp-ice-${info.versionName}.apk")
-    }
-
     /**
      * Devuelve el APK ya verificado. Si el archivo ya existe y su SHA-256 coincide, no vuelve a
      * descargar (evita gastar datos en cada ciclo del worker). Devuelve `null` si no se pudo

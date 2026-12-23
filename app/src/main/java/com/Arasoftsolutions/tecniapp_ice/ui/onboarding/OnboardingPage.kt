@@ -6,8 +6,8 @@ import androidx.annotation.StringRes
 import com.Arasoftsolutions.tecniapp_ice.R
 
 data class OnboardingPage(
-    @DrawableRes val illustrationRes: Int,
-    @StringRes val titleRes: Int,
-    @StringRes val descriptionRes: Int,
-    @ColorRes val accentColorRes: Int = R.color.ice_blue
+    @param:DrawableRes val illustrationRes: Int,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val descriptionRes: Int,
+    @param:ColorRes val accentColorRes: Int = R.color.ice_blue
 )

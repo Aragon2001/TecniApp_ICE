@@ -35,7 +35,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="40dp"
         android:gravity="center"
-        android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
+        android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
         android:textStyle="bold"
         android:textColor="?android:textColorPrimary"
         tools:text="Bienvenido a TecniApp ICE" />
@@ -48,7 +48,7 @@
         android:layout_marginTop="16dp"
         android:gravity="center"
         android:lineSpacingExtra="6dp"
-        android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
         android:textColor="?android:textColorSecondary"
         tools:text="Centraliza tus operaciones de campo con autenticación segura y accesos rápidos a los módulos clave." />
 

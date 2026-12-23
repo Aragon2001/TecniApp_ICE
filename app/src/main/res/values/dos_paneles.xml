@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lista y caso lado a lado: teléfono acostado y tableta -->
+    <bool name="dos_paneles">false</bool>
+    <integer name="columnas_mas">2</integer>
+</resources>

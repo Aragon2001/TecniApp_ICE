@@ -123,6 +123,17 @@ Convención de severidad: 🔴 Crítico (rompe funcionalidad, seguridad o integr
 
 ---
 
+### 0.9 Rediseño — v1.3.0 (2026-12-23)
+
+| Hallazgo | Estado |
+|---|---|
+| Menú lateral más barra inferior: dos navegaciones para lo mismo | ✅ una sola, con riel en horizontal y tableta |
+| Texto desde 9sp, botones de 36dp, sombras y degradados distintos por pantalla | ✅ sistema único |
+| Colores escritos a mano: contraste insuficiente de noche | ✅ tokens de día y noche; los pares principales revisados superan 4.5:1 |
+| La tarjeta de avería mostraba todos los datos y descargaba un mapa por fila | ✅ resumen, y el mapa solo al abrir "Más datos" |
+| Planillas sigue sin lógica conectada | ⏳ ver hallazgo A2 |
+| Cloud Functions optimizadas | ✅ desplegadas el 2026-12-23 y ejecutándose (registros revisados) |
+
 ## 0. Resumen ejecutivo
 
 El módulo de **Averías** es, con diferencia, la parte más madura y activamente mantenida del proyecto (sync activo, notificaciones, PDF, mapa) — y también la que generó el problema más costoso detectado (Hallazgo A9: 13.8 GB/mes de descarga). Situación actual, tras la primera ronda de correcciones y esta re-auditoría:

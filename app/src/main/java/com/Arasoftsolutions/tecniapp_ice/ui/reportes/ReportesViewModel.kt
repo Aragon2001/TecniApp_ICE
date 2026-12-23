@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
-import android.text.TextUtils
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -22,11 +21,8 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialesSerializer
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroDiarioVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.parseRegistrosDiarios
-import com.Arasoftsolutions.tecniapp_ice.ui.reportes.ExcelReportExporter.ExportPayload
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.functions.FirebaseFunctions
-import android.util.Base64
-import java.io.ByteArrayOutputStream
 import java.text.DecimalFormat
 import java.time.DayOfWeek
 import java.time.Instant
@@ -43,7 +39,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private val functions by lazy { FirebaseFunctions.getInstance() }
@@ -68,7 +63,7 @@ private data class UserContext(
     val nombres: Set<String>
 )
 
-enum class ReportType(@StringRes val titleRes: Int, val fileNameKey: String) {
+enum class ReportType(@param:StringRes val titleRes: Int, val fileNameKey: String) {
     MI_RESUMEN(R.string.reportes_tipo_mi_resumen, "mi_resumen"),
     MIS_AVERIAS(R.string.reportes_tipo_mis_averias, "mis_averias"),
     MIS_LUMINARIAS(R.string.reportes_tipo_mis_luminarias, "mis_luminarias"),
@@ -340,7 +335,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     private val locale: Locale = Locale.getDefault()
     private val rangeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", locale)
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", locale)
-    private val fileNameFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
     private val dateFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val quantityFormatter = DecimalFormat("#,##0.##")
 
@@ -412,11 +406,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         generarReporte(tipoActual)
     }
 
-    fun restablecerRango() {
-        val (inicio, fin) = initialRange
-        actualizarRangoFechas(inicio, fin)
-    }
-
     fun seleccionarTipo(tipo: ReportType) {
         if (uiState.value.reporteSeleccionado == tipo) return
         _uiState.update {
@@ -431,16 +420,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         generarReporte(tipo)
     }
 
-    fun seleccionarTab(tab: ReportTab) {
-        if (uiState.value.selectedTab == tab) return
-        val tipo = mapTabToReportType(tab)
-        seleccionarTipo(tipo)
-    }
-
-    fun agregarExportHistorial(item: ExportHistoryItem) {
-        _uiState.update { it.copy(historialExports = listOf(item) + it.historialExports) }
-    }
-
     fun eliminarHistorial(item: ExportHistoryItem) {
         viewModelScope.launch(Dispatchers.IO + ErrorReporter.handler) {
             database.reporteGeneradoDao().eliminarPorId(item.id)
@@ -448,10 +427,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { state ->
             state.copy(historialExports = state.historialExports.filterNot { it.id == item.id })
         }
-    }
-
-    fun generarReporteSeleccionado() {
-        generarReporte(uiState.value.reporteSeleccionado)
     }
 
     fun generarReporte(tipo: ReportType) {
@@ -521,85 +496,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
                 setSectionFailure(tipo)
                 val mensaje = getApplication<Application>().getString(R.string.reportes_error_carga)
                 _messages.tryEmit(mensaje)
-            }
-        }
-    }
-
-    fun enviarReportePorCorreo() {
-        val state = uiState.value
-        if (state.isEmailSending || state.isGlobalLoading) return
-
-        val tipo = state.reporteSeleccionado
-        val datos = obtenerDatosParaExportar(tipo)
-        if (datos == null) {
-            _messages.tryEmit(getApplication<Application>().getString(R.string.reportes_correo_error_sin_datos))
-            return
-        }
-
-        val destino = auth.currentUser?.email?.takeIf { it.isNotBlank() }
-        if (destino == null) {
-            _messages.tryEmit(getApplication<Application>().getString(R.string.reportes_correo_error_sin_email))
-            return
-        }
-
-        val saludo = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
-            ?: getApplication<Application>().getString(R.string.reportes_correo_saludo_generico)
-
-        val nombreReporte = getApplication<Application>().getString(tipo.titleRes)
-        val totalRegistros = contarRegistros(datos)
-
-        val cuerpo = construirCuerpoCorreo(
-            saludo = saludo,
-            nombreReporte = nombreReporte,
-            rango = state.rangoTexto,
-            resumen = state.resumen,
-            totalRegistros = totalRegistros
-        )
-
-        _uiState.update { it.copy(isEmailSending = true) }
-
-        viewModelScope.launch(ErrorReporter.handler) {
-            try {
-                val exportPayload = ExportPayload(
-                    tipo = tipo,
-                    data = datos,
-                    resumen = state.resumen,
-                    rango = state.rangoTexto
-                )
-
-                val workbook = withContext(Dispatchers.Default) {
-                    ExcelReportExporter.buildWorkbook(getApplication(), exportPayload)
-                }
-
-                val bytes = withContext(Dispatchers.IO) {
-                    ByteArrayOutputStream().use { output ->
-                        workbook.use { wb -> wb.write(output) }
-                        output.toByteArray()
-                    }
-                }
-
-                val fileName = generarNombreArchivo(tipo, state.fechaInicio, state.fechaFin)
-                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-
-                functions
-                    .getHttpsCallable("sendReport")
-                    .call(
-                        mapOf(
-                            "email" to destino,
-                            "reportName" to nombreReporte,
-                            "fileName" to fileName,
-                            "fileBase64" to encoded,
-                            "subtitle" to "Rango: ${state.rangoTexto}"
-                        )
-                    ).await()
-
-                _uiState.update { it.copy(isEmailSending = false) }
-                _messages.tryEmit(getApplication<Application>().getString(R.string.reportes_correo_exito, destino))
-
-            } catch (t: Throwable) {
-                Log.e(TAG, "Error enviando reporte por correo", t)
-                _uiState.update { it.copy(isEmailSending = false) }
-                _messages.tryEmit(getApplication<Application>().getString(R.string.reportes_correo_error_generacion))
             }
         }
     }
@@ -1510,7 +1406,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-
     private suspend fun obtenerProgramacionesEjecutadas(
         inicio: LocalDate,
         fin: LocalDate
@@ -1538,72 +1433,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun construirCuerpoCorreo(
-        saludo: String,
-        nombreReporte: String,
-        rango: String,
-        resumen: ResumenTotales?,
-        totalRegistros: Int
-    ): String {
-        val app = getApplication<Application>()
-        val registrosTexto = app.resources.getQuantityString(
-            R.plurals.reportes_correo_registros,
-            totalRegistros,
-            totalRegistros
-        )
-
-        val safeSaludo = TextUtils.htmlEncode(saludo)
-        val safeReporte = TextUtils.htmlEncode(nombreReporte)
-        val safeRango = TextUtils.htmlEncode(rango)
-        val safeRegistros = TextUtils.htmlEncode(registrosTexto)
-        val safeCierre = TextUtils.htmlEncode(app.getString(R.string.reportes_correo_cierre))
-        val resumenHtml = construirResumenCorreo(resumen)
-
-        return """
-            <html>
-            <body style="font-family:'Roboto', Arial, sans-serif; color:#0F172A;">
-                <h2 style="color:#0F9D58; margin-bottom:12px;">¡Hola $safeSaludo!</h2>
-                <p style="margin:0 0 12px;">Te compartimos el reporte <strong>$safeReporte</strong> del periodo <strong>$safeRango</strong>.</p>
-                <p style="margin:0 0 12px;">$safeRegistros</p>
-                $resumenHtml
-                <p style="margin:16px 0 4px;">$safeCierre</p>
-                <p style="margin:0; font-weight:600; color:#004C8C;">Equipo TecniApp ICE</p>
-            </body>
-            </html>
-        """.trimIndent()
-    }
-
-    private fun construirResumenCorreo(resumen: ResumenTotales?): String {
-        if (resumen == null) return ""
-        return """
-            <div style="margin:16px 0; padding:16px; border-radius:12px; background-color:#F1F5F9;">
-                <p style="margin:0 0 8px; font-weight:600; color:#004C8C;">Resumen rápido</p>
-                <ul style="margin:0; padding-left:18px; line-height:1.6;">
-                    <li><strong>Averías atendidas:</strong> ${resumen.totalAverias}</li>
-                    <li><strong>Unidades de material:</strong> ${resumen.totalMateriales}</li>
-                    <li><strong>Códigos distintos:</strong> ${resumen.totalMaterialesDistintos}</li>
-                </ul>
-            </div>
-        """.trimIndent()
-    }
-
-    private fun contarRegistros(data: ReportExportData): Int {
-        return when (data) {
-            is ReportExportData.MiResumen -> data.items.size
-            is ReportExportData.MisAverias -> data.items.size
-            is ReportExportData.MisLuminarias -> data.items.size
-            is ReportExportData.MiInventario -> data.generales.size
-            is ReportExportData.MiBitacora -> data.eventos.size
-            is ReportExportData.MiEtmCamion -> data.eventos.size
-        }
-    }
-
-    private fun generarNombreArchivo(tipo: ReportType, inicio: LocalDate, fin: LocalDate): String {
-        val inicioTexto = inicio.format(fileNameFormatter)
-        val finTexto = fin.format(fileNameFormatter)
-        return "Reporte_${tipo.fileNameKey}_${inicioTexto}_${finTexto}.xlsx"
-    }
-
     private fun mapReportTypeToTab(tipo: ReportType): ReportTab =
         when (tipo) {
             ReportType.MI_RESUMEN -> ReportTab.RESUMEN
@@ -1612,16 +1441,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             ReportType.MI_INVENTARIO -> ReportTab.INVENTARIO
             ReportType.MI_BITACORA -> ReportTab.BITACORA
             ReportType.MI_ETM_CAMION -> ReportTab.ETM
-        }
-
-    private fun mapTabToReportType(tab: ReportTab): ReportType =
-        when (tab) {
-            ReportTab.RESUMEN -> ReportType.MI_RESUMEN
-            ReportTab.OPERACION -> ReportType.MIS_AVERIAS
-            ReportTab.MATERIALES -> ReportType.MIS_LUMINARIAS
-            ReportTab.INVENTARIO -> ReportType.MI_INVENTARIO
-            ReportTab.BITACORA -> ReportType.MI_BITACORA
-            ReportTab.ETM -> ReportType.MI_ETM_CAMION
         }
 
     private fun getString(@StringRes resId: Int): String = getApplication<Application>().getString(resId)

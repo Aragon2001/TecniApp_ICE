@@ -4,7 +4,7 @@ import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.BuildConfig
 
 /**
- * Logger de diagnóstico para las rutas de sincronización (ver AUDITORIA.md §B3).
+ * Logger de diagnóstico para las rutas de sincronización (ver ).
  *
  * Los niveles verbose/debug/info se emiten **solo en builds de depuración**
  * (`BuildConfig.DEBUG`), evitando I/O y construcción de strings en rutas calientes

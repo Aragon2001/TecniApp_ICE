@@ -9,44 +9,42 @@
          ========================================================= -->
 
     <!-- Brand (ICE Blue igual al LIGHT) -->
-    <color name="md_theme_dark_primary">#005DAA</color>
-    <color name="md_theme_dark_on_primary">#FFFFFF</color>
+    <color name="md_theme_dark_primary">#7CBDF5</color>
+    <color name="md_theme_dark_on_primary">#04213B</color>
     <!-- Antes #D4E3FF (celeste). Gris claro neutro: el ícono navy (colorPrimary)
          sigue legible encima y desaparece el celeste también en modo oscuro. -->
-    <color name="md_theme_dark_primary_container">#E4E4E6</color>
-    <color name="md_theme_dark_on_primary_container">#1B1B1D</color>
+    <color name="md_theme_dark_primary_container">#243140</color>
+    <color name="md_theme_dark_on_primary_container">#F2F5F7</color>
 
     <!-- Secondary (amarillo institucional REAL) -->
-    <color name="md_theme_dark_secondary">#FFDD00</color>
-    <color name="md_theme_dark_on_secondary">#003258</color>
-    <color name="md_theme_dark_secondary_container">#FEDC00</color>
-    <color name="md_theme_dark_on_secondary_container">#231B00</color>
+    <color name="md_theme_dark_secondary">#FFD56B</color>
+    <color name="md_theme_dark_on_secondary">#0E1B2A</color>
 
     <!-- Tertiary (verde institucional igual) -->
-    <color name="md_theme_dark_tertiary">#206C2C</color>
-    <color name="md_theme_dark_on_tertiary">#FFFFFF</color>
-    <color name="md_theme_dark_tertiary_container">#C6EFCC</color>
-    <color name="md_theme_dark_on_tertiary_container">#002106</color>
+    <color name="md_theme_dark_tertiary">#98DBA8</color>
+    <color name="md_theme_dark_on_tertiary">#0B2412</color>
+    <color name="md_theme_dark_tertiary_container">#173D23</color>
+    <color name="md_theme_dark_on_tertiary_container">#98DBA8</color>
 
     <!-- Error -->
-    <color name="md_theme_dark_error">#D32F2F</color>
-    <color name="md_theme_dark_on_error">#FFFFFF</color>
-    <color name="md_theme_dark_error_container">#93000A</color>
-    <color name="md_theme_dark_on_error_container">#FFDAD6</color>
+    <color name="md_theme_dark_error">#FFB0A8</color>
+    <color name="md_theme_dark_on_error">#4A1B18</color>
+    <color name="md_theme_dark_error_container">#4A1B18</color>
+    <color name="md_theme_dark_on_error_container">#FFB0A8</color>
 
     <!-- Dark Surfaces (gris oscuro neutro, sin tinte azul) -->
-    <color name="md_theme_dark_background">#111213</color>
-    <color name="md_theme_dark_on_background">#E7E7E8</color>
+    <color name="md_theme_dark_background">#0B1118</color>
+    <color name="md_theme_dark_on_background">#F2F5F7</color>
 
-    <color name="md_theme_dark_surface">#191A1B</color>
-    <color name="md_theme_dark_on_surface">#E7E7E8</color>
+    <color name="md_theme_dark_surface">#17212C</color>
+    <color name="md_theme_dark_on_surface">#F2F5F7</color>
 
-    <color name="md_theme_dark_surface_variant">#242526</color>
-    <color name="md_theme_dark_on_surface_variant">#BCBCBE</color>
+    <color name="md_theme_dark_surface_variant">#243140</color>
+    <color name="md_theme_dark_on_surface_variant">#A9B6C2</color>
 
     <!-- Outlines -->
-    <color name="md_theme_dark_outline">#4E4E50</color>
-    <color name="md_theme_dark_outline_variant">#3B3C3D</color>
+    <color name="md_theme_dark_outline">#6F7F8E</color>
+    <color name="md_theme_dark_outline_variant">#2C3A48</color>
 
     <!-- =========================================================
          Material 3 Semantic Aliases
@@ -58,8 +56,8 @@
 
     <color name="secondary">@color/md_theme_dark_secondary</color>
     <color name="on_secondary">@color/md_theme_dark_on_secondary</color>
-    <color name="secondary_container">@color/md_theme_dark_secondary_container</color>
-    <color name="on_secondary_container">@color/md_theme_dark_on_secondary_container</color>
+    <color name="secondary_container">@color/state_info</color>
+    <color name="on_secondary_container">@color/on_state_info</color>
 
     <color name="tertiary">@color/md_theme_dark_tertiary</color>
     <color name="on_tertiary">@color/md_theme_dark_on_tertiary</color>
@@ -81,116 +79,92 @@
     <color name="outline">@color/md_theme_dark_outline</color>
     <color name="outline_variant">@color/md_theme_dark_outline_variant</color>
 
-    <!-- =========================================================
-         PALETA SEMÁNTICA DE ESTADO (contraparte oscura)
-         =========================================================
-         Contrastes verificados contra colorSurface = #161A20:
-           state_X / on_state_X  >= 4.5:1
-           accent_X vs surface   >= 3.0:1  (iconos, barras, bordes)
-           text_X   vs surface   >= 4.5:1  (texto)
+    <!-- PALETA DE ESTADO. state_X es el fondo suave del chip y on_state_X su texto;
+         accent_X y text_X son el tono fuerte. Sobre accent_X el texto va en on_primary.
+         PENDIENTE=danger, ASIGNADA=warning, EN_ATENCION=info, RESUELTA=success, ANULADA=neutral. -->
 
-         En oscuro el relleno es una versión atenuada del matiz y el texto es
-         una versión aclarada — al revés que en claro. Por eso `on_state_*` NO
-         puede ser blanco aquí: sobre #502326 el blanco luce estridente y sobre
-         #FBC02D (claro) sería ilegible.
-         ========================================================= -->
+    <color name="state_danger">#4A1B18</color>
+    <color name="on_state_danger">#FFB0A8</color>
+    <color name="accent_danger">#FFB0A8</color>
 
-    <color name="state_danger">#502326</color>
-    <color name="on_state_danger">#ED7472</color>
-    <color name="accent_danger">#E53935</color>
-    <color name="text_danger">#E74945</color>
+    <color name="state_warning">#46350B</color>
+    <color name="on_state_warning">#FFD56B</color>
+    <color name="accent_warning">#FFD56B</color>
+    <color name="text_warning">#FFD56B</color>
 
-    <color name="state_warning">#564824</color>
-    <color name="on_state_warning">#FBC02D</color>
-    <color name="accent_warning">#FBC02D</color>
-    <color name="text_warning">#FBC02D</color>
+    <color name="state_info">#12385A</color>
+    <color name="on_state_info">#A5D2F8</color>
+    <color name="accent_info">#A5D2F8</color>
 
-    <color name="state_info">#183957</color>
-    <color name="on_state_info">#54A5EB</color>
-    <color name="accent_info">#1E88E5</color>
-    <color name="text_info">#1E88E5</color>
+    <color name="state_success">#173D23</color>
+    <color name="on_state_success">#98DBA8</color>
+    <color name="accent_success">#98DBA8</color>
 
-    <color name="state_success">#23402B</color>
-    <color name="on_state_success">#6CB56F</color>
-    <color name="accent_success">#43A047</color>
-    <color name="text_success">#43A047</color>
-
-    <color name="state_neutral">#273239</color>
-    <color name="on_state_neutral">#8B9CA5</color>
-    <color name="accent_neutral">#546E7A</color>
-    <color name="text_neutral">#6F858F</color>
+    <color name="state_neutral">#243140</color>
+    <color name="on_state_neutral">#A9B6C2</color>
 
     <!-- =========================================================
          ALIAS DEPRECADOS — ver values/colors.xml. Borrar en Fase 4 de A14.
          ========================================================= -->
-    <color name="chip_pendiente">@color/state_danger</color>
-    <color name="chip_asignada">@color/state_warning</color>
-    <color name="chip_en_atencion">@color/state_info</color>
-    <color name="chip_resuelta">@color/state_success</color>
-    <color name="chip_anulada">@color/state_neutral</color>
+    <color name="chip_pendiente">@color/accent_danger</color>
+    <color name="chip_asignada">@color/accent_warning</color>
+    <color name="chip_en_atencion">@color/accent_info</color>
+    <color name="chip_resuelta">@color/accent_success</color>
 
-    <color name="status_pending">@color/state_danger</color>
+    <color name="status_pending">@color/accent_danger</color>
     <color name="status_assigned">@color/accent_warning</color>
     <color name="status_in_progress">@color/accent_info</color>
-    <color name="status_done">@color/accent_success</color>
 
     <color name="success_500">@color/accent_success</color>
     <color name="success_green">@color/accent_success</color>
     <color name="error_500">@color/accent_danger</color>
     <color name="danger_red">@color/accent_danger</color>
     <color name="red">@color/accent_danger</color>
-    <color name="warning_yellow">@color/accent_warning</color>
 
     <!-- =========================================================
          Compatibilidad / App legacy
          ========================================================= -->
     <color name="white">#FFFFFFFF</color>
-    <color name="black">#FF000000</color>
     <color name="transparent">#00000000</color>
 
     <!-- Institucional ICE: azul más claro para legibilidad sobre fondos oscuros -->
-    <color name="ice_blue">#5B9FD8</color>
-    <color name="ice_blue_dark">#004C8C</color>
-    <color name="ice_yellow">#FFDD00</color>
-    <color name="ice_yellow_dark">#CCAA00</color>
-    <color name="ice_cyan">#35C9FF</color>
+    <color name="ice_blue">@color/primary</color>
+    <color name="ice_blue_dark">#A5D2F8</color>
+    <color name="ice_yellow">#FFD200</color>
+    <color name="ice_yellow_dark">@color/text_warning</color>
+    <color name="ice_cyan">#FFD200</color>
 
     <!-- Texto y grises -->
-    <color name="light_gray">#A9AFBC</color>
-    <color name="dark_gray">#7E8796</color>
-    <color name="white_translucent">#66FFFFFF</color>
+    <color name="light_gray">@color/outline</color>
+    <color name="dark_gray">@color/on_surface_variant</color>
 
     <!-- Scrims / overlays -->
     <color name="overlay_dark">#B0000000</color>
 
     <!-- Superficies "glass" — ver aviso en values/colors.xml -->
     <color name="glass_light">@color/surface</color>
-    <color name="glass_surface">#66101318</color>
-    <color name="glass_outline">#33FFFFFF</color>
 
     <!-- Notificaciones (RemoteViews: colores literales obligatorios) -->
-    <color name="averia_notification_glow">#332196F3</color>
-    <color name="averia_notification_accent">#2196F3</color>
-    <color name="averia_notification_resolved">#2E7D32</color>
-    <color name="averia_notification_pending">#EF6C00</color>
-    <color name="averia_notification_surface">#161A20</color>
-    <color name="averia_notification_on_surface">#E6E8EC</color>
-    <color name="averia_notification_on_surface_variant">#CAC4D0</color>
-    <color name="averia_notification_divider">#3A3A3A</color>
-    <color name="averia_notification_chip_bg">#1F2196F3</color>
+    <color name="averia_notification_accent">#7CBDF5</color>
+    <color name="averia_notification_resolved">#98DBA8</color>
+    <color name="averia_notification_pending">#FFB0A8</color>
     <color name="averia_notification_chip_text">#E3F2FD</color>
 
     <!-- Helpers -->
-    <color name="outline_soft">#33FFFFFF</color>
-    <color name="primary_dark">#005DAA</color>
 
     <!-- Legacy "*_light" / "*_dark": aliases a tokens M3 -->
     <color name="bg_light">@color/background</color>
-    <color name="surface_variant_light">@color/surface_variant</color>
     <color name="outline_variant_light">@color/outline_variant</color>
     <color name="outline_variant_dark">@color/outline_variant</color>
-    <color name="tertiary_container_light">@color/tertiary_container</color>
     <color name="on_light">@color/on_surface</color>
     <color name="on_dark">@color/on_surface</color>
 
+    <!-- Encabezados con peso. Iguales en estructura de día y de noche; encima, texto on_hero. -->
+    <color name="hero">#00407A</color>
+    <color name="hero_dark">#002B54</color>
+    <color name="on_hero">#FFFFFF</color>
+    <color name="on_hero_soft">#C4DEF4</color>
+    <!-- Amarillo: solo la acción que sigue ahora. Encima, siempre tinta. -->
+    <color name="siguiente">#FFD200</color>
+    <color name="on_siguiente">#0E1B2A</color>
 </resources>

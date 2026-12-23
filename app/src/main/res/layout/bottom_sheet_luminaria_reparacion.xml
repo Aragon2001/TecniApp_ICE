@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Registrar reparación"
-                android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                 android:textColor="?attr/colorOnSurface"
                 android:textStyle="bold" />
 
@@ -75,20 +75,19 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="1dp"
                 android:text="Completa los datos y guarda"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipEstadoReparacion"
+                style="@style/Tecni.Chip.Status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Pendiente"
+                android:textColor="@color/on_state_warning"
+                app:chipBackgroundColor="@color/state_warning" />
         </LinearLayout>
 
-        <!-- Chip de estado -->
-        <com.google.android.material.chip.Chip
-            android:id="@+id/chipEstadoReparacion"
-            style="@style/Tecni.Chip.Status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="Pendiente"
-            android:textColor="?attr/colorOnSecondaryContainer"
-            app:chipBackgroundColor="?attr/colorSecondaryContainer" />
 
         <!-- Menú de reportes -->
         <com.google.android.material.button.MaterialButton
@@ -97,7 +96,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:contentDescription="@string/luminarias_menu_reportes"
-            android:icon="@drawable/ic_more_vert" />
+            app:icon="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <!-- Separador -->
@@ -140,11 +139,11 @@
                 android:id="@+id/cardDetalle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="2dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="@color/background">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -159,29 +158,13 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                            app:cardCornerRadius="10dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="@null"
-                                android:padding="8dp"
-                                android:src="@drawable/ic_location"
-                                app:tint="?attr/colorOnPrimaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
-
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:text="Detalles del caso"
-                            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                             android:textColor="?attr/colorOnSurface"
                             android:textStyle="bold" />
 
@@ -191,7 +174,7 @@
                             android:layout_width="40dp"
                             android:layout_height="40dp"
                             android:contentDescription="Expandir detalles"
-                            android:icon="@drawable/ic_arrow_down" />
+                            app:icon="@drawable/ic_arrow_down" />
                     </LinearLayout>
 
                     <!-- Grupo de detalle del cliente (expandible) -->
@@ -229,7 +212,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:text="Localización"
-                                        android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
+                                        android:textAppearance="@style/TextAppearance.Tecni.LabelSmall"
                                         android:textColor="?attr/colorOnSurfaceVariant" />
                                     <TextView
                                         android:id="@+id/tvLocalizacionDetalle"
@@ -237,7 +220,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="-"
-                                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
                                         android:textColor="?attr/colorOnSurface"
                                         android:textStyle="bold" />
                                 </LinearLayout>
@@ -259,7 +242,7 @@
                                         android:drawablePadding="4dp"
                                         android:drawableStart="@drawable/ic_person"
                                         android:text="Cliente"
-                                        android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
+                                        android:textAppearance="@style/TextAppearance.Tecni.LabelSmall"
                                         android:textColor="?attr/colorOnSurfaceVariant" />
                                     <TextView
                                         android:id="@+id/tvClienteDetalle"
@@ -267,7 +250,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="Sin datos"
-                                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
                                         android:textColor="?attr/colorOnSurface" />
                                 </LinearLayout>
 
@@ -283,7 +266,7 @@
                                         android:drawablePadding="4dp"
                                         android:drawableStart="@drawable/ic_phone"
                                         android:text="Contacto"
-                                        android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
+                                        android:textAppearance="@style/TextAppearance.Tecni.LabelSmall"
                                         android:textColor="?attr/colorOnSurfaceVariant" />
                                     <TextView
                                         android:id="@+id/tvContactoDetalle"
@@ -291,7 +274,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="Sin datos"
-                                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
                                         android:textColor="?attr/colorOnSurface" />
                                 </LinearLayout>
 
@@ -306,7 +289,7 @@
                                         android:drawablePadding="4dp"
                                         android:drawableStart="@drawable/ic_edit"
                                         android:text="Observaciones"
-                                        android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
+                                        android:textAppearance="@style/TextAppearance.Tecni.LabelSmall"
                                         android:textColor="?attr/colorOnSurfaceVariant" />
                                     <TextView
                                         android:id="@+id/tvObservacionesDetalle"
@@ -314,7 +297,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="Sin datos"
-                                        android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
                                         android:textColor="?attr/colorOnSurface" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -323,11 +306,11 @@
                         <!-- Botón llamar -->
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnLlamarContacto"
-                            style="@style/Widget.Material3.Button.TonalButton"
+                            style="@style/Tecni.Button"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:icon="@drawable/ic_phone"
+                            app:icon="@drawable/ic_phone"
                             android:text="Llamar al contacto"
                             app:iconGravity="textStart"
                             app:iconPadding="8dp" />
@@ -449,11 +432,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="2dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="@color/background">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -468,29 +451,13 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            app:cardBackgroundColor="?attr/colorSecondaryContainer"
-                            app:cardCornerRadius="10dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="@null"
-                                android:padding="8dp"
-                                android:src="@drawable/ic_summary_material"
-                                app:tint="?attr/colorOnSecondaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
-
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:text="Materiales usados"
-                            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                             android:textColor="?attr/colorOnSurface"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -529,11 +496,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="2dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="@color/background">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -548,29 +515,13 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            app:cardBackgroundColor="?attr/colorTertiaryContainer"
-                            app:cardCornerRadius="10dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="@null"
-                                android:padding="8dp"
-                                android:src="@drawable/ic_edit"
-                                app:tint="?attr/colorOnTertiaryContainer" />
-                        </com.google.android.material.card.MaterialCardView>
-
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:layout_weight="1"
                             android:text="Observaciones"
-                            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                             android:textColor="?attr/colorOnSurface"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -625,7 +576,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnIniciarReparacion"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="@style/Tecni.Button"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
@@ -636,7 +587,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnResolverReparacion"
-                    style="@style/Widget.Material3.Button"
+                    style="@style/Tecni.Button.Primary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
@@ -647,7 +598,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnExportarReparacion"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Tecni.Button.Secondary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -658,11 +609,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGuardarReparacion"
-                style="@style/Widget.Material3.Button"
+                style="@style/Tecni.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:icon="@drawable/ic_save"
+                app:icon="@drawable/ic_save"
                 android:text="Guardar reparación"
                 app:iconGravity="textStart" />
 

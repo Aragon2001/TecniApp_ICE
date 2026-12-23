@@ -9,7 +9,7 @@
     android:layout_marginBottom="12dp"
     app:cardBackgroundColor="@color/glass_light"
     app:cardCornerRadius="20dp"
-    app:cardElevation="4dp"
+    app:cardElevation="0dp"
     app:strokeColor="@color/outline_variant_light"
     app:strokeWidth="0dp">
 
@@ -25,7 +25,7 @@
             android:layout_height="44dp"
             android:contentDescription="@string/etm_registro"
             android:padding="10dp"
-            android:src="@drawable/edit_road_48px"
+            android:src="@drawable/ic_car"
             app:tint="?attr/colorPrimary"
             app:backgroundTint="?attr/colorSurfaceVariant"
             app:layout_constraintStart_toStartOf="parent"
@@ -35,7 +35,7 @@
         <!-- Fecha (título) -->
         <TextView
             android:id="@+id/tvFecha"
-            style="@style/TextAppearance.Material3.TitleMedium"
+            style="@style/TextAppearance.Tecni.TitleMedium"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
@@ -50,26 +50,26 @@
         <!-- Estado -->
         <com.google.android.material.chip.Chip
             android:id="@+id/chipEstado"
-            style="@style/Widget.Material3.Chip.Assist"
+            style="@style/Tecni.Chip.Status"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:text="OK"
+            android:layout_height="wrap_content"
+            android:text="@string/bitacora_registrado"
             android:textStyle="bold"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             app:chipIcon="@drawable/ic_check"
             app:chipIconSize="18dp"
             app:chipStrokeWidth="0dp"
-            app:chipBackgroundColor="@color/chip_resuelta"
-            app:chipIconTint="?attr/colorOnSecondaryContainer"
-            android:textColor="?attr/colorOnSecondaryContainer"
+            app:chipBackgroundColor="@color/state_success"
+            app:chipIconTint="@color/on_state_success"
+            android:textColor="@color/on_state_success"
             app:layout_constraintTop_toTopOf="@id/tvFecha"
             app:layout_constraintEnd_toEndOf="parent" />
 
         <!-- Meta: registrado por / hora -->
         <TextView
             android:id="@+id/tvMeta"
-            style="@style/TextAppearance.Material3.BodySmall"
+            style="@style/TextAppearance.Tecni.BodySmall"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
@@ -111,15 +111,15 @@
                 android:orientation="vertical">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelSmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:alpha="0.75"
-                    android:text="INICIAL" />
+                    android:text="Inicial" />
 
                 <TextView
                     android:id="@+id/tvInicial"
-                    style="@style/TextAppearance.Material3.TitleSmall"
+                    style="@style/TextAppearance.Tecni.TitleLarge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -134,15 +134,15 @@
                 android:orientation="vertical">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelSmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:alpha="0.75"
-                    android:text="FINAL" />
+                    android:text="Final" />
 
                 <TextView
                     android:id="@+id/tvFinal"
-                    style="@style/TextAppearance.Material3.TitleSmall"
+                    style="@style/TextAppearance.Tecni.TitleLarge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -157,15 +157,15 @@
                 android:orientation="vertical">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelSmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:alpha="0.75"
-                    android:text="DIFERENCIA" />
+                    android:text="Diferencia" />
 
                 <TextView
                     android:id="@+id/tvDiferencia"
-                    style="@style/TextAppearance.Material3.TitleSmall"
+                    style="@style/TextAppearance.Tecni.TitleLarge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -182,9 +182,9 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:visibility="gone"
-            app:cardCornerRadius="14dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
-            app:strokeWidth="1dp"
+            app:strokeWidth="0dp"
             app:strokeColor="?attr/colorOutline"
             app:cardBackgroundColor="?attr/colorSurfaceVariant"
             app:layout_constraintTop_toBottomOf="@id/rowValores"
@@ -201,14 +201,14 @@
 
                 <TextView
                     android:id="@+id/tvDetalleTitle"
-                    style="@style/TextAppearance.Material3.TitleSmall"
+                    style="@style/TextAppearance.Tecni.TitleSmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Detalle operativo"
                     android:textStyle="bold" />
 
                 <TextView
-                    style="@style/TextAppearance.Material3.BodySmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
@@ -224,7 +224,7 @@
 
                 <!-- Actividad -->
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/TextAppearance.Tecni.LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -233,7 +233,7 @@
 
                 <TextView
                     android:id="@+id/tvActividad"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -241,7 +241,7 @@
 
                 <!-- Orden SAP -->
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/TextAppearance.Tecni.LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -250,7 +250,7 @@
 
                 <TextView
                     android:id="@+id/tvOrdenSap"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -258,7 +258,7 @@
 
                 <!-- Cuenta -->
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/TextAppearance.Tecni.LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -267,7 +267,7 @@
 
                 <TextView
                     android:id="@+id/tvCuenta"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -275,7 +275,7 @@
 
                 <!-- Ubicación -->
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/TextAppearance.Tecni.LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -284,7 +284,7 @@
 
                 <TextView
                     android:id="@+id/tvUbicacion"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -294,7 +294,7 @@
 
                 <!-- Observaciones -->
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelMedium"
+                    style="@style/TextAppearance.Tecni.LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -303,7 +303,7 @@
 
                 <TextView
                     android:id="@+id/tvObservaciones"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
@@ -320,7 +320,7 @@
                     android:visibility="gone">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelMedium"
+                        style="@style/TextAppearance.Tecni.LabelMedium"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
@@ -329,7 +329,7 @@
 
                     <TextView
                         android:id="@+id/tvEvidencia"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textStyle="bold"

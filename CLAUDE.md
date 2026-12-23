@@ -4,12 +4,24 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Rediseño 2026-12-23 (v1.3.0):** navegación y sistema visual nuevos.
+- Navegación: `barra_navegacion` (Inicio, Averías, Mapa, Vehículo, Más) abajo en vertical y riel lateral en horizontal o tableta. **Ya no hay menú lateral.** `ui/mas/MasFragment` da acceso a los demás módulos.
+- Averías en dos paneles (lista y caso) desde 720 dp de ancho: `values/dos_paneles.xml` y `values-w720dp/`.
+- Colores solo por tokens (`values/colors.xml`, `values-night/colors.xml`): nada de hex en layouts ni en Kotlin. Amarillo (`siguiente`) solo para la próxima acción del técnico.
+- Letra Barlow, mínimo 13sp; botones de 56dp; estilos `Tecni.*` en `values/styles_overlays.xml` y `values/type.xml`. Iconos de trazo de 2px, sin emojis.
+- Estado de una avería: icono, texto y color desde `Estado.icono()/fondo()/sobreFondo()`.
+- Movimiento: `ui/common/Movimiento.kt` (entrada de listas y vibración al guardar) y `LineaProgresoView`.
+- Modales: título, campos a todo el ancho sin tarjetas anidadas, una sola acción principal y solo las acciones que el estado permite. Cantidades con `dialog_material_cantidad` / `Tecni.Button.Paso`; un campo suelto, con `campoDeDialogo()`.
+- `colorSecondaryContainer` es azul suave: el amarillo no se usa como selección.
+- PDF de avería (`PdfGenerator`): ficha compacta, colores de día fijos.
+- Prueba de apertura de pantallas: `PantallasTest` (androidTest).
+
 **Actualización 2026-12-23 (v1.2.0):** ver `AUDITORIA.md` §0. Reglas nuevas que hay que respetar:
 - Nunca `.await()` directo sobre una escritura de RTDB: sin red no termina. Usar `awaitRtdb()` (`Database/sync/RtdbNodeResolver.kt`).
 - Guardar primero en Room como pendiente y subir después.
 - `lastUpdated` solo cambia con ediciones reales; tocarlo hace que todos los teléfonos vuelvan a descargar.
 - Toda corrutina de UI lleva `ErrorReporter.handler`.
-- Los cambios de `functions/index.js` de esta fecha **no están desplegados**.
+- Cloud Functions **desplegadas el 2026-12-23** (9 funciones) con topes: 256 MiB, concurrencia 1, `minInstances: 0`, `maxInstances: 3` (1 en las programadas, sin reintentos). No subir esos valores sin revisar el consumo.
 
 Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 31` (este documento corrige la versión v27 que aparecía en la versión anterior de este archivo — ver `AUDITORIA.md` §Hallazgo A1). Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
@@ -42,7 +54,7 @@ Es un proyecto **single-module** (`:app`), Kotlin, `compileSdk 34`, `minSdk 26`,
 | Background work | WorkManager (`AveriasSyncWorker`, `PmSyncWorker`, `UpdateWorker`, `VehiculoReminderWorker`) |
 | Mapas/ubicación | Google Play Services Maps + Location |
 | Documentos | Apache POI (Excel), PdfBox-Android / `PdfDocument` nativo (PDF) |
-| Networking REST | Retrofit + Moshi (KSP) — para `IceApi` (endpoint externo del ICE, ver `BuildConfig.ICE_BASE_URL`) |
+| Red HTTP | OkHttp + Moshi, solo para `update.json` y la descarga del APK. La API del ICE la consulta la Cloud Function, no la app. |
 | Actualizaciones OTA | Chequeo contra `update.json` en GitHub raw (`UPDATE_JSON_URL`); **auto-descarga en background + auto-instalación vía `PackageInstaller`** (best-effort, un solo prompt del OS — el cero-toques real solo es posible con Play Store o Device Owner) |
 
 ---
@@ -115,7 +127,7 @@ Además existe **Cloud Firestore** (`projectId` del mismo proyecto Firebase) usa
 - **`SplashActivity.kt`** → decide ir a `LoginActivity` o `ActivityMain` según sesión (`SessionManager`).
 - **`LoginActivity.kt`** (424 líneas) — login con Firebase Auth, dispara `AveriasSyncWorker.triggerNow` tras autenticar.
 - **`RegistroActivity.kt`** + **`registro/Paso1..4Fragment.kt`** + `RegistroViewModel` — wizard de registro de nuevo usuario en 4 pasos.
-- **`ActivityMain.kt`** (517 líneas) — host principal: `DrawerLayout` + `BottomNavigationView` + `NavController` sobre `mobile_navigation.xml`; observa el estado del `WorkManager` para reflejar progreso de sincronización manual.
+- **`ActivityMain.kt`** (517 líneas) — host principal: `NavigationBarView` (barra inferior o riel) + `NavController` sobre `mobile_navigation.xml`; observa el estado del `WorkManager` para reflejar progreso de sincronización manual.
 - **`permissions/PermissionsActivity.kt`** + `PermissionInitializer` — pantalla/flujo de permisos runtime (ubicación, notificaciones, etc.) antes de entrar a la app.
 - **`ui/onboarding/OnboardingActivity.kt`** — carrusel de bienvenida (`OnboardingAdapter`, `OnboardingPage`).
 
@@ -253,13 +265,13 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 ## 7. Build, configuración y convenciones
 
-- **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `ICE_BASE_URL` (endpoint REST externo del ICE) y `UPDATE_JSON_URL` (hardcodeados en `build.gradle.kts`, no en `local.properties`).
+- **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `UPDATE_JSON_URL` (hardcodeado en `build.gradle.kts`, no en `local.properties`).
 - **Setup local no versionado:** `local.properties` (con `sdk.dir` y `MAPS_API_KEY`), `app/google-services.json` (Firebase) — **este último SÍ está commiteado en git** (`git ls-files` lo confirma), ver `AUDITORIA.md`.
 - **Room:** migraciones explícitas 24→31 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`). `PmDatabase` en v1 sin historial de migración todavía.
 - **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`, grafo propio de planillas `nav_planillas.xml`.
 - **Layouts:** `layout/` (default) + `layout-sw600dp/` (tablets); `values`, `values-land`, `values-night`, `values-w600dp`, `values-w1240dp` para variantes de tamaño/tema.
 - **ViewBinding:** patrón `_binding` nullable + limpieza en `onDestroyView` (estándar en todos los Fragments).
-- **Serialización:** Moshi + KSP para Retrofit (`IceApi`); JSON manual (`org.json.JSONObject`) para los payloads embebidos en Room (`payloadJson` de `VehiculoLogEntity`, `materialesJson` de luminarias, etc.) y para los nodos de Firebase.
+- **Serialización:** Moshi + KSP para `update.json`; JSON manual (`org.json.JSONObject`) para los payloads embebidos en Room (`payloadJson` de `VehiculoLogEntity`, `materialesJson` de luminarias, etc.) y para los nodos de Firebase.
 - **Exportación de documentos:** Apache POI (`.xlsx`), `PdfDocument` nativo de Android + posiblemente PdfBox-Android para lectura.
 - **Testing:** carpetas `app/src/test` y `app/src/androidTest` existen pero están prácticamente vacías (ver `AUDITORIA.md`).
 

@@ -14,7 +14,7 @@
         android:layout_marginTop="10dp"
         android:layout_marginBottom="6dp"
         android:background="@drawable/bg_report_header_kpi"
-        android:backgroundTint="#CCCCCC" />
+        android:backgroundTint="@color/outline" />
 
     <!-- Header -->
     <LinearLayout
@@ -27,14 +27,14 @@
         android:paddingBottom="4dp">
 
         <TextView
-            style="@style/TextAppearance.Material3.TitleMedium"
+            style="@style/TextAppearance.Tecni.TitleMedium"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/reportes_export_sheet_titulo"
             android:textStyle="bold" />
 
         <TextView
-            style="@style/TextAppearance.Material3.BodySmall"
+            style="@style/TextAppearance.Tecni.BodySmall"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -83,14 +83,14 @@
             android:orientation="vertical">
 
             <TextView
-                style="@style/TextAppearance.Material3.TitleSmall"
+                style="@style/TextAppearance.Tecni.TitleSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/reportes_action_export_excel"
                 android:textStyle="bold" />
 
             <TextView
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/TextAppearance.Tecni.BodySmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -142,14 +142,14 @@
             android:orientation="vertical">
 
             <TextView
-                style="@style/TextAppearance.Material3.TitleSmall"
+                style="@style/TextAppearance.Tecni.TitleSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/reportes_action_export_pdf"
                 android:textStyle="bold" />
 
             <TextView
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/TextAppearance.Tecni.BodySmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -201,14 +201,14 @@
             android:orientation="vertical">
 
             <TextView
-                style="@style/TextAppearance.Material3.TitleSmall"
+                style="@style/TextAppearance.Tecni.TitleSmall"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/reportes_fab_correo"
                 android:textStyle="bold" />
 
             <TextView
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/TextAppearance.Tecni.BodySmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -234,7 +234,7 @@
     <!-- Ver historial button -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnVerHistorial"
-        style="@style/Widget.Material3.Button.TextButton"
+        style="@style/Tecni.Button.Text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"

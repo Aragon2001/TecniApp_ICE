@@ -4,6 +4,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onValueCreated, onValueWritten } = require("firebase-functions/v2/database");
 const { defineSecret } = require("firebase-functions/params");
+const { setGlobalOptions } = require("firebase-functions/v2");
 
 require("firebase-admin/database");
 
@@ -17,6 +18,17 @@ const MAIL_PASS = defineSecret("MAIL_PASS");
 
 const DB_AVERIAS_URL = "https://tecniapp-ice-averias.firebaseio.com";
 const DB_USERS_URL = "https://tecniapp-ice-user.firebaseio.com";
+
+// Topes para no salir de la capa gratuita: 1/6 de CPU, sin instancias en espera y pocas a la vez.
+// Si algo entra en bucle, se frena en lugar de escalar.
+setGlobalOptions({
+  memory: "256MiB",
+  cpu: "gcf_gen1",
+  concurrency: 1,
+  minInstances: 0,
+  maxInstances: 3,
+  timeoutSeconds: 60,
+});
 
 admin.initializeApp();
 
@@ -33,7 +45,7 @@ const usersApp = admin.initializeApp(
 const dbAverias = admin.database(averiasApp);
 const dbUsers = admin.database(usersApp);
 
-// ─── META DE CATÁLOGOS (compuerta de descarga incremental, AUDITORIA.md §A12) ──
+// ─── META DE CATÁLOGOS (compuerta de descarga incremental) ──
 // Los catálogos de técnicos/materiales/medidores no tienen campo de fecha por registro, así que
 // la app no puede hacer delta-sync como en Averías. En su lugar, estas funciones mantienen un
 // único timestamp pequeño `_meta/lastUpdated` (o `/Medidores_meta/{sub}/lastUpdated`) que avanza
@@ -66,7 +78,7 @@ function normalizarClave(valor) {
 }
 
 // ─── TRANSPORTER ────────────────────────────────────────────────────────────
-// FIX: aumentado maxConnections a 3 para envíos concurrentes, añadidos
+// aumentado maxConnections a 3 para envíos concurrentes, añadidos
 // socketTimeout y connectionTimeout para no bloquear en cold starts.
 // cachedAuthKey invalida el cache si cambian las credenciales (rotación de
 // secrets).  Siempre revisar que el transporter esté vivo antes de reutilizar.
@@ -83,15 +95,15 @@ function getTransporter(user, pass) {
     service: "gmail",
     auth: { user, pass },
     pool: true,
-    maxConnections: 3,   // FIX: antes era 1; permite envíos paralelos
+    maxConnections: 3,   // antes era 1; permite envíos paralelos
     maxMessages: 100,
-    socketTimeout: 10000,      // FIX: nuevo — cierra si el socket se congela
-    connectionTimeout: 8000,   // FIX: nuevo — falla rápido en cold start
+    socketTimeout: 10000,      // nuevo — cierra si el socket se congela
+    connectionTimeout: 8000,   // nuevo — falla rápido en cold start
   });
   return cachedTransporter;
 }
 
-// FIX: sendMailWithRetry — reintenta hasta `retries` veces.
+// sendMailWithRetry — reintenta hasta `retries` veces.
 // En cada fallo descarta el transporter cacheado (puede estar con conexión
 // muerta) para que el próximo intento abra una conexión fresca.
 async function sendMailWithRetry({ to, subject, html, user, pass, attachments }, retries = 2) {
@@ -584,11 +596,13 @@ const ICE_URL = "https://agenciaelectricidad.cn.ice.go.cr/api/AveriasAranda/";
 
 exports.syncAveriasYNotificar = onSchedule(
   {
-    // AUDITORIA.md §A13: la ingesta de averías es un POLL a una API REST externa del ICE
+    // la ingesta de averías es un POLL a una API REST externa del ICE
     // (Aranda, ICE_URL) que no tiene webhook — no se puede volver event-driven. El margen de
     // detección es el intervalo de este poll. Se bajó de 5 a 2 min para reducirlo a la mitad
     // menos; sigue costando ~$0 en Blaze (invocaciones baratas, sin tráfico saliente caro).
     schedule: "every 2 minutes",
+    maxInstances: 1,
+    retryCount: 0,
     timeZone: "America/Costa_Rica",
   },
   async () => {
@@ -605,7 +619,7 @@ exports.syncAveriasYNotificar = onSchedule(
       const averias = envelopePayload(resp.data);
       console.log("Averías recibidas:", averias.length);
 
-      // A16: averias_last_snapshot ahora guarda, por caseId, todos los campos que
+      // averias_last_snapshot ahora guarda, por caseId, todos los campos que
       // compara hasMeaningfulChanges (no solo estado/agenciaTag/regionTag/ts). Eso
       // permite decidir si /averias/{caseId} cambió SIN leer el árbol completo de
       // /averias en cada ciclo (antes: dbA.ref("averias").get(), ~8.8 MB × 720/día).
@@ -630,7 +644,7 @@ exports.syncAveriasYNotificar = onSchedule(
 
       const snap = await snapRef.get();
       const last = snap.exists() ? snap.val() : {};
-      // A13-consumo: `next` se RECONSTRUYE solo con los casos del poll actual (~354),
+      // `next` se RECONSTRUYE solo con los casos del poll actual (~354),
       // NO se arrastra `{ ...last }` (que acumulaba TODOS los casos históricos para
       // siempre: 13.170 casos ≈ 1.67 MB leídos cada 2 min = ~36 GB/mes, muy por
       // encima de la cuota gratis de 10 GB/mes de descarga RTDB). Cada avería del
@@ -661,7 +675,7 @@ exports.syncAveriasYNotificar = onSchedule(
         const agenciaTag = normTag(nombreAgencia || agencia);
         const regionTag = normTag(region);
 
-        // A16: la comparación de estado se hace contra el snapshot ampliado
+        // la comparación de estado se hace contra el snapshot ampliado
         // (last[caseId]), no contra el registro completo de /averias.
         const existing = last[caseId] || {};
         const prevEstado = existing.estado ? existing.estado : "";
@@ -716,7 +730,7 @@ exports.syncAveriasYNotificar = onSchedule(
           totalCasesSkipped += 1;
         }
 
-        // A16: el snapshot refleja exactamente lo que quedó en /averias/{caseId}
+        // el snapshot refleja exactamente lo que quedó en /averias/{caseId}
         // (los mismos campos que compara hasMeaningfulChanges), para no volver a
         // leer el árbol completo en el próximo ciclo. Se preserva lastNotifiedAt
         // (la señal real se actualiza más abajo, junto con la escritura a /averias).
@@ -812,7 +826,7 @@ exports.syncAveriasYNotificar = onSchedule(
           lastNotifiedAt: now,
         });
 
-        // A16: replicar la señal en el snapshot para que existingHasBeenNotified
+        // replicar la señal en el snapshot para que existingHasBeenNotified
         // sea correcto en el próximo ciclo (el snapshot se persiste con set() antes
         // de este punto, cuando aún no se había notificado). Escritura chica, solo
         // ocurre para casos efectivamente notificados.
@@ -856,6 +870,8 @@ const RETENTION_DAYS = 7;
 exports.limpiarAveriasAntiguas = onSchedule(
   {
     schedule: "every day 03:00",
+    maxInstances: 1,
+    retryCount: 0,
     timeZone: "America/Costa_Rica",
   },
   async () => {
@@ -871,7 +887,7 @@ exports.limpiarAveriasAntiguas = onSchedule(
       const snapNode = await dbA.ref("averias_last_snapshot").get();
       const enFeed = snapNode.exists() ? snapNode.val() : {};
 
-      // ⚡ Escaneo acotado por el índice 'estado' (ya existe en las reglas):
+      // Escaneo acotado por el índice 'estado' (ya existe en las reglas):
       // endAt("Pendiente") trae SOLO los casos NO resueltos — ordenación
       // lexicográfica: null (sin campo estado) < "Anulada" < "Asignada" <
       // "En atención" < "Pendiente" < "Resuelta". Así se EXCLUYE "Resuelta"
@@ -965,7 +981,7 @@ exports.sendVerificationCode = onCall(
       const expiresAt = now + 5 * 60 * 1000;
       const key = emailKey(email);
 
-      // FIX: primero escribir en RTDB, después enviar el correo.
+      // primero escribir en RTDB, después enviar el correo.
       // Antes estaban casi en paralelo; si el correo llegaba antes de que
       // RTDB confirmara la escritura, verifyCode encontraba el nodo vacío.
       await dbUsers.ref("verificationCodes").child(key).set({
@@ -974,7 +990,7 @@ exports.sendVerificationCode = onCall(
         expiresAt,
       });
 
-      // FIX: usar sendMailWithRetry para recuperarse de conexiones muertas
+      // usar sendMailWithRetry para recuperarse de conexiones muertas
       await sendMailWithRetry({
         to: email,
         subject: "Código de verificación – TecniApp ICE",
@@ -1285,7 +1301,7 @@ exports.notifyProgramacionAssigned = onValueCreated(
   }
 );
 
-// ─── MANTENEDORES DE _meta/lastUpdated (AUDITORIA.md §A12 / Fases 2-3) ──────────
+// ─── MANTENEDORES DE _meta/lastUpdated ──────────
 // Estas funciones son baratas (una escritura pequeña por cambio de catálogo) y caben de sobra en
 // la capa gratuita de Blaze. Sin ellas, la compuerta de la app cae al comportamiento antiguo
 // (descarga completa en cada sync) — es decir, son requisito para que el AHORRO se active, pero su

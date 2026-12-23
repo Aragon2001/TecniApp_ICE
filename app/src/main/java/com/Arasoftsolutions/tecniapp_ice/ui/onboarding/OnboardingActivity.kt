@@ -31,31 +31,31 @@ class OnboardingActivity : AppCompatActivity() {
                 illustrationRes = R.drawable.ic_menu_home,
                 titleRes = R.string.onboarding_title_welcome,
                 descriptionRes = R.string.onboarding_desc_welcome,
-                accentColorRes = R.color.ice_blue
+                accentColorRes = R.color.primary
             ),
             OnboardingPage(
                 illustrationRes = R.drawable.ic_menu_localizacion,
                 titleRes = R.string.onboarding_title_location,
                 descriptionRes = R.string.onboarding_desc_location,
-                accentColorRes = R.color.success_green
+                accentColorRes = R.color.primary
             ),
             OnboardingPage(
                 illustrationRes = R.drawable.ic_menu_medidor,
                 titleRes = R.string.onboarding_title_field_ops,
                 descriptionRes = R.string.onboarding_desc_field_ops,
-                accentColorRes = R.color.chip_asignada
+                accentColorRes = R.color.primary
             ),
             OnboardingPage(
                 illustrationRes = R.drawable.ic_menu_averias,
                 titleRes = R.string.onboarding_title_incidents,
                 descriptionRes = R.string.onboarding_desc_incidents,
-                accentColorRes = R.color.danger_red
+                accentColorRes = R.color.primary
             ),
             OnboardingPage(
                 illustrationRes = R.drawable.ic_menu_programacion,
                 titleRes = R.string.onboarding_title_planning,
                 descriptionRes = R.string.onboarding_desc_planning,
-                accentColorRes = R.color.primary_dark
+                accentColorRes = R.color.primary
             )
         )
     }

@@ -22,10 +22,9 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:layout_marginStart="4dp"
-            android:letterSpacing="0.08"
-            android:text="CUENTA"
+            android:text="Cuenta"
             android:textColor="?attr/colorOnSurfaceVariant"
-            style="@style/TextAppearance.Material3.LabelSmall" />
+            style="@style/TextAppearance.Tecni.LabelSmall" />
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardAccount"
@@ -76,7 +75,7 @@
 
                         <TextView
                             android:id="@+id/textAccountName"
-                            style="@style/TextAppearance.Material3.TitleMedium"
+                            style="@style/TextAppearance.Tecni.TitleMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/settings_account_name_placeholder"
@@ -85,7 +84,7 @@
 
                         <TextView
                             android:id="@+id/textAccountEmail"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -94,7 +93,7 @@
 
                         <TextView
                             android:id="@+id/textAccountAgency"
-                            style="@style/TextAppearance.Material3.LabelMedium"
+                            style="@style/TextAppearance.Tecni.LabelMedium"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -114,12 +113,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:gravity="end"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOpenProfile"
                         style="@style/Tecni.Button.Secondary"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/settings_open_profile"
                         app:icon="@drawable/ic_person"
@@ -129,9 +128,9 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCerrarSesion"
                         style="@style/Tecni.Button.Outlined.Danger"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginTop="8dp"
                         android:text="@string/settings_sign_out"
                         android:textAllCaps="false"
                         app:icon="@drawable/ic_logout"
@@ -149,10 +148,9 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:layout_marginStart="4dp"
-            android:letterSpacing="0.08"
-            android:text="PREFERENCIAS"
+            android:text="Preferencias"
             android:textColor="?attr/colorOnSurfaceVariant"
-            style="@style/TextAppearance.Material3.LabelSmall" />
+            style="@style/TextAppearance.Tecni.LabelSmall" />
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Tecni.SectionCard"
@@ -200,14 +198,14 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/settings_notifications_toggle" />
 
                         <TextView
                             android:id="@+id/textNotificationSummary"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -275,13 +273,13 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/settings_dark_theme_toggle" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -306,10 +304,9 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:layout_marginStart="4dp"
-            android:letterSpacing="0.08"
-            android:text="ALMACENAMIENTO"
+            android:text="Almacenamiento"
             android:textColor="?attr/colorOnSurfaceVariant"
-            style="@style/TextAppearance.Material3.LabelSmall" />
+            style="@style/TextAppearance.Tecni.LabelSmall" />
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Tecni.SectionCard"
@@ -355,14 +352,14 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Uso de almacenamiento" />
 
                         <TextView
                             android:id="@+id/textStorageTotal"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -404,7 +401,7 @@
 
                         <TextView
                             android:id="@+id/textStorageData"
-                            style="@style/TextAppearance.Material3.TitleSmall"
+                            style="@style/TextAppearance.Tecni.TitleSmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="—"
@@ -412,7 +409,7 @@
                             android:textStyle="bold" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.LabelSmall"
+                            style="@style/TextAppearance.Tecni.LabelSmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -435,7 +432,7 @@
 
                         <TextView
                             android:id="@+id/textStorageCache"
-                            style="@style/TextAppearance.Material3.TitleSmall"
+                            style="@style/TextAppearance.Tecni.TitleSmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="—"
@@ -443,7 +440,7 @@
                             android:textStyle="bold" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.LabelSmall"
+                            style="@style/TextAppearance.Tecni.LabelSmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -492,13 +489,13 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Sincronizar datos" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -528,7 +525,7 @@
 
                     <TextView
                         android:id="@+id/textLastSync"
-                        style="@style/TextAppearance.Material3.LabelSmall"
+                        style="@style/TextAppearance.Tecni.LabelSmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
@@ -579,13 +576,13 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Restablecer datos locales" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -634,10 +631,9 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:layout_marginStart="4dp"
-            android:letterSpacing="0.08"
-            android:text="LEGAL E INFORMACIÓN"
+            android:text="Legal e información"
             android:textColor="?attr/colorOnSurfaceVariant"
-            style="@style/TextAppearance.Material3.LabelSmall" />
+            style="@style/TextAppearance.Tecni.LabelSmall" />
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Tecni.SectionCard"
@@ -689,13 +685,13 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/menu_help" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -749,13 +745,13 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodyLarge"
+                            style="@style/TextAppearance.Tecni.BodyLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/menu_privacy" />
 
                         <TextView
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
@@ -774,10 +770,9 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:layout_marginStart="4dp"
-            android:letterSpacing="0.08"
-            android:text="AVANZADO"
+            android:text="Avanzado"
             android:textColor="?attr/colorOnSurfaceVariant"
-            style="@style/TextAppearance.Material3.LabelSmall" />
+            style="@style/TextAppearance.Tecni.LabelSmall" />
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Tecni.SectionCard"
@@ -818,7 +813,7 @@
 
                     <TextView
                         android:id="@+id/textVersion"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="14dp"
@@ -882,7 +877,7 @@
 
                             <TextView
                                 android:id="@+id/textAdminPrivilegesSummary"
-                                style="@style/TextAppearance.Material3.BodySmall"
+                                style="@style/TextAppearance.Tecni.BodySmall"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"

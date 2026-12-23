@@ -11,39 +11,37 @@
     <color name="md_theme_light_on_primary">#FFFFFF</color>
     <!-- Antes #D4E3FF (celeste): pintaba los recuadros de íconos (bg_settings_icon),
          el FAB, la selección de menú y los chips activos. Ahora gris neutro. -->
-    <color name="md_theme_light_primary_container">#E4E4E6</color>
-    <color name="md_theme_light_on_primary_container">#1B1B1D</color>
+    <color name="md_theme_light_primary_container">#E3E5E0</color>
+    <color name="md_theme_light_on_primary_container">#0E1B2A</color>
 
     <!-- Secondary (warning/acciones secundarias institucionales) -->
-    <color name="md_theme_light_secondary">#705D00</color>
+    <color name="md_theme_light_secondary">#7A5200</color>
     <color name="md_theme_light_on_secondary">#FFFFFF</color>
-    <color name="md_theme_light_secondary_container">#FEDC00</color>
-    <color name="md_theme_light_on_secondary_container">#231B00</color>
 
     <!-- Tertiary (success/estado ok) -->
-    <color name="md_theme_light_tertiary">#206C2C</color>
+    <color name="md_theme_light_tertiary">#1C6B34</color>
     <color name="md_theme_light_on_tertiary">#FFFFFF</color>
-    <color name="md_theme_light_tertiary_container">#C6EFCC</color>
-    <color name="md_theme_light_on_tertiary_container">#002106</color>
+    <color name="md_theme_light_tertiary_container">#DCF0DF</color>
+    <color name="md_theme_light_on_tertiary_container">#1C6B34</color>
 
     <!-- Error -->
-    <color name="md_theme_light_error">#BA1A1A</color>
+    <color name="md_theme_light_error">#B3261E</color>
     <color name="md_theme_light_on_error">#FFFFFF</color>
-    <color name="md_theme_light_error_container">#FFDAD6</color>
-    <color name="md_theme_light_on_error_container">#410002</color>
+    <color name="md_theme_light_error_container">#FBE3E0</color>
+    <color name="md_theme_light_on_error_container">#B3261E</color>
 
     <!-- Surfaces — grises neutros (sin tinte azul). Antes eran #F8F9FF /
          #DFE2EB, azulados: esa era la fuente del "celeste" de fondo. -->
-    <color name="md_theme_light_background">#F4F4F5</color>
-    <color name="md_theme_light_on_background">#1B1B1D</color>
-    <color name="md_theme_light_surface">#FFFFFF</color>
-    <color name="md_theme_light_on_surface">#1B1B1D</color>
-    <color name="md_theme_light_surface_variant">#E6E6E7</color>
-    <color name="md_theme_light_on_surface_variant">#454547</color>
+    <color name="md_theme_light_background">#FFFFFF</color>
+    <color name="md_theme_light_on_background">#0E1B2A</color>
+    <color name="md_theme_light_surface">#F1F2EF</color>
+    <color name="md_theme_light_on_surface">#0E1B2A</color>
+    <color name="md_theme_light_surface_variant">#E3E5E0</color>
+    <color name="md_theme_light_on_surface_variant">#51606E</color>
 
     <!-- Outlines -->
-    <color name="md_theme_light_outline">#78787B</color>
-    <color name="md_theme_light_outline_variant">#CACACC</color>
+    <color name="md_theme_light_outline">#7B8791</color>
+    <color name="md_theme_light_outline_variant">#D5D8D2</color>
 
     <!-- =========================================================
          Material 3 Semantic Aliases (usados por XML/Theme)
@@ -55,8 +53,8 @@
 
     <color name="secondary">@color/md_theme_light_secondary</color>
     <color name="on_secondary">@color/md_theme_light_on_secondary</color>
-    <color name="secondary_container">@color/md_theme_light_secondary_container</color>
-    <color name="on_secondary_container">@color/md_theme_light_on_secondary_container</color>
+    <color name="secondary_container">@color/state_info</color>
+    <color name="on_secondary_container">@color/on_state_info</color>
 
     <color name="tertiary">@color/md_theme_light_tertiary</color>
     <color name="on_tertiary">@color/md_theme_light_on_tertiary</color>
@@ -78,91 +76,66 @@
     <color name="outline">@color/md_theme_light_outline</color>
     <color name="outline_variant">@color/md_theme_light_outline_variant</color>
 
-    <!-- =========================================================
-         PALETA SEMÁNTICA DE ESTADO (A14.5 / A14.3) — fuente única de verdad
-         =========================================================
-         Cinco matices. Tres roles por matiz. Contraste verificado contra la
-         superficie de cada tema (WCAG 2.1) — no cambiar valores sin recalcular.
+    <!-- PALETA DE ESTADO. state_X es el fondo suave del chip y on_state_X su texto;
+         accent_X y text_X son el tono fuerte. Sobre accent_X el texto va en on_primary.
+         PENDIENTE=danger, ASIGNADA=warning, EN_ATENCION=info, RESUELTA=success, ANULADA=neutral. -->
 
-           state_X      Relleno de chip/badge. Texto encima: on_state_X.  (>=4.5:1)
-           accent_X     Iconos, barras, bordes. NUNCA texto.              (>=3.0:1 vs surface)
-           text_X       Texto y enlaces de ese matiz sobre la superficie. (>=4.5:1 vs surface)
+    <color name="state_danger">#FBE3E0</color>
+    <color name="on_state_danger">#B3261E</color>
+    <color name="accent_danger">#B3261E</color>
 
-         Mapa dominio -> matiz (usado por Averías, Luminarias, Programación):
-           PENDIENTE   -> danger      EN_ATENCION -> info
-           ASIGNADA    -> warning     RESUELTA    -> success
-           ANULADA     -> neutral
+    <color name="state_warning">#FFEDB8</color>
+    <color name="on_state_warning">#7A5200</color>
+    <color name="accent_warning">#7A5200</color>
+    <color name="text_warning">#7A5200</color>
 
-         Nota: `warning` es el único matiz cuyo relleno lleva texto oscuro
-         (on_state_warning). Un amarillo con texto blanco nunca alcanza 4.5:1.
-         ========================================================= -->
+    <color name="state_info">#D9EAF8</color>
+    <color name="on_state_info">#00508F</color>
+    <color name="accent_info">#00508F</color>
 
-    <color name="state_danger">#DC3733</color>
-    <color name="on_state_danger">#FFFFFF</color>
-    <color name="accent_danger">#E53935</color>
-    <color name="text_danger">#D53531</color>
+    <color name="state_success">#DCF0DF</color>
+    <color name="on_state_success">#1C6B34</color>
+    <color name="accent_success">#1C6B34</color>
 
-    <color name="state_warning">#FBC02D</color>
-    <color name="on_state_warning">#1A1B21</color>
-    <color name="accent_warning">#B58A20</color>
-    <color name="text_warning">#8F6D1A</color>
-
-    <color name="state_info">#1B79CC</color>
-    <color name="on_state_info">#FFFFFF</color>
-    <color name="accent_info">#1E88E5</color>
-    <color name="text_info">#1A75C5</color>
-
-    <color name="state_success">#38863C</color>
-    <color name="on_state_success">#FFFFFF</color>
-    <color name="accent_success">#43A047</color>
-    <color name="text_success">#36823A</color>
-
-    <color name="state_neutral">#546E7A</color>
-    <color name="on_state_neutral">#FFFFFF</color>
-    <color name="accent_neutral">#546E7A</color>
-    <color name="text_neutral">#546E7A</color>
+    <color name="state_neutral">#E3E5E0</color>
+    <color name="on_state_neutral">#51606E</color>
 
     <!-- =========================================================
          ALIAS DEPRECADOS — migrar y borrar en la Fase 4 de A14.
          No usar en código nuevo. Cada uno apunta ya a la paleta de arriba,
          así que corregir un color se hace en un solo lugar.
          ========================================================= -->
-    <color name="chip_pendiente">@color/state_danger</color>
-    <color name="chip_asignada">@color/state_warning</color>
-    <color name="chip_en_atencion">@color/state_info</color>
-    <color name="chip_resuelta">@color/state_success</color>
-    <color name="chip_anulada">@color/state_neutral</color>
+    <color name="chip_pendiente">@color/accent_danger</color>
+    <color name="chip_asignada">@color/accent_warning</color>
+    <color name="chip_en_atencion">@color/accent_info</color>
+    <color name="chip_resuelta">@color/accent_success</color>
 
-    <color name="status_pending">@color/state_danger</color>
+    <color name="status_pending">@color/accent_danger</color>
     <color name="status_assigned">@color/accent_warning</color>
     <color name="status_in_progress">@color/accent_info</color>
-    <color name="status_done">@color/accent_success</color>
 
     <color name="success_500">@color/accent_success</color>
     <color name="success_green">@color/accent_success</color>
     <color name="error_500">@color/accent_danger</color>
     <color name="danger_red">@color/accent_danger</color>
     <color name="red">@color/accent_danger</color>
-    <color name="warning_yellow">@color/accent_warning</color>
 
     <!-- =========================================================
          Compatibilidad / App legacy
          ========================================================= -->
     <color name="white">#FFFFFFFF</color>
-    <color name="black">#FF000000</color>
     <color name="transparent">#00000000</color>
 
     <!-- Institucional ICE -->
     <color name="ice_blue">@color/primary</color>
-    <color name="ice_blue_dark">#004C8C</color>
-    <color name="ice_yellow">#FFDD00</color>
-    <color name="ice_yellow_dark">#CCAA00</color>
-    <color name="ice_cyan">#35C9FF</color>
+    <color name="ice_blue_dark">#00407A</color>
+    <color name="ice_yellow">#FFD200</color>
+    <color name="ice_yellow_dark">@color/text_warning</color>
+    <color name="ice_cyan">#FFD200</color>
 
     <!-- Texto y grises -->
-    <color name="light_gray">#B3B3B3</color>
-    <color name="dark_gray">#616161</color>
-    <color name="white_translucent">#80FFFFFF</color>
+    <color name="light_gray">@color/outline</color>
+    <color name="dark_gray">@color/on_surface_variant</color>
 
     <!-- Scrims / overlays -->
     <color name="overlay_dark">#80000000</color>
@@ -178,35 +151,31 @@
          vive en Tecni.Glass.Surface y solo se usa en superficies decorativas.
          ========================================================= -->
     <color name="glass_light">@color/surface</color>
-    <color name="glass_surface">#E6FFFFFF</color>
-    <color name="glass_outline">#26FFFFFF</color>
 
     <!-- =========================================================
          Notificaciones de averías (RemoteViews: no resuelven ?attr,
          requieren colores literales)
          ========================================================= -->
-    <color name="averia_notification_glow">#332196F3</color>
-    <color name="averia_notification_accent">#2196F3</color>
-    <color name="averia_notification_resolved">#2E7D32</color>
-    <color name="averia_notification_pending">#EF6C00</color>
-    <color name="averia_notification_surface">#F5F7FB</color>
-    <color name="averia_notification_on_surface">#1E2A37</color>
-    <color name="averia_notification_on_surface_variant">#49454F</color>
-    <color name="averia_notification_divider">#E0E0E0</color>
-    <color name="averia_notification_chip_bg">#142196F3</color>
+    <color name="averia_notification_accent">#005DAA</color>
+    <color name="averia_notification_resolved">#1C6B34</color>
+    <color name="averia_notification_pending">#B3261E</color>
     <color name="averia_notification_chip_text">#E3F2FD</color>
 
     <!-- Helpers -->
-    <color name="outline_soft">#1F000000</color>
-    <color name="primary_dark">#1A237E</color>
 
     <!-- Legacy "*_light" / "*_dark": aliases a tokens M3, resueltos por DayNight -->
     <color name="bg_light">@color/background</color>
-    <color name="surface_variant_light">@color/surface_variant</color>
     <color name="outline_variant_light">@color/outline_variant</color>
     <color name="outline_variant_dark">@color/outline_variant</color>
-    <color name="tertiary_container_light">@color/tertiary_container</color>
     <color name="on_light">@color/on_surface</color>
-    <color name="on_dark">#F1F3F8</color>
+    <color name="on_dark">@color/on_surface</color>
 
+    <!-- Encabezados con peso. Iguales en estructura de día y de noche; encima, texto on_hero. -->
+    <color name="hero">#005DAA</color>
+    <color name="hero_dark">#00407A</color>
+    <color name="on_hero">#FFFFFF</color>
+    <color name="on_hero_soft">#D3E6F7</color>
+    <!-- Amarillo: solo la acción que sigue ahora. Encima, siempre tinta. -->
+    <color name="siguiente">#FFD200</color>
+    <color name="on_siguiente">#0E1B2A</color>
 </resources>

@@ -15,7 +15,7 @@
     app:cardElevation="0dp"
     app:cardUseCompatPadding="false"
     app:strokeColor="?attr/colorOutlineVariant"
-    app:strokeWidth="1dp">
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -28,7 +28,7 @@
             android:id="@+id/textSectionTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+            android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
             android:textColor="?attr/colorOnSurface"
             android:textStyle="bold"
             android:textAlignment="viewStart" />
@@ -39,11 +39,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="6dp"
-            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
             android:textColor="?attr/colorOnSurface"
             android:textIsSelectable="true"
             android:textAlignment="viewStart"
-            android:justificationMode="inter_word"
             tools:targetApi="o" />
 
     </LinearLayout>

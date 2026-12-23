@@ -44,7 +44,7 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/syncStatusChip"
-                    style="@style/Widget.Material3.Chip.Assist"
+                    style="@style/Tecni.Chip.Status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -83,7 +83,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/shareButton"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Tecni.Button.Secondary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -92,7 +92,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/retrySyncButton"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Tecni.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"

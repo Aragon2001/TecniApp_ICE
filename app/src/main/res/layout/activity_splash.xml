@@ -39,8 +39,7 @@
             android:text="TecniApp ICE"
             android:textColor="@color/white"
             android:textSize="42sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.02" />
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/textViewTagline"
@@ -48,9 +47,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Gestión de campo inteligente"
-            android:textColor="#CCFFFFFF"
-            android:textSize="14sp"
-            android:letterSpacing="0.04" />
+            android:textColor="@color/on_hero_soft"
+            android:textSize="15sp" />
 
     </LinearLayout>
 
@@ -80,8 +78,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:text="Arasoft Solutions"
-            android:textColor="#80FFFFFF"
-            android:textSize="12sp" />
+            android:textColor="@color/on_hero_soft"
+            android:textSize="14sp" />
 
     </LinearLayout>
 

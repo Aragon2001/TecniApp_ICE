@@ -8,15 +8,16 @@ package com.Arasoftsolutions.tecniapp_ice
 import com.google.android.material.snackbar.Snackbar
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
-import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.GravityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.drawerlayout.widget.DrawerLayout
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -25,15 +26,12 @@ import androidx.navigation.NavOptions
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.navigateUp
 import androidx.navigation.ui.setupActionBarWithNavController
-import androidx.navigation.ui.setupWithNavController
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
-import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.databinding.ActivityMainBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.NavHeaderMainBinding
 import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.permissions.PermissionInitializer
@@ -48,9 +46,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.legal.renderStructuredContent
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
-import com.bumptech.glide.Glide
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.navigation.NavigationView
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -60,17 +56,12 @@ class ActivityMain : AppCompatActivity() {
 
     private lateinit var appBarConfiguration: AppBarConfiguration
     private lateinit var binding: ActivityMainBinding
-    private lateinit var navView: NavigationView
     private lateinit var auth: FirebaseAuth
     private lateinit var repository: RoomRepository
-    private lateinit var headerBinding: NavHeaderMainBinding
     private val dataStore by lazy { DataStoreManager.getInstance(applicationContext) }
     private val updateDownloadManager by lazy { UpdateDownloadManager(this) }
     private lateinit var permissionInitializer: PermissionInitializer
-    private var adminRoleEligible = false
-    private var adminPrivilegesEnabled = true
 
-    private val isTablet by lazy { resources.configuration.smallestScreenWidthDp >= 600 }
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         if (firebaseAuth.currentUser == null) {
@@ -94,7 +85,6 @@ class ActivityMain : AppCompatActivity() {
         permissionInitializer = PermissionInitializer(this, dataStore)
 
         lifecycleScope.launch(ErrorReporter.handler) { loadUserDataFromDatabase() }
-        observeUserUpdates()
         lifecycleScope.launch(ErrorReporter.handler) {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ErrorReporter.errores.collect {
@@ -110,109 +100,68 @@ class ActivityMain : AppCompatActivity() {
 
         permissionInitializer.initializeIfNeeded()
 
-        val drawerLayout: DrawerLayout = binding.drawerLayout
-        // Mismo fondo que la app: los iconos de la barra de estado dependen de él.
-        drawerLayout.setStatusBarBackground(R.color.background)
-        navView = binding.navView
         val navController = findNavController(R.id.nav_host_fragment_content_main)
-
-        headerBinding = NavHeaderMainBinding.bind(navView.getHeaderView(0)).also { header ->
-            header.textViewVehicle.isVisible = false
-            header.textViewVehicle.text = getString(R.string.nav_header_vehicle_placeholder)
-            header.root.setOnClickListener { openUserFragment() }
-        }
-
-        val topLevelDestinations = setOf(
-            R.id.nav_home,
-            R.id.nav_medidor,
-            R.id.nav_localizacion,
-            R.id.nav_averias,
-            R.id.nav_luminarias,
-            R.id.nav_inventario,
-            R.id.nav_mi_vehiculo,
-            R.id.nav_reportes,
-            R.id.nav_planillas,
-            R.id.nav_programacion,
-            R.id.nav_settings
-        )
-
-        // En tablet no asociamos el drawer al AppBarConfiguration — no aparece hamburguesa
-        appBarConfiguration = if (isTablet) {
-            AppBarConfiguration(topLevelDestinations)
-        } else {
-            AppBarConfiguration(topLevelDestinations, drawerLayout)
-        }
-
+        appBarConfiguration = AppBarConfiguration(pestanas)
         setupActionBarWithNavController(navController, appBarConfiguration)
-        navView.setupWithNavController(navController)
 
-        navView.setNavigationItemSelectedListener { item ->
-            val currentId = navController.currentDestination?.id
-            if (currentId == item.itemId) {
-                if (!isTablet) drawerLayout.closeDrawer(GravityCompat.START)
-                return@setNavigationItemSelectedListener true
-            }
-            validarEtmAntesDeNavegar(item.itemId) {
-                navController.navigate(
-                    item.itemId,
-                    null,
-                    buildDrawerNavOptions(navController.graph.startDestinationId)
-                )
-            }
-            if (!isTablet) drawerLayout.closeDrawer(GravityCompat.START)
-            true
+        // La pestaña se marca al llegar al destino, no al tocarla: el registro del
+        // vehículo puede impedir la navegación.
+        binding.barraNavegacion.setOnItemSelectedListener { item ->
+            irAPestana(item.itemId)
+            false
         }
-
-        setupAdaptiveLayout(drawerLayout)
-
-        lifecycleScope.launch(ErrorReporter.handler) {
-            dataStore.adminPrivilegesEnabled.collect { enabled ->
-                adminPrivilegesEnabled = enabled
-                applyAdminMenuVisibility()
+        navController.addOnDestinationChangedListener { _, destino, _ ->
+            val pestana = destino.id.takeIf { it in pestanas } ?: R.id.nav_mas
+            binding.barraNavegacion.menu.findItem(pestana)?.isChecked = true
+            ajustarCabecera(enInicio = destino.id == R.id.nav_home)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            // Con el teclado abierto la barra solo quitaría espacio al formulario.
+            if (binding.barraNavegacion is BottomNavigationView) {
+                binding.barraNavegacion.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime())
             }
+            insets
         }
 
         handleIntentNavigation(intent)
     }
 
-    /**
-     * Configuración adaptativa: en tablet el drawer queda siempre abierto y sin animación de
-     * deslizamiento; en teléfono se aplica el efecto paralax sobre el contenido principal.
-     */
-    private fun setupAdaptiveLayout(drawerLayout: DrawerLayout) {
-        if (isTablet) {
-            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN)
-            // Scrim transparente en tablet (el drawer es permanente, no overlay)
-            drawerLayout.setScrimColor(Color.TRANSPARENT)
-        } else {
-            // Scrim azul oscuro en lugar del negro estándar
-            drawerLayout.setScrimColor(Color.argb(200, 7, 20, 40))
-            addDrawerParallaxAnimation(drawerLayout)
+    private val pestanas = setOf(
+        R.id.nav_home,
+        R.id.nav_averias,
+        R.id.averiasMapFragment,
+        R.id.nav_mi_vehiculo,
+        R.id.nav_mas
+    )
+
+    /** Inicio dibuja su propia cabecera azul hasta la barra de estado. */
+    private fun ajustarCabecera(enInicio: Boolean) {
+        binding.appBarMain.toolbar.isVisible = !enInicio
+        window.statusBarColor =
+            ContextCompat.getColor(this, if (enInicio) R.color.hero else R.color.background)
+        val diaClaro = resources.getBoolean(R.bool.barra_clara)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = diaClaro && !enInicio
+            isAppearanceLightNavigationBars = diaClaro
         }
     }
 
-    /** Efecto de escala/translación sobre el contenido al abrir el drawer. */
-    private fun addDrawerParallaxAnimation(drawerLayout: DrawerLayout) {
-        val contentView = binding.appBarMain.root
-        drawerLayout.addDrawerListener(object : DrawerLayout.DrawerListener {
-            override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
-                val scale = 1f - 0.04f * slideOffset
-                contentView.scaleX = scale
-                contentView.scaleY = scale
-                contentView.pivotX = 0f
-                contentView.pivotY = contentView.height / 2f
-                contentView.translationX = drawerView.width * slideOffset * 0.06f
+    private fun irAPestana(id: Int) {
+        val navController = findNavController(R.id.nav_host_fragment_content_main)
+        if (navController.currentDestination?.id == id) return
+        validarEtmAntesDeNavegar(id) {
+            if (!navController.popBackStack(id, false)) {
+                navController.navigate(id, null, opcionesDePestana(navController.graph.startDestinationId))
             }
+        }
+    }
 
-            override fun onDrawerOpened(drawerView: View) = Unit
-            override fun onDrawerClosed(drawerView: View) {
-                contentView.scaleX = 1f
-                contentView.scaleY = 1f
-                contentView.translationX = 0f
-            }
-
-            override fun onDrawerStateChanged(newState: Int) = Unit
-        })
+    /** Abre una sección encima de la actual, para que Atrás regrese a donde se estaba. */
+    fun abrirSeccion(id: Int) {
+        val navController = findNavController(R.id.nav_host_fragment_content_main)
+        validarEtmAntesDeNavegar(id) {
+            navController.navigate(id, null, opcionesBase().build())
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -251,7 +200,7 @@ class ActivityMain : AppCompatActivity() {
                 navController.navigate(
                     R.id.nav_averias,
                     null,
-                    buildDrawerNavOptions(navController.graph.startDestinationId)
+                    opcionesDePestana(navController.graph.startDestinationId)
                 )
             }
             return
@@ -272,7 +221,7 @@ class ActivityMain : AppCompatActivity() {
                 navController.navigate(
                     R.id.nav_programacion,
                     null,
-                    buildDrawerNavOptions(navController.graph.startDestinationId)
+                    opcionesDePestana(navController.graph.startDestinationId)
                 )
             }
             return
@@ -285,7 +234,7 @@ class ActivityMain : AppCompatActivity() {
                 navController.navigate(
                     R.id.nav_mi_vehiculo,
                     null,
-                    buildDrawerNavOptions(navController.graph.startDestinationId)
+                    opcionesDePestana(navController.graph.startDestinationId)
                 )
             }
         }
@@ -293,6 +242,7 @@ class ActivityMain : AppCompatActivity() {
 
     private fun validarEtmAntesDeNavegar(destinationId: Int, onContinue: () -> Unit) {
         val requiereEtm = destinationId == R.id.nav_averias ||
+            destinationId == R.id.averiasMapFragment ||
             destinationId == R.id.nav_luminarias ||
             destinationId == R.id.nav_programacion
         if (!requiereEtm) {
@@ -373,92 +323,22 @@ class ActivityMain : AppCompatActivity() {
                 .joinToString(" ")
                 .ifBlank { it.email ?: it.uid }
             Log.d("ActivityMain", "Usuario local: $nombreLog - ${it.email}")
-            updateNavHeader(it)
-            updateAdminMenuVisibility(it)
         } ?: run {
             Log.e("ActivityMain", "No se encontró usuario en la base local.")
         }
     }
 
-    private fun updateNavHeader(usuario: UserEntity) {
-        val fullName = listOfNotNull(usuario.nombre, usuario.apellidosCompletos)
-            .joinToString(" ")
-            .trim()
-            .ifBlank { getString(R.string.profile_default_name) }
-
-        headerBinding.textViewFullName.text = fullName
-        headerBinding.textViewEmail.text = usuario.email ?: getString(R.string.profile_summary_placeholder)
-        headerBinding.textViewCedula.text = getString(
-            R.string.nav_header_cedula_format,
-            displayValue(usuario.cedula)
-        )
-        headerBinding.textViewSubregion.text = getString(
-            R.string.nav_header_subregion_format,
-            displayValue(usuario.subregion)
-        )
-        headerBinding.textViewAgency.text = getString(
-            R.string.nav_header_agency_format,
-            displayValue(usuario.agencia)
-        )
-
-        headerBinding.textViewRole.text = when (usuario.rol?.trim()?.lowercase()) {
-            "administrador" -> "ADMINISTRADOR"
-            "supervisor" -> "SUPERVISOR"
-            else -> "TÉCNICO"
-        }
-
-        val vehiculo = usuario.placaVehiculo?.takeUnless { it.isBlank() }
-        if (vehiculo.isNullOrBlank()) {
-            headerBinding.textViewVehicle.isVisible = false
-        } else {
-            headerBinding.textViewVehicle.isVisible = true
-            headerBinding.textViewVehicle.text = getString(R.string.nav_header_vehicle_format, vehiculo)
-        }
-
-        Glide.with(this)
-            .load(usuario.fotoUrl)
-            .placeholder(R.drawable.default_profile_picture)
-            .error(R.drawable.default_profile_picture)
-            .into(headerBinding.imageViewProfile)
-    }
-
-    private fun updateAdminMenuVisibility(usuario: UserEntity) {
-        val rol = usuario.rol?.trim()?.lowercase()
-        adminRoleEligible = rol == "administrador" || rol == "supervisor"
-        applyAdminMenuVisibility()
-    }
-
-    private fun applyAdminMenuVisibility() {
-        if (!this::navView.isInitialized) return
-        navView.menu.findItem(R.id.nav_admin)?.isVisible = adminRoleEligible && adminPrivilegesEnabled
-    }
-
-    private fun displayValue(value: String?): String =
-        value?.takeIf { it.isNotBlank() } ?: getString(R.string.profile_summary_placeholder)
-
-    private fun openUserFragment() {
-        val navController = findNavController(R.id.nav_host_fragment_content_main)
-        if (navController.currentDestination?.id == R.id.nav_account) {
-            if (!isTablet) binding.drawerLayout.closeDrawer(GravityCompat.START)
-            return
-        }
-        navController.navigate(
-            R.id.nav_account,
-            null,
-            buildDrawerNavOptions(navController.graph.startDestinationId)
-        )
-        if (!isTablet) binding.drawerLayout.closeDrawer(GravityCompat.START)
-    }
-
-    private fun buildDrawerNavOptions(startDestinationId: Int): NavOptions =
+    private fun opcionesBase(): NavOptions.Builder =
         NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setRestoreState(true)
-            .setPopUpTo(startDestinationId, inclusive = false, saveState = true)
             .setEnterAnim(R.anim.nav_enter_anim)
             .setExitAnim(R.anim.nav_exit_anim)
             .setPopEnterAnim(R.anim.nav_enter_anim)
             .setPopExitAnim(R.anim.nav_exit_anim)
+
+    private fun opcionesDePestana(startDestinationId: Int): NavOptions =
+        opcionesBase()
+            .setPopUpTo(startDestinationId, inclusive = false)
             .build()
 
     override fun onSupportNavigateUp(): Boolean {
@@ -486,28 +366,12 @@ class ActivityMain : AppCompatActivity() {
         auth.removeAuthStateListener(authStateListener)
     }
 
-    private fun observeUserUpdates() {
-        val uid = auth.currentUser?.uid ?: return
-        lifecycleScope.launch(ErrorReporter.handler) {
-            repository.observarUsuario(uid).collect { usuario ->
-                if (usuario != null) {
-                    updateNavHeader(usuario)
-                    updateAdminMenuVisibility(usuario)
-                }
-            }
-        }
-    }
-
     private fun navigateToLogin() {
         if (isFinishing) return
         startActivity(Intent(this, LoginActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         })
         finish()
-    }
-
-    fun refreshNavHeader() {
-        lifecycleScope.launch(ErrorReporter.handler) { loadUserDataFromDatabase() }
     }
 
     private fun ensureTermsAccepted() {

@@ -1,51 +1,133 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    ESCALA TIPOGRÁFICA — TecniApp ICE
-
-    Se usa la tipografía POR DEFECTO del sistema (Roboto / Sans del
-    dispositivo). Estos estilos ya NO sustituyen la familia (antes forzaban
-    Montserrat); solo heredan las métricas de Material 3 y, en el caso de
-    Overline, añaden mayúsculas y tracking.
-
-    Se conservan como estilos con nombre porque el theme los referencia en
-    textAppearance*; así, si algún día se quiere volver a una fuente de marca,
-    basta con volver a añadir aquí los `fontFamily` en un solo archivo.
-
-    Estos estilos NO llevan color: el color lo pone el widget o el theme.
+    ESCALA TIPOGRÁFICA. Barlow: rótulo vial, legible al sol. Nada baja de 13sp.
+    Material fija su propia fuente en cada estilo, por eso se repite aquí.
+    Sin color: lo pone el widget o el tema.
     -->
 <resources>
 
     <!-- ===================== DISPLAY ===================== -->
-    <style name="TextAppearance.Tecni.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge" />
-    <style name="TextAppearance.Tecni.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium" />
-    <style name="TextAppearance.Tecni.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall" />
+    <style name="TextAppearance.Tecni.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
+        <item name="fontFamily">@font/barlow_cifras</item>
+        <item name="android:fontFamily">@font/barlow_cifras</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="fontFamily">@font/barlow_cifras</item>
+        <item name="android:fontFamily">@font/barlow_cifras</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.DisplaySmall" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">@font/barlow_cifras</item>
+        <item name="android:fontFamily">@font/barlow_cifras</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 
     <!-- ===================== HEADLINE ===================== -->
-    <style name="TextAppearance.Tecni.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge" />
-    <style name="TextAppearance.Tecni.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium" />
-    <style name="TextAppearance.Tecni.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall" />
+    <style name="TextAppearance.Tecni.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 
     <!-- ===================== TITLE ===================== -->
-    <style name="TextAppearance.Tecni.TitleLarge" parent="TextAppearance.Material3.TitleLarge" />
-    <style name="TextAppearance.Tecni.TitleMedium" parent="TextAppearance.Material3.TitleMedium" />
-    <style name="TextAppearance.Tecni.TitleSmall" parent="TextAppearance.Material3.TitleSmall" />
+    <style name="TextAppearance.Tecni.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 
     <!-- ===================== BODY ===================== -->
-    <style name="TextAppearance.Tecni.BodyLarge" parent="TextAppearance.Material3.BodyLarge" />
-    <style name="TextAppearance.Tecni.BodyMedium" parent="TextAppearance.Material3.BodyMedium" />
-    <style name="TextAppearance.Tecni.BodySmall" parent="TextAppearance.Material3.BodySmall" />
+    <style name="TextAppearance.Tecni.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">17sp</item>
+    </style>
+    <style name="TextAppearance.Tecni.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="TextAppearance.Tecni.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">14sp</item>
+    </style>
 
     <!-- ===================== LABEL ===================== -->
     <!-- labelLarge es el texto de los MaterialButton -->
-    <style name="TextAppearance.Tecni.LabelLarge" parent="TextAppearance.Material3.LabelLarge" />
-    <style name="TextAppearance.Tecni.LabelMedium" parent="TextAppearance.Material3.LabelMedium" />
-    <style name="TextAppearance.Tecni.LabelSmall" parent="TextAppearance.Material3.LabelSmall" />
-
-    <!-- ===================== OVERLINE ===================== -->
-    <!-- Encabezados de sección tipo "ALMACENAMIENTO" en Settings. -->
-    <style name="TextAppearance.Tecni.Overline" parent="TextAppearance.Material3.LabelSmall">
-        <item name="android:textAllCaps">true</item>
-        <item name="android:letterSpacing">0.08</item>
+    <style name="TextAppearance.Tecni.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="TextAppearance.Tecni.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="TextAppearance.Tecni.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="fontFamily">@font/barlow</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
+    <!-- ===================== OVERLINE ===================== -->
+    <!-- Encabezados de sección en Ajustes. -->
+
+    <!-- Título de la barra superior y cifras grandes -->
+    <style name="TextAppearance.Tecni.Pantalla" parent="TextAppearance.Tecni.HeadlineMedium" />
+
+    <style name="TextAppearance.Tecni.Navegacion" parent="TextAppearance.Tecni.LabelMedium">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- Cifras grandes: cantidades y contadores -->
+    <style name="TextAppearance.Tecni.Cantidad" parent="TextAppearance.Tecni.HeadlineMedium">
+        <item name="fontFamily">@font/barlow_cifras</item>
+        <item name="android:fontFamily">@font/barlow_cifras</item>
+        <item name="android:textSize">30sp</item>
+    </style>
 </resources>

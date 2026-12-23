@@ -10,12 +10,17 @@ import org.apache.poi.ss.usermodel.IndexedColors
 import org.apache.poi.ss.usermodel.Sheet
 import org.apache.poi.ss.usermodel.VerticalAlignment
 import org.apache.poi.ss.usermodel.Workbook
+import org.apache.poi.ss.util.CellRangeAddress
+import org.apache.poi.xssf.usermodel.XSSFCellStyle
+import org.apache.poi.xssf.usermodel.XSSFColor
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 
 object ExcelReportExporter {
 
     const val MIME_TYPE_XLSX =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    private val AZUL_ICE = byteArrayOf(0x00, 0x5D, 0xAA.toByte())
 
     enum class ExportStep {
         PREPARAR,
@@ -64,6 +69,15 @@ object ExcelReportExporter {
                 )
         }
 
+        // La hoja 0 es el resumen (etiqueta y valor); el resto son tablas con encabezado.
+        for (i in 1 until workbook.numberOfSheets) {
+            val sheet = workbook.getSheetAt(i)
+            val columnas = sheet.getRow(0)?.lastCellNum?.toInt() ?: continue
+            if (columnas <= 0) continue
+            sheet.createFreezePane(0, 1)
+            sheet.setAutoFilter(CellRangeAddress(0, sheet.lastRowNum, 0, columnas - 1))
+        }
+
         onProgress?.invoke(ExportStep.ESCRIBIR)
         return workbook
     }
@@ -74,7 +88,7 @@ object ExcelReportExporter {
         font.bold = true
         font.color = IndexedColors.WHITE.index
         style.setFont(font)
-        style.fillForegroundColor = IndexedColors.BLUE_GREY.index
+        (style as XSSFCellStyle).setFillForegroundColor(XSSFColor(AZUL_ICE, null))
         style.fillPattern = FillPatternType.SOLID_FOREGROUND
         style.alignment = HorizontalAlignment.CENTER
         style.verticalAlignment = VerticalAlignment.CENTER

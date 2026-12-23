@@ -24,7 +24,6 @@ object UpdateNotifications {
 
     const val NOTIF_ID_READY = 3001
     const val NOTIF_ID_PERMISSION = 3002
-    const val NOTIF_ID_FAILED = 3003
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

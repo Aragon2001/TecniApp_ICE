@@ -7,9 +7,6 @@ import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.ArrayAdapter
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.isVisible
@@ -44,7 +41,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -630,7 +626,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     /**
-     * Botón manual "Actualizar catálogo de medidores" (AUDITORIA.md §A12 / Fase 3). Fuerza la
+     * Botón manual "Actualizar catálogo de medidores". Fuerza la
      * re-descarga completa del catálogo de medidores de la subregión del técnico, saltándose la
      * compuerta `_meta`. Es una acción de respaldo: normalmente el sync automático ya re-baja los
      * medidores cuando cambian, así que solo hace falta si Room quedó incompleto o para soporte.

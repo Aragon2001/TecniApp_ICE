@@ -44,7 +44,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/dateFilterButton"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        style="@style/Tecni.Button.Secondary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Fecha" />
@@ -59,21 +59,21 @@
                             android:id="@+id/circuitoChip"
                             android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Tecni.Chip"
                             android:text="Circuito" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/agenciaChip"
                             android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Tecni.Chip"
                             android:text="Agencia" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/moduloChip"
                             android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                            style="@style/Widget.Material3.Chip.Filter"
+                            style="@style/Tecni.Chip"
                             android:text="Módulo" />
                     </com.google.android.material.chip.ChipGroup>
                 </LinearLayout>
@@ -89,21 +89,21 @@
                         android:id="@+id/segmentedPersona"
                         android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                        style="@style/Widget.Material3.Button.ElevatedButton.Icon"
+                        style="@style/Tecni.Button.Segmento"
                         android:text="Persona" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/segmentedCuadrilla"
                         android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                        style="@style/Widget.Material3.Button.ElevatedButton.Icon"
+                        style="@style/Tecni.Button.Segmento"
                         android:text="Cuadrilla" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/segmentedTodas"
                         android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                        style="@style/Widget.Material3.Button.ElevatedButton.Icon"
+                        style="@style/Tecni.Button.Segmento"
                         android:text="Todas" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -135,7 +135,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="HH" />
+                                android:text="Horas" />
 
                             <TextView
                                 android:id="@+id/resumenHoras"
@@ -154,7 +154,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="ActivityGroups" />
+                                android:text="Grupos de trabajo" />
 
                             <TextView
                                 android:id="@+id/resumenGroups"
@@ -173,7 +173,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="% Confirmados" />
+                                android:text="Confirmados" />
 
                             <TextView
                                 android:id="@+id/resumenConfirmados"
@@ -208,7 +208,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Activity Groups"
+                        android:text="Grupos de trabajo"
                         android:textStyle="bold" />
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -243,7 +243,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:padding="16dp"
-                        android:text="Estás en modo offline." />
+                        android:text="Sin conexión: se muestran los datos guardados." />
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
@@ -257,7 +257,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:padding="16dp"
-                        android:text="Ocurrió un error al cargar." />
+                        android:text="No se pudieron cargar las planillas. Desliza hacia abajo para reintentar." />
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
@@ -267,7 +267,8 @@
         android:id="@+id/generatePdfButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
         android:layout_margin="16dp"
         android:text="Generar PDF"
-        app:layout_anchorGravity="bottom|end" />
+        app:icon="@drawable/ic_pdf" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

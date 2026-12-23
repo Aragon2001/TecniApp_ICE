@@ -29,7 +29,7 @@ import kotlinx.coroutines.tasks.await
 import java.util.Locale
 import com.google.firebase.functions.FirebaseFunctions
 
-// FIX: ahora hereda de BaseRegistroFragment para acceder a animateProgress()
+// ahora hereda de BaseRegistroFragment para acceder a animateProgress()
 // e isFragmentAlive() sin duplicar código.
 class Paso1Fragment : BaseRegistroFragment() {
 
@@ -98,7 +98,7 @@ class Paso1Fragment : BaseRegistroFragment() {
         return view
     }
 
-    // FIX: animación de barra de progreso al entrar al fragmento
+    // animación de barra de progreso al entrar al fragmento
     override fun onResume() {
         super.onResume()
         _progressBar?.let { animateProgress(it, 25) }

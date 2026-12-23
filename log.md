@@ -1242,3 +1242,15 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - ⚠️ Requiere `POST_NOTIFICATIONS` concedido; si el usuario lo negó, la notificación de instalación
   no aparece (limitación inherente al no poder lanzar `Activity` desde background).
 - 💡 Cero-toques real → evaluar Play Store (Managed Google Play) o Device Owner/MDM para la flota.
+
+---
+
+## 2026-12-23 — Rediseño v1.3.0 — ✅
+
+- Sistema visual nuevo (colores, letra Barlow, iconos, componentes) en todos los layouts, de día y de noche.
+- Navegación inferior de 5 destinos, pantalla "Más", riel lateral y Averías en dos paneles.
+- Inicio muestra el siguiente caso; la tarjeta de avería se resume y el detalle lleva línea de progreso.
+- Verificado en emulador: apertura de pantallas, día, noche y horizontal. Sin probar: sesión real y teléfonos físicos.
+- Cloud Functions: primer despliegue rechazado por facturación; activada después y desplegadas 9 funciones con topes de instancias y memoria. ✅
+- Modales, hojas, registro e inventario rehechos; PDF de avería compacto, con salto de página correcto a partir de la quinta foto y fotos reducidas al abrirlas. ✅
+- Limpieza: recursos, clases, dependencias y comentarios sin uso eliminados. El módulo Planillas se conserva (1.4.0). ✅

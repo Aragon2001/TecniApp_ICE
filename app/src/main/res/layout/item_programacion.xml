@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     app:cardBackgroundColor="@color/glass_light"
-    app:cardElevation="2dp">
+    app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -26,16 +26,16 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textStyle="bold"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:maxLines="2"
                 android:ellipsize="end" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipEstado"
-                style="@style/Widget.Material3.Chip.Assist"
+                style="@style/Tecni.Chip.Status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <!-- Localización -->
@@ -44,14 +44,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <!-- Vehículo -->
         <TextView
             android:id="@+id/tvVehiculo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12sp"
+            android:textSize="14sp"
             android:alpha="0.7" />
 
         <!-- Fecha -->
@@ -59,7 +59,7 @@
             android:id="@+id/tvFecha"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="12sp"
+            android:textSize="14sp"
             android:alpha="0.6" />
 
         <!-- Íconos indicadores -->

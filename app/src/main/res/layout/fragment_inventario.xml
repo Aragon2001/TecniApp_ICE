@@ -29,7 +29,7 @@
                     android:padding="16dp">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.TitleMedium"
+                        style="@style/TextAppearance.Tecni.TitleMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:drawableStart="@drawable/ic_summary_material"
@@ -38,7 +38,7 @@
                         android:textStyle="bold" />
 
                     <TextView
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
@@ -53,7 +53,7 @@
 
                         <com.google.android.material.textfield.MaterialAutoCompleteTextView
                             android:id="@+id/spVehiculos"
-                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                            style="@style/Tecni.TextInput.Menu"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -79,7 +79,7 @@
                 android:padding="16dp">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.TitleMedium"
+                    style="@style/TextAppearance.Tecni.TitleMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:drawableStart="@drawable/ic_menu_inventario"
@@ -98,7 +98,7 @@
 
                 <TextView
                     android:id="@+id/tvInventarioVacio"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -150,7 +150,7 @@
                     android:paddingBottom="7dp"
                     android:text="@string/inventario_importar_csv"
                     android:textColor="@color/on_dark"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -182,7 +182,7 @@
                     android:paddingBottom="7dp"
                     android:text="@string/inventario_importar_pdf"
                     android:textColor="@color/on_dark"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -206,7 +206,7 @@
             android:src="@drawable/ic_add"
             app:backgroundTint="@color/admin_header_end"
             app:fabSize="normal"
-            app:tint="@color/white" />
+            app:tint="@color/on_primary" />
     </LinearLayout>
 
 </FrameLayout>

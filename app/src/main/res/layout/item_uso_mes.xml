@@ -18,7 +18,7 @@
             android:id="@+id/tvMes"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+            android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
             android:textStyle="bold"
             tools:text="MAR" />
 
@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+            android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
             tools:text="240 km" />
     </LinearLayout>
 

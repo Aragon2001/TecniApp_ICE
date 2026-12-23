@@ -21,7 +21,6 @@ import com.Arasoftsolutions.tecniapp_ice.ui.planillas.viewmodel.PlanillasViewMod
 import com.google.android.material.datepicker.MaterialDatePicker
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 
 class PlanillasHomeFragment : Fragment() {

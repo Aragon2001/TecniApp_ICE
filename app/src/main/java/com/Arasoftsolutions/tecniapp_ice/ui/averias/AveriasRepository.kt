@@ -29,7 +29,6 @@ import java.util.Locale
 
 class AveriasRepository(private val db: AppDatabase) {
 
-
     private val dao get() = db.averiaDao()
     private val vehiculoDao get() = db.vehiculoDao()
     private val medidorDao get() = db.medidorDao()
@@ -38,7 +37,6 @@ class AveriasRepository(private val db: AppDatabase) {
         .getInstance("https://tecniapp-ice-averias.firebaseio.com/")
         .reference
         .child("averias")
-
 
     private val usersRef = FirebaseDatabase
         .getInstance("https://tecniapp-ice-user.firebaseio.com/")
@@ -81,16 +79,6 @@ class AveriasRepository(private val db: AppDatabase) {
         val role: ScopedRole,
         val primary: QueryDescriptor?,
         val fallback: QueryDescriptor?
-    )
-
-    private enum class ScopedSource {
-        PRIMARY,
-        FALLBACK
-    }
-
-    private data class MergeCandidate(
-        val entity: AveriaEntity,
-        val source: ScopedSource
     )
 
     private val operativeStates = setOf("Pendiente", "Asignada", "En atención")
@@ -175,7 +163,7 @@ class AveriasRepository(private val db: AppDatabase) {
                 medidorPueblo = preferMeaningful(canonical.medidorPueblo, existing.medidorPueblo),
                 medidorMetros = preferMeaningful(canonical.medidorMetros, existing.medidorMetros),
                 medidorPoste = preferMeaningful(canonical.medidorPoste, existing.medidorPoste),
-                // ✅ FIX label "Resuelta (CLOR)": el push de avería_resuelta trae
+                // FIX label "Resuelta (CLOR)": el push de avería_resuelta trae
                 // estadoClor=RESUELTA, pero antes NO se persistía aquí → el chip perdía
                 // el "(CLOR)" de forma permanente (el delta de sync no lo sanaba porque
                 // el lastUpdated del caso queda bajo el watermark móvil).
@@ -229,7 +217,6 @@ class AveriasRepository(private val db: AppDatabase) {
             .replace(Regex("^_+|_+$"), "")
     }
 
-
     private fun mergeRemoteString(remote: String?, local: String?): String? {
         val trimmed = remote?.trim()
         return when {
@@ -266,7 +253,6 @@ class AveriasRepository(private val db: AppDatabase) {
         return false
     }
 
-
     // Regiones canónicas
     private val REGION_CANON = mapOf(
         "huetar atlantica" to "Huetar Atlántica",
@@ -274,7 +260,7 @@ class AveriasRepository(private val db: AppDatabase) {
         "atlantica" to "Huetar Atlántica",
         "atlantico" to "Huetar Atlántica",
         "caribe" to "Huetar Atlántica",
-        // ✅ "HUETAR" solo puede venir del perfil de usuario como alias truncado
+        // "HUETAR" solo puede venir del perfil de usuario como alias truncado
         // Lo mapeamos a Atlántica porque es la región más común con ese prefijo en ICE
         // Si el usuario es de Norte, su perfil tendrá "HUETAR NORTE" o "NORTE"
         "huetar" to "Huetar Atlántica",
@@ -355,7 +341,7 @@ class AveriasRepository(private val db: AppDatabase) {
     // Estado + utilitarios
     // ---------------------------------------------------------------------------------------------
     /**
-     * ✅ Devuelve true si este remote vale la pena procesarlo.
+     * Devuelve true si este remote vale la pena procesarlo.
      * Regla: si CLOR ya cerró (RESUELTA), SIEMPRE procesamos para bloquear UI y reflejar verdad.
      * Si no, procesamos si el estado de app es Pendiente/Resuelta (tu regla base).
      */
@@ -370,7 +356,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * ✅ Helpers para "preferir" campos CLOR: si viene remoto con valor, lo usamos;
+     * Helpers para "preferir" campos CLOR: si viene remoto con valor, lo usamos;
      * si viene vacío/no registra, dejamos el existente.
      */
     private fun preferMeaningfulClor(remote: String?, existing: String?): String? {
@@ -389,12 +375,11 @@ class AveriasRepository(private val db: AppDatabase) {
             v.contains("resuel") -> "Resuelta"
             v.contains("en at") || v.contains("atenci") -> "En atención"
             v.contains("asign") -> "Asignada"
-            v.contains("pendien") -> "Pendiente"   // ✅ FIX: acepta PENDIENTE / pendiente
+            v.contains("pendien") -> "Pendiente"   // FIX: acepta PENDIENTE / pendiente
             v.contains("nuevo") -> "Pendiente"
-            else -> "Pendiente" // ✅ opcional: yo lo dejaría así para no inventar estados raros
+            else -> "Pendiente" // opcional: yo lo dejaría así para no inventar estados raros
         }
     }
-
 
     private fun isClorResuelta(estadoClor: String?): Boolean =
         estadoClor?.trim()?.equals("RESUELTA", ignoreCase = true) == true
@@ -428,22 +413,12 @@ class AveriasRepository(private val db: AppDatabase) {
     private fun shouldCreateNewCase(estado: String?): Boolean =
         normalizeEstadoLabel(estado) in setOf("Pendiente", "Asignada", "En atención", "Resuelta")
 
-
-
     // ---------------------------------------------------------------------------------------------
     // Fechas, filtros
     // ---------------------------------------------------------------------------------------------
 
-    private val datePatterns = listOf(
-        "yyyy-MM-dd'T'HH:mm",
-        "yyyy-MM-dd HH:mm:ss"
-    )
-
-
-
-
     // ---------------------------------------------------------------------------------------------
-    // ✅ FIX: Safe parsing Firebase (String -> Double)
+    // FIX: Safe parsing Firebase (String -> Double)
     // ---------------------------------------------------------------------------------------------
 
     private fun Any?.asDoubleOrNull(): Double? = when (this) {
@@ -481,7 +456,7 @@ class AveriasRepository(private val db: AppDatabase) {
         return AveriaEntity(
             caseId = caseId,
             region = map["region"].asStringOrNull(),
-            provincia = map["provincia"].asIntOrNull(), // ✅ ERA String, debe ser Int?
+            provincia = map["provincia"].asIntOrNull(), // ERA String, debe ser Int?
             agencia = map["agencia"].asStringOrNull(),
             nombreAgencia = map["nombreAgencia"].asStringOrNull(),
             nise = map["nise"].asStringOrNull(),
@@ -503,7 +478,7 @@ class AveriasRepository(private val db: AppDatabase) {
             kilometrajeInicio = map["kilometrajeInicio"].asDoubleOrNull(),
             kilometrajeLlegada = map["kilometrajeLlegada"].asDoubleOrNull(),
             kilometrajeFinal = map["kilometrajeFinal"].asDoubleOrNull(),
-            agenciaTag = map["agenciaTag"].asStringOrNull() ?: "", // ✅ ERA nullable, aquí no puede
+            agenciaTag = map["agenciaTag"].asStringOrNull() ?: "", // ERA nullable, aquí no puede
             vehiculoAsignado = map["vehiculoAsignado"].asStringOrNull(),
             tecnicoAsignadoUid = map["tecnicoAsignadoUid"].asStringOrNull(),
             tecnicoAsignadoNombre = map["tecnicoAsignadoNombre"].asStringOrNull(),
@@ -528,7 +503,6 @@ class AveriasRepository(private val db: AppDatabase) {
             isSynced = true,
             lastUpdated = map["lastUpdated"].asLongOrNull() ?: 0L
         )
-
     }
 
     private suspend fun resolveSyncScope(forceRefresh: Boolean = false): SyncScope {
@@ -642,7 +616,7 @@ class AveriasRepository(private val db: AppDatabase) {
         if (canonical.isBlank()) return emptyList()
         val variants = mutableSetOf<String>()
 
-        // ✅ Expandir alias cortos/truncados que pueden venir del perfil del usuario
+        // Expandir alias cortos/truncados que pueden venir del perfil del usuario
         // El campo 'region' en Room puede estar guardado como "HUETAR", "HUETAR ATLANTICA",
         // "Huetar Norte", etc. Expandimos a todos los valores posibles que Firebase puede tener.
         val expansions = when {
@@ -693,51 +667,6 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * Deduplica averías por caseId.
-     *
-     * Regla de conflicto:
-     * 1) Gana mayor lastUpdated.
-     * 2) Si lastUpdated empata, gana PRIMARY sobre FALLBACK.
-     */
-    private fun mergeByCaseId(
-        primary: List<AveriaEntity>,
-        fallback: List<AveriaEntity>
-    ): List<AveriaEntity> {
-        val merged = LinkedHashMap<String, MergeCandidate>()
-
-        primary.forEach { entity ->
-            val key = entity.caseId.trim()
-            if (key.isNotEmpty()) {
-                merged[key] = MergeCandidate(entity = entity, source = ScopedSource.PRIMARY)
-            }
-        }
-
-        fallback.forEach { entity ->
-            val key = entity.caseId.trim()
-            if (key.isEmpty()) return@forEach
-            val existing = merged[key]
-            if (existing == null) {
-                merged[key] = MergeCandidate(entity = entity, source = ScopedSource.FALLBACK)
-                return@forEach
-            }
-
-            val existingUpdated = existing.entity.lastUpdated
-            val incomingUpdated = entity.lastUpdated
-            val shouldReplace = when {
-                incomingUpdated > existingUpdated -> true
-                incomingUpdated < existingUpdated -> false
-                else -> existing.source != ScopedSource.PRIMARY
-            }
-
-            if (shouldReplace) {
-                merged[key] = MergeCandidate(entity = entity, source = ScopedSource.FALLBACK)
-            }
-        }
-
-        return merged.values.map { it.entity }
-    }
-
-    /**
      * Solo en este teléfono. La dirección se deduce de las coordenadas, así que cada uno la calcula;
      * subirla renovaba `lastUpdated` y hacía que todos los demás volvieran a bajar la avería.
      */
@@ -747,7 +676,6 @@ class AveriasRepository(private val db: AppDatabase) {
             if (shouldReplaceAddress(actual.direccion, direccion)) dao.actualizarDireccion(caseId, direccion)
         }
     }
-
 
     // ---------------------------------------------------------------------------------------------
     // Acciones y sync con Firebase
@@ -795,12 +723,6 @@ class AveriasRepository(private val db: AppDatabase) {
         dao.marcarAnulada(caseId, lastUpdated = now)
         syncSingle(caseId)
     }
-
-    suspend fun eliminarAveria(caseId: String) = withContext(Dispatchers.IO) {
-        firebaseRef.child(caseId).removeValue().awaitRtdb()
-        dao.eliminarPorCaseId(caseId)
-    }
-
 
     private fun mergeTecnicosAtendieron(
         existentes: List<TecnicoAtencion>,
@@ -855,7 +777,6 @@ class AveriasRepository(private val db: AppDatabase) {
                 tecnico.nombre.trim().isNotEmpty() || !tecnico.cedula.isNullOrBlank() || !tecnico.uid.isNullOrBlank()
             }
     }
-
 
     private fun ensurePrincipalInTecnicos(
         tecnicos: List<TecnicoAtencion>,
@@ -1139,7 +1060,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * ✅ Subida App → Firebase sin borrar campos CLOR.
+     * Subida App → Firebase sin borrar campos CLOR.
      * IMPORTANTE: usar updateChildren (NO setValue) para no reventar estadoClor/obsClor/causaClor.
      */
     private suspend fun pushToFirebase(entity: AveriaEntity) {
@@ -1148,8 +1069,6 @@ class AveriasRepository(private val db: AppDatabase) {
         val payload = entity.toFirebaseAppPayload() + ("lastUpdated" to ServerValue.TIMESTAMP)
         firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS)
     }
-
-
 
     private fun AveriaEntity.toFirebaseAppPayload(): Map<String, Any?> = hashMapOf(
         "caseId" to caseId,
@@ -1274,7 +1193,7 @@ class AveriasRepository(private val db: AppDatabase) {
     )
 
     /**
-     * Descarga INCREMENTAL de averías (fix de consumo de bandwidth — ver log.md §D1).
+     * Descarga INCREMENTAL de averías.
      * En vez de re-bajar toda la región en cada sync (cada 15 min + tras cada escritura),
      * pide solo los registros con lastUpdated >= (watermark - ventana), usando el índice
      * 'lastUpdated' que ya existe en las reglas. RTDB no deja filtrar por 'region' y
@@ -1333,7 +1252,7 @@ class AveriasRepository(private val db: AppDatabase) {
                     return@withContext PullResult(emptyList(), hadLocalData)
                 }
 
-                // ✅ FIX 1: Intentar múltiples variantes del valor de región para tolerar
+                // FIX 1: Intentar múltiples variantes del valor de región para tolerar
                 // diferencias de tildes/mayúsculas entre lo que Firebase guarda y lo canónico.
                 val regionVariants = buildRegionVariants(primary.value)
                 Log.i(
@@ -1341,7 +1260,7 @@ class AveriasRepository(private val db: AppDatabase) {
                     "[SCOPED_EXECUTION] stage=primary role=${plan.role} field=${primary.field} variants=$regionVariants"
                 )
 
-                // 🚀 Sync incremental (log.md §D1): si ya hay averías locales, solo se descargan
+                // Sync incremental: si ya hay averías locales, solo se descargan
                 // los cambios desde la última sync (índice 'lastUpdated') en vez de re-bajar toda
                 // la región cada 15 min. La rama 'else' (seed) mantiene intacta la carga completa
                 // acotada por región para la primera vez (Room vacío).
@@ -1379,7 +1298,7 @@ class AveriasRepository(private val db: AppDatabase) {
                 if (shouldRunFallback(primaryChildren.size)) {
                     val fallback = plan.fallback
                     val fallbackReason = if (fallback == null) "region_variants_zero" else "primary_zero"
-                    // A16.2: señal contable y fácil de filtrar para medir cuántas veces al día
+                    // señal contable y fácil de filtrar para medir cuántas veces al día
                     // la sync cae al fallback de región completa en vez de resolverse con la
                     // consulta acotada por agenciaTag propio. Fuente de descarga adicional no
                     // cuantificada — hay que dimensionarla antes de dar A16 por cerrado.
@@ -1397,7 +1316,7 @@ class AveriasRepository(private val db: AppDatabase) {
                                 "uid_present=$uidPresent primary_count=${primaryChildren.size} " +
                                 "HINT: verifica que el campo 'region' en Firebase coincida con alguna variante de '${scope.region}'"
                     )
-                    // ✅ No usamos fallback por agenciaTag: eso limitaría la descarga a una sola
+                    // No usamos fallback por agenciaTag: eso limitaría la descarga a una sola
                     // agencia en vez de toda la región. Si todas las variantes de región
                     // devuelven 0, significa que el valor de 'region' en Firebase no coincide
                     // con ninguna variante conocida — revisar los logs para diagnosticar.
@@ -1474,7 +1393,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * A16.2: consulta acotada por agenciaTag (una sola agencia) y hace merge a Room.
+     * consulta acotada por agenciaTag (una sola agencia) y hace merge a Room.
      * Reutiliza el mismo merge que la sync por región. Solo descarga las averías de esa
      * agencia (naturalmente escopeado), no la región completa ni el feed nacional.
      */
@@ -1486,7 +1405,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * A16.2: refresca en cada ciclo del worker las agencias EXTRA de preferencias.
+     * refresca en cada ciclo del worker las agencias EXTRA de preferencias.
      * Omite la agencia base del perfil (ya la trae la región) y evita repetir tags.
      */
     private suspend fun pullExtraAgencies(
@@ -1514,7 +1433,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * A16.2: sync inmediata de UNA agencia recién agregada a preferencias (sin esperar el
+     * sync inmediata de UNA agencia recién agregada a preferencias (sin esperar el
      * ciclo de 15 min de AveriasSyncWorker). Omite la agencia base del perfil para no
      * duplicar la descarga que ya hace la sync por región.
      */
@@ -1540,7 +1459,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * A16.2: al desactivar una agencia EXTRA de preferencias, purga de Room sus averías
+     * al desactivar una agencia EXTRA de preferencias, purga de Room sus averías
      * (ya sincronizadas). Nunca purga la agencia base del perfil. Devuelve cuántas borró.
      */
     suspend fun purgeAgency(agencyName: String): Int = withContext(Dispatchers.IO) {
@@ -1559,7 +1478,7 @@ class AveriasRepository(private val db: AppDatabase) {
 
     /**
      * Merge de una lista de snapshots de averías a Room, reutilizado por la sync por
-     * región (pullFromFirebaseOnce) y por la sync por agencia (A16.2). Devuelve las
+     * región (pullFromFirebaseOnce) y por la sync por agencia. Devuelve las
      * averías nuevas creadas (para notificación).
      */
     private suspend fun mergeChildrenIntoRoom(children: List<DataSnapshot>): List<AveriaEntity> {
@@ -1590,7 +1509,7 @@ class AveriasRepository(private val db: AppDatabase) {
                     }
 
                     existing.isSynced && remote.lastUpdated >= existing.lastUpdated -> {
-                        // ✅ Estado app se decide con tu lógica (pickEstadoPreferAdvanced)
+                        // Estado app se decide con tu lógica (pickEstadoPreferAdvanced)
                         val estadoElegido = pickEstadoPreferAdvanced(existing.estado, remote.estado, remote.estadoClor)
                         val idEstadoElegido = idEstadoFromLabel(estadoElegido)
                         val bloquearPromocionAClorResuelta =
@@ -1616,7 +1535,7 @@ class AveriasRepository(private val db: AppDatabase) {
                             horaLlegadaMillis = existing.horaLlegadaMillis,
 
                             // ==========================================================
-                            // ✅ APP/TÉCNICO: usar remoto si está más nuevo (sin borrar datos útiles)
+                            // APP/TÉCNICO: usar remoto si está más nuevo (sin borrar datos útiles)
                             // ==========================================================
                             estado = estadoElegido,
                             idEstadoAve = idEstadoElegido,
@@ -1650,7 +1569,7 @@ class AveriasRepository(private val db: AppDatabase) {
                             agenciaTag = remote.agenciaTag,
 
                             // ==========================================================
-                            // ✅ CLOR separado (estos sí deben actualizarse desde remote)
+                            // CLOR separado (estos sí deben actualizarse desde remote)
                             // ==========================================================
                             estadoClor = if (bloquearPromocionAClorResuelta) {
                                 existing.estadoClor
@@ -1675,7 +1594,6 @@ class AveriasRepository(private val db: AppDatabase) {
                             isSynced = true
                         )
                     }
-
                 }
         }
         // Reescribir filas idénticas despertaba a todas las pantallas que observan averías.
@@ -1686,8 +1604,7 @@ class AveriasRepository(private val db: AppDatabase) {
 
     private companion object {
         private const val TAG = "AveriasRepo"
-        private const val FALLBACK_GLOBAL_LIMIT = 300
-        private const val DELTA_OVERLAP_MS = 5 * 60_000L  // 5 min de solape para robustez (log.md §D1)
+        private const val DELTA_OVERLAP_MS = 5 * 60_000L  // 5 min de solape para robustez
         private const val SYNC_SCOPE_CACHE_MS = 60_000L
         private const val PUSH_TIMEOUT_MS = 8_000L
         private const val MIN_FILAS_REGION_DESCARGADA = 20

@@ -306,19 +306,6 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun limpiarResultado() {
-        _uiState.update {
-            it.copy(
-                medidor = null,
-                notFoundNumero = null,
-                showManualForm = false,
-                showNotFoundDialog = false,
-                showCloudLookupDialog = false,
-                cloudLookupNumero = null
-            )
-        }
-    }
-
     fun obtenerMedidorActual(): MedidorEntity? = _uiState.value.medidor
 
     suspend fun obtenerDescripcionPueblo(codigo: String?): String? {

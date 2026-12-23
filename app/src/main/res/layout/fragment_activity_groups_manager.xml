@@ -20,7 +20,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/dateFilterButton"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Tecni.Button.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Fecha" />
@@ -32,17 +32,23 @@
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/circuitoChip"
-                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Tecni.Chip"
                 android:text="Circuito" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/agenciaChip"
-                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Tecni.Chip"
                 android:text="Agencia" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/moduloChip"
-                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Tecni.Chip"
                 android:text="Módulo" />
         </com.google.android.material.chip.ChipGroup>
 

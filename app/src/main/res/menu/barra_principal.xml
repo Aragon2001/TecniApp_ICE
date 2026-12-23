@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_menu_home"
+        android:title="@string/menu_home" />
+    <item
+        android:id="@+id/nav_averias"
+        android:icon="@drawable/ic_menu_averias"
+        android:title="@string/menu_averias" />
+    <item
+        android:id="@+id/averiasMapFragment"
+        android:icon="@drawable/map_24px"
+        android:title="@string/menu_mapa" />
+    <item
+        android:id="@+id/nav_mi_vehiculo"
+        android:icon="@drawable/ic_car"
+        android:title="@string/menu_vehiculo_corto" />
+    <item
+        android:id="@+id/nav_mas"
+        android:icon="@drawable/ic_menu_mas"
+        android:title="@string/menu_mas" />
+</menu>

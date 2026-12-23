@@ -277,22 +277,6 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun seleccionarVehiculoPorId(id: Int?) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            if (id == null) {
-                _vehiculoSeleccionado.value = null
-                return@launch
-            }
-            val vehiculo = repository.obtenerVehiculoPorId(id)
-            if (vehiculo == null) {
-                _vehiculoSeleccionado.value = null
-                _eventos.emit(AdminEvent.Error(texto(R.string.admin_vehiculo_no_encontrado)))
-            } else {
-                _vehiculoSeleccionado.value = vehiculo
-            }
-        }
-    }
-
     fun seleccionarVehiculoPorPlaca(placa: Long?) {
         viewModelScope.launch(ErrorReporter.handler) {
             if (placa == null) {

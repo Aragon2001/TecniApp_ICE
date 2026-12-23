@@ -26,21 +26,15 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 app:cardBackgroundColor="?attr/colorPrimaryContainer"
-                app:cardCornerRadius="28dp"
+                app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
-
-                    <!-- Franja amarilla ICE en la parte superior -->
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="5dp"
-                        android:background="@color/secondary_container" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -57,7 +51,7 @@
                             android:layout_height="72dp"
                             app:cardBackgroundColor="?attr/colorPrimary"
                             app:cardCornerRadius="36dp"
-                            app:cardElevation="4dp">
+                            app:cardElevation="0dp">
 
                             <ImageView
                                 android:layout_width="38dp"
@@ -77,16 +71,7 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.Material3.LabelMedium"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:letterSpacing="0.12"
-                                android:text="ICE · CAMPO"
-                                android:textColor="?attr/colorPrimary"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                style="@style/TextAppearance.Material3.TitleLarge"
+                                style="@style/TextAppearance.Tecni.TitleLarge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -95,7 +80,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
-                                style="@style/TextAppearance.Material3.BodySmall"
+                                style="@style/TextAppearance.Tecni.BodySmall"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
@@ -127,10 +112,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="2dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -139,7 +124,7 @@
                     android:padding="20dp">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelLarge"
+                        style="@style/TextAppearance.Tecni.LabelLarge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Número de medidor"
@@ -186,21 +171,15 @@
                 android:layout_marginTop="16dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="3dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
-
-                    <!-- Franja verde "Encontrado" al tope -->
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="4dp"
-                        android:background="@color/tertiary_container" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -239,17 +218,16 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:letterSpacing="0.1"
                                     android:text="@string/medidor_result_title"
-                                    android:textAllCaps="true"
+                                    android:textAllCaps="false"
                                     android:textColor="?attr/colorOnSurfaceVariant" />
 
                                 <TextView
                                     android:id="@+id/chipNumero"
-                                    style="@style/TextAppearance.Material3.HeadlineSmall"
+                                    style="@style/TextAppearance.Tecni.HeadlineSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -262,7 +240,7 @@
                         <!-- Badge de subregión -->
                         <TextView
                             android:id="@+id/valueSubregionHeader"
-                            style="@style/TextAppearance.Material3.LabelMedium"
+                            style="@style/TextAppearance.Tecni.LabelMedium"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
@@ -309,7 +287,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_cliente_label"
@@ -317,7 +295,7 @@
 
                                 <TextView
                                     android:id="@+id/chipCliente"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -363,7 +341,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_localizacion_label"
@@ -371,7 +349,7 @@
 
                                 <TextView
                                     android:id="@+id/chipLocalizacion"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -418,7 +396,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_calle_label"
@@ -426,7 +404,7 @@
 
                                 <TextView
                                     android:id="@+id/chipCalle"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -472,7 +450,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_poste_label"
@@ -480,7 +458,7 @@
 
                                 <TextView
                                     android:id="@+id/chipPoste"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -526,7 +504,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_metros_label"
@@ -534,7 +512,7 @@
 
                                 <TextView
                                     android:id="@+id/chipMetros"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -568,7 +546,7 @@
                                     android:layout_height="20dp"
                                     android:layout_gravity="center"
                                     android:importantForAccessibility="no"
-                                    android:src="@drawable/ic_map_placeholder"
+                                    android:src="@drawable/mapa_vacio"
                                     app:tint="?attr/colorPrimary" />
                             </FrameLayout>
 
@@ -580,7 +558,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.LabelSmall"
+                                    style="@style/TextAppearance.Tecni.LabelSmall"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/medidor_pueblo_label"
@@ -588,7 +566,7 @@
 
                                 <TextView
                                     android:id="@+id/chipPueblo"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    style="@style/TextAppearance.Tecni.BodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -614,7 +592,7 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCopiarInline"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                style="@style/Tecni.Button.Secondary"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -649,10 +627,10 @@
                 android:layout_marginTop="16dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="?attr/colorSurface"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="2dp"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
                 app:strokeColor="?attr/colorError"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -678,7 +656,7 @@
 
                     <TextView
                         android:id="@+id/textNoEncontradoTitle"
-                        style="@style/TextAppearance.Material3.TitleMedium"
+                        style="@style/TextAppearance.Tecni.TitleMedium"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
@@ -689,7 +667,7 @@
 
                     <TextView
                         android:id="@+id/textNoEncontradoDescription"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"

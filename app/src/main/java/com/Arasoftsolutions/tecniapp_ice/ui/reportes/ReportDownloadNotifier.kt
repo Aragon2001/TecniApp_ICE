@@ -86,16 +86,6 @@ object ReportDownloadNotifier {
         return runCatching { FileProvider.getUriForFile(context, authority, parent) }.getOrNull()
     }
 
-    fun buildLocationUriForDocument(context: Context, documentUri: Uri): Uri? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        val authority = documentUri.authority ?: return null
-        val resolver = context.contentResolver
-        val path = runCatching { DocumentsContract.findDocumentPath(resolver, documentUri) }
-            .getOrNull() ?: return null
-        val parentId = path.path.dropLast(1).lastOrNull() ?: return null
-        return DocumentsContract.buildDocumentUri(authority, parentId)
-    }
-
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return

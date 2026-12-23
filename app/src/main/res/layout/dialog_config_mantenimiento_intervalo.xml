@@ -35,7 +35,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/mi_vehiculo_config_intervalo_titulo_label"
-                android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                 android:textStyle="bold" />
 
             <TextView
@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="@string/mi_vehiculo_config_tipo_default"
-                android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                 android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
     </LinearLayout>
@@ -61,13 +61,12 @@
             android:padding="16dp">
 
             <TextView
-                style="@style/TextAppearance.Material3.LabelMedium"
+                style="@style/TextAppearance.Tecni.LabelMedium"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
-                android:text="INTERVALOS"
-                android:textAllCaps="true"
-                android:letterSpacing="0.05"
+                android:text="Intervalos"
+                android:textAllCaps="false"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
             <com.google.android.material.textfield.TextInputLayout

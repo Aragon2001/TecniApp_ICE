@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import android.content.res.ColorStateList
+import androidx.core.content.ContextCompat
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
@@ -53,18 +55,18 @@ class ProgramacionAdapter(
             }
             b.chipEstado.text = estadoLabel
 
-            val colorRes = when (item.estado) {
-                ProgramacionRepository.ESTADO_PENDIENTE -> R.color.warning_yellow
-                ProgramacionRepository.ESTADO_EN_ATENCION -> R.color.status_in_progress
-                ProgramacionRepository.ESTADO_ATENDIDA -> R.color.success_500
-                ProgramacionRepository.ESTADO_REABIERTA -> R.color.warning_yellow
-                ProgramacionRepository.ESTADO_CANCELADA -> R.color.danger_red
-                ProgramacionRepository.ESTADO_ELIMINADA -> R.color.danger_red
-                else -> R.color.success_500
+            val (fondo, texto) = when (item.estado) {
+                ProgramacionRepository.ESTADO_PENDIENTE,
+                ProgramacionRepository.ESTADO_REABIERTA -> R.color.state_warning to R.color.on_state_warning
+                ProgramacionRepository.ESTADO_EN_ATENCION -> R.color.state_info to R.color.on_state_info
+                ProgramacionRepository.ESTADO_CANCELADA,
+                ProgramacionRepository.ESTADO_ELIMINADA -> R.color.state_danger to R.color.on_state_danger
+                else -> R.color.state_success to R.color.on_state_success
             }
-            b.chipEstado.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
-                androidx.core.content.ContextCompat.getColor(b.root.context, colorRes)
-            )
+            val ctx = b.root.context
+            b.chipEstado.chipBackgroundColor =
+                ColorStateList.valueOf(ContextCompat.getColor(ctx, fondo))
+            b.chipEstado.setTextColor(ContextCompat.getColor(ctx, texto))
 
             b.ivMap.isVisible = item.lat != null && item.lng != null
             b.ivPhoto.isVisible = !item.fotosSupervisorJson.isNullOrBlank() || !item.fotosAtencionJson.isNullOrBlank()

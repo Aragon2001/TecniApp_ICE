@@ -35,10 +35,6 @@ class ProgramacionRepository(private val db: AppDatabase) {
 
     // ─── Consultas ────────────────────────────────────────────────────────────
 
-    fun observeProgramaciones(subregion: String, vehiculoId: String?): Flow<List<ProgramacionEntity>> =
-        if (vehiculoId.isNullOrBlank()) dao.observeBySubregion(subregion)
-        else dao.observeBySubregionVehiculo(subregion, vehiculoId)
-
     fun observeOrdenesSupervisor(agenciaTag: String): Flow<List<ProgramacionEntity>> =
         dao.observeOrdenesSupervisor(agenciaTag)
 
@@ -265,15 +261,8 @@ class ProgramacionRepository(private val db: AppDatabase) {
         const val ESTADO_CANCELADA = "CANCELADA"
         const val ESTADO_ELIMINADA = "ELIMINADA"
 
-        // Alias de compatibilidad
-        @Deprecated("Use ESTADO_EN_ATENCION", ReplaceWith("ESTADO_EN_ATENCION"))
-        const val ESTADO_EN_PROCESO = "EN_ATENCION"
-        @Deprecated("Use ESTADO_ATENDIDA", ReplaceWith("ESTADO_ATENDIDA"))
-        const val ESTADO_EJECUTADA = "ATENDIDA"
-
         const val FOTO_TIPO_ASIGNACION = "ASIGNACION"
         const val FOTO_TIPO_CIERRE = "CIERRE"
-        const val FOTO_TIPO_ATENCION = "ATENCION"
     }
 }
 

@@ -47,7 +47,7 @@
                 android:layout_marginBottom="12dp"
                 app:cardBackgroundColor="@android:color/transparent"
                 app:cardCornerRadius="20dp"
-                app:cardElevation="10dp">
+                app:cardElevation="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -57,17 +57,8 @@
                     android:padding="20dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:letterSpacing="0.12"
-                        android:text="ANALÍTICA DE CAMPO"
-                        android:textColor="#99FFFFFF"
-                        android:textSize="11sp" />
-
-                    <TextView
                         android:id="@+id/tvResumenTitulo"
-                        style="@style/TextAppearance.Material3.HeadlineSmall"
+                        style="@style/TextAppearance.Tecni.HeadlineSmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
@@ -87,15 +78,15 @@
                             android:layout_height="14dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_calendar"
-                            app:tint="#80FFFFFF" />
+                            app:tint="@color/on_hero_soft" />
 
                         <TextView
                             android:id="@+id/tvResumenRango"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
-                            android:textColor="#B3FFFFFF"
+                            android:textColor="@color/on_hero_soft"
                             tools:text="01 jun 2026 – 05 jun 2026" />
                     </LinearLayout>
 
@@ -121,7 +112,7 @@
 
                             <TextView
                                 android:id="@+id/tvResumenTotalAverias"
-                                style="@style/TextAppearance.Material3.TitleLarge"
+                                style="@style/TextAppearance.Tecni.TitleLarge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@android:color/white"
@@ -130,11 +121,11 @@
 
                             <TextView
                                 android:id="@+id/tvResumenLabelAverias"
-                                style="@style/TextAppearance.Material3.LabelSmall"
+                                style="@style/TextAppearance.Tecni.LabelSmall"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:textColor="#80FFFFFF"
+                                android:textColor="@color/on_hero_soft"
                                 tools:text="Averías" />
                         </LinearLayout>
 
@@ -149,7 +140,7 @@
 
                             <TextView
                                 android:id="@+id/tvResumenTotalMateriales"
-                                style="@style/TextAppearance.Material3.TitleLarge"
+                                style="@style/TextAppearance.Tecni.TitleLarge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@android:color/white"
@@ -158,11 +149,11 @@
 
                             <TextView
                                 android:id="@+id/tvResumenLabelMateriales"
-                                style="@style/TextAppearance.Material3.LabelSmall"
+                                style="@style/TextAppearance.Tecni.LabelSmall"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:textColor="#80FFFFFF"
+                                android:textColor="@color/on_hero_soft"
                                 tools:text="Materiales" />
                         </LinearLayout>
 
@@ -176,7 +167,7 @@
 
                             <TextView
                                 android:id="@+id/tvResumenTotalCodigos"
-                                style="@style/TextAppearance.Material3.TitleLarge"
+                                style="@style/TextAppearance.Tecni.TitleLarge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@android:color/white"
@@ -185,34 +176,34 @@
 
                             <TextView
                                 android:id="@+id/tvResumenLabelCodigos"
-                                style="@style/TextAppearance.Material3.LabelSmall"
+                                style="@style/TextAppearance.Tecni.LabelSmall"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:textColor="#80FFFFFF"
+                                android:textColor="@color/on_hero_soft"
                                 tools:text="Códigos" />
                         </LinearLayout>
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvResumenPlaceholder"
-                        style="@style/TextAppearance.Material3.BodySmall"
+                        style="@style/TextAppearance.Tecni.BodySmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:drawableStart="@drawable/ic_report_placeholder"
                         android:drawablePadding="8dp"
-                        android:drawableTint="#80FFFFFF"
+                        android:drawableTint="@color/on_hero_soft"
                         android:gravity="center_vertical"
                         android:text="@string/reportes_resumen_empty"
-                        android:textColor="#80FFFFFF"
+                        android:textColor="@color/on_hero_soft"
                         android:visibility="gone"
                         tools:visibility="gone" />
 
                     <!-- Date range button only (sin botón Generar – auto-recalcula) -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCambiarFechas"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        style="@style/Tecni.Button.Secondary"
                         android:layout_width="match_parent"
                         android:layout_height="40dp"
                         android:layout_marginTop="16dp"
@@ -220,13 +211,13 @@
                         android:maxLines="1"
                         android:paddingHorizontal="12dp"
                         android:text="@string/reportes_btn_rango"
-                        android:textColor="@android:color/white"
-                        android:textSize="12sp"
+                        android:textColor="@color/on_primary"
+                        android:textSize="14sp"
                         app:icon="@drawable/ic_calendar"
                         app:iconGravity="textStart"
                         app:iconPadding="6dp"
                         app:iconSize="15dp"
-                        app:iconTint="@android:color/white"
+                        app:iconTint="@color/on_primary"
                         app:strokeColor="#66FFFFFF" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -234,7 +225,7 @@
             <!-- ===== SELECTOR DE TIPO DE REPORTE (Spinner) ===== -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/layoutSpinnerTipoReporte"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                style="@style/Tecni.TextInput.Menu"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
@@ -268,7 +259,7 @@
 
                     <View
                         android:id="@+id/accentMiResumen"
-                        android:layout_width="4dp"
+                        android:layout_width="0dp"
                         android:layout_height="0dp"
                         android:background="@color/ice_blue"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -307,7 +298,7 @@
 
                             <TextView
                                 android:id="@+id/tvTituloMiResumen"
-                                style="@style/TextAppearance.Material3.TitleSmall"
+                                style="@style/TextAppearance.Tecni.TitleSmall"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
@@ -319,7 +310,7 @@
                         <!-- Placeholder/vacío -->
                         <TextView
                             android:id="@+id/tvMiResumenVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
@@ -362,7 +353,7 @@
                                         android:layout_height="wrap_content"
                                         android:text="@string/reportes_chart_averias_titulo"
                                         android:textColor="@color/ice_blue_dark"
-                                        android:textSize="11sp"
+                                        android:textSize="13sp"
                                         android:textStyle="bold" />
 
                                     <com.github.mikephil.charting.charts.PieChart
@@ -381,8 +372,8 @@
                                             android:id="@+id/tvAveriasAtendidas"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="11sp"
-                                            android:textColor="#4CAF50"
+                                            android:textSize="13sp"
+                                            android:textColor="@color/accent_success"
                                             tools:text="5 Atendidas" />
 
                                         <TextView
@@ -391,14 +382,14 @@
                                             android:layout_marginStart="6dp"
                                             android:layout_marginEnd="6dp"
                                             android:text="·"
-                                            android:textSize="11sp" />
+                                            android:textSize="13sp" />
 
                                         <TextView
                                             android:id="@+id/tvAveriasPendientes"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="11sp"
-                                            android:textColor="#F44336"
+                                            android:textSize="13sp"
+                                            android:textColor="@color/accent_danger"
                                             tools:text="2 Pendientes" />
                                     </LinearLayout>
                                 </LinearLayout>
@@ -417,8 +408,8 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="@string/reportes_chart_luminarias_titulo"
-                                        android:textColor="#F57C00"
-                                        android:textSize="11sp"
+                                        android:textColor="@color/on_surface"
+                                        android:textSize="13sp"
                                         android:textStyle="bold" />
 
                                     <com.github.mikephil.charting.charts.PieChart
@@ -437,8 +428,8 @@
                                             android:id="@+id/tvLuminariasReparadas"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="11sp"
-                                            android:textColor="#4CAF50"
+                                            android:textSize="13sp"
+                                            android:textColor="@color/accent_success"
                                             tools:text="3 Reparadas" />
 
                                         <TextView
@@ -447,14 +438,14 @@
                                             android:layout_marginStart="6dp"
                                             android:layout_marginEnd="6dp"
                                             android:text="·"
-                                            android:textSize="11sp" />
+                                            android:textSize="13sp" />
 
                                         <TextView
                                             android:id="@+id/tvLuminariasPendientes"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="11sp"
-                                            android:textColor="#FF9800"
+                                            android:textSize="13sp"
+                                            android:textColor="@color/accent_warning"
                                             tools:text="1 Pendiente" />
                                     </LinearLayout>
                                 </LinearLayout>
@@ -474,7 +465,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/reportes_chart_horas_titulo"
                                     android:textColor="@color/ice_blue_dark"
-                                    android:textSize="11sp"
+                                    android:textSize="13sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -482,7 +473,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
-                                    android:textSize="11sp"
+                                    android:textSize="13sp"
                                     android:textColor="@color/dark_gray"
                                     tools:text="Semana: lun 1 jun – dom 7 jun 2026" />
 
@@ -507,7 +498,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="@string/reportes_chart_ordenes_titulo"
                                     android:textColor="@color/ice_blue_dark"
-                                    android:textSize="11sp"
+                                    android:textSize="13sp"
                                     android:textStyle="bold" />
 
                                 <com.github.mikephil.charting.charts.HorizontalBarChart
@@ -527,8 +518,8 @@
                                         android:id="@+id/tvOrdenesAsignadas"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:textSize="11sp"
-                                        android:textColor="#FF9800"
+                                        android:textSize="13sp"
+                                        android:textColor="@color/accent_warning"
                                         tools:text="4 Asignadas" />
 
                                     <TextView
@@ -537,14 +528,14 @@
                                         android:layout_marginStart="6dp"
                                         android:layout_marginEnd="6dp"
                                         android:text="·"
-                                        android:textSize="11sp" />
+                                        android:textSize="13sp" />
 
                                     <TextView
                                         android:id="@+id/tvOrdenesEjecutadas"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:textSize="11sp"
-                                        android:textColor="#4CAF50"
+                                        android:textSize="13sp"
+                                        android:textColor="@color/accent_success"
                                         tools:text="7 Ejecutadas" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -592,7 +583,7 @@
 
                     <View
                         android:id="@+id/accentMisAverias"
-                        android:layout_width="4dp"
+                        android:layout_width="0dp"
                         android:layout_height="0dp"
                         android:background="@color/danger_red"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -631,7 +622,7 @@
 
                             <TextView
                                 android:id="@+id/tvTituloMisAverias"
-                                style="@style/TextAppearance.Material3.TitleSmall"
+                                style="@style/TextAppearance.Tecni.TitleSmall"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
@@ -652,7 +643,7 @@
 
                         <TextView
                             android:id="@+id/tvMisAveriasVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
@@ -683,7 +674,7 @@
 
                     <View
                         android:id="@+id/accentMisLuminarias"
-                        android:layout_width="4dp"
+                        android:layout_width="0dp"
                         android:layout_height="0dp"
                         android:background="@color/success_green"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -722,7 +713,7 @@
 
                             <TextView
                                 android:id="@+id/tvTituloMisLuminarias"
-                                style="@style/TextAppearance.Material3.TitleSmall"
+                                style="@style/TextAppearance.Tecni.TitleSmall"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
@@ -743,7 +734,7 @@
 
                         <TextView
                             android:id="@+id/tvMisLuminariasVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
@@ -774,7 +765,7 @@
 
                     <View
                         android:id="@+id/accentMiInventario"
-                        android:layout_width="4dp"
+                        android:layout_width="0dp"
                         android:layout_height="0dp"
                         android:background="@color/chip_asignada"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -813,7 +804,7 @@
 
                             <TextView
                                 android:id="@+id/tvTituloMiInventario"
-                                style="@style/TextAppearance.Material3.TitleSmall"
+                                style="@style/TextAppearance.Tecni.TitleSmall"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
@@ -825,7 +816,7 @@
                         <!-- Crítico -->
                         <TextView
                             android:id="@+id/tvInventarioCriticoTitulo"
-                            style="@style/TextAppearance.Material3.LabelLarge"
+                            style="@style/TextAppearance.Tecni.LabelLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
@@ -849,7 +840,7 @@
 
                         <TextView
                             android:id="@+id/tvInventarioCriticoVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -863,7 +854,7 @@
                         <!-- General -->
                         <TextView
                             android:id="@+id/tvInventarioGeneralTitulo"
-                            style="@style/TextAppearance.Material3.LabelLarge"
+                            style="@style/TextAppearance.Tecni.LabelLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -882,7 +873,7 @@
 
                         <TextView
                             android:id="@+id/tvInventarioGeneralVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -896,7 +887,7 @@
                         <!-- Movimientos -->
                         <TextView
                             android:id="@+id/tvInventarioMovimientosTitulo"
-                            style="@style/TextAppearance.Material3.LabelLarge"
+                            style="@style/TextAppearance.Tecni.LabelLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -905,7 +896,7 @@
 
                         <TextView
                             android:id="@+id/tvInventarioMovimientosDetalle"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
@@ -915,7 +906,7 @@
                         <!-- Consumos -->
                         <TextView
                             android:id="@+id/tvInventarioConsumosTitulo"
-                            style="@style/TextAppearance.Material3.LabelLarge"
+                            style="@style/TextAppearance.Tecni.LabelLarge"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -934,7 +925,7 @@
 
                         <TextView
                             android:id="@+id/tvInventarioConsumosVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -956,13 +947,13 @@
                         <!-- Botón Generar descargo de material -->
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnGenerarDescargo"
-                            style="@style/Widget.Material3.Button.TonalButton"
+                            style="@style/Tecni.Button"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:layout_marginTop="8dp"
                             android:text="@string/reportes_inventario_generar_descargo"
-                            android:textSize="13sp"
-                            app:backgroundTint="#1A004C8C"
+                            android:textSize="14sp"
+                            app:backgroundTint="@color/surface_variant"
                             app:icon="@drawable/ic_summary_material"
                             app:iconGravity="textStart"
                             app:iconPadding="8dp"
@@ -992,7 +983,7 @@
 
                     <View
                         android:id="@+id/accentMiBitacora"
-                        android:layout_width="4dp"
+                        android:layout_width="0dp"
                         android:layout_height="0dp"
                         android:background="@color/ice_cyan"
                         app:layout_constraintBottom_toBottomOf="parent"
@@ -1031,7 +1022,7 @@
 
                             <TextView
                                 android:id="@+id/tvTituloMiBitacora"
-                                style="@style/TextAppearance.Material3.TitleSmall"
+                                style="@style/TextAppearance.Tecni.TitleSmall"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="10dp"
@@ -1064,7 +1055,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraHoras"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:textColor="@color/on_surface"
@@ -1072,7 +1063,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraKm"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1081,7 +1072,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraAverias"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1090,7 +1081,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraLuminarias"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1106,7 +1097,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraLabores"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:textColor="@color/on_surface"
@@ -1114,7 +1105,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraKmInicial"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1123,7 +1114,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraKmFinal"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1132,7 +1123,7 @@
 
                                     <TextView
                                         android:id="@+id/tvBitacoraMaterial"
-                                        style="@style/TextAppearance.Material3.BodySmall"
+                                        style="@style/TextAppearance.Tecni.BodySmall"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="4dp"
@@ -1154,7 +1145,7 @@
 
                         <TextView
                             android:id="@+id/tvBitacoraVacio"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            style="@style/TextAppearance.Tecni.BodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
@@ -1183,6 +1174,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:srcCompat="@drawable/ic_share"
-        app:tint="@android:color/white" />
+        app:tint="@color/on_primary" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

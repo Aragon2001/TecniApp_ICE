@@ -257,16 +257,16 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
                         append("-00")
                     }
 
-                    append("🔢 ")
+                    append("")
                     appendLine(codigo)
 
                     if (entidad.alPoste != 0 && entidad.alPoste != entidad.delPoste) {
-                        append("🪵 Postes ")
+                        append("Postes ")
                         append(entidad.delPoste)
-                        append(" ➝ ")
+                        append(" ")
                         append(entidad.alPoste)
                     } else {
-                        append("🪵 Poste ")
+                        append("Poste ")
                         append(entidad.delPoste)
                     }
                 }

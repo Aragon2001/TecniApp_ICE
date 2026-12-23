@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -45,6 +46,7 @@ class ProgramacionFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         binding.rvProgramaciones.layoutManager = LinearLayoutManager(requireContext())
         binding.rvProgramaciones.adapter = adapter
+        binding.rvProgramaciones.animarPrimeraCarga()
 
         val estados = listOf(
             "TODOS",

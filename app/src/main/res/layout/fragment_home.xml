@@ -1,57 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg_light"
-    tools:context=".ui.home.HomeFragment">
+    android:layout_height="match_parent">
 
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/home_scroll"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingBottom="32dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
 
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:background="@color/hero">
 
-            <!-- ══════════════════════════════════════════
-                 HEADER  — gradiente ICE azul
-                 ══════════════════════════════════════════ -->
+            <ImageView
+                android:layout_width="200dp"
+                android:layout_height="200dp"
+                android:layout_gravity="end|bottom"
+                android:alpha="0.55"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ilustracion_poste" />
+
             <LinearLayout
-                android:id="@+id/home_header_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_home_header"
                 android:orientation="vertical"
-                android:paddingHorizontal="24dp"
-                android:paddingTop="52dp"
-                android:paddingBottom="28dp"
-                tools:ignore="UseCompoundDrawables">
+                android:paddingHorizontal="20dp"
+                android:paddingTop="18dp"
+                android:paddingBottom="44dp">
 
-                <TextView
-                    android:id="@+id/text_greeting"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/white"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    tools:text="Bienvenido, Juan Pérez" />
-
-                <!-- Dot de estado de red -->
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -59,956 +43,639 @@
                         android:id="@+id/view_status_indicator"
                         android:layout_width="10dp"
                         android:layout_height="10dp"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_home_status_online"
-                        android:contentDescription="@string/home_status_online" />
+                        android:background="@drawable/bg_home_status_offline" />
 
                     <TextView
                         android:id="@+id/text_status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:alpha="0.9"
-                        android:textColor="@color/white"
-                        android:textSize="13sp"
-                        tools:text="Online" />
+                        android:layout_marginStart="8dp"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                        android:textColor="@color/on_hero"
+                        tools:text="En línea" />
                 </LinearLayout>
 
                 <TextView
-                    android:id="@+id/text_assignment"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/text_greeting"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:alpha="0.85"
-                    android:textColor="@color/white"
-                    android:textSize="13sp"
-                    tools:text="Subregión Cartago • Agencia Paraíso • ICE 1234" />
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="130dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textAppearance="@style/TextAppearance.Tecni.HeadlineLarge"
+                    android:textColor="@color/on_hero"
+                    tools:text="Hola, Nombre" />
+
+                <TextView
+                    android:id="@+id/text_assignment"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginEnd="130dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                    android:textColor="@color/on_hero_soft"
+                    tools:text="Subregión • Agencia" />
 
                 <TextView
                     android:id="@+id/text_date"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:alpha="0.75"
-                    android:textColor="@color/white"
-                    android:textSize="12sp"
-                    tools:text="martes, 3 de octubre · 09:41:22" />
+                    android:layout_marginTop="2dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                    android:textColor="@color/on_hero_soft"
+                    tools:text="Miércoles, 23 de diciembre" />
             </LinearLayout>
+        </FrameLayout>
 
-            <!-- ══════════════════════════════════════════
-                 BANNER DE SALUD DE RED
-                 Oculto cuando STABLE; aparece animado al degradarse
-                 ══════════════════════════════════════════ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-24dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp">
+
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_network_banner"
+                android:id="@+id/card_siguiente"
+                style="@style/Tecni.SectionCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginTop="12dp"
                 android:visibility="gone"
-                app:cardBackgroundColor="@color/error_500"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
+                app:cardBackgroundColor="@color/siguiente"
+                app:cardCornerRadius="24dp"
                 tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:id="@+id/text_siguiente_etiqueta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/home_siguiente"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
+                        android:textColor="@color/on_siguiente" />
+
+                    <TextView
+                        android:id="@+id/text_siguiente_causa"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
+                        android:textColor="@color/on_siguiente"
+                        tools:text="Cable caído sobre la vía" />
+
+                    <TextView
+                        android:id="@+id/text_siguiente_lugar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="@color/on_siguiente"
+                        tools:text="Guácimo, 200 m norte" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_siguiente"
+                        style="@style/Tecni.Button.Primary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/home_ir_al_caso"
+                        android:textColor="@color/siguiente"
+                        app:backgroundTint="@color/on_siguiente" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_sin_casos"
+                style="@style/Tecni.SectionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="12dp">
+                    android:paddingStart="18dp"
+                    android:paddingEnd="8dp"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/home_sin_casos"
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_ver_pendientes"
+                        style="@style/Tecni.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/home_ver_pendientes" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_network_banner"
+                style="@style/Tecni.SectionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
 
                     <ImageView
                         android:id="@+id/ic_network_status"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:layout_marginEnd="12dp"
-                        android:src="@drawable/ic_cloud_sync"
-                        app:tint="@color/white"
-                        tools:ignore="ContentDescription" />
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_signal_wifi_off" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:id="@+id/text_network_label"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/white"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            tools:text="Sin conexión" />
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleSmall" />
 
                         <TextView
                             android:id="@+id/text_network_detail"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:alpha="0.85"
-                            android:textColor="@color/white"
-                            android:textSize="12sp"
-                            tools:text="No hay red disponible. Trabajando en modo local." />
+                            android:textAppearance="@style/TextAppearance.Tecni.BodySmall" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ══════════════════════════════════════════
-                 TARJETAS DE ESTADÍSTICAS — 2x2
-                 ══════════════════════════════════════════ -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_etm_alert"
+                style="@style/Tecni.SectionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:visibility="gone"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="@color/state_warning">
+
+                <TextView
+                    android:id="@+id/text_etm_alert"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawablePadding="12dp"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                    android:textColor="@color/on_state_warning"
+                    app:drawableStartCompat="@drawable/ic_warning"
+                    app:drawableTint="@color/on_state_warning" />
+            </com.google.android.material.card.MaterialCardView>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp">
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
 
-                <!-- Fila 1: Averías asignadas (azul) | Resueltas hoy (verde) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/card_pending"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="24dp"
-                        app:cardElevation="6dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-
-                            <!-- Fondo degradado azul -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/bg_stat_card_blue" />
-
-                            <!-- Rayo eléctrico decorativo -->
-                            <ImageView
-                                android:layout_width="95dp"
-                                android:layout_height="105dp"
-                                android:layout_gravity="bottom|end"
-                                android:alpha="0.17"
-                                android:scaleType="fitCenter"
-                                android:src="@drawable/ic_bg_averia"
-                                android:translationX="12dp"
-                                android:translationY="10dp"
-                                tools:ignore="ContentDescription" />
-
-                            <!-- Contenido -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="18dp">
-
-                                <ImageView
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
-                                    android:contentDescription="@string/home_card_pending_title"
-                                    android:src="@drawable/ic_menu_averias"
-                                    app:tint="@color/white" />
-
-                                <TextView
-                                    android:id="@+id/text_pending_count"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:textColor="@color/white"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold"
-                                    tools:text="5" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:alpha="0.85"
-                                    android:text="@string/home_card_pending_title"
-                                    android:textColor="@color/white"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-                        </FrameLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/card_attended"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="24dp"
-                        app:cardElevation="6dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-
-                            <!-- Fondo degradado verde -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/bg_stat_card_green" />
-
-                            <!-- Check / palomita decorativa -->
-                            <ImageView
-                                android:layout_width="100dp"
-                                android:layout_height="100dp"
-                                android:layout_gravity="bottom|end"
-                                android:alpha="0.17"
-                                android:scaleType="fitCenter"
-                                android:src="@drawable/ic_bg_check"
-                                android:translationX="10dp"
-                                android:translationY="10dp"
-                                tools:ignore="ContentDescription" />
-
-                            <!-- Contenido -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="18dp">
-
-                                <ImageView
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
-                                    android:contentDescription="@string/home_card_attended_title"
-                                    android:src="@drawable/ic_check"
-                                    app:tint="@color/white" />
-
-                                <TextView
-                                    android:id="@+id/text_attended_count"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:textColor="@color/white"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold"
-                                    tools:text="3" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:alpha="0.85"
-                                    android:text="@string/home_card_attended_title"
-                                    android:textColor="@color/white"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-                        </FrameLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-
-                <!-- Fila 2: Luminarias (naranja) | Km/Orimetro (teal) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/card_luminarias_stat"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="24dp"
-                        app:cardElevation="6dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-
-                            <!-- Fondo degradado naranja -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/bg_stat_card_orange" />
-
-                            <!-- Imagen decorativa: farola translúcida, espejada a la izquierda -->
-                            <ImageView
-                                android:layout_width="95dp"
-                                android:layout_height="105dp"
-                                android:layout_gravity="bottom|end"
-                                android:alpha="0.18"
-                                android:scaleType="fitEnd"
-                                android:scaleX="-1"
-                                android:src="@drawable/ic_bg_luminaria"
-                                android:translationX="10dp"
-                                android:translationY="8dp"
-                                tools:ignore="ContentDescription" />
-
-                            <!-- Contenido -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:orientation="vertical"
-                                android:padding="18dp">
-
-                                <ImageView
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
-                                    android:contentDescription="@string/home_stats_damaged_lights"
-                                    android:src="@drawable/ic_menu_luminarias"
-                                    app:tint="@color/white" />
-
-                                <TextView
-                                    android:id="@+id/text_stats_damaged_lights"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:text="@string/home_cards_placeholder"
-                                    android:textColor="@color/white"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold"
-                                    tools:text="7" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:alpha="0.85"
-                                    android:text="@string/home_card_luminarias_title"
-                                    android:textColor="@color/white"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-                        </FrameLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/card_kilometraje"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="24dp"
-                        app:cardElevation="6dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-
-                            <!-- Fondo degradado teal -->
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/bg_stat_card_teal" />
-
-                            <!-- Imagen decorativa: velocímetro translúcido -->
-                            <ImageView
-                                android:layout_width="110dp"
-                                android:layout_height="110dp"
-                                android:layout_gravity="bottom|end"
-                                android:alpha="0.18"
-                                android:scaleType="fitCenter"
-                                android:src="@drawable/ic_bg_velocimetro"
-                                android:translationX="14dp"
-                                android:translationY="14dp"
-                                tools:ignore="ContentDescription" />
-
-                            <!-- Contenido -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="18dp">
-
-                                <ImageView
-                                    android:layout_width="26dp"
-                                    android:layout_height="26dp"
-                                    android:contentDescription="@string/home_card_kilometraje_title"
-                                    android:src="@drawable/ic_menu_vehiculo"
-                                    app:tint="@color/white" />
-
-                                <TextView
-                                    android:id="@+id/text_kilometraje"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:textColor="@color/white"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold"
-                                    tools:text="147 km" />
-
-                                <TextView
-                                    android:id="@+id/text_kilometraje_label"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:alpha="0.85"
-                                    android:text="@string/home_card_kilometraje_title"
-                                    android:textColor="@color/white"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-                        </FrameLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-
-                <!-- Alerta ETM -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_etm_alert"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/error_container"
-                    app:cardCornerRadius="18dp"
-                    app:cardElevation="0dp"
-                    tools:visibility="gone">
+                    android:id="@+id/card_pending"
+                    style="@style/Tecni.SectionCard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="16dp"
-                        android:paddingVertical="12dp">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:layout_marginEnd="8dp"
-                            android:src="@drawable/ic_menu_vehiculo"
-                            app:tint="@color/error"
-                            tools:ignore="ContentDescription" />
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="14dp">
 
                         <TextView
-                            android:id="@+id/text_etm_alert"
-                            android:layout_width="0dp"
+                            android:id="@+id/text_pending_count"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/home_etm_alert_pendiente"
-                            android:textColor="@color/error"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            tools:text="ETM pendiente: cierra el registro para continuar." />
+                            android:includeFontPadding="false"
+                            android:text="@string/home_cards_placeholder"
+                            android:textAppearance="@style/TextAppearance.Tecni.DisplaySmall"
+                            android:textColor="?attr/colorOnSurface"
+                            tools:text="4" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/home_card_pending_title"
+                            android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_attended"
+                    style="@style/Tecni.SectionCard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:layout_marginStart="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="14dp">
+
+                        <TextView
+                            android:id="@+id/text_attended_count"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="@string/home_cards_placeholder"
+                            android:textAppearance="@style/TextAppearance.Tecni.DisplaySmall"
+                            android:textColor="?attr/colorOnSurface"
+                            tools:text="4" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/home_card_attended_title"
+                            android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_luminarias_stat"
+                    style="@style/Tecni.SectionCard"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:layout_marginStart="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="14dp">
+
+                        <TextView
+                            android:id="@+id/text_stats_damaged_lights"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="@string/home_cards_placeholder"
+                            android:textAppearance="@style/TextAppearance.Tecni.DisplaySmall"
+                            android:textColor="?attr/colorOnSurface"
+                            tools:text="4" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/home_card_luminarias_title"
+                            android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <!-- ══════════════════════════════════════════
-                 GRÁFICA COMPACTA — Averías por agencia
-                 ══════════════════════════════════════════ -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_agency_chart"
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/glass_light"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="4dp">
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="10dp"
+                android:text="@string/home_quick_actions_title"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/action_luminarias"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:minHeight="92dp"
+                    android:background="@drawable/bg_acceso"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="12dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_menu_luminarias"
+                        app:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/home_quick_action_luminarias"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                        android:textColor="?attr/colorOnSurface" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/action_medidor"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:minHeight="92dp"
+                    android:background="@drawable/bg_acceso"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="12dp"
+                    android:layout_marginStart="10dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_menu_medidor"
+                        app:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/home_quick_action_medidor"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                        android:textColor="?attr/colorOnSurface" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/action_inventario"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:minHeight="92dp"
+                    android:background="@drawable/bg_acceso"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="12dp"
+                    android:layout_marginStart="10dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_menu_inventario"
+                        app:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/home_quick_action_inventario"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                        android:textColor="?attr/colorOnSurface" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/action_agenda"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:minHeight="92dp"
+                    android:background="@drawable/bg_acceso"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="12dp"
+                    android:layout_marginStart="10dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_menu_programacion"
+                        app:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/home_quick_action_agenda"
+                        android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
+                        android:textColor="?attr/colorOnSurface" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_kilometraje"
+                style="@style/Tecni.SectionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_speedometer"
+                        app:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:id="@+id/text_kilometraje_label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:text="@string/home_card_kilometraje_title"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:id="@+id/text_kilometraje"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/home_cards_placeholder"
+                        android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
+                        android:textColor="?attr/colorOnSurface" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_agency_chart"
+                style="@style/Tecni.SectionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
-                    <!-- Título + badge de agencias con pendientes -->
-                    <LinearLayout
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_marginBottom="12dp"
+                        android:text="@string/home_chart_title"
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                        android:textColor="?attr/colorOnSurface" />
 
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:layout_marginEnd="8dp"
-                            android:src="@drawable/ic_menu_averias"
-                            app:tint="@color/ice_blue"
-                            tools:ignore="ContentDescription" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/home_chart_title"
-                            android:textColor="@color/on_light"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/text_stats_scheduled_visits"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_badge_primary"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp"
-                            android:text="@string/home_cards_placeholder"
-                            android:textColor="@color/on_primary_container"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            tools:text="4" />
-                    </LinearLayout>
-
-                    <!-- Filas del mini gráfico (pobladas programáticamente) -->
                     <LinearLayout
                         android:id="@+id/layout_chart_rows"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
                         android:orientation="vertical" />
 
-                    <!-- Texto resumen (oculto, actualizado para compatibilidad) -->
                     <TextView
-                        android:id="@+id/text_stats_pending_averias"
+                        android:id="@+id/text_sin_pendientes"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:visibility="gone"
-                        tools:text="• Cartago 5" />
+                        android:text="@string/home_chart_vacio"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-
-            <!-- ══════════════════════════════════════════
-                 ACCESOS RÁPIDOS — 2 filas de 4
-                 ══════════════════════════════════════════ -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:text="@string/home_quick_actions_title"
-                    android:textColor="@color/on_light"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <!-- Fila 1 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:weightSum="4">
-
-                    <LinearLayout
-                        android:id="@+id/action_averias"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_averias"
-                            android:src="@drawable/ic_menu_averias"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_averias"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_medidor"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_medidor"
-                            android:src="@drawable/ic_menu_medidor"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_medidor"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_luminarias"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_luminarias"
-                            android:src="@drawable/ic_menu_luminarias"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_luminarias"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_vehiculo"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_vehiculo"
-                            android:src="@drawable/ic_menu_vehiculo"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_vehiculo"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Fila 2 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="horizontal"
-                    android:weightSum="4">
-
-                    <LinearLayout
-                        android:id="@+id/action_inventario"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_inventario"
-                            android:src="@drawable/ic_menu_inventario"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_inventario"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_reportes"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_reportes"
-                            android:src="@drawable/ic_menu_reportes"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_reportes"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_planillas"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_planillas"
-                            android:src="@drawable/ic_menu_planillas"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_planillas"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/action_settings"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quick_action_glass"
-                        android:elevation="3dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp"
-                        tools:ignore="TouchTargetSizeCheck">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:contentDescription="@string/home_quick_action_settings"
-                            android:src="@drawable/ic_settings"
-                            app:tint="@color/ice_blue" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:gravity="center"
-                            android:text="@string/home_quick_action_settings"
-                            android:textColor="@color/on_light"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- ══════════════════════════════════════════
-               SINCRONIZACIÓN
-               ══════════════════════════════════════════ -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_sync_status"
+                style="@style/Tecni.SectionCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/glass_light"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="4dp">
+                android:layout_marginTop="12dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
-                    <!-- Header: icono + título + última sync -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
-                            android:layout_marginEnd="12dp"
-                            android:src="@drawable/ic_cloud_sync"
-                            app:tint="@color/ice_blue"
-                            tools:ignore="ContentDescription" />
-
-                        <LinearLayout
+                        <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:orientation="vertical">
+                            android:text="@string/home_card_last_sync_title"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                            android:textColor="?attr/colorOnSurface" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/home_sync_status_title"
-                                android:textColor="@color/on_light"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/text_last_sync_value"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="@color/dark_gray"
-                                android:textSize="12sp"
-                                tools:text="Hace 5 min" />
-                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/text_last_sync_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurface"
+                            tools:text="Hace 5 min" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/text_sync_status"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="4dp"
                         android:text="@string/home_sync_status_idle"
-                        android:textColor="@color/dark_gray"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/progress_sync"
-                        style="@style/Widget.Material3.LinearProgressIndicator"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:visibility="gone"
-                        app:trackCornerRadius="8dp" />
+                        app:trackCornerRadius="4dp"
+                        app:trackThickness="8dp" />
 
                     <TextView
                         android:id="@+id/text_sync_progress"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:textColor="@color/dark_gray"
-                        android:textSize="13sp"
                         android:visibility="gone"
-                        tools:text="Paso 2 de 5 • Medidores" />
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/button_sync_now"
-                        style="@style/Widget.Material3.Button"
-                        android:layout_width="wrap_content"
+                        style="@style/Tecni.Button.Secondary"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="12dp"
                         android:text="@string/home_sync_now"
-                        app:cornerRadius="20dp"
-                        app:icon="@drawable/ic_refresh"
-                        app:iconTint="@color/white" />
+                        app:icon="@drawable/ic_refresh" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
-</androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

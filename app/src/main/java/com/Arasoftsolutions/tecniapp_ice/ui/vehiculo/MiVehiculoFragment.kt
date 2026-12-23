@@ -189,7 +189,7 @@ class MiVehiculoFragment : Fragment() {
     private fun actualizarEstadoChip(estado: EstadoVehiculo) {
         val (texto, color) = when (estado) {
             EstadoVehiculo.OPTIMO -> getString(R.string.mi_vehiculo_estado_optimo) to R.color.success_500
-            EstadoVehiculo.ATENCION -> getString(R.string.mi_vehiculo_estado_atencion) to R.color.ice_yellow
+            EstadoVehiculo.ATENCION -> getString(R.string.mi_vehiculo_estado_atencion) to R.color.accent_warning
             EstadoVehiculo.VENCIDO -> getString(R.string.mi_vehiculo_estado_vencido) to R.color.error_500
         }
         binding.chipEstadoHeader.text = texto

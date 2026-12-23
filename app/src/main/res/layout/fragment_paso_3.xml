@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:fillViewport="true">
 
-  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login (A15.4). -->
+  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login. -->
   <androidx.constraintlayout.widget.ConstraintLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content">
@@ -52,7 +52,8 @@
             android:textSize="@dimen/text_size_title"
             android:textStyle="bold"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/countryLayout" />
+            app:layout_constraintTop_toBottomOf="@id/countryLayout"
+            android:textColor="@color/on_background" />
 
         <!-- Barra animada (progress=0, animada a 75 en onResume) -->
         <ProgressBar
@@ -74,10 +75,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Paso 3 de 4"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/progressBar" />
+            app:layout_constraintTop_toBottomOf="@id/progressBar"
+            android:textColor="@color/on_surface_variant" />
 
         <TextView
             android:id="@+id/tvInstructions"
@@ -85,10 +87,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="@string/registro_paso3_instrucciones"
-            android:textSize="14sp"
+            android:textSize="15sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tvStep" />
+            app:layout_constraintTop_toBottomOf="@id/tvStep"
+            android:textColor="@color/on_surface_variant" />
 
         <!-- Formulario datos técnico -->
         <LinearLayout
@@ -107,7 +110,7 @@
                 android:layout_marginTop="8dp"
                 android:layout_marginBottom="8dp"
                 android:text="@string/registro_paso3_tipo_id"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -142,7 +145,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
                 android:text="@string/registro_paso3_label_numero"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -150,13 +153,14 @@
                 android:id="@+id/etID"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:hint="@string/registro_paso3_hint_cedula"
                 android:inputType="number"
                 android:maxLength="12"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvIDError"
@@ -172,7 +176,7 @@
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="4dp"
                 android:text="Nombre"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -180,12 +184,13 @@
                 android:id="@+id/etFirstName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:enabled="false"
                 android:hint="@string/registro_paso3_hint_auto"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvFirstNameError"
@@ -201,7 +206,7 @@
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="4dp"
                 android:text="Primer Apellido"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -209,12 +214,13 @@
                 android:id="@+id/etLastName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:enabled="false"
                 android:hint="@string/registro_paso3_hint_auto"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvLastNameError"
@@ -230,7 +236,7 @@
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="4dp"
                 android:text="Segundo Apellido"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -238,12 +244,13 @@
                 android:id="@+id/etLastName2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:enabled="false"
                 android:hint="@string/registro_paso3_hint_auto"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvLastNameError2"
@@ -260,10 +267,10 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:backgroundTint="@color/ice_blue_dark"
-            android:text="CONTINUAR"
-            android:textColor="@color/white"
-            app:cornerRadius="32dp"
+            android:backgroundTint="@color/primary"
+            android:text="Continuar"
+            android:textColor="@color/on_primary"
+            app:cornerRadius="16dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/step3Layout" />

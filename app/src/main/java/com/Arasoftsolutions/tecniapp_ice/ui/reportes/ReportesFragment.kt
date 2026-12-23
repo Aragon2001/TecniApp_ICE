@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.graphics.Color
@@ -211,6 +212,7 @@ class ReportesFragment : Fragment() {
 
     private fun setupPieChart(chart: PieChart) {
         chart.apply {
+            setNoDataTextColor(color(R.color.on_surface_variant))
             setUsePercentValues(false)
             description.isEnabled = false
             isDrawHoleEnabled = true
@@ -218,13 +220,15 @@ class ReportesFragment : Fragment() {
             transparentCircleRadius = 60f
             setHoleColor(Color.TRANSPARENT)
             setTransparentCircleColor(Color.TRANSPARENT)
-            setEntryLabelTextSize(10f)
-            setEntryLabelColor(Color.WHITE)
+            setEntryLabelTextSize(13f)
+            setEntryLabelColor(color(R.color.on_primary))
             legend.isEnabled = false
             isRotationEnabled = false
             setTouchEnabled(false)
         }
     }
+
+    private fun color(res: Int) = ContextCompat.getColor(requireContext(), res)
 
     private fun setupBarChart(chart: BarChart) {
         chart.apply {
@@ -234,16 +238,16 @@ class ReportesFragment : Fragment() {
             axisRight.isEnabled = false
             axisLeft.apply {
                 setDrawGridLines(true)
-                gridColor = Color.parseColor("#22000000")
-                textColor = Color.parseColor("#666666")
-                textSize = 9f
+                gridColor = color(R.color.outline_variant)
+                textColor = color(R.color.on_surface_variant)
+                textSize = 13f
                 axisMinimum = 0f
             }
             xAxis.apply {
                 position = com.github.mikephil.charting.components.XAxis.XAxisPosition.BOTTOM
                 setDrawGridLines(false)
-                textColor = Color.parseColor("#444444")
-                textSize = 9f
+                textColor = color(R.color.on_surface_variant)
+                textSize = 13f
                 granularity = 1f
             }
             setTouchEnabled(false)
@@ -263,7 +267,7 @@ class ReportesFragment : Fragment() {
             }
             xAxis.apply {
                 setDrawGridLines(false)
-                textColor = Color.parseColor("#444444")
+                textColor = color(R.color.on_surface_variant)
                 textSize = 10f
                 granularity = 1f
             }
@@ -282,12 +286,12 @@ class ReportesFragment : Fragment() {
         if (atendidas > 0) entries.add(PieEntry(atendidas.toFloat(), getString(R.string.reportes_chart_atendidas)))
         if (pendientes > 0) entries.add(PieEntry(pendientes.toFloat(), getString(R.string.reportes_chart_pendientes)))
         val dataSet = PieDataSet(entries, "").apply {
-            colors = listOf(Color.parseColor("#4CAF50"), Color.parseColor("#F44336"))
+            colors = listOf(color(R.color.accent_success), color(R.color.accent_danger))
             sliceSpace = 2f
             selectionShift = 4f
             setDrawValues(true)
-            valueTextSize = 11f
-            valueTextColor = Color.WHITE
+            valueTextSize = 13f
+            valueTextColor = color(R.color.on_primary)
         }
         binding.chartAverias.data = PieData(dataSet)
         binding.chartAverias.invalidate()
@@ -305,12 +309,12 @@ class ReportesFragment : Fragment() {
         if (reparadas > 0) entries.add(PieEntry(reparadas.toFloat(), getString(R.string.reportes_chart_reparadas)))
         if (pendientes > 0) entries.add(PieEntry(pendientes.toFloat(), getString(R.string.reportes_chart_pendientes)))
         val dataSet = PieDataSet(entries, "").apply {
-            colors = listOf(Color.parseColor("#4CAF50"), Color.parseColor("#FF9800"))
+            colors = listOf(color(R.color.accent_success), color(R.color.accent_warning))
             sliceSpace = 2f
             selectionShift = 4f
             setDrawValues(true)
-            valueTextSize = 11f
-            valueTextColor = Color.WHITE
+            valueTextSize = 13f
+            valueTextColor = color(R.color.on_primary)
         }
         binding.chartLuminarias.data = PieData(dataSet)
         binding.chartLuminarias.invalidate()
@@ -326,10 +330,10 @@ class ReportesFragment : Fragment() {
         )
         val entries = horasPorDia.take(7).mapIndexed { i, h -> BarEntry(i.toFloat(), h) }
         val dataSet = BarDataSet(entries, "").apply {
-            color = Color.parseColor("#1E88E5")
+            color = color(R.color.primary)
             setDrawValues(true)
-            valueTextSize = 9f
-            valueTextColor = Color.parseColor("#333333")
+            valueTextSize = 13f
+            valueTextColor = color(R.color.on_surface)
         }
         val barData = BarData(dataSet).apply { barWidth = 0.6f }
         binding.chartHorasSemanales.apply {
@@ -351,10 +355,10 @@ class ReportesFragment : Fragment() {
             BarEntry(1f, ejecutadas.toFloat())
         )
         val dataSet = BarDataSet(entries, "").apply {
-            colors = listOf(Color.parseColor("#FF9800"), Color.parseColor("#4CAF50"))
+            colors = listOf(color(R.color.accent_warning), color(R.color.accent_success))
             setDrawValues(true)
-            valueTextSize = 10f
-            valueTextColor = Color.parseColor("#333333")
+            valueTextSize = 13f
+            valueTextColor = color(R.color.on_surface)
         }
         val barData = BarData(dataSet).apply { barWidth = 0.5f }
         binding.chartOrdenes.apply {

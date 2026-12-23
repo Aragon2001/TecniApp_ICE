@@ -45,8 +45,6 @@ enum class TipoAfectacion : Serializable {
             "cliente" -> CLIENTE
             else -> SECTOR
         }
-
-        fun toRaw(tipo: TipoAfectacion?): String? = tipo?.name
     }
 }
 

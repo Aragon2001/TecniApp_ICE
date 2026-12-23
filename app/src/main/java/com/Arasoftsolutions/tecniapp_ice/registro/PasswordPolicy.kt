@@ -1,7 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
 /**
- * Única fuente de verdad sobre qué es una contraseña válida en el registro (A15.3).
+ * Única fuente de verdad sobre qué es una contraseña válida en el registro.
  *
  * Antes Paso1Fragment exigía 8+ caracteres al capturarla y Paso4Fragment la
  * revalidaba con un umbral distinto de 6+, así que relajar una regla sin tocar

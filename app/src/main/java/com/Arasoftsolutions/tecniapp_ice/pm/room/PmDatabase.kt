@@ -53,7 +53,7 @@ abstract class PmDatabase : RoomDatabase() {
         /**
          * Singleton, mismo patrón que [AppDatabase.getInstance]. Evita abrir dos instancias
          * de Room sobre el mismo archivo SQLite cuando el worker y la UI corren a la vez
-         * (ver AUDITORIA.md §B4).
+         * (ver ).
          */
         fun getInstance(context: Context): PmDatabase =
             INSTANCE ?: synchronized(this) {

@@ -32,8 +32,8 @@ object AveriaStaticMapProvider {
     ) {
         Glide.with(context)
             .load(url)
-            .placeholder(R.drawable.ic_map_placeholder)
-            .error(R.drawable.ic_map_placeholder)
+            .placeholder(R.drawable.mapa_vacio)
+            .error(R.drawable.mapa_vacio)
             .into(imageView)
     }
 

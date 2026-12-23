@@ -7,8 +7,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     app:cardBackgroundColor="@color/glass_light"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="3dp"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -18,7 +18,7 @@
         <!-- Left status accent bar -->
         <View
             android:id="@+id/viewAveriaAccent"
-            android:layout_width="4dp"
+            android:layout_width="0dp"
             android:layout_height="0dp"
             android:background="@color/chip_en_atencion"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -65,7 +65,7 @@
 
                     <TextView
                         android:id="@+id/tvAveriaCaso"
-                        style="@style/TextAppearance.Material3.TitleSmall"
+                        style="@style/TextAppearance.Tecni.TitleSmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textStyle="bold"
@@ -73,7 +73,7 @@
 
                     <TextView
                         android:id="@+id/tvAveriaFechas"
-                        style="@style/TextAppearance.Material3.BodySmall"
+                        style="@style/TextAppearance.Tecni.BodySmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -83,10 +83,10 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipAveriaEstado"
-                    style="@style/Widget.Material3.Chip.Assist"
+                    style="@style/Tecni.Chip.Status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     tools:text="En atención" />
             </LinearLayout>
 
@@ -96,7 +96,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_report_header_kpi"
-                android:backgroundTint="#F7F8FC"
+                android:backgroundTint="@color/surface_variant"
                 android:orientation="horizontal"
                 android:padding="10dp"
                 android:weightSum="2">
@@ -108,7 +108,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelSmall"
+                        style="@style/TextAppearance.Tecni.LabelSmall"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/reportes_item_nise_label"
@@ -116,7 +116,7 @@
 
                     <TextView
                         android:id="@+id/tvAveriaNise"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -132,7 +132,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelSmall"
+                        style="@style/TextAppearance.Tecni.LabelSmall"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/reportes_item_ubicacion_label"
@@ -140,7 +140,7 @@
 
                     <TextView
                         android:id="@+id/tvAveriaUbicacion"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -159,7 +159,7 @@
                 android:visibility="gone">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.LabelSmall"
+                    style="@style/TextAppearance.Tecni.LabelSmall"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/reportes_item_materiales_label"
@@ -167,7 +167,7 @@
 
                 <TextView
                     android:id="@+id/tvAveriaMateriales"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -176,13 +176,13 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnToggleDetalles"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Tecni.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:paddingStart="0dp"
                 android:text="@string/reportes_item_ver_mas"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 app:icon="@drawable/ic_expand_more"
                 app:iconGravity="textEnd"
                 app:iconPadding="4dp"

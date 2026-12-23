@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Poste con crucetas, tendido y alumbrado: seña de la app en Inicio y acceso. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <path android:pathData="M-10,58Q60,96 130,50M-10,80Q60,118 130,72M130,50Q170,72 210,52M130,72Q170,94 210,74" android:strokeWidth="2" android:strokeColor="#80FFFFFF" />
+    <path android:pathData="M130,20V200M98,50H162M106,72H154" android:strokeWidth="7" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" />
+    <path android:pathData="M104,50V42M156,50V42M112,72V64M148,72V64" android:strokeWidth="5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" />
+    <path android:pathData="M130,104Q100,96 84,108" android:strokeWidth="5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" />
+    <path android:pathData="M70,108H96L90,120H74Z" android:fillColor="#FFD200" />
+    <path android:pathData="M76,120H90L106,200H50Z" android:fillColor="#33FFD200" />
+</vector>

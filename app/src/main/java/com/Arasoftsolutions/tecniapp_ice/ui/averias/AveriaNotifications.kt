@@ -10,14 +10,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import androidx.core.graphics.drawable.IconCompat
-import androidx.navigation.NavDeepLinkBuilder
-import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
 
 object AveriaNotifications {
 
@@ -77,25 +73,6 @@ object AveriaNotifications {
         manager.createNotificationChannel(channel)
     }
 
-    fun averiasPendingIntent(
-        context: Context,
-        mutable: Boolean = false
-    ): PendingIntent {
-        val taskStackBuilder = NavDeepLinkBuilder(context)
-            .setGraph(R.navigation.mobile_navigation)
-            .setDestination(R.id.nav_averias)
-            .setComponentName(ActivityMain::class.java)
-            .createTaskStackBuilder()
-        val mutabilityFlag = if (mutable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PendingIntent.FLAG_MUTABLE
-        } else {
-            PendingIntent.FLAG_IMMUTABLE
-        }
-        return requireNotNull(
-            taskStackBuilder.getPendingIntent(0, PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag)
-        )
-    }
-
     fun notificationPreferencesPendingIntent(context: Context): PendingIntent {
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -109,16 +86,6 @@ object AveriaNotifications {
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getActivity(context, 0, intent, flags)
-    }
-
-    fun bubbleMetadata(context: Context): NotificationCompat.BubbleMetadata? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val intent = averiasPendingIntent(context, mutable = true)
-        val icon = IconCompat.createWithResource(context, R.drawable.ic_notification_bolt)
-        return NotificationCompat.BubbleMetadata.Builder(intent, icon)
-            .setDesiredHeight(context.resources.getDimensionPixelSize(R.dimen.averia_notification_map_height))
-            .setSuppressNotification(false)
-            .build()
     }
 
     fun formatDateTime(millis: Long?): String? {

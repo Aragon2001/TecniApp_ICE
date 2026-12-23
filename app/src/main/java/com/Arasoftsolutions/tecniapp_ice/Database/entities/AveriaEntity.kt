@@ -47,7 +47,7 @@ data class AveriaEntity(
     val atendidoPorNombre: String? = null,
     val materialesTexto: String? = null,
 
-    val materialesDetalleJson: String? = null, // ✅ campo nuevo unificado
+    val materialesDetalleJson: String? = null, // campo nuevo unificado
     val tecnicosAtendieronJson: String? = null,
 
     val cliente: String? = null,
@@ -100,7 +100,7 @@ data class AveriaEntity(
         atendidoPorNombre = null,
         materialesTexto = null,
 
-        materialesDetalleJson = null, // ✅ también en constructor vacío
+        materialesDetalleJson = null, // también en constructor vacío
 
         tecnicosAtendieronJson = null,
         cliente = null,

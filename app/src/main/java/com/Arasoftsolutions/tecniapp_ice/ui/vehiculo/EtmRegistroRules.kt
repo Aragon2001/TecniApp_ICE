@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 // ─────────────────────────────────────────────────────────────────────────────
 // CORRECCIONES aplicadas en este archivo:
 //
-// FIX-4: obtenerEstadoEtmVehiculo() ahora lee los registros desde
+// obtenerEstadoEtmVehiculo() ahora lee los registros desde
 //        vehiculo_log (fuente canónica) a través del repositorio,
 //        en lugar de parsear directamente registrosDiariosJson.
 //
@@ -40,7 +40,7 @@ suspend fun RoomRepository.obtenerEstadoEtmVehiculo(uid: String): EtmEstadoVehic
 
     val hoy      = LocalDate.now().format(DateTimeFormatter.ISO_DATE)
 
-    // FIX-4: leer desde vehiculo_log como fuente canónica
+    // leer desde vehiculo_log como fuente canónica
     val registrosDeLog = obtenerRegistrosDiariosSnapshot(vehiculo.vehiculoId)
 
     // Convertir RegistroDiarioEntity → RegistroDiarioVehiculo para mantener

@@ -34,7 +34,7 @@ abstract class BaseRegistroFragment : Fragment() {
     }
 
     /**
-     * FIX: guarda de ciclo de vida.
+     * guarda de ciclo de vida.
      * Usar al inicio de cualquier callback asíncrono (addOnSuccessListener,
      * addOnFailureListener, coroutine) antes de acceder a la UI o a
      * requireContext()/requireActivity().

@@ -1,9 +1,10 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.graphics.Paint
@@ -145,6 +146,7 @@ class LuminariasFragment : Fragment() {
         binding.listReparacionesPendientes.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = reparacionesPendientesAdapter
+            animarPrimeraCarga()
             setHasFixedSize(false)
             isNestedScrollingEnabled = false
         }
@@ -164,6 +166,7 @@ class LuminariasFragment : Fragment() {
         binding.listReparacionesLuminaria.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = reparacionesReparadasAdapter
+            animarPrimeraCarga()
             setHasFixedSize(false)
             isNestedScrollingEnabled = false
         }
@@ -379,6 +382,13 @@ class LuminariasFragment : Fragment() {
         binding.chipEstadoReparacion.text = estadoActual?.let {
             if (it == LuminariaEstado.PENDIENTE) "Pendiente" else "Reparada"
         } ?: if (!esGestor) "Reparada" else "Pendiente"
+        val reparada = binding.chipEstadoReparacion.text == "Reparada"
+        binding.chipEstadoReparacion.setChipBackgroundColorResource(
+            if (reparada) R.color.state_success else R.color.state_warning
+        )
+        binding.chipEstadoReparacion.setTextColor(
+            ContextCompat.getColor(requireContext(), if (reparada) R.color.on_state_success else R.color.on_state_warning)
+        )
 
         // Menú de reportes: solo gestores (técnico no tiene acciones de export)
         binding.btnMenuReporteLuminarias.isVisible = esGestor
@@ -790,14 +800,14 @@ class LuminariasFragment : Fragment() {
     }
 
     private fun solicitarNumeroSello(numeroInicial: String?, onConfirm: (String) -> Unit) {
-        val input = AppCompatEditText(requireContext()).apply {
-            setText(numeroInicial.orEmpty())
-            setSelection(text?.length ?: 0)
-            hint = getString(R.string.material_sello_numero_hint)
-        }
+        val (vista, input) = campoDeDialogo(
+            getString(R.string.material_sello_numero_hint),
+            android.text.InputType.TYPE_CLASS_TEXT,
+            numeroInicial.orEmpty()
+        )
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.material_sello_numero_title)
-            .setView(input)
+            .setView(vista)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val valor = input.text?.toString()?.trim().orEmpty()
                 if (valor.isNotBlank()) onConfirm(valor)
@@ -881,14 +891,12 @@ class LuminariasFragment : Fragment() {
         val reparadaChecked = binding.toggleGroupEstado.checkedButtonId == R.id.btnToggleReparadas
 
         binding.btnTogglePendientes.backgroundTintList =
-            ColorStateList.valueOf(if (pendienteChecked) redColor else Color.TRANSPARENT)
-        binding.btnTogglePendientes.setTextColor(if (pendienteChecked) Color.WHITE else redColor)
-        binding.btnTogglePendientes.strokeColor = ColorStateList.valueOf(redColor)
+            ColorStateList.valueOf(if (pendienteChecked) redColor else ContextCompat.getColor(ctx, R.color.surface_variant))
+        binding.btnTogglePendientes.setTextColor(if (pendienteChecked) ContextCompat.getColor(ctx, R.color.on_primary) else ContextCompat.getColor(ctx, R.color.on_surface))
 
         binding.btnToggleReparadas.backgroundTintList =
-            ColorStateList.valueOf(if (reparadaChecked) greenColor else Color.TRANSPARENT)
-        binding.btnToggleReparadas.setTextColor(if (reparadaChecked) Color.WHITE else greenColor)
-        binding.btnToggleReparadas.strokeColor = ColorStateList.valueOf(greenColor)
+            ColorStateList.valueOf(if (reparadaChecked) greenColor else ContextCompat.getColor(ctx, R.color.surface_variant))
+        binding.btnToggleReparadas.setTextColor(if (reparadaChecked) ContextCompat.getColor(ctx, R.color.on_primary) else ContextCompat.getColor(ctx, R.color.on_surface))
     }
 
     // ─── FAB speed dial ───────────────────────────────────────────────────────
@@ -967,7 +975,7 @@ class LuminariasFragment : Fragment() {
         binding.toggleGroupVehiculos.removeAllViews()
         val context = requireContext()
         val todosButton = com.google.android.material.button.MaterialButton(
-            context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+            context, null, R.attr.estiloSegmento
         ).apply {
             id = View.generateViewId()
             text = getString(R.string.luminarias_camion_todos)
@@ -977,7 +985,7 @@ class LuminariasFragment : Fragment() {
         binding.toggleGroupVehiculos.addView(todosButton)
         vehiculos.forEach { vehiculo ->
             val button = com.google.android.material.button.MaterialButton(
-                context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+                context, null, R.attr.estiloSegmento
             ).apply {
                 id = View.generateViewId()
                 text = vehiculo.placa.toString()

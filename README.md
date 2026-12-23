@@ -17,6 +17,8 @@
 
 TecniApp ICE está desarrollada en **Kotlin** sobre Android Views (sin Jetpack Compose), con arquitectura **MVVM + Repository** y persistencia local con **Room**. Sincroniza datos contra **doce instancias independientes de Firebase Realtime Database** (una por dominio de negocio) más Firebase Auth, Storage y Cloud Functions. Existe un panel web complementario en el proyecto hermano `Tecniapp web/`, que consume el mismo backend de Firebase.
 
+La navegación principal tiene cinco destinos (Inicio, Averías, Mapa, Vehículo y Más); en horizontal y tableta pasa a un riel lateral. Hay tema de día y de noche.
+
 ### Módulos disponibles
 
 | Módulo | Descripción |

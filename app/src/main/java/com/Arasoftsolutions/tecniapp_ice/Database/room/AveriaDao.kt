@@ -30,12 +30,8 @@ fun observe(
     q: String
 ): Flow<List<AveriaEntity>>
 
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<AveriaEntity>)
-
-    @Query("SELECT caseId FROM averias")
-    suspend fun allIds(): List<String>
 
     @Query("SELECT * FROM averias")
     suspend fun all(): List<AveriaEntity>
@@ -214,22 +210,13 @@ fun observe(
     """)
     suspend fun actualizarCambioMedidorJson(caseId: String, json: String?, lastUpdated: Long)
 
-    @Query("DELETE FROM averias WHERE caseId = :caseId")
-    suspend fun eliminarPorCaseId(caseId: String)
-
-    @Query("DELETE FROM averias WHERE caseId IN (:caseIds)")
-    suspend fun eliminarPorCaseIds(caseIds: List<String>)
-
     /**
-     * A16.2: purga las averías de una agencia EXTRA (de preferencias) al desactivarla.
+     * purga las averías de una agencia EXTRA (de preferencias) al desactivarla.
      * Solo borra las ya sincronizadas (isSynced = 1) para no perder trabajo local
      * pendiente de subir. Devuelve la cantidad de filas eliminadas.
      */
     @Query("DELETE FROM averias WHERE agenciaTag = :agenciaTag AND isSynced = 1")
     suspend fun deleteByAgencia(agenciaTag: String): Int
-
-    @Query("SELECT COUNT(*) FROM averias WHERE lower(estado) NOT IN ('resuelta', 'anulada')")
-    fun observeActivasCount(): Flow<Int>
 
     @Query("UPDATE averias SET direccion = :direccion WHERE caseId = :caseId")
     suspend fun actualizarDireccion(caseId: String, direccion: String)

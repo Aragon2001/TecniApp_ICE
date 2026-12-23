@@ -1,8 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import androidx.core.content.ContextCompat
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
@@ -11,6 +10,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemDescargoMaterialBinding
+
+import java.util.Locale
 
 class DescargoMaterialAdapter :
     ListAdapter<DescargoMaterialItem, DescargoMaterialAdapter.ViewHolder>(DiffCallback) {
@@ -39,26 +40,19 @@ class DescargoMaterialAdapter :
         fun bind(item: DescargoMaterialItem) {
             val ctx = b.root.context
 
-            // Barra de color + ícono + chip según origen
             when (item.origenTipo) {
-                DescargoOrigen.LUMINARIA -> {
-                    val color = Color.parseColor("#F57C00")
-                    applyOrigenStyle(color, Color.parseColor("#FFF3E0"), R.drawable.ic_summary_material,
-                        ctx.getString(R.string.descargo_origen_luminaria),
-                        ctx.getString(R.string.descargo_id_luminaria, item.origenId))
-                }
-                DescargoOrigen.AVERIA -> {
-                    val color = Color.parseColor("#D32F2F")
-                    applyOrigenStyle(color, Color.parseColor("#FFEBEE"), R.drawable.ic_summary_case,
-                        ctx.getString(R.string.descargo_origen_averia),
-                        ctx.getString(R.string.descargo_id_averia, item.origenId))
-                }
-                DescargoOrigen.PROGRAMACION -> {
-                    val color = Color.parseColor("#1565C0")
-                    applyOrigenStyle(color, Color.parseColor("#E3F2FD"), R.drawable.ic_calendar,
-                        ctx.getString(R.string.descargo_origen_programacion),
-                        ctx.getString(R.string.descargo_id_programacion, item.origenId))
-                }
+                DescargoOrigen.LUMINARIA -> mostrarOrigen(
+                    R.drawable.ic_menu_luminarias, R.color.state_warning, R.color.on_state_warning,
+                    ctx.getString(R.string.descargo_id_luminaria, item.origenId)
+                )
+                DescargoOrigen.AVERIA -> mostrarOrigen(
+                    R.drawable.ic_summary_case, R.color.state_danger, R.color.on_state_danger,
+                    ctx.getString(R.string.descargo_id_averia, item.origenId)
+                )
+                DescargoOrigen.PROGRAMACION -> mostrarOrigen(
+                    R.drawable.ic_calendar, R.color.state_info, R.color.on_state_info,
+                    ctx.getString(R.string.descargo_id_programacion, item.origenId)
+                )
             }
 
             b.tvMaterialNombre.text = item.material
@@ -75,7 +69,7 @@ class DescargoMaterialAdapter :
             b.tvCantidad.text = if (item.cantidad % 1.0 == 0.0) {
                 item.cantidad.toInt().toString()
             } else {
-                String.format("%.1f", item.cantidad)
+                String.format(Locale.getDefault(), "%.1f", item.cantidad)
             }
 
             b.tvTecnico.text = item.tecnico.ifBlank { "-" }
@@ -86,27 +80,12 @@ class DescargoMaterialAdapter :
             b.tvObservaciones.text = obs
         }
 
-        private fun applyOrigenStyle(
-            accentColor: Int,
-            chipBgColor: Int,
-            iconRes: Int,
-            chipLabel: String,
-            origenIdText: String
-        ) {
-            b.accentOrigen.setBackgroundColor(accentColor)
-            b.ivIconOrigen.setImageResource(iconRes)
-            b.ivIconOrigen.setColorFilter(accentColor)
-            b.chipOrigenTipo.text = chipLabel
-            b.chipOrigenTipo.chipBackgroundColor = ColorStateList.valueOf(chipBgColor)
-            b.tvOrigenId.text = origenIdText
-            // Badge de cantidad en el mismo color de acento
-            (b.tvCantidad.parent as? android.view.View)?.let { container ->
-                val bg = container.background
-                if (bg is GradientDrawable) {
-                    bg.mutate()
-                    (bg as GradientDrawable).setColor(accentColor)
-                }
-            }
+        private fun mostrarOrigen(icono: Int, fondo: Int, tinta: Int, texto: String) {
+            val ctx = b.root.context
+            b.ivIconOrigen.setImageResource(icono)
+            b.ivIconOrigen.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, tinta))
+            b.fondoOrigen.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, fondo))
+            b.tvOrigenId.text = texto
         }
     }
 }

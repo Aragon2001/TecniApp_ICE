@@ -40,8 +40,7 @@ class InventarioAdapter(
             val cantidad = quantityFormatter.format(item.item.cantidadDisponible)
             binding.tvMaterial.text = descripcion
             binding.tvCodigo.text = context.getString(R.string.inventario_material_codigo, codigo)
-            binding.tvCantidadBadge.text = context.getString(R.string.inventario_material_existencia_badge, cantidad)
-            binding.tvCantidad.text = context.getString(R.string.inventario_material_existencia, cantidad)
+            binding.tvCantidad.text = cantidad
             binding.tvVehiculo.text = context.getString(R.string.inventario_material_vehiculo, placa)
             binding.layoutAcciones.isVisible = showActions
             val puedeRestar = item.item.cantidadDisponible > 1.0

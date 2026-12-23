@@ -1,171 +1,218 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
-
-        <!-- Encabezado -->
-        <TextView
-            android:id="@+id/tvTitulo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textStyle="bold"
-            android:textSize="18sp" />
+        android:paddingHorizontal="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="20dp"
+        android:orientation="vertical">
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_bottom_sheet_handle"
+            android:layout_gravity="center_horizontal" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chipEstado"
-            style="@style/Widget.Material3.Chip.Assist"
+            style="@style/Tecni.Chip.Status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
-
-        <!-- Localización y detalle -->
-        <TextView
-            android:id="@+id/tvDetalle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textSize="14sp" />
+            tools:text="Pendiente"
+            android:clickable="false" />
 
         <TextView
-            android:id="@+id/tvVehiculo"
+            android:id="@+id/tvTitulo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textSize="13sp"
-            android:alpha="0.7" />
+            android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
+            android:textColor="?attr/colorOnSurface"
+            tools:text="Cambio de transformador" />
 
-        <!-- Sección técnico: descripción atención -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:padding="16dp"
+            android:background="@drawable/bg_bloque"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:orientation="horizontal">
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_location"
+                    android:contentDescription="@null"
+                    app:tint="?attr/colorPrimary"
+                    android:layout_marginTop="1dp" />
+
+                <TextView
+                    android:id="@+id/tvDetalle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:lineSpacingExtra="4dp"
+                    tools:text="Localización: 4830-817-001-00
+Cuenta: 5110" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="top"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_car"
+                    android:contentDescription="@null"
+                    app:tint="?attr/colorPrimary"
+                    android:layout_marginTop="1dp" />
+
+                <TextView
+                    android:id="@+id/tvVehiculo"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:lineSpacingExtra="4dp"
+                    tools:text="Camión: 9559" />
+            </LinearLayout>
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/layoutDescripcionAtencion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="16dp">
-
+            android:orientation="vertical">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Descripción de atención"
-                android:textStyle="bold"
-                android:textSize="14sp" />
+                android:text="@string/programacion_seccion_trabajo"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="24dp" />
 
             <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                style="@style/Tecni.TextInput.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:hint="Describa el trabajo realizado">
-
+                android:layout_marginTop="8dp"
+                android:hint="@string/programacion_trabajo_hint">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etDescripcionAtencion"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="textMultiLine"
+                    android:inputType="textMultiLine|textCapSentences"
                     android:minLines="3"
-                    android:maxLines="8" />
+                    android:gravity="top" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
 
-        <!-- Evidencias de atención (foto / PDF) -->
         <LinearLayout
             android:id="@+id/layoutEvidenciasAtencion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="8dp">
-
+            android:orientation="vertical">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Evidencias de atención"
-                android:textStyle="bold"
-                android:textSize="14sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAgregarEvidenciaAtencion"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Agregar evidencia"
-                app:icon="@drawable/ic_camera" />
+                android:text="@string/programacion_seccion_fotos"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="24dp" />
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:scrollbars="none">
-
                 <LinearLayout
                     android:id="@+id/containerEvidenciasAtencion"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAgregarEvidenciaAtencion"
+                style="@style/Tecni.Button.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/programacion_agregar_foto"
+                app:icon="@drawable/ic_camera"
+                app:iconGravity="textStart" />
         </LinearLayout>
 
-        <!-- Técnicos participantes (miembros reales de la cuadrilla) -->
         <LinearLayout
             android:id="@+id/layoutTecnicos"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="8dp">
-
+            android:orientation="vertical">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Técnicos participantes"
-                android:textStyle="bold"
-                android:textSize="14sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSeleccionarTecnicos"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Seleccionar de la cuadrilla"
-                app:icon="@drawable/person_add_24px" />
+                android:text="@string/programacion_seccion_cuadrilla"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:layout_marginTop="24dp" />
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/chipsTecnicos"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" />
+                android:layout_marginTop="8dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSeleccionarTecnicos"
+                style="@style/Tecni.Button.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/programacion_elegir_cuadrilla"
+                app:icon="@drawable/ic_person"
+                app:iconGravity="textStart" />
         </LinearLayout>
 
-        <!-- Materiales -->
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/checkGastoMateriales"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="¿Gastó materiales?" />
+            android:layout_marginTop="16dp"
+            android:minHeight="48dp"
+            android:text="@string/programacion_uso_material"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+            android:textColor="?attr/colorOnSurface" />
 
         <LinearLayout
             android:id="@+id/layoutMateriales"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
+            android:visibility="gone"
+            android:orientation="vertical">
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilMaterialProgramacion"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                style="@style/Tecni.TextInput.Menu"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="Material del inventario del camión"
-                app:helperText="Se descuenta del inventario al finalizar">
-
+                android:hint="@string/programacion_material_hint">
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/actvMaterialProgramacion"
                     android:layout_width="match_parent"
@@ -177,117 +224,117 @@
                 android:id="@+id/listMaterialesProgramacion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:nestedScrollingEnabled="false" />
+                android:layout_marginTop="8dp" />
         </LinearLayout>
 
-        <!-- Motivo de reapertura (solo visible al reabrir) -->
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilMotivoReapertura"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            style="@style/Tecni.TextInput.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="Motivo de reapertura"
+            android:layout_marginTop="16dp"
+            android:hint="@string/programacion_motivo_reapertura"
             android:visibility="gone">
-
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etMotivoReapertura"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:inputType="textMultiLine|textCapSentences"
+                android:minLines="2"
+                android:gravity="top" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Motivo de cancelación (supervisor) -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilMotivoCancelacion"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="Motivo de cancelación"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etMotivoCancelacion"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Motivo de eliminación (supervisor) -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilMotivoEliminacion"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="Motivo de eliminación"
-            android:visibility="gone">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etMotivoEliminacion"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Botones técnico -->
         <LinearLayout
             android:id="@+id/layoutBotonesTecnico"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:layout_marginTop="12dp">
-
+            android:layout_marginTop="24dp"
+            android:orientation="vertical">
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnIniciar"
+                style="@style/Tecni.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Iniciar atención"
-                app:icon="@drawable/ic_play_arrow" />
+                android:text="@string/programacion_iniciar"
+                app:icon="@drawable/ic_play_arrow"
+                app:iconGravity="textStart" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnFinalizar"
+                style="@style/Tecni.Button.Siguiente"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Finalizar atención"
-                app:icon="@drawable/ic_check" />
+                android:text="@string/programacion_finalizar"
+                app:icon="@drawable/ic_check"
+                app:iconGravity="textStart" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnReabrir"
+                style="@style/Tecni.Button.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Reabrir orden"
+                android:text="@string/programacion_reabrir"
                 app:icon="@drawable/ic_refresh"
-                style="@style/Widget.Material3.Button.TonalButton" />
+                app:iconGravity="textStart" />
         </LinearLayout>
 
-        <!-- Botones supervisor -->
         <LinearLayout
             android:id="@+id/layoutBotonesSupervisor"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="12dp"
-            android:visibility="gone">
+            android:visibility="gone"
+            android:orientation="vertical">
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilMotivoCancelacion"
+                style="@style/Tecni.TextInput.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/programacion_motivo_cancelacion"
+                android:visibility="gone">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etMotivoCancelacion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:minLines="2"
+                    android:gravity="top" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCancelar"
-                android:layout_width="0dp"
+                style="@style/Tecni.Button.Secondary"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Cancelar"
-                style="@style/Widget.Material3.Button.TonalButton" />
+                android:layout_marginTop="8dp"
+                android:text="@string/programacion_cancelar" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilMotivoEliminacion"
+                style="@style/Tecni.TextInput.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/programacion_motivo_eliminacion"
+                android:visibility="gone">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etMotivoEliminacion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:minLines="2"
+                    android:gravity="top" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnEliminar"
-                android:layout_width="0dp"
+                style="@style/Tecni.Button.Outlined.Danger"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:text="Eliminar"
-                style="@style/Widget.Material3.Button.OutlinedButton" />
+                android:layout_marginTop="8dp"
+                android:text="@string/programacion_eliminar" />
         </LinearLayout>
-
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

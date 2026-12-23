@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -1271,14 +1270,14 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         conePath.lineTo(tipX, tipY)
         conePath.lineTo(rightX, rightY)
         conePath.close()
-        paint.color = android.graphics.Color.parseColor("#664285F4")
+        paint.color = android.graphics.Color.parseColor("#66005DAA")
         canvas.drawPath(conePath, paint)
 
         // Halo blanco + círculo azul (cuerpo del pegman), igual que antes pero más chico
         // proporcionalmente para dejar espacio visual al cono.
         paint.color = android.graphics.Color.WHITE
         canvas.drawCircle(cx, cy, circleR + density * 2f, paint)
-        paint.color = android.graphics.Color.parseColor("#4285F4")
+        paint.color = android.graphics.Color.parseColor("#005DAA")
         canvas.drawCircle(cx, cy, circleR, paint)
         paint.color = android.graphics.Color.WHITE
         paint.style = android.graphics.Paint.Style.STROKE
@@ -1353,24 +1352,24 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     val mapsUrl = "https://maps.google.com/?q=$lat,$lng"
 
     return buildString {
-        appendLine("📍 LOCALIZACIÓN ICE")
+        appendLine("LOCALIZACIÓN ICE")
         appendLine("━━━━━━━━━━━━━━━━━━")
-        appendLine("🏘 Pueblo: $nombrePueblo")
-        appendLine("🛣 Calle: $nombreCalle")
+        appendLine("Pueblo: $nombrePueblo")
+        appendLine("Calle: $nombreCalle")
 
         appendLine(
             if (posteHasta != null)
-                "🪵 Postes: $posteDesde ➝ $posteHasta"
+                "Postes: $posteDesde a $posteHasta"
             else
-                "🪵 Poste: $posteDesde"
+                "Poste: $posteDesde"
         )
 
-        appendLine("🔢 Código: $codigoCompleto")
+        appendLine("Código: $codigoCompleto")
         appendLine()
-        appendLine("🌎 Coordenadas:")
+        appendLine("Coordenadas:")
         appendLine("   $lat , $lng")
         appendLine()
-        appendLine("🔗 Google Maps:")
+        appendLine("Google Maps:")
         appendLine(mapsUrl)
     }
 }

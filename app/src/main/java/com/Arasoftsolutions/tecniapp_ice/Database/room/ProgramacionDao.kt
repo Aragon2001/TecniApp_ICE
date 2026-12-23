@@ -28,12 +28,6 @@ interface ProgramacionDao {
     @Query("SELECT * FROM programaciones ORDER BY fechaAsignacion DESC")
     fun observeAll(): Flow<List<ProgramacionEntity>>
 
-    @Query("SELECT * FROM programaciones WHERE subregion = :subregion ORDER BY fechaAsignacion DESC")
-    fun observeBySubregion(subregion: String): Flow<List<ProgramacionEntity>>
-
-    @Query("SELECT * FROM programaciones WHERE subregion = :subregion AND vehiculoId = :vehiculoId ORDER BY fechaAsignacion DESC")
-    fun observeBySubregionVehiculo(subregion: String, vehiculoId: String): Flow<List<ProgramacionEntity>>
-
     @Query("SELECT * FROM programaciones WHERE programacionId = :programacionId LIMIT 1")
     suspend fun getById(programacionId: String): ProgramacionEntity?
 
@@ -46,26 +40,6 @@ interface ProgramacionDao {
         ORDER BY fechaAsignacion DESC
     """)
     fun observeOrdenesSupervisor(agenciaTag: String): Flow<List<ProgramacionEntity>>
-
-    @Query("""
-        SELECT * FROM programaciones
-        WHERE agenciaTag = :agenciaTag
-        AND vehiculoId = :vehiculo
-        AND eliminada = 0
-        ORDER BY fechaAsignacion DESC
-    """)
-    fun observeOrdenesSupervisorPorVehiculo(
-        agenciaTag: String,
-        vehiculo: String
-    ): Flow<List<ProgramacionEntity>>
-
-    @Query("""
-        SELECT * FROM programaciones
-        WHERE agenciaTag = :agenciaTag
-        AND eliminada = 1
-        ORDER BY fechaEliminacion DESC
-    """)
-    fun observeOrdenesEliminadas(agenciaTag: String): Flow<List<ProgramacionEntity>>
 
     // ─── Vista técnico ────────────────────────────────────────────────────────
 
@@ -209,41 +183,7 @@ interface ProgramacionDao {
 
     // ─── Actualización supervisor ─────────────────────────────────────────────
 
-    @Query("""
-        UPDATE programaciones
-        SET localizacion = :localizacion,
-            localizacionOriginal = :localizacionOriginal,
-            localizacionNormalizada = :localizacionNormalizada,
-            actividad = :detalleTrabajo,
-            descripcion = :detalleTrabajo,
-            lat = :lat,
-            lng = :lng,
-            vehiculoId = :vehiculoId,
-            fotosSupervisorJson = :fotosJson,
-            updatedAt = :fecha,
-            syncState = 'PENDING'
-        WHERE programacionId = :id
-        AND supervisorId = :uid
-        AND eliminada = 0
-    """)
-    suspend fun actualizarDatosSupervisor(
-        id: String,
-        uid: String,
-        localizacion: String,
-        localizacionOriginal: String,
-        localizacionNormalizada: String,
-        detalleTrabajo: String,
-        lat: Double?,
-        lng: Double?,
-        vehiculoId: String,
-        fotosJson: String?,
-        fecha: Long
-    )
-
     // ─── Fotos ────────────────────────────────────────────────────────────────
-
-    @Query("SELECT * FROM programacion_fotos WHERE programacionId = :programacionId ORDER BY fotoId DESC")
-    suspend fun getFotos(programacionId: String): List<ProgramacionFotoEntity>
 
     @Query("SELECT EXISTS(SELECT 1 FROM programacion_fotos WHERE programacionId = :programacionId LIMIT 1)")
     fun observeTieneFotos(programacionId: String): Flow<Boolean>
@@ -265,7 +205,4 @@ interface ProgramacionDao {
     /** Si la orden cambió mientras se subía, sigue pendiente. */
     @Query("UPDATE programaciones SET syncState = 'SYNCED' WHERE programacionId = :id AND updatedAt = :updatedAt")
     suspend fun marcarSubida(id: String, updatedAt: Long)
-
-    @Query("UPDATE programaciones SET syncState = :state WHERE programacionId = :id")
-    suspend fun updateSyncState(id: String, state: String)
 }

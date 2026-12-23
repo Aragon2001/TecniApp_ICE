@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -36,6 +37,7 @@ class AveriasAdapter(
 ) : RecyclerView.Adapter<AveriasAdapter.VH>() {
 
     private val items = mutableListOf<AveriaUI>()
+    private val expandidas = mutableSetOf<String>()
 
     var currentUserUid: String? = null
         set(value) {
@@ -88,10 +90,14 @@ class AveriasAdapter(
     }
 
     inner class VH(view: View) : RecyclerView.ViewHolder(view) {
-        private val viewEstadoIndicator: View = view.findViewById(R.id.viewEstadoIndicator)
         private val tvTitulo: TextView = view.findViewById(R.id.tvTitulo)
         private val chipEstado: Chip = view.findViewById(R.id.chipEstado)
         private val btnCompartir: ImageButton = view.findViewById(R.id.btnCompartir)
+        private val tvHora: TextView = view.findViewById(R.id.tvHora)
+        private val tvResumen: TextView = view.findViewById(R.id.tvResumen)
+        private val tvLugar: TextView = view.findViewById(R.id.tvLugar)
+        private val containerDetalle: View = view.findViewById(R.id.containerDetalle)
+        private val btnMasDatos: MaterialButton = view.findViewById(R.id.btnMasDatos)
         // Detalles
         private val tvCausa: TextView = view.findViewById(R.id.tvCausa)
         private val tvObs: TextView = view.findViewById(R.id.tvObs)
@@ -178,21 +184,28 @@ class AveriasAdapter(
             chipEstado.isCheckable = false
             chipEstado.isClickable = false
 
-            // El relleno y el texto van en pareja: sobre el amarillo de ASIGNADA
-            // el texto blanco solo alcanza 1.7:1. Ver values/colors.xml.
-            val (fillRes, onFillRes) = when (estadoParaColor) {
-                Estado.PENDIENTE -> R.color.state_danger to R.color.on_state_danger
-                Estado.ASIGNADA -> R.color.state_warning to R.color.on_state_warning
-                Estado.EN_ATENCION -> R.color.state_info to R.color.on_state_info
-                Estado.RESUELTA -> R.color.state_success to R.color.on_state_success
-                Estado.ANULADA -> R.color.state_neutral to R.color.on_state_neutral
-            }
+            val fillRes = estadoParaColor.fondo()
+            val onFillRes = estadoParaColor.sobreFondo()
             val chipColor = ContextCompat.getColor(context, fillRes)
             chipEstado.chipBackgroundColor = ColorStateList.valueOf(chipColor)
             chipEstado.setTextColor(ContextCompat.getColor(context, onFillRes))
-            viewEstadoIndicator.setBackgroundColor(chipColor)
+            chipEstado.setChipIconResource(estadoParaColor.icono())
+            chipEstado.chipIconTint = ColorStateList.valueOf(ContextCompat.getColor(context, onFillRes))
 
             btnCompartir.setOnClickListener { shareCard(item) }
+
+            tvResumen.text = listOf(item.causaClor, item.causa, item.observacionesClor)
+                .firstOrNull { !it.isNullOrBlank() } ?: context.getString(R.string.averia_sin_causa)
+            tvLugar.text = listOf(item.agencia, item.localizacion?.takeIf { it.isNotBlank() } ?: item.direccion)
+                .filter { !it.isNullOrBlank() }.joinToString(" · ")
+            tvLugar.isVisible = tvLugar.text.isNotBlank()
+
+            mostrarDetalle(item, item.id in expandidas)
+            btnMasDatos.setOnClickListener {
+                val abrir = expandidas.add(item.id)
+                if (!abrir) expandidas.remove(item.id)
+                mostrarDetalle(item, abrir)
+            }
 
             // ── Detalles (CLOR y Técnico) ──────────────────────────────────
             tvCausa.text = item.causaClor?.takeIf { it.isNotBlank() } ?: empty
@@ -262,6 +275,7 @@ class AveriasAdapter(
             val finMs = item.horaFinal ?: item.horaAtencionFinal
 
             tvFechaEvento.text = fechaEvento
+            tvHora.text = if (DateUtils.isToday(item.fechaMillis)) fmtTime.format(Date(item.fechaMillis)) else fechaEvento
             tvFechaInicio.text = inicioMs?.let { fmtTime.format(Date(it)) } ?: empty
             tvFechaLlegada.text = llegadaMs?.let { fmtTime.format(Date(it)) } ?: empty
             tvFechaFin.text = finMs?.let { fmtTime.format(Date(it)) } ?: empty
@@ -274,15 +288,11 @@ class AveriasAdapter(
             btnVerMapa.isVisible = hasCoords
             btnVerMapa.isEnabled = hasCoords
             if (hasCoords) {
-                val mapLabel = item.direccion?.takeIf { it.isNotBlank() } ?: item.agencia
-                val mapUrl = AveriaStaticMapProvider.buildUrl(context, lat, lng, mapLabel)
-                if (mapUrl != null) AveriaStaticMapProvider.loadInto(context, imgMapa, mapUrl)
-                else imgMapa.setImageResource(R.drawable.ic_map_placeholder)
                 mapContainer.isClickable = true
                 mapContainer.isFocusable = true
                 mapContainer.setOnClickListener { onVerMapa(item) }
             } else {
-                imgMapa.setImageResource(R.drawable.ic_map_placeholder)
+                imgMapa.setImageResource(R.drawable.mapa_vacio)
                 mapContainer.isClickable = false
                 mapContainer.isFocusable = false
                 mapContainer.setOnClickListener(null)
@@ -303,6 +313,14 @@ class AveriasAdapter(
             btnAtender.setOnClickListener { onAtender(item) }
             btnResolver.setOnClickListener { onResolver(item) }
 
+            val cancelar = estadoEnum == Estado.EN_ATENCION
+            btnAtender.backgroundTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(context, if (cancelar) R.color.surface_variant else R.color.primary)
+            )
+            val textoAtender = ContextCompat.getColor(context, if (cancelar) R.color.on_surface else R.color.on_primary)
+            btnAtender.setTextColor(textoAtender)
+            btnAtender.iconTint = ColorStateList.valueOf(textoAtender)
+
             // ── Visibilidad de botones por estado ─────────────────────────
             when (estadoEnum) {
                 Estado.PENDIENTE -> {
@@ -320,7 +338,7 @@ class AveriasAdapter(
                 }
                 Estado.ASIGNADA -> {
                     btnAsignar.apply {
-                        text = context.getString(R.string.averia_eliminar_asignacion)
+                        text = context.getString(R.string.averia_quitar)
                         setIconResource(R.drawable.ic_person)
                         isEnabled = pertenece; isVisible = true
                         alpha = if (pertenece) 1f else 0.5f
@@ -336,7 +354,7 @@ class AveriasAdapter(
                 Estado.EN_ATENCION -> {
                     btnAsignar.isVisible = false
                     btnAtender.apply {
-                        text = context.getString(R.string.averia_cancelar_atencion)
+                        text = context.getString(R.string.averia_cancelar_corto)
                         setIconResource(R.drawable.ic_close_sheet)
                         isEnabled = pertenece; isVisible = true
                         alpha = if (pertenece) 1f else 0.5f
@@ -395,9 +413,27 @@ class AveriasAdapter(
             val _readOnly = readOnly
         }
 
+        /** El mapa estático se pide solo al abrir los datos: es una descarga por tarjeta. */
+        private fun mostrarDetalle(item: AveriaUI, abierto: Boolean) {
+            val context = itemView.context
+            containerDetalle.isVisible = abierto
+            btnMasDatos.setText(if (abierto) R.string.averia_menos_datos else R.string.averia_mas_datos)
+            btnMasDatos.setIconResource(if (abierto) R.drawable.ic_expand_less else R.drawable.ic_expand_more)
+            val lat = item.lat
+            val lng = item.lng
+            if (abierto && !(lat == 0.0 && lng == 0.0)) {
+                val mapLabel = item.direccion?.takeIf { it.isNotBlank() } ?: item.agencia
+                val mapUrl = AveriaStaticMapProvider.buildUrl(context, lat, lng, mapLabel)
+                if (mapUrl != null) AveriaStaticMapProvider.loadInto(context, imgMapa, mapUrl)
+                else imgMapa.setImageResource(R.drawable.mapa_vacio)
+            }
+        }
+
         private fun shareCard(item: AveriaUI) {
             val context = itemView.context
             try {
+                // La imagen compartida lleva todos los datos aunque la tarjeta esté resumida.
+                mostrarDetalle(item, true)
                 itemView.measure(
                     View.MeasureSpec.makeMeasureSpec(itemView.width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -419,6 +455,8 @@ class AveriasAdapter(
                     bitmap.compress(Bitmap.CompressFormat.PNG, 90, fos)
                 }
                 bitmap.recycle()
+                mostrarDetalle(item, item.id in expandidas)
+                itemView.requestLayout()
 
                 val uri = FileProvider.getUriForFile(
                     context,

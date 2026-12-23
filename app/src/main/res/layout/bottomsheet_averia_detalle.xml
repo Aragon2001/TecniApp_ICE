@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="12dp"
+        android:paddingHorizontal="16dp"
         android:paddingTop="16dp"
         android:paddingBottom="24dp">
 
@@ -30,7 +30,7 @@
                 android:layout_height="wrap_content"
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="6dp"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_chip_estado" />
 
@@ -48,8 +48,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCerrar"
                 style="@style/Widget.Material3.Button.IconButton"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="4dp"
                 android:minWidth="0dp"
                 android:insetTop="0dp"
@@ -62,6 +62,13 @@
                 app:iconPadding="0dp" />
         </LinearLayout>
 
+        <com.Arasoftsolutions.tecniapp_ice.ui.averias.LineaProgresoView
+            android:id="@+id/lineaProgreso"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="4dp"
+            android:layout_marginTop="16dp" />
+
         <!-- ══════════════════════════════════════════════════════════ -->
         <!-- MAPA -->
         <!-- ══════════════════════════════════════════════════════════ -->
@@ -69,7 +76,7 @@
             android:id="@+id/cardMapaDireccion"
             style="@style/Tecni.Glass.Card"
             android:layout_width="match_parent"
-            android:layout_height="220dp"
+            android:layout_height="160dp"
             android:layout_marginTop="12dp">
 
             <FrameLayout
@@ -85,7 +92,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnDetalleVerMapa"
-                    style="@style/Tecni.Button.Outlined"
+                    style="@style/Tecni.Button.Primary"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom|end"
@@ -333,21 +340,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="?attr/colorPrimary" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="DETALLES"
-                android:textAllCaps="true"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:text="Detalles"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Causa card -->
@@ -424,21 +424,15 @@
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="@color/chip_en_atencion" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="INFORMACIÓN CLOR"
-                android:textAllCaps="true"
-                android:textColor="@color/chip_en_atencion"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:text="Información CLOR"
+                android:textAllCaps="false"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView
@@ -514,21 +508,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="?attr/colorPrimary" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/averia_cuadrilla_titulo"
-                android:textAllCaps="true"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView
@@ -592,21 +579,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="?attr/colorPrimary" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="REGISTRO DE ATENCIÓN"
-                android:textAllCaps="true"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:text="Registro de atención"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Tipo Afectación -->
@@ -638,7 +618,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTipoSector"
-                        style="@style/Tecni.Button.Outlined"
+                        style="@style/Tecni.Button.Segmento"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -647,7 +627,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTipoCliente"
-                        style="@style/Tecni.Button.Outlined"
+                        style="@style/Tecni.Button.Segmento"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -697,7 +677,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnLimpiarMedidor"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Tecni.Button.Text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -984,21 +964,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="?attr/colorPrimary" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="HORARIOS Y KILOMETRAJE"
-                android:textAllCaps="true"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:text="Horarios y kilometraje"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView
@@ -1190,21 +1163,14 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="3dp"
-                android:layout_height="16dp"
-                android:background="?attr/colorPrimary" />
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="ACCIONES"
-                android:textAllCaps="true"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.08" />
+                android:text="Acciones"
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView

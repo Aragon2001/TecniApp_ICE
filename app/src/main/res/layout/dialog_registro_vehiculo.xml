@@ -13,7 +13,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/surface"
+            android:background="@color/background"
             android:orientation="vertical"
             android:padding="20dp">
 
@@ -66,7 +66,7 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/mi_vehiculo_dialog_subtitulo"
                         android:textColor="@color/on_surface_variant"
-                        android:textSize="12sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -99,11 +99,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:text="@string/mi_vehiculo_dialog_tipo"
-                android:textAllCaps="true"
+                android:textAllCaps="false"
                 android:textColor="@color/on_surface_variant"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.07" />
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/chipGroupMantenimiento"
@@ -190,7 +189,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/success_green"
-                    android:textSize="12sp"
+                    android:textSize="14sp"
                     android:textStyle="bold"
                     tools:text="Próximo mantenimiento estimado: 80,320 km" />
             </LinearLayout>

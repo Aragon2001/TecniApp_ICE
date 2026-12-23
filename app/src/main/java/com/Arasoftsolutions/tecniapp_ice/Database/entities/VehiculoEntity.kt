@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice.Database.entities
 
 import androidx.annotation.Keep
 import androidx.room.Entity
-import androidx.room.Ignore
 import androidx.room.PrimaryKey
 import com.google.firebase.database.IgnoreExtraProperties
 

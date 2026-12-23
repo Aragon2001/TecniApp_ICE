@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login (A15.4). -->
+  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login. -->
   <androidx.constraintlayout.widget.ConstraintLayout
       android:id="@+id/contentContainer"
       android:layout_width="0dp"
@@ -46,7 +46,8 @@
         android:textSize="24sp"
         android:textStyle="bold"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/countryLayout" />
+        app:layout_constraintTop_toBottomOf="@id/countryLayout"
+        android:textColor="@color/on_surface_variant" />
 
     <!-- Barra de progreso para mostrar el paso actual -->
       <ProgressBar
@@ -69,10 +70,11 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Paso 4 de 4"
-        android:textSize="14sp"
+        android:textSize="15sp"
         android:textStyle="bold"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/progressBar" />
+        app:layout_constraintTop_toBottomOf="@id/progressBar"
+        android:textColor="@color/on_surface_variant" />
 
     <!-- Instrucciones para el usuario -->
     <TextView
@@ -81,9 +83,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Selecciona la región, la subregión, la agencia y el vehículo."
-        android:textSize="14sp"
+        android:textSize="15sp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvStep" />
+        app:layout_constraintTop_toBottomOf="@id/tvStep"
+        android:textColor="@color/on_surface_variant" />
 
     <!-- Layout para el Paso 4: Información adicional -->
     <LinearLayout
@@ -102,7 +105,7 @@
             android:layout_marginTop="16dp"
             android:layout_marginBottom="4dp"
             android:text="Región"
-            android:textColor="@color/ice_blue_dark"
+            android:textColor="@color/on_background"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -110,7 +113,7 @@
             android:id="@+id/spinnerRegion"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:background="@drawable/rounded_bg_f0f2f4"
+            android:background="@drawable/bg_campo"
             android:drawableEnd="@drawable/ic_arrow_down" />
 
         <!-- Spinner para seleccionar la subregión -->
@@ -120,7 +123,7 @@
             android:layout_marginTop="16dp"
             android:layout_marginBottom="4dp"
             android:text="Subregión"
-            android:textColor="@color/ice_blue_dark"
+            android:textColor="@color/on_background"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -128,7 +131,7 @@
             android:id="@+id/spinnerSubregion"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:background="@drawable/rounded_bg_f0f2f4"
+            android:background="@drawable/bg_campo"
             android:drawableEnd="@drawable/ic_arrow_down" />
 
         <!-- Spinner para seleccionar la agencia -->
@@ -138,7 +141,7 @@
             android:layout_marginTop="16dp"
             android:layout_marginBottom="4dp"
             android:text="Agencia"
-            android:textColor="@color/ice_blue_dark"
+            android:textColor="@color/on_background"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -146,7 +149,7 @@
             android:id="@+id/spinnerAgencia"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:background="@drawable/rounded_bg_f0f2f4"
+            android:background="@drawable/bg_campo"
             android:drawableEnd="@drawable/ic_arrow_down" />
 
         <!-- Spinner para seleccionar el vehículo -->
@@ -156,7 +159,7 @@
             android:layout_marginTop="16dp"
             android:layout_marginBottom="4dp"
             android:text="Vehículo"
-            android:textColor="@color/ice_blue_dark"
+            android:textColor="@color/on_background"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -164,7 +167,7 @@
             android:id="@+id/spinnerVehiculo"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:background="@drawable/rounded_bg_f0f2f4"
+            android:background="@drawable/bg_campo"
             android:drawableEnd="@drawable/ic_arrow_down" />
     </LinearLayout>
 
@@ -173,10 +176,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:backgroundTint="@color/ice_blue_dark"
-        android:text="FINALIZAR REGISTRO"
-        android:textColor="@color/white"
-        app:cornerRadius="32dp"
+        android:backgroundTint="@color/primary"
+        android:text="Finalizar registro"
+        android:textColor="@color/on_primary"
+        app:cornerRadius="16dp"
         app:layout_constraintBottom_toBottomOf="parent" />
 
   </androidx.constraintlayout.widget.ConstraintLayout>

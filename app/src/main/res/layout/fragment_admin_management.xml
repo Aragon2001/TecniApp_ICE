@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="20dp"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="28dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="0dp">
 
 
@@ -27,7 +27,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_admin_header"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="20dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -67,8 +67,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:text="@string/admin_description"
-                            android:textColor="@color/white_translucent"
-                            android:textSize="14sp" />
+                            android:textColor="@color/on_hero_soft"
+                            android:textSize="15sp" />
 
                         <com.google.android.material.textview.MaterialTextView
                             android:id="@+id/textAdminSteps"
@@ -76,70 +76,72 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:text="@string/admin_overview_steps"
-                            android:textColor="@color/white_translucent"
-                            android:textSize="13sp" />
+                            android:textColor="@color/on_hero_soft"
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
 
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="-20dp"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="20dp"
+                    android:scrollbars="none">
+
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/toggleAdminSections"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:background="@drawable/bg_admin_toggle_group"
-
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdminMedidores"
-                        style="@style/Tecni.Button.Outlined.Compact"
-                        android:layout_width="0dp"
+                        style="@style/Tecni.Button.Segmento"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
                         android:text="@string/admin_tab_medidores"
-                        android:textColor="@color/glass_light"
-                        android:textSize="12dp"
+                        android:textColor="@color/admin_pestana_texto"
+                        app:backgroundTint="@color/admin_pestana_fondo"
+                        android:textSize="16sp"
                         android:textAllCaps="false" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdminVehiculos"
-                        style="@style/Tecni.Button.Outlined.Compact"
-                        android:layout_width="0dp"
+                        style="@style/Tecni.Button.Segmento"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:textColor="@color/glass_light"
-                        android:textSize="12dp"
+                        android:textColor="@color/admin_pestana_texto"
+                        app:backgroundTint="@color/admin_pestana_fondo"
+                        android:textSize="16sp"
                         android:text="@string/admin_tab_vehiculos"
                         android:textAllCaps="false" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdminLocalizaciones"
-                        style="@style/Tecni.Button.Outlined.Compact"
-                        android:layout_width="0dp"
+                        style="@style/Tecni.Button.Segmento"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:textColor="@color/glass_light"
-                        android:textSize="12dp"
+                        android:textColor="@color/admin_pestana_texto"
+                        app:backgroundTint="@color/admin_pestana_fondo"
+                        android:textSize="16sp"
                         android:text="@string/admin_tab_localizaciones"
                         android:textAllCaps="false" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAdminUsuarios"
-                        style="@style/Tecni.Button.Outlined.Compact"
-                        android:layout_width="0dp"
+                        style="@style/Tecni.Button.Segmento"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:textColor="@color/glass_light"
-                        android:textSize="12dp"
+                        android:textColor="@color/admin_pestana_texto"
+                        app:backgroundTint="@color/admin_pestana_fondo"
+                        android:textSize="16sp"
                         android:text="@string/admin_tab_usuarios"
                         android:textAllCaps="false" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
+                </HorizontalScrollView>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -149,10 +151,10 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="20dp"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="4dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
             app:strokeColor="@color/admin_card_stroke"
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -165,7 +167,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/admin_section_medidores_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -174,7 +176,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/admin_section_medidores_steps"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -183,7 +185,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_medidor_buscar_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -192,7 +194,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/admin_section_medidor_buscar_hint"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -238,7 +240,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_medidor_detalles_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -249,7 +251,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_medidor_numero"
                     app:startIconDrawable="@drawable/barcode_scanner_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorNumero"
@@ -266,7 +268,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_medidor_cliente"
                     app:startIconDrawable="@drawable/ic_accounts"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorCliente"
@@ -284,7 +286,7 @@
                     android:hint="@string/admin_field_medidor_subregion"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/map_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminMedidorSubregion"
@@ -304,7 +306,7 @@
                     android:hint="@string/admin_field_medidor_pueblo"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/distance_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminMedidorPueblo"
@@ -323,7 +325,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_medidor_calle"
                     app:startIconDrawable="@drawable/distance_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorCalle"
@@ -340,7 +342,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_medidor_poste"
                     app:startIconDrawable="@drawable/distance_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorPoste"
@@ -357,7 +359,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_medidor_metros"
                     app:startIconDrawable="@drawable/distance_24px"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorMetros"
@@ -375,7 +377,7 @@
                     android:hint="@string/admin_field_medidor_localizacion"
                     app:endIconMode="none"
                     app:startIconDrawable="@drawable/ic_share_location24"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminMedidorLocalizacion"
@@ -443,10 +445,10 @@
             android:layout_marginBottom="20dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="4dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
             app:strokeColor="@color/admin_card_stroke"
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -458,7 +460,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/admin_section_vehiculos_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -467,7 +469,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/admin_section_vehiculos_steps"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -476,7 +478,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_vehiculo_buscar_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -485,7 +487,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/admin_section_vehiculo_buscar_hint"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -497,7 +499,7 @@
                     android:hint="@string/admin_field_vehiculo_buscar_hint"
                     app:endIconMode="clear_text"
                     app:startIconDrawable="@drawable/ic_round_search_24"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminVehiculoBuscar"
@@ -532,7 +534,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_vehiculo_detalles_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -544,7 +546,7 @@
                     android:hint="@string/admin_field_vehiculo_subregion"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_localizacion"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminVehiculoSubregion"
@@ -564,7 +566,7 @@
                     android:hint="@string/admin_field_vehiculo_agencia"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_localizacion"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminVehiculoAgencia"
@@ -582,7 +584,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_vehiculo_placa"
                     app:startIconDrawable="@drawable/ic_menu_vehiculo"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminVehiculoPlaca"
@@ -599,7 +601,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_vehiculo_tipo"
                     app:startIconDrawable="@drawable/ic_menu_vehiculo"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminVehiculoTipo"
@@ -663,10 +665,10 @@
             android:layout_marginBottom="20dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="4dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
             app:strokeColor="@color/admin_card_stroke"
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -679,7 +681,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/admin_section_localizaciones_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -688,7 +690,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/admin_section_localizaciones_steps"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -697,7 +699,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_localizacion_buscar_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -706,7 +708,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/admin_section_localizacion_buscar_hint"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -718,7 +720,7 @@
                     android:hint="@string/admin_field_localizacion_subregion"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_localizacion"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminLocalizacionSubregion"
@@ -737,7 +739,7 @@
                     android:hint="@string/admin_field_localizacion_pueblo"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_localizacion"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminLocalizacionPueblo"
@@ -756,7 +758,7 @@
                     android:hint="@string/admin_field_localizacion_calle"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_localizacion"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminLocalizacionCalle"
@@ -790,7 +792,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_localizacion_detalles_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -801,7 +803,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_localizacion_direccion"
                     app:startIconDrawable="@drawable/ic_location"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminLocalizacionDireccion"
@@ -819,7 +821,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_localizacion_latitud"
                     app:startIconDrawable="@drawable/ic_share_location24"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminLocalizacionLatitud"
@@ -840,7 +842,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_localizacion_longitud"
                     app:startIconDrawable="@drawable/ic_share_location24"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminLocalizacionLongitud"
@@ -873,7 +875,7 @@
                     android:layout_marginTop="16dp"
                     android:hint="@string/admin_field_localizacion_del_poste"
                     app:startIconDrawable="@drawable/ic_menu_medidor"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminLocalizacionDelPoste"
@@ -890,7 +892,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_localizacion_al_poste"
                     app:startIconDrawable="@drawable/ic_menu_medidor"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminLocalizacionAlPoste"
@@ -954,10 +956,10 @@
             android:layout_marginBottom="20dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="28dp"
-            app:cardElevation="4dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
             app:strokeColor="@color/admin_card_stroke"
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -970,7 +972,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/admin_section_usuarios_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleMedium"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -979,7 +981,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/admin_section_usuarios_steps"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -988,7 +990,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_usuario_buscar_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textview.MaterialTextView
@@ -997,7 +999,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="@string/admin_section_usuario_buscar_hint"
-                    android:textAppearance="@style/TextAppearance.Material3.BodySmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -1008,7 +1010,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_buscar_hint"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/actvAdminUsuarioBuscar"
@@ -1053,7 +1055,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
                     android:text="@string/admin_section_usuario_detalles_title"
-                    android:textAppearance="@style/TextAppearance.Material3.TitleSmall"
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
                     android:textColor="?attr/colorOnSurface" />
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -1064,7 +1066,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_email"
                     app:startIconDrawable="@drawable/ic_menu_reportes"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminUsuarioEmail"
@@ -1082,7 +1084,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_nombre"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminUsuarioNombre"
@@ -1099,7 +1101,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_apellidos"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminUsuarioApellidos"
@@ -1116,7 +1118,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_cedula"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminUsuarioCedula"
@@ -1133,7 +1135,7 @@
                     android:layout_marginTop="12dp"
                     android:hint="@string/admin_field_usuario_telefono"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/inputAdminUsuarioTelefono"
@@ -1151,7 +1153,7 @@
                     android:hint="@string/admin_field_usuario_rol"
                     app:endIconMode="dropdown_menu"
                     app:startIconDrawable="@drawable/ic_menu_admin"
-                    app:startIconTint="@color/admin_toggle_text">
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
 
                     <com.google.android.material.textfield.MaterialAutoCompleteTextView
                         android:id="@+id/actvAdminUsuarioRol"

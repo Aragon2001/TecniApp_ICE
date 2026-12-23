@@ -28,10 +28,10 @@
             android:layout_margin="12dp"
             android:layout_gravity="top"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="4dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
 
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -41,14 +41,14 @@
 
                 <TextView
                     android:id="@+id/locationTitle"
-                    style="@style/TextAppearance.Material3.TitleMedium"
+                    style="@style/TextAppearance.Tecni.TitleMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/localizacion_overlay_title" />
 
                 <TextView
                     android:id="@+id/locationCoordinates"
-                    style="@style/TextAppearance.Material3.BodySmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -78,7 +78,7 @@
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
                         android:text="@string/localizacion_gps_no_disponible"
-                        android:textSize="11sp"
+                        android:textSize="13sp"
                         android:textColor="?attr/colorError" />
 
                     <TextView
@@ -86,7 +86,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/localizacion_gps_reintentar"
-                        android:textSize="11sp"
+                        android:textSize="13sp"
                         android:textColor="?attr/colorPrimary"
                         android:padding="4dp"
                         android:clickable="true"
@@ -102,7 +102,7 @@
                     <Spinner
                         android:id="@+id/spinnerPueblos"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="48dp"
                         android:layout_weight="1"
                         android:background="@drawable/rounded_edit_text"
                         android:dropDownWidth="match_parent"
@@ -112,7 +112,7 @@
                     <Spinner
                         android:id="@+id/spinnerCalles"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:background="@drawable/rounded_edit_text"
@@ -132,9 +132,9 @@
             android:layout_gravity="bottom"
             android:layout_margin="12dp"
             app:cardBackgroundColor="@color/glass_light"
-            app:cardCornerRadius="18dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="1dp">
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
 
          <LinearLayout
             android:layout_width="match_parent"
@@ -174,8 +174,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Street"
-                    android:textSize="11sp"
+                    android:text="Vista"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp"
                     android:padding="1dp"/>
@@ -211,7 +211,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Centrar"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -246,7 +246,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Copiar"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -281,7 +281,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Navegar"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -315,8 +315,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Compartir"
-                    android:textSize="11sp"
+                    android:text="Enviar"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -353,7 +353,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Capa"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -388,7 +388,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Calles"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -416,7 +416,7 @@
                 app:fabSize="mini"
                 app:srcCompat="@drawable/center_focus_weak_24px"
                 app:backgroundTint="@color/primary"
-                app:tint="@color/white"
+                app:tint="@color/on_primary"
                 app:elevation="0dp"
                 app:pressedTranslationZ="0dp" />
 
@@ -430,7 +430,7 @@
                 app:fabSize="mini"
                 app:srcCompat="@drawable/ic_add"
                 app:backgroundTint="@color/primary"
-                app:tint="@color/white"
+                app:tint="@color/on_primary"
                 app:elevation="0dp"
                 app:pressedTranslationZ="0dp" />
 
@@ -444,7 +444,7 @@
                 app:fabSize="mini"
                 app:srcCompat="@drawable/ic_remove"
                 app:backgroundTint="@color/primary"
-                app:tint="@color/white"
+                app:tint="@color/on_primary"
                 app:elevation="0dp"
                 app:pressedTranslationZ="0dp" />
         </LinearLayout>
@@ -467,7 +467,7 @@
         app:behavior_hideable="true"
         app:behavior_peekHeight="@dimen/street_view_peek_height"
         app:cardCornerRadius="20dp"
-        app:cardElevation="8dp"
+        app:cardElevation="0dp"
         app:cardBackgroundColor="@color/on_primary">
 
         <androidx.constraintlayout.widget.ConstraintLayout
@@ -508,7 +508,7 @@
 
                 <TextView
                     android:id="@+id/streetViewTitle"
-                    style="@style/TextAppearance.Material3.TitleSmall"
+                    style="@style/TextAppearance.Tecni.TitleSmall"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -557,7 +557,7 @@
 
                 <TextView
                     android:id="@+id/streetViewAddressText"
-                    style="@style/TextAppearance.Material3.BodySmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -574,8 +574,8 @@
                     android:background="@drawable/bg_badge_primary"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
-                    android:textColor="@color/white"
-                    android:textSize="11sp"
+                    android:textColor="@color/on_primary"
+                    android:textSize="13sp"
                     android:fontFamily="monospace"
                     android:text=""
                     android:visibility="gone" />
@@ -613,7 +613,7 @@
 
                     <TextView
                         android:id="@+id/streetViewLoadingText"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
@@ -623,7 +623,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/streetViewActionSurfaceMode"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Tecni.Button.Secondary"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom|start"
@@ -636,7 +636,7 @@
 
                 <TextView
                     android:id="@+id/streetViewEmptyState"
-                    style="@style/TextAppearance.Material3.BodyMedium"
+                    style="@style/TextAppearance.Tecni.BodyMedium"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center"

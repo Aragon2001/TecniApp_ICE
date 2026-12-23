@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Tamaño propio: sin él, centerCrop agranda el icono hasta llenar la vista. -->
+    <item
+        android:width="360dp"
+        android:height="150dp">
+        <shape android:shape="rectangle">
+            <size android:width="360dp" android:height="150dp" />
+            <solid android:color="@color/surface_variant" />
+        </shape>
+    </item>
+    <item
+        android:width="40dp"
+        android:height="40dp"
+        android:drawable="@drawable/ic_map_placeholder"
+        android:gravity="center" />
+</layer-list>

@@ -67,8 +67,6 @@ object SubregionNormalizer {
         return input?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    fun knownCanonicalIds(): Set<String> = canonicalIds
-
     private fun normalizarCadena(valor: String?): String? {
         if (valor.isNullOrBlank()) return null
         var texto = Normalizer.normalize(valor, Normalizer.Form.NFD)

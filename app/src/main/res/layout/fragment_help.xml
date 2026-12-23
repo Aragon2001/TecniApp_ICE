@@ -23,10 +23,11 @@
 
         <TextView
             android:id="@+id/textHelpTitle"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/about_screen_title"
-            android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
+            android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
             android:textStyle="bold" />
 
         <TextView
@@ -34,10 +35,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
             android:textIsSelectable="true"
             android:lineSpacingExtra="4dp"
-            android:justificationMode="inter_word"
             tools:targetApi="o"
             tools:text="Descripción general" />
 
@@ -59,11 +59,10 @@
             android:id="@+id/textHelpFooter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+            android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textIsSelectable="true"
             android:lineSpacingExtra="4dp"
-            android:justificationMode="inter_word"
             tools:targetApi="o"
             tools:text="Derechos reservados" />
 

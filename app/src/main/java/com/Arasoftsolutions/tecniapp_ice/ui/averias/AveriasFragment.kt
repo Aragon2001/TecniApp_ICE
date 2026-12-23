@@ -2,9 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.TimePickerDialog
-import android.content.Intent
 import android.content.res.ColorStateList
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -15,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import android.widget.CompoundButton
-import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
@@ -28,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.DialogNotificationFiltersBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriasFiltrosBinding
@@ -39,7 +37,6 @@ import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.chip.Chip
-import android.view.inputmethod.EditorInfo
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -48,12 +45,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.text.SimpleDateFormat
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.Instant
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import androidx.core.util.Pair
@@ -108,7 +103,7 @@ class AveriasFragment : Fragment() {
                 menuInflater.inflate(R.menu.menu_averias, menu)
                 notificationMenuItem = menu.findItem(R.id.action_notification_filters)
                 updateNotificationIcon(vm.notificationsEnabled.value)
-                // TODO(Codex): Refrescar icono de campana según preferencia almacenada
+                // Refrescar icono de campana según preferencia almacenada
             }
 
             override fun onMenuItemSelected(item: MenuItem): Boolean {
@@ -123,12 +118,17 @@ class AveriasFragment : Fragment() {
             }
         }, viewLifecycleOwner, Lifecycle.State.STARTED)
 
-        b.fabFilters.setOnClickListener {
-            b.appBarLayout.setExpanded(true, true)
+        b.panelDetalle.isVisible = dosPaneles
+        if (!dosPaneles) {
+            // Al volver a vertical, el caso abierto en el panel pasa a su hoja; el borrador se conserva.
+            (childFragmentManager.findFragmentById(R.id.panelDetalle) as? AveriaDetalleBottomSheet)?.let { panel ->
+                val hoja = AveriaDetalleBottomSheet().apply { arguments = panel.arguments }
+                childFragmentManager.beginTransaction().remove(panel).add(hoja, "detalle_averia").commit()
+            }
         }
 
-        b.fabMapa.setOnClickListener {
-            findNavController().navigate(R.id.action_nav_averias_to_averiasMapFragment)
+        b.fabFilters.setOnClickListener {
+            b.appBarLayout.setExpanded(true, true)
         }
 
         b.appBarLayout.addOnOffsetChangedListener { appBarLayout, verticalOffset ->
@@ -151,7 +151,7 @@ class AveriasFragment : Fragment() {
                 )
             }
         }
-        // TODO(Codex): Proveer acción explícita para limpiar el filtro de fechas
+        // Proveer acción explícita para limpiar el filtro de fechas
 
         b.etBuscar.addTextChangedListener { text ->
             vm.setQuery(text?.toString().orEmpty())
@@ -170,6 +170,7 @@ class AveriasFragment : Fragment() {
         b.recyclerViewAverias.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = this@AveriasFragment.adapter
+            animarPrimeraCarga()
         }
 
         // Usuario actual — actualiza adapter y visibilidad de filtros por rol
@@ -208,7 +209,7 @@ class AveriasFragment : Fragment() {
                 }
             }
         }
-        // TODO(Codex): Escuchar cambios de preferencias de notificaciones para actualizar la UI
+        // Escuchar cambios de preferencias de notificaciones para actualizar la UI
 
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -222,14 +223,14 @@ class AveriasFragment : Fragment() {
         }
 
         // Toggles de estado coloridos
-        data class ToggleDef(val btn: com.google.android.material.button.MaterialButton, val estado: Estado?, val colorRes: Int)
+        data class ToggleDef(val btn: com.google.android.material.button.MaterialButton, val estado: Estado?)
         val toggles = listOf(
-            ToggleDef(b.btnToggleTodos, null, R.color.primary),
-            ToggleDef(b.btnTogglePendiente, Estado.PENDIENTE, R.color.chip_pendiente),
-            ToggleDef(b.btnToggleAsignada, Estado.ASIGNADA, R.color.chip_asignada),
-            ToggleDef(b.btnToggleEnAtencion, Estado.EN_ATENCION, R.color.chip_en_atencion),
-            ToggleDef(b.btnToggleResuelta, Estado.RESUELTA, R.color.chip_resuelta),
-            ToggleDef(b.btnToggleAnulada, Estado.ANULADA, R.color.chip_anulada),
+            ToggleDef(b.btnToggleTodos, null),
+            ToggleDef(b.btnTogglePendiente, Estado.PENDIENTE),
+            ToggleDef(b.btnToggleAsignada, Estado.ASIGNADA),
+            ToggleDef(b.btnToggleEnAtencion, Estado.EN_ATENCION),
+            ToggleDef(b.btnToggleResuelta, Estado.RESUELTA),
+            ToggleDef(b.btnToggleAnulada, Estado.ANULADA),
         )
 
         var selectedEstado: Estado? = null
@@ -238,17 +239,20 @@ class AveriasFragment : Fragment() {
             selectedEstado = selected
             vm.setEstado(selected)
             toggles.forEach { def ->
-                val color = ContextCompat.getColor(requireContext(), def.colorRes)
                 val isActive = def.estado == selected
-                def.btn.backgroundTintList = if (isActive)
-                    ColorStateList.valueOf(color)
-                else
-                    ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-                def.btn.setTextColor(if (isActive)
-                    ContextCompat.getColor(requireContext(), android.R.color.white)
-                else
-                    color)
-                def.btn.strokeColor = ColorStateList.valueOf(color)
+                val fondo = when {
+                    !isActive -> R.color.surface
+                    def.estado == null -> R.color.primary
+                    else -> def.estado.fondo()
+                }
+                val texto = when {
+                    !isActive -> R.color.on_surface
+                    def.estado == null -> R.color.on_primary
+                    else -> def.estado.sobreFondo()
+                }
+                def.btn.isSelected = isActive
+                def.btn.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(requireContext(), fondo))
+                def.btn.setTextColor(ContextCompat.getColor(requireContext(), texto))
             }
         }
 
@@ -750,10 +754,10 @@ class AveriasFragment : Fragment() {
             if (range != null) {
                 val s = dateFormatter.format(Date(range.inicioMillis))
                 val e = dateFormatter.format(Date((range.finExclusiveMillis - 1).coerceAtLeast(range.inicioMillis)))
-                add("📅 $s → $e")
+                add("$s → $e")
             }
-            if (hayAgencia) add("🏢 ${vm.agenciaSeleccionada.value.nombreVisible}")
-            if (hayRegion) add("🗺️ ${vm.regionSeleccionada.value.nombreVisible}")
+            if (hayAgencia) add("${vm.agenciaSeleccionada.value.nombreVisible}")
+            if (hayRegion) add("${vm.regionSeleccionada.value.nombreVisible}")
         }
 
         val hayFiltros = partes.isNotEmpty()
@@ -792,7 +796,7 @@ class AveriasFragment : Fragment() {
     private fun updateNotificationIcon(enabled: Boolean) {
         val iconRes = if (enabled) R.drawable.ic_notification else R.drawable.ic_notification_off
         notificationMenuItem?.setIcon(iconRes)
-        // TODO(Codex): Alternar iconografía de notificaciones habilitadas/deshabilitadas
+        // Alternar iconografía de notificaciones habilitadas/deshabilitadas
     }
 
     private fun openMap(item: AveriaUI) {
@@ -812,8 +816,15 @@ class AveriasFragment : Fragment() {
         }
     }
 
+    private val dosPaneles get() = resources.getBoolean(R.bool.dos_paneles)
+
     private fun showDetalle(item: AveriaUI) {
-        AveriaDetalleBottomSheet.newInstance(item).show(childFragmentManager, "detalle_averia")
+        val detalle = AveriaDetalleBottomSheet.newInstance(item)
+        if (dosPaneles) {
+            childFragmentManager.beginTransaction().replace(R.id.panelDetalle, detalle).commit()
+        } else {
+            detalle.show(childFragmentManager, "detalle_averia")
+        }
     }
 
     private fun buildRegionToggleChips(
@@ -858,13 +869,13 @@ class AveriasFragment : Fragment() {
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(
                     ContextCompat.getColor(requireContext(), R.color.primary),
-                    ContextCompat.getColor(requireContext(), android.R.color.transparent)
+                    ContextCompat.getColor(requireContext(), R.color.surface)
                 )
             )
             setTextColor(ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(
-                    ContextCompat.getColor(requireContext(), android.R.color.white),
+                    ContextCompat.getColor(requireContext(), R.color.on_primary),
                     ContextCompat.getColor(requireContext(), R.color.primary)
                 )
             ))
@@ -885,13 +896,13 @@ class AveriasFragment : Fragment() {
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                     intArrayOf(
                         ContextCompat.getColor(requireContext(), R.color.primary),
-                        ContextCompat.getColor(requireContext(), android.R.color.transparent)
+                        ContextCompat.getColor(requireContext(), R.color.surface)
                     )
                 )
                 setTextColor(ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                     intArrayOf(
-                        ContextCompat.getColor(requireContext(), android.R.color.white),
+                        ContextCompat.getColor(requireContext(), R.color.on_primary),
                         ContextCompat.getColor(requireContext(), R.color.primary)
                     )
                 ))

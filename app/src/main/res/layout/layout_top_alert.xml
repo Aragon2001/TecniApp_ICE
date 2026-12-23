@@ -7,9 +7,8 @@
     android:orientation="horizontal"
     android:gravity="center"
     android:padding="12dp"
-    android:backgroundTintMode="src_in"
-    android:elevation="10dp"
-    android:background="@color/red">
+    android:elevation="0dp"
+    android:background="@color/state_danger">
 
     <ImageView
         android:id="@+id/iconAlert"
@@ -17,15 +16,15 @@
         android:layout_height="20dp"
         android:src="@drawable/ic_signal_wifi_off"
         android:layout_marginEnd="8dp"
-        app:tint="@color/white" />
+        app:tint="@color/on_state_danger" />
 
     <TextView
         android:id="@+id/tvMessage"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/offline_alert_message"
-        android:textColor="@android:color/white"
+        android:textColor="@color/on_state_danger"
         android:textStyle="bold"
-        android:textSize="15sp" />
+        android:textSize="16sp" />
 
 </LinearLayout>

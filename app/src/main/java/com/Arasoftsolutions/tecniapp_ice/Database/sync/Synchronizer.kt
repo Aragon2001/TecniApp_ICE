@@ -27,7 +27,7 @@ class Synchronizer(
         SyncLog.i(TAG, "[LUM_SYNC][START] uid=${uid ?: "null"} agenciaTag=${scope?.agenciaTag ?: "null"} subregion=$subregionId")
 
         // ─────────────────────────────────────────────────────────────────────
-        // FIX: Diagnóstico mejorado de agenciaTag para detectar el problema
+        // Diagnóstico mejorado de agenciaTag para detectar el problema
         // de "no se descargan luminarias" a tiempo y con mensaje claro.
         // ─────────────────────────────────────────────────────────────────────
         val agenciaTagRaw = scope?.agenciaTag?.trim()
@@ -116,7 +116,7 @@ class Synchronizer(
 
                 // ----------- 5. LUMINARIAS SCOPED (agencia del usuario) ---------
                 //
-                // FIX: Agregar try-catch individual para que un fallo en luminarias
+                // Agregar try-catch individual para que un fallo en luminarias
                 // no cancele toda la sync (los otros datos ya están guardados).
                 // Antes: el ?: SyncLog.w hacía que el bloque se saltara sin reportar bien.
                 // Ahora: diagnóstico claro y fallo no-fatal.

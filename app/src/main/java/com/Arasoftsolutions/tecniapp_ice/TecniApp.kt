@@ -34,7 +34,7 @@ class TecniApp : Application() {
     private val networkAlertManager by lazy { NetworkAlertManager(this) }
     private val roomRepository by lazy { RoomRepository.getInstance(this) }
 
-    // Debounce de los listeners realtime (AUDITORIA.md §A12.B). Adjuntar un ChildEventListener
+    // Debounce de los listeners realtime ( .B). Adjuntar un ChildEventListener
     // reenvía un onChildAdded por CADA hijo existente del nodo (re-fetch completo). Antes se
     // desconectaba en cada onStop y se re-adjuntaba en cada onStart, así que cada vez que el técnico
     // reabría la app se re-descargaba todo el inventario/luminarias del alcance. Ahora la desconexión
@@ -49,7 +49,7 @@ class TecniApp : Application() {
         ErrorReporter.install(this)
         RtdbNodeResolver.init(this)
         AveriasSyncState.init(this)
-        android.util.Log.d("TecniApp", "Application onCreate() ejecutado ✅")
+        android.util.Log.d("TecniApp", "Application onCreate() ejecutado")
         AveriaNotifications.ensureChannel(this)
         UpdateNotifications.ensureChannel(this)
         networkAlertManager.start()
@@ -97,7 +97,7 @@ class TecniApp : Application() {
 
         // Inventario y luminarias se consultan acotados (un vehículo, una agencia) y la
         // persistencia guarda en disco lo registrado sin señal hasta poder enviarlo.
-        // ⚠️ Se evita en medidores/localizaciones/averías, de alto volumen, para prevenir OOM al rehidratar caché SQLite de Firebase.
+        // Se evita en medidores/localizaciones/averías, de alto volumen, para prevenir OOM al rehidratar caché SQLite de Firebase.
 
         urls.forEach { url ->
             runCatching {

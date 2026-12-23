@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
-// FIX: hereda de BaseRegistroFragment
+// hereda de BaseRegistroFragment
 class Paso4Fragment : BaseRegistroFragment() {
 
     private lateinit var viewModel: RegistroViewModel
@@ -160,7 +160,7 @@ class Paso4Fragment : BaseRegistroFragment() {
         return view
     }
 
-    // FIX: animar barra al 100% al entrar al paso 4
+    // animar barra al 100% al entrar al paso 4
     override fun onResume() {
         super.onResume()
         _progressBar?.let { animateProgress(it, 100) }

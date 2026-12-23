@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 // ─────────────────────────────────────────────────────────────────────────────
 // CORRECCIONES aplicadas en este archivo:
 //
-// FIX-4: se agrega getAll() — consulta SUSPEND (no-Flow) que devuelve todos
+// se agrega getAll() — consulta SUSPEND (no-Flow) que devuelve todos
 //        los logs de un vehiculoId y tipo dados, ordenados por timestamp DESC.
 //        Es necesario para que EtmRegistroRules y RoomRepository puedan leer
 //        el historial completo de registros diarios sin suscribirse a un Flow.
@@ -39,7 +39,7 @@ interface VehiculoLogDao {
     suspend fun findLastByTipo(vehiculoId: String, tipo: String): VehiculoLogEntity?
 
     /**
-     * FIX-4: devuelve TODOS los registros de un tipo dado para un vehículo,
+     * devuelve TODOS los registros de un tipo dado para un vehículo,
      * ordenados por timestamp DESC.
      * Necesario para leer el historial completo sin Flow (e.g. en EtmRegistroRules).
      */
@@ -53,7 +53,4 @@ interface VehiculoLogDao {
 
     @Query("UPDATE vehiculo_log SET syncState = :newState, updatedAt = :updatedAt WHERE logId IN (:logIds)")
     suspend fun markState(logIds: List<String>, newState: String, updatedAt: Long = System.currentTimeMillis())
-
-    @Query("UPDATE vehiculo_log SET syncState = :newState, payloadJson = :payloadJson, updatedAt = :updatedAt WHERE logId = :logId")
-    suspend fun markSingle(logId: String, newState: String, payloadJson: String, updatedAt: Long = System.currentTimeMillis())
 }

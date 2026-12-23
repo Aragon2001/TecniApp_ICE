@@ -17,12 +17,6 @@ interface LocalizacionDao {
     @Query("SELECT * FROM localizaciones")
     suspend fun getAll(): List<LocalizacionesEntity>
 
-    @Query("SELECT * FROM localizaciones WHERE pueblo = :puebloId ORDER BY calle, direccion")
-    fun observarPorPueblo(puebloId: Int): Flow<List<LocalizacionesEntity>>
-
-    @Query("SELECT * FROM localizaciones WHERE pueblo IN (:puebloIds)")
-    fun observarPorPueblos(puebloIds: List<Int>): Flow<List<LocalizacionesEntity>>
-
     @Query("SELECT * FROM localizaciones WHERE pueblo = :puebloId")
     suspend fun obtenerPorPueblo(puebloId: Int): List<LocalizacionesEntity>
 
@@ -40,9 +34,6 @@ interface LocalizacionDao {
 
     @Query("DELETE FROM localizaciones")
     suspend fun limpiarTodo()
-
-    @Query("DELETE FROM localizaciones WHERE pueblo IN (:puebloIds)")
-    suspend fun eliminarPorPueblos(puebloIds: List<Int>)
 
     @Query("DELETE FROM localizaciones WHERE id = :id")
     suspend fun eliminarPorId(id: Int)

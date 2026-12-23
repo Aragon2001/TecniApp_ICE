@@ -42,7 +42,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/permissions_title"
-            android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
+            android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
             android:textColor="@color/white"
             android:textStyle="bold" />
 
@@ -52,8 +52,8 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:text="@string/permissions_subtitle"
-            android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
-            android:textColor="#CCFFFFFF" />
+            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+            android:textColor="@color/on_hero_soft" />
 
     </LinearLayout>
 
@@ -81,7 +81,7 @@
         android:paddingTop="16dp"
         android:paddingBottom="24dp"
         android:background="?attr/colorSurface"
-        android:elevation="6dp"
+        android:elevation="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -92,7 +92,7 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:text="@string/permissions_action_grant_all"
-            app:cornerRadius="26dp" />
+            app:cornerRadius="16dp" />
 
         <TextView
             android:id="@+id/tvExitApp"
@@ -103,7 +103,7 @@
             android:padding="8dp"
             android:text="@string/permissions_action_exit"
             android:textColor="?attr/colorError"
-            android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
+            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium" />
 
     </LinearLayout>
 

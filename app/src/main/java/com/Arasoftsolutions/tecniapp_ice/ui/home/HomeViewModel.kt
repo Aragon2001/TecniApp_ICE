@@ -15,7 +15,7 @@ import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.normalizeAveriaText
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.TipoVehiculo
@@ -25,7 +25,6 @@ import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -82,14 +81,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, sharing, emptyList())
 
-    private val agenciasFiltroTags: StateFlow<List<String>> =
-        agenciasPreferidas
-            .map { agencias ->
-                agencias.mapNotNull { canonicalAgencyTag(it) }
-                    .distinctBy { it.lowercase(Locale.getDefault()) }
-            }
-            .stateIn(viewModelScope, sharing, emptyList())
-
     private val averias: StateFlow<List<AveriaEntity>> =
         // Solo las abiertas y las de hoy: observar la tabla completa cargaba en memoria todo el
         // historial, con sus evidencias, en cada cambio.
@@ -111,6 +102,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     !averia.estado.equals("Resuelta", ignoreCase = true)
             }
         }.stateIn(viewModelScope, sharing, 0)
+
+    /** El caso que toca ahora: el que está en atención o, si no hay, el asignado más antiguo. */
+    val siguiente: StateFlow<AveriaEntity?> =
+        combine(averias, usuarioUid) { lista, uid ->
+            if (uid.isNullOrBlank()) return@combine null
+            lista.mapNotNull { averia ->
+                when (Estado.fromLabel(averia.estado)) {
+                    Estado.EN_ATENCION -> averia.takeIf {
+                        uid.equals(it.atendidoPorUid ?: it.tecnicoAsignadoUid, ignoreCase = true)
+                    }?.let { 0 to it }
+                    Estado.ASIGNADA -> averia.takeIf {
+                        uid.equals(it.tecnicoAsignadoUid, ignoreCase = true) &&
+                            !it.estadoClor.equals("Resuelta", ignoreCase = true)
+                    }?.let { 1 to it }
+                    else -> null
+                }
+            }.minWithOrNull(compareBy({ it.first }, { it.second.fechaInicioMillis }))?.second
+        }.stateIn(viewModelScope, sharing, null)
 
     val averiasResueltasHoyCount: StateFlow<Int> =
         combine(averias, usuarioUid) { lista, uid ->
@@ -275,36 +284,5 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
             repo.refreshUsuarioActual()
         }
-    }
-
-    fun triggerManualSync() {
-        AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = true)
-        viewModelScope.launch(ErrorReporter.handler) {
-            dataStore.markManualSyncNow()
-        }
-    }
-
-    private fun canonicalAgencyTag(nombre: String?): String? {
-        val raw = nombre?.trim()
-        if (raw.isNullOrEmpty()) return null
-        val normalized = Normalizer.normalize(raw, Normalizer.Form.NFD)
-            .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
-            .lowercase(Locale.getDefault())
-            .replace("[^a-z0-9 ]".toRegex(), " ")
-            .replace("\\s+".toRegex(), " ")
-            .trim()
-        if (normalized.isEmpty()) return null
-        val cleaned = normalized
-            .removePrefix("s ")
-            .removePrefix("sub ")
-            .removePrefix("agencia ")
-            .trim()
-        if (cleaned.isEmpty()) return null
-        val parts = cleaned.split(" ")
-        val canonical = parts.joinToString("") { part ->
-            if (part.length == 1) part.uppercase(Locale.getDefault())
-            else part.substring(0, 1).uppercase(Locale.getDefault()) + part.substring(1)
-        }
-        return canonical.ifBlank { null }
     }
 }

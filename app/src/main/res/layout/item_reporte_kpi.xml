@@ -7,8 +7,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     app:cardBackgroundColor="@color/glass_light"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="3dp"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -64,7 +64,7 @@
 
                 <TextView
                     android:id="@+id/tvKpiTitulo"
-                    style="@style/TextAppearance.Material3.LabelLarge"
+                    style="@style/TextAppearance.Tecni.LabelLarge"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textStyle="bold"
@@ -72,7 +72,7 @@
 
                 <TextView
                     android:id="@+id/tvKpiDetalle"
-                    style="@style/TextAppearance.Material3.BodySmall"
+                    style="@style/TextAppearance.Tecni.BodySmall"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
@@ -83,7 +83,7 @@
             <!-- Big value -->
             <TextView
                 android:id="@+id/tvKpiValor"
-                style="@style/TextAppearance.Material3.HeadlineMedium"
+                style="@style/TextAppearance.Tecni.HeadlineMedium"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"

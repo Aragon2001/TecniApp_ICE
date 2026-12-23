@@ -15,7 +15,7 @@
         android:layout_marginTop="10dp"
         android:layout_marginBottom="6dp"
         android:background="@drawable/bg_report_header_kpi"
-        android:backgroundTint="#CCCCCC" />
+        android:backgroundTint="@color/outline" />
 
     <!-- Header -->
     <LinearLayout
@@ -36,7 +36,7 @@
 
             <TextView
                 android:id="@+id/tvHistoryTitle"
-                style="@style/TextAppearance.Material3.TitleMedium"
+                style="@style/TextAppearance.Tecni.TitleMedium"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/reportes_historial_titulo"
@@ -44,7 +44,7 @@
 
             <TextView
                 android:id="@+id/tvHistorySubtitle"
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/TextAppearance.Tecni.BodySmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -98,7 +98,7 @@
             app:tint="@color/light_gray" />
 
         <TextView
-            style="@style/TextAppearance.Material3.BodyMedium"
+            style="@style/TextAppearance.Tecni.BodyMedium"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

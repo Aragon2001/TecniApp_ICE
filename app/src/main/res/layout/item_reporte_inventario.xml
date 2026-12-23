@@ -7,8 +7,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     app:cardBackgroundColor="@color/glass_light"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="3dp"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -17,7 +17,7 @@
 
         <View
             android:id="@+id/viewInventarioAccent"
-            android:layout_width="4dp"
+            android:layout_width="0dp"
             android:layout_height="0dp"
             android:background="@color/ice_blue"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -64,7 +64,7 @@
 
                     <TextView
                         android:id="@+id/tvInventarioCodigo"
-                        style="@style/TextAppearance.Material3.LabelLarge"
+                        style="@style/TextAppearance.Tecni.LabelLarge"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textColor="@color/dark_gray"
@@ -73,7 +73,7 @@
 
                     <TextView
                         android:id="@+id/tvInventarioDescripcion"
-                        style="@style/TextAppearance.Material3.TitleSmall"
+                        style="@style/TextAppearance.Tecni.TitleSmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -83,10 +83,10 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipInventarioEstado"
-                    style="@style/Widget.Material3.Chip.Assist"
+                    style="@style/Tecni.Chip.Status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     tools:text="OK" />
             </LinearLayout>
 
@@ -96,7 +96,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_report_header_kpi"
-                android:backgroundTint="#F7F8FC"
+                android:backgroundTint="@color/surface_variant"
                 android:orientation="horizontal"
                 android:padding="10dp"
                 android:weightSum="2">
@@ -108,7 +108,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelSmall"
+                        style="@style/TextAppearance.Tecni.LabelSmall"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/reportes_item_cantidad_label"
@@ -116,7 +116,7 @@
 
                     <TextView
                         android:id="@+id/tvInventarioCantidad"
-                        style="@style/TextAppearance.Material3.TitleMedium"
+                        style="@style/TextAppearance.Tecni.TitleMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -133,7 +133,7 @@
                     android:orientation="vertical">
 
                     <TextView
-                        style="@style/TextAppearance.Material3.LabelSmall"
+                        style="@style/TextAppearance.Tecni.LabelSmall"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/reportes_item_origen_label"
@@ -141,7 +141,7 @@
 
                     <TextView
                         android:id="@+id/tvInventarioOrigen"
-                        style="@style/TextAppearance.Material3.BodyMedium"
+                        style="@style/TextAppearance.Tecni.BodyMedium"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -151,7 +151,7 @@
 
             <TextView
                 android:id="@+id/tvInventarioActualizacion"
-                style="@style/TextAppearance.Material3.BodySmall"
+                style="@style/TextAppearance.Tecni.BodySmall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"

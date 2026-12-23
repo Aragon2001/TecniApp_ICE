@@ -2,43 +2,19 @@
 <resources>
     <!-- Application -->
     <string name="app_name">TecniApp ICE</string>
-    <string name="navigation_drawer_open">Open navigation drawer</string>
-    <string name="navigation_drawer_close">Close navigation drawer</string>
 
     <!-- Navigation header -->
-    <string name="nav_header_title">TecniApp ICE</string>
-    <string name="nav_header_subtitle">Soluciones Integrales ICE</string>
     <string name="nav_header_desc">Navigation header</string>
     <!-- Drawer menu -->
-    <string name="welcome_message">Bienvenido a TecniApp</string>
-    <string name="menu_home">Home</string>
-    <string name="menu_medidor">Consultar Medidor</string>
+    <string name="menu_home">Inicio</string>
+    <string name="menu_medidor">Medidor</string>
     <string name="menu_localizacion">Localización</string>
-    <string name="logo_desc">Logo de TecniApp</string>
-    <string name="del_poste">Del Poste:</string>
     <string name="default_web_client_id">1097214229632-3cn6j1e92c3k22fm14gm9mudks8e0o28.apps.googleusercontent.com</string>
     <string name="menu_averias">Averías</string>
     <string name="menu_luminarias">Luminarias</string>
     <string name="menu_inventario">Inventario</string>
-    <string name="menu_mi_vehiculo">Mi Vehículo</string>
-    <string name="mi_vehiculo_titulo">Mi Vehículo</string>
-    <string name="mi_vehiculo_registrar_inicial">Registrar valor inicial del día</string>
-    <string name="mi_vehiculo_registrar_inicial_boton">Registrar</string>
-    <string name="mi_vehiculo_registrar_final">Registrar valor final del día</string>
-    <string name="mi_vehiculo_registro_final_resumen">Confirma el valor final del día para cerrar el registro.</string>
-    <string name="mi_vehiculo_registro_final_hint">Ingresa el valor real al finalizar la jornada.</string>
-    <string name="mi_vehiculo_registro_final_valor_format">Valor final (%1$s)</string>
-    <string name="mi_vehiculo_historial">Historial ETM</string>
-    <string name="mi_vehiculo_mantenimiento_titulo">Mantenimiento y ajustes</string>
-    <string name="mi_vehiculo_mantenimiento_ultimo">Último mantenimiento</string>
-    <string name="mi_vehiculo_mantenimiento_proximo">Próximo mantenimiento</string>
+    <string name="menu_mi_vehiculo">Mi vehículo</string>
     <string name="mi_vehiculo_mantenimiento_placeholder">Sin datos de mantenimiento</string>
-    <string name="mi_vehiculo_registro_obligatorio">Registro obligatorio</string>
-    <string name="mi_vehiculo_registro_obligatorio_detalle">Antes de continuar, debes registrar el kilometraje inicial de tu vehículo el día de hoy para poder usar la aplicación.</string>
-    <string name="mi_vehiculo_registro_obligatorio_alerta">Debes registrar el kilometraje inicial para continuar usando TecniApp ICE.</string>
-    <string name="mi_vehiculo_registro_inicial_hint">Valor inicial</string>
-    <string name="mi_vehiculo_registro_inicial_hint_format">Valor inicial (%1$s)</string>
-    <string name="mi_vehiculo_registro_circuito_hint">Circuito</string>
     <string name="mi_vehiculo_registro_actividad_hint">Actividad</string>
     <string name="mi_vehiculo_registro_cuenta_hint">Cuenta</string>
     <string name="mi_vehiculo_registro_caso_hint">Número de caso o Aranda</string>
@@ -46,24 +22,12 @@
     <string name="mi_vehiculo_registro_horas_hint">Horas laboradas (1 a 10)</string>
     <string name="mi_vehiculo_registro_km_final_hint">Km final</string>
     <string name="mi_vehiculo_horas_invalidas">Las horas laboradas deben estar entre 1 y 10.</string>
-    <string name="mi_vehiculo_no_dispongo">No dispongo de vehículo</string>
-    <string name="mi_vehiculo_registro_hoy">Registro del día</string>
-    <string name="mi_vehiculo_registro_hoy_format">Inicial: %1$.1f %2$s • Final: %3$s</string>
-    <string name="mi_vehiculo_registro_pendiente">Registra el valor inicial del día</string>
-    <string name="mi_vehiculo_estado_al_dia">Al día</string>
-    <string name="mi_vehiculo_estado_pendiente">Pendiente</string>
-    <string name="mi_vehiculo_kilometraje_actual">Kilometraje actual</string>
-    <string name="mi_vehiculo_orimetro_actual">Orímetro actual</string>
-    <string name="mi_vehiculo_valor_actual_format">%1$.1f %2$s</string>
     <string name="mi_vehiculo_valor_actual_placeholder">—</string>
     <string name="mi_vehiculo_imagen_content">Imagen del vehículo</string>
-    <string name="mi_vehiculo_placa_format">%1$s</string>
     <string name="mi_vehiculo_tipo_liviano">Vehículo liviano</string>
     <string name="mi_vehiculo_tipo_grua">Camión / Grúa</string>
     <string name="mi_vehiculo_tipo_maquinaria">Maquinaria pesada</string>
-    <string name="mi_vehiculo_valor_pendiente">Pendiente</string>
     <string name="mi_vehiculo_valor_invalido">Ingresa un valor válido.</string>
-    <string name="mi_vehiculo_sin_vehiculo_info">Podrás seguir consultando información general, pero las acciones operativas estarán restringidas.</string>
     <string name="mi_vehiculo_sin_asignar">Actualiza tu perfil con una placa asignada para usar este módulo.</string>
     <string name="mi_vehiculo_cta_registrar">Registrar mantenimiento</string>
     <string name="mi_vehiculo_cta_registro_etm">Registro ETM (km/horas diario)</string>
@@ -71,7 +35,6 @@
     <string name="mi_vehiculo_config_tipo_titulo">Selecciona el mantenimiento a configurar</string>
     <string name="mi_vehiculo_config_intervalo_titulo">Configurar intervalo de %1$s</string>
     <string name="mi_vehiculo_config_guardar">Guardar</string>
-    <string name="mi_vehiculo_mantenimientos_titulo">Mantenimientos inteligentes</string>
     <string name="mi_vehiculo_reportes_inteligentes_titulo">Reportes inteligentes</string>
     <string name="mi_vehiculo_historial_mantenimientos_titulo">Historial de mantenimientos</string>
     <string name="mi_vehiculo_uso_mensual">Uso mensual</string>
@@ -79,8 +42,6 @@
     <string name="mi_vehiculo_estado_optimo">Óptimo</string>
     <string name="mi_vehiculo_estado_atencion">Atención</string>
     <string name="mi_vehiculo_estado_vencido">Vencido</string>
-    <string name="mi_vehiculo_etm_cerrado">ETM cerrado</string>
-    <string name="mi_vehiculo_etm_pendiente">ETM pendiente</string>
     <string name="mi_vehiculo_motivacion">Un buen mantenimiento reduce averías</string>
     <string name="mi_vehiculo_motivacion_detalle">Tu unidad responde mejor cuando su cuidado es constante.</string>
     <string name="mi_vehiculo_mantenimiento_item">Detalle de mantenimiento</string>
@@ -98,33 +59,21 @@
     <string name="mi_vehiculo_dialog_proximo_format">Próximo mantenimiento: %1$s %2$s</string>
     <string name="mi_vehiculo_dialog_proximo_placeholder">Ingresa la lectura para calcular el próximo mantenimiento.</string>
     <string name="mi_vehiculo_dialog_cancelar">Cancelar</string>
-    <string name="mi_vehiculo_dialog_guardar">Guardar</string>
-    <string name="mi_vehiculo_dialog_guardar_upper">REGISTRAR</string>
+    <string name="mi_vehiculo_dialog_guardar_upper">Registrar</string>
     <string name="mi_vehiculo_chip_aceite">Aceite</string>
     <string name="mi_vehiculo_chip_frenos">Frenos</string>
     <string name="mi_vehiculo_chip_revision">Revisión</string>
-    <string name="mi_vehiculo_chip_general">General</string>
     <string name="mi_vehiculo_chip_llantas">Llantas</string>
     <string name="mi_vehiculo_chip_filtros">Filtros</string>
     <string name="mi_vehiculo_chip_otros">Otros</string>
-    <string name="mi_vehiculo_header_microcopy">Tu unidad está lista para la jornada</string>
     <string name="mi_vehiculo_kpi_km_hoy">Km hoy</string>
     <string name="mi_vehiculo_kpi_mantenimientos">Mantenimientos mes</string>
     <string name="mi_vehiculo_kpi_alertas">Alertas</string>
-    <string name="mi_vehiculo_chart_placeholder">Gráfica (MPAndroidChart / Compose)</string>
     <string name="mi_vehiculo_historial_vacio">Aún no hay mantenimientos registrados</string>
     <string name="mi_vehiculo_historial_ver_todo">Ver todo</string>
-    <string name="mi_vehiculo_dialog_fecha_mantenimiento">Fecha del mantenimiento</string>
     <string name="mi_vehiculo_label_mantenimiento">Mantenimiento</string>
-    <string name="mi_vehiculo_label_etm">ETM</string>
     <string name="mi_vehiculo_config_intervalo_titulo_label">Configurar intervalo</string>
     <string name="mi_vehiculo_config_tipo_default">Tipo: —</string>
-    <string name="mi_vehiculo_mantenimiento_aceite">Aceite</string>
-    <string name="mi_vehiculo_mantenimiento_aceite_estado">Próximo en 450 km</string>
-    <string name="mi_vehiculo_mantenimiento_frenos">Frenos</string>
-    <string name="mi_vehiculo_mantenimiento_frenos_estado">Recomendado pronto</string>
-    <string name="mi_vehiculo_mantenimiento_revision">Revisión general</string>
-    <string name="mi_vehiculo_mantenimiento_revision_estado">Vencido</string>
     <string name="vehiculo_registro_fecha">Fecha de registro</string>
     <string name="vehiculo_registro_km_orimetro">Km / Orímetro</string>
     <string name="vehiculo_registro_km">Km</string>
@@ -134,7 +83,6 @@
     <string name="vehiculo_notificacion_channel_desc">Recordatorios de mantenimiento y registro diario.</string>
     <string name="registro_pendiente_title">Registro de vehículo pendiente</string>
     <string name="registro_pendiente_message">Para continuar con la atención de averías y reparación de luminarias, es necesario registrar el kilometraje inicial del día del vehículo asignado.</string>
-    <string name="registro_pendiente_info">Mientras no se complete este registro, estas funciones permanecerán bloqueadas.</string>
     <string name="registro_pendiente_registrar">Registrar kilometraje</string>
     <string name="registro_pendiente_sin_vehiculo">No dispongo de vehículo</string>
     <string name="registro_pendiente_cerrar_label">Cerrar registro ahora</string>
@@ -148,22 +96,19 @@
     <string name="menu_settings">Ajustes</string>
     <string name="menu_help">Acerca de TecniApp</string>
     <string name="menu_privacy">Políticas</string>
-    <string name="menu_account">Perfil</string>
     <string name="action_accounts">Perfil</string>
     <string name="google_maps_key">AIzaSyBxgf6oA-rRK1-OlNft4oDgzF3gokLl1FU</string>
 
     <!-- Home -->
-    <string name="home_greeting_format">Bienvenido, %1$s</string>
+    <string name="home_greeting_format">Hola, %1$s</string>
     <string name="home_header_default_user">técnico</string>
-    <string name="home_status_online">Online</string>
+    <string name="home_status_online">En línea</string>
     <string name="home_status_offline">Sin conexión</string>
     <string name="home_etm_alert_pendiente">ETM pendiente: cierra el ETM para habilitar Averías, Luminarias y Programación.</string>
-    <string name="home_etm_alert_cerrado">ETM cerrado: registro del día al día.</string>
     <string name="offline_alert_message">Sin conexión a Internet</string>
     <string name="home_header_assignment_placeholder">Actualiza tu perfil para ver la asignación.</string>
-    <string name="home_header_date_format">%1$s · %2$s</string>
-    <string name="home_card_pending_title">Averías asignadas</string>
-    <string name="home_card_attended_title">Averías atendidas hoy</string>
+    <string name="home_card_pending_title">Asignadas</string>
+    <string name="home_card_attended_title">Resueltas hoy</string>
     <string name="home_card_kilometraje_title">Kilometraje actual</string>
     <string name="home_card_orimetro_title">Orímetro actual</string>
     <string name="home_card_last_sync_title">Última sincronización</string>
@@ -171,11 +116,6 @@
     <string name="home_unidad_km">km</string>
     <string name="home_unidad_horas">h</string>
     <string name="home_sync_now">Sincronizar ahora</string>
-    <string name="home_stats_title">Estadísticas rápidas</string>
-    <string name="home_stats_pending_averias">Averías pendientes</string>
-    <string name="home_stats_damaged_lights">Luminarias dañadas</string>
-    <string name="home_stats_scheduled_visits">Visitas programadas</string>
-    <string name="home_sync_status_title">Sincronización manual</string>
     <string name="home_sync_status_idle">Sincroniza para obtener los últimos datos.</string>
     <string name="home_sync_status_running">Sincronizando…</string>
     <string name="home_sync_status_success">Sincronización completa.</string>
@@ -195,20 +135,13 @@
     <string name="home_last_sync_hours">Hace %1$d h</string>
     <string name="home_last_sync_days">Hace %1$d d</string>
     <string name="home_cards_placeholder">—</string>
-    <string name="home_offline_dialog_title">Sin conexión</string>
-    <string name="home_offline_dialog_message">Perdiste la conexión a internet. Continúa en modo offline o reconéctate para sincronizar.</string>
-    <string name="home_offline_dialog_button">Entendido</string>
-    <string name="home_quick_action_averias">Averías</string>
     <string name="home_quick_action_medidor">Medidor</string>
-    <string name="home_quick_action_reportes">Reportes</string>
-    <string name="home_quick_action_settings">Ajustes</string>
     <string name="home_quick_action_luminarias">Luminarias</string>
-    <string name="home_quick_action_vehiculo">Mi Vehículo</string>
     <string name="home_quick_action_inventario">Inventario</string>
     <string name="home_quick_action_planillas">Planillas</string>
     <string name="home_quick_actions_title">Accesos rápidos</string>
-    <string name="home_card_luminarias_title">Luminarias pend.</string>
-    <string name="home_chart_title">Averías por agencia</string>
+    <string name="home_card_luminarias_title">Luminarias</string>
+    <string name="home_chart_title">Pendientes por agencia</string>
     <string name="home_sync_blocked_offline">Sin conexión. La sincronización no está disponible.</string>
     <string name="home_login_blocked_offline">Necesitas conexión a internet para iniciar sesión.</string>
 
@@ -223,11 +156,9 @@
     <string name="network_health_unstable_detail">La red fluctúa. Evita operaciones críticas hasta estabilizarse.</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_toolbar_title">Recorrido de bienvenida</string>
     <string name="onboarding_action_skip">Saltar</string>
     <string name="onboarding_action_next">Siguiente</string>
     <string name="onboarding_action_start">Empezar</string>
-    <string name="onboarding_action_view_again">Ver recorrido de bienvenida</string>
     <string name="onboarding_title_welcome">Bienvenido a TecniApp ICE</string>
     <string name="onboarding_desc_welcome">Centraliza tus operaciones de campo con autenticación segura y accesos rápidos a los módulos clave.</string>
     <string name="onboarding_title_location">Mapas y localización en segundos</string>
@@ -249,7 +180,6 @@
     <string name="averias_filtros_avanzados_titulo">Filtros avanzados</string>
     <string name="averias_limpiar_filtros">Limpiar todo</string>
     <string name="averias_aplicar_filtros">Aplicar filtros</string>
-    <string name="averias_filtros_activos">Filtros activos</string>
     <string name="averias_filtros_n_activos">Filtros (%1$d)</string>
     <string name="averias_fecha_y_hora">Fecha y hora</string>
     <string name="averias_hora_inicio_btn">Hora inicio</string>
@@ -258,18 +188,10 @@
     <string name="averias_filtro_region_todas">Todas las regiones</string>
     <string name="averias_filtro_agencia_todas">Todas las agencias</string>
     <string name="averias_filtro_fecha_todas">Todas las fechas</string>
-    <string name="averias_filtro_fecha_rango">%1$s - %2$s</string>
-    <string name="averias_filtro_fecha_limpiar_hint">Mantén presionado para limpiar el filtro de fechas.</string>
-    <string name="averias_filtro_fecha_limpio">Filtro de fechas eliminado.</string>
     <string name="averias_filtro_fecha_limpiar">Limpiar fecha</string>
     <string name="averia_sin_asignar">Sin asignar</string>
     <string name="averia_asignar">Asignar</string>
     <string name="averia_atender">Atender</string>
-    <string name="averia_cancelar">Cancelar</string>
-    <string name="averia_asignar_desc">Asignar esta avería al técnico actual</string>
-    <string name="averia_atender_desc">Atender ahora (auto-asigna si es necesario)</string>
-    <string name="averia_cancelar_desc">Cancelar asignación y regresar a Pendiente</string>
-    <string name="averia_cerrar">Cerrar</string>
     <string name="averia_ver_mapa">Ver mapa</string>
     <string name="averia_error_sin_coordenadas">Esta avería no tiene coordenadas registradas.</string>
     <string name="averia_error_app_mapa">Instala una aplicación de mapas para continuar.</string>
@@ -281,98 +203,30 @@
     <string name="estado_en_atencion">En atención</string>
     <string name="estado_resuelta">Resuelta</string>
     <string name="estado_anulada">Anulada</string>
-    <string name="averia_eliminar_asignacion">Eliminar</string>
-    <string name="averia_cancelar_atencion">Cancelar atención</string>
+    <string name="averia_eliminar_asignacion">Quitar asignación</string>
     <string name="averia_resolver">Resolver</string>
     <string name="averia_exportar_pdf">Exportar PDF</string>
     <string name="averia_asignar_mi">Asignar a mí</string>
     <string name="averia_asignar_cuadrilla">Asignar a una cuadrilla</string>
     <string name="averia_asignar_cuadrilla_sin_camiones">No hay camiones disponibles para asignar.</string>
-    <string name="averia_atencion_finalizada">Atención finalizada</string>
-    <string name="averia_materiales_label">Materiales: %1$s</string>
-    <string name="averia_cliente_label">Cliente: %1$s</string>
-    <string name="averia_localizacion_label">Localización: %1$s</string>
     <string name="averia_localizacion_label_hint">Localización</string>
-    <string name="averia_direccion_label">Dirección: %1$s</string>
     <string name="averia_tecnicos_atendieron">Técnicos que atendieron</string>
     <string name="averia_tecnico_autocomplete_hint">Buscar técnico</string>
-    <string name="averia_agregar_tecnico">Agregar +</string>
     <string name="averia_materiales_usados">Materiales usados</string>
-    <string name="averia_causa_resumen">Causa: %1$s</string>
-    <string name="averia_observaciones_resumen">Observaciones: %1$s</string>
     <string name="sync_error_title">Error de sincronización</string>
     <string name="sync_retry">Reintentar</string>
-    <string name="averia_kilometraje_label">Kilometraje: %1$s → %2$s</string>
-    <string name="averia_fecha_evento_label">Evento: %1$s</string>
-    <string name="averias_title">Averías</string>
-    <string name="averias_sync">Sincronizar</string>
-    <string name="mi_cuadrilla">Mi cuadrilla</string>
-    <string name="averia_ver_detalle">Ver detalle</string>
-    <string name="averia_fecha_atencion_inicio">Inicio: %1$s</string>
-    <string name="averia_fecha_atencion_fin">Fin: %1$s</string>
-    <string name="averia_notificacion_asignada_title">Avería asignada</string>
-    <string name="averia_notificacion_asignada_body">Caso %1$s asignado a %2$s</string>
     <string name="averia_exito_asignada_cuadrilla">Avería asignada al camión %1$s.</string>
-    <string name="averia_notificacion_atencion_title">Avería en atención</string>
-    <string name="averia_notificacion_atencion_body">Caso %1$s atendido por %2$s</string>
-    <string name="averia_notificacion_resuelta_title">Avería resuelta</string>
-    <string name="averia_notificacion_resuelta_body">Caso %1$s resuelto.</string>
-    <string name="averia_notificacion_nueva_title">Nueva avería</string>
-    <string name="averia_notificacion_nueva_body">Caso %1$s • %2$s</string>
-    <string name="averia_notificacion_nueva_title_case">Nueva avería #%1$s</string>
-    <string name="averia_notificacion_nueva_summary">Hora: %1$s • Lugar: %2$s</string>
-    <string name="averia_notificacion_nueva_bigtext">Agencia: %1$s
-Lugar: %2$s
-Hora: %3$s
-Cliente: %4$s</string>
-    <string name="averia_notificacion_detalle_agencia">Agencia: %1$s</string>
-    <string name="averia_notificacion_detalle_lugar">Lugar: %1$s</string>
-    <string name="averia_notificacion_detalle_hora">Hora: %1$s</string>
-    <string name="averia_notificacion_detalle_cliente">Cliente: %1$s</string>
-    <string name="averia_notificacion_detalle_tipo">Afectación: %1$s</string>
-    <string name="averia_notificacion_detalle_afectados">Clientes afectados: %1$s</string>
-    <string name="averia_notificacion_sin_hora">Sin hora registrada</string>
-    <string name="averia_notificacion_sin_lugar">Ubicación no disponible</string>
-    <string name="averia_notificacion_sin_agencia">Agencia no registrada</string>
-    <string name="averia_notificacion_sin_cliente">Cliente no registrado</string>
-    <string name="averia_notificacion_map_action">Ver en mapa</string>
-    <string name="averia_notificacion_map_label_default">Avería reportada</string>
-    <string name="averia_field_maps_required">Instala Field Maps para abrir la ubicación.</string>
-    <string name="averia_map_dialog_title">Abrir ubicación con…</string>
-    <string name="averia_map_option_field_maps">Field Maps</string>
-    <string name="averia_map_option_google_maps">Google Maps</string>
-    <string name="averia_map_option_browser">Navegador web</string>
-    <string name="averia_map_error_no_location">La ubicación no está disponible.</string>
-    <string name="averia_map_error_field_maps">Field Maps no está instalado o el vínculo es inválido.</string>
-    <string name="averia_map_error_google_maps">Google Maps no está disponible.</string>
-    <string name="averia_map_error_browser">No se pudo abrir en el navegador.</string>
-    <string name="averia_channel_name">Averías — Nuevas alertas</string>
-    <string name="averia_channel_description">Alerta sonora para averías recién reportadas.</string>
     <string name="averia_channel_nueva_name">Averías — Nuevas alertas</string>
     <string name="averia_channel_nueva_description">Alerta sonora para averías recién reportadas.</string>
     <string name="averia_channel_resuelta_name">Averías — Resueltas</string>
     <string name="averia_channel_resuelta_description">Notificación silenciosa cuando una avería queda resuelta.</string>
     <!-- Mapa de averías -->
-    <string name="averias_mapa_titulo">Mapa de averías</string>
-    <string name="averias_mapa_fab_desc">Ver mapa de averías</string>
+    <string name="averias_mapa_titulo">Mapa</string>
     <string name="averias_mapa_abrir_averia">Ver avería</string>
-    <string name="averias_mapa_sin_coordenadas">Avería sin coordenadas</string>
-    <string name="averias_mapa_cargando">Cargando averías…</string>
-    <string name="averias_mapa_vacio">No hay averías con coordenadas para mostrar.</string>
     <string name="averias_mapa_mi_ubicacion">Mi ubicación</string>
     <!-- Filtro rápido de agencias -->
     <string name="averias_agencia_rapida_todas">Todas</string>
     <string name="averias_agencias_label">Agencias:</string>
-    <string name="averia_notification_permission_granted">Notificaciones activadas.</string>
-    <string name="averia_notification_permission_denied">Las notificaciones están desactivadas. Actívalas en Ajustes para recibir alertas de averías.</string>
-    <string name="permission_required_title">Permisos requeridos</string>
-    <string name="permission_required_action">Continuar</string>
-    <string name="permission_required_exit">Salir</string>
-    <string name="permission_background_location_required">Activa la ubicación en segundo plano para mantener el monitoreo y las alertas de averías.</string>
-    <string name="permission_all_files_required">Activa el acceso a todos los archivos para poder gestionar recursos y reportes.</string>
-    <string name="permission_unknown_sources_required">Permite instalar apps de orígenes desconocidos para completar actualizaciones.</string>
-    <string name="permission_notification_required">Activa las notificaciones para recibir alertas operativas y de averías.</string>
-    <string name="permission_location_required">Activa el acceso a ubicación para habilitar georreferencia y seguimiento.</string>
 
     <!-- PermissionsActivity — pantalla guiada de permisos -->
     <string name="permissions_title">Permisos necesarios</string>
@@ -390,16 +244,10 @@ Cliente: %4$s</string>
     <string name="perm_reason_notifications">Recibe alertas de averías, actualizaciones y asignaciones en tiempo real.</string>
     <string name="perm_title_location">Ubicación precisa</string>
     <string name="perm_reason_location">Georreferencia de postes, navegación en campo y seguimiento de cuadrillas.</string>
-    <string name="perm_title_background_location">Ubicación en segundo plano</string>
-    <string name="perm_reason_background_location">Monitoreo continuo de campo aunque la app no esté en primer plano.</string>
-    <string name="perm_title_storage">Acceso a almacenamiento</string>
-    <string name="perm_reason_storage">Gestión de reportes, imágenes y recursos técnicos descargados.</string>
     <string name="perm_title_install_packages">Instalar actualizaciones</string>
     <string name="perm_reason_install_packages">Permite recibir e instalar actualizaciones de la app directamente desde ICE.</string>
     <string name="averia_notificacion_switch_label">Recibir notificaciones</string>
-    <string name="averia_notificacion_switch_helper">Desactiva esta opción cuando no necesites alertas (por ejemplo, cuando otra cuadrilla está de turno).</string>
     <string name="averia_notificacion_filtro_titulo">Agencias de tu región</string>
-    <string name="averia_notificacion_filtro_hint">Buscar agencia</string>
     <string name="averia_notificacion_filtro_vacio">No hay agencias disponibles para esta región.</string>
     <string name="averia_notificacion_filtro_desactivado">Activa las notificaciones para elegir las agencias.</string>
     <string name="averia_notificacion_menu">Notificaciones</string>
@@ -435,7 +283,6 @@ Cliente: %4$s</string>
     <string name="averia_exito_cancelada">Atención cancelada</string>
     <string name="averia_exito_resuelta">Avería resuelta</string>
     <string name="averia_exito_cambios_actualizados">Cambios actualizados</string>
-    <string name="averia_exito_eliminada">Avería eliminada</string>
     <string name="averia_exito_anulada">Avería anulada</string>
     <string name="averia_exito_revertida">Avería revertida a pendiente.</string>
     <string name="averia_error_sync">No se pudo refrescar la lista de averías. Inténtalo de nuevo.</string>
@@ -444,55 +291,25 @@ Cliente: %4$s</string>
     <string name="averia_export_share_title">Compartir reporte</string>
     <string name="averia_export_success">Reporte guardado como %1$s</string>
     <string name="averia_export_error">No se pudo generar el reporte.</string>
-    <string name="averia_materiales_hint">Ej.: 3x Cable #6, 1x Medidor</string>
     <string name="averia_materiales_autocomplete_hint">Buscar material</string>
-    <string name="averia_hora_llegada_hint">Hora de llegada (HH:mm)</string>
-    <string name="averia_hora_inicio_hint">Hora de inicio (HH:mm)</string>
-    <string name="averia_hora_fin_hint">Hora de finalización (HH:mm)</string>
-    <string name="averia_km_llegada_hint">Kilometraje de llegada</string>
-    <string name="averia_km_inicio_hint">Kilometraje inicial</string>
-    <string name="averia_km_fin_hint">Kilometraje final</string>
     <string name="averia_obs_hint">Observaciones</string>
     <string name="averia_causa_hint">Causa de la avería</string>
-    <string name="averia_atendido_hint">Nombre del técnico</string>
     <string name="averia_vehiculo">Vehículo</string>
-    <string name="averia_spinner_select_vehicle">Seleccione un vehículo</string>
-    <string name="averia_guardar_en_atencion">Guardar atención</string>
     <string name="averia_guardar_resolucion">Guardar resolución</string>
     <string name="averia_editar">Editar</string>
-    <string name="averia_exportar_pdf_button">Generar PDF</string>
     <string name="averia_estado_todos">Todos</string>
     <string name="averia_caso_format">Caso %1$s</string>
-    <string name="averia_label_asignado">Asignado a:</string>
-    <string name="averia_label_atendido">Atendido por:</string>
     <string name="averia_label_nise">NISE:</string>
     <string name="averia_label_region">Región:</string>
     <string name="averia_label_agencia">Agencia:</string>
-    <string name="averia_label_vehiculo">Vehículo:</string>
-    <string name="averia_label_kilometraje">Kilometraje:</string>
     <string name="averia_label_cliente">Cliente:</string>
     <string name="averia_label_localizacion">Localización:</string>
     <string name="averia_label_direccion">Dirección:</string>
-    <string name="averia_label_causa">Causa:</string>
-    <string name="averia_label_causa_clor">Causa (CLOR):</string>
-    <string name="averia_label_observaciones">Observaciones:</string>
-    <string name="averia_label_observaciones_clor">Observaciones (CLOR):</string>
     <string name="averia_label_evento">Evento:</string>
-    <string name="averia_label_inicio">Inicio:</string>
-    <string name="averia_label_fin">Fin:</string>
-    <string name="averia_nise_format">NISE %1$s</string>
-    <string name="averia_region_label">Región: %1$s</string>
-    <string name="averia_agencia_label">Agencia: %1$s</string>
-    <string name="averia_asignado_a">Asignado a: %1$s</string>
-    <string name="averia_atendido_por_format">Atendido por: %1$s</string>
-    <string name="averia_vehiculo_format">Vehículo: %1$s</string>
     <string name="averia_chip_material_format">%1$s (x%2$d)</string>
     <string name="averia_tipo_cliente">Cliente</string>
     <string name="averia_tipo_sector">Sector</string>
-    <string name="averia_tipo_actual_label">Tipo de afectación: %1$s</string>
-    <string name="averia_medidor_actual_label">Medidor: %1$s</string>
     <string name="averia_medidor_sin_datos">Medidor: —</string>
-    <string name="averia_medidor_label">Medidor %1$s</string>
     <string name="averia_medidor_pueblo">Pueblo %1$s</string>
     <string name="averia_medidor_calle">Calle %1$s</string>
     <string name="averia_medidor_poste">Poste %1$s</string>
@@ -501,12 +318,7 @@ Cliente: %4$s</string>
     <string name="averia_medidor_busqueda">Buscando medidor…</string>
     <string name="averia_medidor_encontrado">Medidor %1$s encontrado</string>
     <string name="averia_medidor_no_encontrado">No se encontró el medidor %1$s.</string>
-    <string name="averia_cliente_detalle_format">%1$s (%2$s)</string>
-    <string name="averia_localizacion_detalle_format">%1$s&#10;%2$s</string>
-    <string name="averia_material_cantidad_titulo">Cantidad de %1$s</string>
-    <string name="averia_material_cantidad_hint">Cantidad utilizada</string>
     <string name="averia_material_cantidad_error">Ingresa una cantidad válida.</string>
-    <string name="averia_material_cantidad_guardar">Guardar</string>
     <string name="averia_material_disponible_label">Disponible: %1$s</string>
     <string name="material_sello_subtitle">Ingrese el número de sello</string>
     <string name="material_sello_numero_title">Número de sello</string>
@@ -518,29 +330,17 @@ Cliente: %4$s</string>
     <string name="averia_anular">Anular avería</string>
     <string name="averia_eliminar">Eliminar avería</string>
     <string name="averia_iniciar_atencion">Iniciar</string>
-    <string name="averia_modificar">Modificar</string>
     <string name="averia_anular_confirm_title">Anular avería</string>
     <string name="averia_anular_confirm_message">¿Deseas anular esta avería? No se notificará a los técnicos.</string>
     <string name="averia_anular_confirm_positive">Anular</string>
-    <string name="averia_eliminar_confirm_title">Eliminar avería</string>
-    <string name="averia_eliminar_confirm_message">¿Deseas eliminar definitivamente esta avería atendida?</string>
-    <string name="averia_eliminar_confirm_positive">Eliminar</string>
-    <string name="averia_modificar_confirm_title">Actualizar avería</string>
-    <string name="averia_modificar_confirm_message">Se guardarán las modificaciones de la avería resuelta.</string>
-    <string name="averia_modificar_confirm_positive">Guardar cambios</string>
     <string name="averia_medidor_dialog_title">Registrar medidor (%1$s)</string>
-    <string name="averia_medidor_dialog_guardar">Guardar medidor</string>
     <string name="averia_medidor_dialog_cantidad_hint">Cantidad</string>
-    <string name="averia_medidor_dialog_numero_hint">Número de medidor instalado</string>
     <string name="averia_medidor_dialog_lectura_hint">Lectura inicial</string>
     <string name="averia_medidor_dialog_lectura_anterior_hint">Lectura anterior</string>
-    <string name="averia_medidor_dialog_no_cambios">No requiere cambios</string>
     <string name="averia_pdf_section_timeline_dates">Línea de tiempo</string>
     <string name="averia_pdf_section_timeline_km">Kilometraje del vehículo</string>
     <string name="averia_medidor_dialog_lectura_anterior_no_visible">Lectura anterior no visible</string>
-    <string name="averia_medidor_dialog_lecturas_anteriores_no_visibles">Lecturas anteriores no visibles</string>
     <string name="averia_medidor_error_lectura_anterior">Ingresa la lectura anterior o selecciona un motivo.</string>
-    <string name="averia_horas_kilometraje_title">Horas y kilometraje</string>
     <string name="averia_medidor_dialog_cancelar">Cancelar</string>
     <string name="averia_medidor_error_numero">Ingresa el número del medidor instalado.</string>
     <string name="averia_medidor_error_lectura">Ingresa la lectura inicial del medidor.</string>
@@ -556,53 +356,27 @@ Cliente: %4$s</string>
     <string name="averia_medidor_detalle_numero">Medidor: %1$s</string>
     <string name="averia_medidor_detalle_lectura">Lectura: %1$s</string>
     <string name="averia_medidor_detalle_lectura_anterior">Lectura anterior: %1$s</string>
-    <string name="averia_medidor_admin_title">¿Abrir el administrador de medidores?</string>
-    <string name="averia_medidor_admin_message">Se registró el medidor %1$s con lectura %2$s.
-¿Deseas abrir el panel de administración para actualizar el inventario?</string>
-    <string name="averia_medidor_admin_message_prev">Se registró el medidor %1$s con lectura %2$s (anterior %3$s).
-¿Deseas abrir el panel de administración para actualizar el inventario?</string>
-    <string name="averia_medidor_admin_ir">Abrir panel</string>
-    <string name="averia_medidor_admin_luego">Más tarde</string>
     <string name="averia_medidor_limpiar">Limpiar medidor</string>
     <string name="averia_medidor_anterior_label">Medidor reportado en la avería</string>
     <string name="averia_medidor_nuevo_existe">El medidor ingresado ya existe en la base de datos. Verifique el número antes de continuar.</string>
     <string name="averia_medidor_igual_anterior">El medidor instalado no puede ser igual al medidor anterior.</string>
     <string name="averia_vehiculo_titulo_seccion">Vehículo responsable</string>
-    <string name="averia_cuadrilla_titulo">DETALLES DE LA CUADRILLA</string>
+    <string name="averia_cuadrilla_titulo">Detalles de la cuadrilla</string>
     <string name="averia_revertir_resuelta">Revertir a pendiente</string>
     <string name="averia_exito_revertida_resuelta">Avería revertida a pendiente.</string>
     <string name="averia_error_revertir_no_autorizado">No tienes permisos para revertir esta avería.</string>
-    <string name="averia_reporte_titulo">Reporte de avería</string>
-    <string name="averia_estado_pdf">Estado: %1$s</string>
-    <string name="averia_reporte_region">Región: %1$s</string>
-    <string name="averia_reporte_agencia">Agencia: %1$s</string>
-    <string name="averia_reporte_fecha_evento">Fecha del evento: %1$s</string>
-    <string name="averia_reporte_atencion_inicio">Inicio de atención: %1$s</string>
-    <string name="averia_reporte_atencion_fin">Fin de atención: %1$s</string>
-    <string name="averia_reporte_causa">Causa: %1$s</string>
-    <string name="averia_reporte_obs">Observaciones: %1$s</string>
-    <string name="averia_reporte_materiales">Materiales: %1$s</string>
-    <string name="averia_reporte_coordenadas">Ubicación: %1$.5f, %2$.5f</string>
-    <string name="averia_reporte_coordenadas_sin_datos">Ubicación: —</string>
-    <string name="averia_reporte_generado">Reporte generado: %1$s</string>
     <string name="averia_pdf_header_title">TecniApp ICE</string>
     <string name="averia_pdf_header_subtitle">Plataforma integral de intervención técnica</string>
-    <string name="averia_pdf_header_tagline">Arasoft Solutions © %1$d · Todos los derechos reservados</string>
-    <string name="averia_pdf_section_title">Detalle de la Averia</string>
-    <string name="averia_pdf_section_title_continuation">Detalle de la Averia (continuación)</string>
     <string name="averia_pdf_table_label_case">ID del caso</string>
     <string name="averia_pdf_table_label_nise">Código NISE</string>
     <string name="averia_pdf_table_label_status">Estado</string>
     <string name="averia_pdf_table_label_assigned">Asignado a</string>
     <string name="averia_pdf_table_label_attended_by">Atendido por</string>
     <string name="averia_pdf_table_label_vehicle">Vehículo asignado</string>
-    <string name="averia_pdf_table_label_description">Descripción</string>
-    <string name="averia_pdf_table_label_observations">Observaciones</string>
     <string name="averia_pdf_table_label_event_date">Fecha del evento</string>
     <string name="averia_pdf_table_label_start_time">Inicio de atención</string>
     <string name="averia_pdf_table_label_arrival_time">Hora de llegada</string>
     <string name="averia_pdf_table_label_end_time">Fin de atención</string>
-    <string name="averia_pdf_table_label_kilometers">Kilometraje recorrido</string>
     <string name="averia_pdf_table_label_kilometers_arrival">Kilometraje de llegada</string>
     <string name="averia_pdf_table_label_kilometers_start">Kilometraje inicial</string>
     <string name="averia_pdf_table_label_kilometers_end">Kilometraje final</string>
@@ -611,10 +385,8 @@ Cliente: %4$s</string>
     <string name="averia_pdf_table_label_client">Cliente</string>
     <string name="averia_pdf_table_label_address">Dirección (GPS)</string>
     <string name="averia_pdf_table_label_location_text">Localización</string>
-    <string name="averia_pdf_table_label_location">Coordenadas</string>
     <string name="averia_pdf_table_label_generated">Generado el</string>
     <string name="averia_pdf_table_label_affectation">Tipo de afectación</string>
-    <string name="averia_pdf_table_label_zone">Zona / Tag</string>
     <string name="averia_pdf_table_label_medidor">Medidor</string>
     
     <!-- Ajustes -->
@@ -624,12 +396,6 @@ Cliente: %4$s</string>
     <string name="settings_notifications_summary_filtered">Notificar solo agencias: %1$s</string>
     <string name="settings_notifications_manage_agencies">Gestionar agencias favoritas</string>
     <string name="settings_notifications_saved">Preferencias guardadas. Actualizaremos tus alertas al instante.</string>
-    <string name="settings_section_sync">Sincronización</string>
-    <string name="settings_auto_sync_toggle">Sincronización automática al iniciar sesión</string>
-    <string name="settings_auto_sync_summary">Si está activo se agenda un proceso en segundo plano cada 15 minutos.</string>
-    <string name="settings_auto_sync_summary_enabled">TecniApp buscará nuevas averías cada 15 minutos en segundo plano.</string>
-    <string name="settings_auto_sync_summary_disabled">No se programarán sincronizaciones automáticas hasta que las actives.</string>
-    <string name="settings_auto_sync_summary_running">Sincronizando datos en segundo plano…</string>
     <string name="settings_sync_now">Sincronizar ahora</string>
     <string name="settings_clear_cache">Borrar caché y recargar</string>
     <string name="settings_clear_cache_in_progress">Borrando caché…</string>
@@ -643,7 +409,6 @@ Cliente: %4$s</string>
     <string name="settings_clear_cache_step_catalogs">Descargando catálogos generales…</string>
     <string name="settings_clear_cache_step_profile">Actualizando perfil del técnico…</string>
     <string name="settings_update_medidores">Actualizar catálogo de medidores</string>
-    <string name="settings_update_medidores_hint">El catálogo de medidores solo se descarga la primera vez o cuando cambia. Usa este botón para forzar una actualización manual si hiciste altas o bajas recientes.</string>
     <string name="settings_update_medidores_in_progress">Actualizando medidores…</string>
     <string name="settings_update_medidores_title">Actualizando catálogo de medidores</string>
     <string name="settings_update_medidores_message">Descargando el catálogo de medidores de tu subregión…</string>
@@ -656,19 +421,9 @@ Cliente: %4$s</string>
     <string name="settings_sync_in_progress_message">Sincronizando con la base global. Esto puede tardar unos segundos…</string>
     <string name="settings_sync_in_progress_button">Sincronizando…</string>
     <string name="settings_session_expired">Tu sesión ya no es válida. Vuelve a iniciar sesión.</string>
-    <string name="settings_section_location">Localización y mapas</string>
-    <string name="settings_gps_toggle">Activar soporte GPS desde TecniApp</string>
-    <string name="settings_gps_summary">Guarda una preferencia local para habilitar el uso de ubicación en los módulos que la necesiten.</string>
-    <string name="settings_gps_summary_on">TecniApp usará tu ubicación para mostrar rutas y mapas precisos.</string>
-    <string name="settings_gps_summary_off">La aplicación no utilizará la ubicación del dispositivo.</string>
-    <string name="settings_gps_permission_denied">Permiso de ubicación denegado. El GPS seguirá desactivado.</string>
-    <string name="settings_open_map">Abrir módulo de mapas</string>
-    <string name="settings_open_location_settings">Abrir ajustes de ubicación del dispositivo</string>
-    <string name="settings_location_settings_error">No fue posible abrir los ajustes de ubicación.</string>
     <string name="settings_section_appearance">Apariencia</string>
     <string name="settings_dark_theme_toggle">Usar tema oscuro</string>
     <string name="settings_dark_theme_summary">Activa el modo oscuro para reducir el brillo en condiciones nocturnas.</string>
-    <string name="settings_section_account">Cuenta</string>
     <string name="settings_account_name_placeholder">Nombre del técnico</string>
     <string name="settings_account_email_placeholder">Correo electrónico del técnico</string>
     <string name="settings_account_agency_placeholder">Agencia asignada</string>
@@ -685,21 +440,13 @@ Cliente: %4$s</string>
     <string name="settings_check_updates">Buscar actualizaciones</string>
     <string name="settings_about_summary">Información sobre TecniApp ICE</string>
     <string name="settings_privacy_summary">Política de privacidad y términos de uso</string>
-    <string name="update_dialog_title">Nueva versión disponible</string>
-    <string name="update_dialog_message">Hay una nueva versión (%1$s) disponible.</string>
-    <string name="update_dialog_notes_title">Notas de la versión:</string>
-    <string name="update_dialog_action">Actualizar ahora</string>
-    <string name="update_dialog_later">Más tarde</string>
     <string name="update_checking">Buscando actualizaciones…</string>
     <string name="update_no_update">Tu aplicación ya está actualizada.</string>
     <string name="update_check_failed">No se pudo verificar la actualización.</string>
-    <string name="update_download_title">Descargando versión %1$s</string>
-    <string name="update_download_description">La actualización se descargará automáticamente.</string>
     <string name="update_download_started">Descarga iniciada.</string>
     <string name="update_download_failed">No se pudo descargar la actualización.</string>
     <string name="update_install_permission_required">Permite instalar apps desconocidas para continuar.</string>
     <string name="update_install_failed">No se pudo abrir el instalador.</string>
-    <string name="update_checksum_mismatch">El APK descargado no coincide con la firma esperada.</string>
     <string name="update_channel_name">Actualizaciones de la app</string>
     <string name="update_channel_description">Avisa cuando hay una nueva versión lista para instalar.</string>
     <string name="update_notification_ready_title">Actualización lista para instalar</string>
@@ -707,28 +454,15 @@ Cliente: %4$s</string>
     <string name="update_notification_ready_text_generic">La nueva versión se descargó. Toca para instalar.</string>
     <string name="update_notification_permission_title">Permite instalar la actualización</string>
     <string name="update_notification_permission_text">Toca para activar la instalación de la actualización de TecniApp.</string>
-    <string name="averia_pdf_table_label_street">Calle del medidor</string>
-    <string name="averia_pdf_table_label_town">Pueblo del medidor</string>
-    <string name="averia_pdf_table_label_meters">Metros</string>
-    <string name="averia_pdf_table_label_post">Poste</string>
     <string name="averia_pdf_empty_value">—</string>
-    <string name="averia_pdf_kilometers_value">%1$s km → %2$s km</string>
-    <string name="averia_pdf_location_value">%1$.5f, %2$.5f</string>
-    <string name="averia_pdf_location_no_data">Sin coordenadas registradas</string>
-    <string name="averia_pdf_section_description">Descripción del incidente</string>
     <string name="averia_pdf_section_cause">Causa identificada</string>
     <string name="averia_pdf_section_notes">Observaciones registradas</string>
     <string name="averia_pdf_section_materials">Materiales utilizados</string>
     <string name="averia_pdf_section_technicians">Técnicos que atendieron</string>
-    <string name="averia_pdf_section_medidor">Detalle del medidor</string>
     <string name="averia_pdf_material_line">%2$d × %1$s (%3$s)</string>
     <string name="averia_pdf_no_materials">No se registraron materiales.</string>
-    <string name="averia_pdf_technician_line">%1$s • Cédula %2$s</string>
     <string name="averia_pdf_no_technicians">No se registraron técnicos adicionales.</string>
-    <string name="averia_pdf_footer_title">TecniApp ICE</string>
-    <string name="averia_pdf_footer_content">Sistema TecniApp ICE • Arasoft Solutions • Derechos reservados</string>
     <string name="averia_pdf_footer_copyright">© %1$s Arasoft Solutions y ICE. Todos los derechos reservados.</string>
-    <string name="averia_pdf_no_meter_details">No se registró información del medidor.</string>
     <string name="averia_pdf_card_continuation_title">%1$s (continuación)</string>
 
     <string name="averia_detalle_causa_title">Causa del técnico</string>
@@ -737,15 +471,11 @@ Cliente: %4$s</string>
     <string name="averia_detalle_observaciones_clor_title">Observaciones registradas en CLOR</string>
     <string name="averia_detalle_cerrar">Cerrar detalle</string>
 
-    <!-- Material SearchView -->
-    <string name="search_view_behavior">com.google.android.material.searchview.SearchView$Behavior</string>
-
     <!-- Perfil de usuario -->
     <string name="profile_default_name">Técnico ICE</string>
     <string name="profile_summary_placeholder">—</string>
     <string name="profile_user_id_format">Cédula: %1$s</string>
     <string name="profile_change_photo">Cambiar foto</string>
-    <string name="profile_section_assignment">Asignación</string>
     <string name="profile_region_label">Región</string>
     <string name="profile_subregion_label">Subregión</string>
     <string name="profile_agency_label">Agencia</string>
@@ -763,66 +493,30 @@ Cliente: %4$s</string>
     <string name="profile_save_error">No se pudo guardar los cambios.%1$s</string>
     <string name="profile_photo_updated">Foto de perfil actualizada</string>
     <string name="profile_photo_update_error">No se pudo actualizar la foto.%1$s</string>
-    <string name="profile_summary_title">Resumen</string>
-    <string name="profile_summary_region">Región: %1$s</string>
-    <string name="profile_summary_subregion">Subregión: %1$s</string>
-    <string name="profile_summary_agency">Agencia: %1$s</string>
-    <string name="profile_summary_vehicle">Vehículo: %1$s</string>
     <string name="profile_vehicle_format">%1$s • %2$s</string>
-    <string name="profile_dropdown_subregion_format">%1$s • %2$s</string>
     <string name="profile_dropdown_agency_format">%1$s • %2$s</string>
     <string name="profile_error_user_not_found">No se encontró la información del usuario.</string>
 
-    <!-- Header navegación -->
-    <string name="nav_header_cedula_format">Cédula: %1$s</string>
-    <string name="nav_header_subregion_format">Subregión: %1$s</string>
-    <string name="nav_header_agency_format">Agencia: %1$s</string>
-    <string name="nav_header_vehicle_format">Vehículo: %1$s</string>
-    <string name="nav_header_vehicle_placeholder">Sin vehículo asignado</string>
-
     <!-- Medidores -->
-    <string name="medidor_screen_title">Medidores</string>
-    <string name="medidor_estado_icon_description">Estado de sincronización de medidores</string>
-    <string name="medidor_chip_status_ok">OK</string>
-    <string name="medidor_chip_sync_ok">Sincronizado</string>
-    <string name="medidor_lecturas_title">Historial de lecturas</string>
-    <string name="medidor_lectura_actual_label">Lectura actual</string>
-    <string name="medidor_lectura_anterior_label">Lectura anterior</string>
-    <string name="medidor_lectura_fecha_label">Fecha de lectura</string>
-    <string name="medidor_registrar_lectura">Registrar lectura</string>
     <string name="medidor_copy">Copiar Detalles</string>
-    <string name="medidor_sincronizar">Sincronizar</string>
     <string name="medidor_dialog_consulta_icon">Consulta en la nube</string>
     <string name="medidor_numero_hint">Número de medidor</string>
-    <string name="medidor_header_subtitle">Gestiona y consulta medidores incluso sin conexión.</string>
     <string name="medidor_consulta_title">Consulta de medidores</string>
     <string name="medidor_consulta_descripcion">Ingresa el número del medidor para obtener la información disponible.</string>
     <string name="medidor_consultar">Consultar</string>
-    <string name="medidor_copiar">Copiar</string>
     <string name="medidor_compartir">Compartir</string>
     <string name="medidor_result_title">Información del medidor</string>
-    <string name="medidor_numero_label">Número de medidor</string>
     <string name="medidor_cliente_label">Cliente</string>
     <string name="medidor_calle_label">Calle</string>
     <string name="medidor_poste_label">Poste</string>
     <string name="medidor_metros_label">Metros</string>
     <string name="medidor_pueblo_label">Pueblo</string>
     <string name="medidor_localizacion_label">Localización</string>
-    <string name="medidor_subregion_label">Subregión</string>
-    <string name="medidor_estado_chip_preparando">Sincronizando datos…</string>
-    <string name="medidor_estado_chip_listo">Offline listo: %1$s</string>
-    <string name="medidor_estado_chip_listo_generico">Listo para trabajar sin conexión</string>
     <string name="medidor_estado_instruccion">Consulta medidores incluso sin conexión.</string>
     <string name="medidor_estado_preparando">Preparando tus datos…</string>
     <string name="medidor_estado_cargando_cache">Descargando medidores para uso sin conexión…</string>
-    <string name="medidor_estado_no_result">No se encontró el medidor %1$s.</string>
     <string name="medidor_estado_no_result_registro">No encontramos el medidor %1$s. Puedes registrarlo manualmente.</string>
     <string name="medidor_estado_sin_red">No hay conexión para consultar el medidor %1$s. Puedes registrarlo manualmente.</string>
-    <string name="medidor_estado_titulo_preparando">Preparando datos</string>
-    <string name="medidor_estado_titulo_exito">Medidor encontrado</string>
-    <string name="medidor_estado_titulo_no_encontrado">Sin coincidencias</string>
-    <string name="medidor_estado_titulo_error">Revisa la información</string>
-    <string name="medidor_estado_titulo_listo">Todo listo</string>
     <string name="medidor_estado_error_generico">Ocurrió un error al consultar el medidor. Intenta nuevamente.</string>
     <string name="medidor_estado_sin_subregion">No se pudo determinar tu subregión. Revisa tu perfil e intenta sincronizar de nuevo.</string>
     <string name="medidor_estado_requiere_sesion">Inicia sesión nuevamente para consultar medidores.</string>
@@ -850,7 +544,6 @@ Cliente: %4$s</string>
     <string name="medidor_registro_guardar">Guardar medidor</string>
     <string name="medidor_registro_cancelar">Cancelar</string>
     <string name="medidor_registro_requerido_numero">El número de medidor es obligatorio.</string>
-    <string name="medidor_registro_localizacion_error">La localización debe ser numérica.</string>
     <string name="medidor_registro_localizacion_obligatoria">La localización es obligatoria.</string>
     <string name="medidor_registro_cliente_requerido">El cliente es obligatorio.</string>
     <string name="medidor_registro_calle_requerida">La calle es obligatoria.</string>
@@ -875,7 +568,6 @@ Cliente: %4$s</string>
     <string name="medidor_chip_poste_format"> %1$s</string>
     <string name="medidor_chip_metros_format"> %1$s</string>
     <string name="medidor_chip_pueblo_format"> %1$s</string>
-    <string name="medidor_opciones_fab">Opciones del medidor</string>
     <string name="medidor_copiado_exito">Información copiada al portapapeles</string>
 
     <!-- Localización -->
@@ -884,24 +576,7 @@ Cliente: %4$s</string>
     <string name="localizacion_estado_sin_calles">No hay calles disponibles para el pueblo seleccionado.</string>
     <string name="localizacion_estado_sin_localizacion">No se encontró la localización para la calle seleccionada.</string>
     <string name="localizacion_estado_error_generico">Ocurrió un error al cargar la localización.</string>
-    <string name="localizacion_title">Localización inteligente</string>
-    <string name="localizacion_subtitle">Selecciona el pueblo y la calle para visualizar la ubicación exacta en el mapa.</string>
-    <string name="localizacion_label_pueblo">Pueblo</string>
-    <string name="localizacion_label_calle">Calle</string>
-    <string name="localizacion_detalle_title">Detalle de la ubicación</string>
-    <string name="localizacion_label_direccion">Ubicación</string>
-    <string name="localizacion_label_del_poste">Del poste</string>
-    <string name="localizacion_label_al_poste">Al poste</string>
-    <string name="localizacion_label_coordenadas">Coordenadas</string>
-    <string name="localizacion_placeholder_direccion">Selecciona una calle para ver la dirección.</string>
-    <string name="localizacion_placeholder_poste">-</string>
     <string name="localizacion_placeholder_coordenadas">Latitud / Longitud</string>
-    <string name="localizacion_info_detalle">La localización corresponde al punto de inicio de cada calle.</string>
-    <string name="localizacion_action_navegar">Navegar</string>
-    <string name="localizacion_action_compartir">Compartir</string>
-    <string name="localizacion_action_center">Centrar</string>
-    <string name="localizacion_action_copy">Copiar coordenadas</string>
-    <string name="localizacion_coords_copied">Coordenadas copiadas.</string>
     <string name="localizacion_overlay_title">Ubicación seleccionada</string>
     <string name="localizacion_overlay_title_poste">Poste %1$d · %2$s</string>
     <string name="localizacion_street_view_action">Ver Street View</string>
@@ -911,28 +586,14 @@ Cliente: %4$s</string>
     <string name="localizacion_street_view_close">Cerrar Street View</string>
     <string name="localizacion_street_view_loading">Cargando Street View…</string>
     <string name="localizacion_street_view_empty">Street View no está disponible para este punto.</string>
-    <string name="localizacion_street_view_pin_desc">Punto fijo de referencia</string>
     <string name="localizacion_street_view_surface_mode">Cambiar entre vista Street y aérea</string>
     <string name="localizacion_street_view_mode_aerea">Aérea</string>
-    <string name="localizacion_street_view_mode_street">Street</string>
     <string name="localizacion_coordenadas_format">Lat %1$.6f · Lng %2$.6f</string>
     <string name="localizacion_permiso_denegado">Permiso de ubicación denegado.</string>
-    <string name="localizacion_placeholder_direccion_no_disponible">N/A</string>
-    <string name="localizacion_placeholder_del_poste">0</string>
-    <string name="localizacion_placeholder_al_poste">0</string>
     <string name="localizacion_marker_title">Ubicación exacta</string>
     <string name="localizacion_toast_sin_apps_mapa">No hay apps de mapas disponibles.</string>
     <string name="localizacion_toast_sin_ubicacion_mapa">La ubicación no está disponible.</string>
     <string name="localizacion_toast_no_compartir">No se puede compartir la ubicación. Intenta de nuevo.</string>
-    <string name="localizacion_share_title">Compartir ubicación con</string>
-    <string name="localizacion_share_message">Compartiendo la ubicación desde TecniApp ICE:
-
-- Pueblo: (Código: %1$s) "%2$s"
-- Calle: (Código: %3$s) "%4$s"
-- Poste: "%5$s"
-- Coordenadas: %6$.6f, %7$.6f
-
-%8$s</string>
     <string name="localizacion_select_pueblo">Seleccione un pueblo</string>
     <string name="localizacion_select_calle">Seleccione una calle</string>
     <string name="localizacion_map_layer_action">Cambiar capa del mapa</string>
@@ -941,87 +602,30 @@ Cliente: %4$s</string>
     <string name="localizacion_map_layer_hybrid">Capa híbrida</string>
     <string name="localizacion_street_view_unavailable_toast">Street View no está disponible en esta ubicación.</string>
     <string name="localizacion_street_view_target_pin_desc">Dirección aproximada de la localización seleccionada</string>
-    <string name="localizacion_calles_show">Cargar calles</string>
-    <string name="localizacion_calles_hide">Desmarcar calles</string>
     <string name="localizacion_calles_toast_sin_pueblo">Selecciona un pueblo antes de cargar las calles.</string>
-    <string name="localizacion_calles_toggle_label">Mostrar todas las calles del pueblo</string>
-    <string name="localizacion_toggle_autorrotacion">Autorrotar el mapa con la brújula</string>
-    <string name="localizacion_toggle_seguir_ubicacion">Seguir mi ubicación actual</string>
-    <string name="localizacion_toast_sin_ubicacion">No se pudo obtener la ubicación actual.</string>
-    <string name="localizacion_toast_sin_disponibilidad">La ubicación no está disponible en este momento.</string>
     <string name="localizacion_gps_no_disponible">Sin señal GPS</string>
     <string name="localizacion_gps_reintentar">Activar</string>
     <string name="localizacion_fab_reubicar">Mi ubicación</string>
     <string name="localizacion_fab_zoom_in">Acercar</string>
     <string name="localizacion_fab_zoom_out">Alejar</string>
-    <string name="localizacion_fieldmaps_no_disponible">Field Maps no está instalado. Abriendo Google Maps.</string>
-    <string name="localizacion_navegacion_chooser">Selecciona una aplicación para navegar</string>
     <string name="localizacion_estado_sync_error">No se pudo sincronizar la información. Intenta nuevamente.</string>
     <string name="localizacion_estado_calles_sin_coordenadas">No hay coordenadas disponibles para las calles seleccionadas.</string>
     <string name="localizacion_mostrar_calles">Mostrar calles</string>
     <string name="localizacion_ocultar_calles">Ocultar calles</string>
-    <string name="localizacion_marker_rango_postes">Postes %1$d – %2$d</string>
     <string name="localizacion_marker_poste_unico">Poste %1$d</string>
     <!-- Reportes -->
-    <string name="reportes_title">Reportes</string>
-    <string name="reportes_header_rango">Rango: %1$s</string>
-    <string name="reportes_header_contexto">Agencia: %1$s · Técnico: %2$s</string>
-    <string name="reportes_filtros_titulo">Filtros rápidos</string>
-    <string name="reportes_tipo_spinner_label">Tipo de reporte</string>
-    <string name="reportes_chip_fecha">Fecha</string>
-    <string name="reportes_chip_agencia">Agencia</string>
-    <string name="reportes_chip_camion">Camión</string>
-    <string name="reportes_chip_tecnico">Técnico</string>
-    <string name="reportes_chip_tipo">Tipo</string>
-    <string name="reportes_chip_sync">Sincronización</string>
-    <string name="reportes_chip_fecha_resumen">Fecha: %1$s</string>
-    <string name="reportes_chip_agencia_resumen">Agencia: %1$s</string>
-    <string name="reportes_chip_camion_resumen">Camión: %1$s</string>
-    <string name="reportes_chip_tecnico_resumen">Técnico: %1$s</string>
-    <string name="reportes_chip_tipo_resumen">Tipo: %1$s</string>
-    <string name="reportes_chip_sync_resumen">Sync: %1$s</string>
-    <string name="reportes_filtro_agencia_default">Sin agencia</string>
-    <string name="reportes_filtro_tecnico_default">Sin técnico</string>
-    <string name="reportes_filtro_camion_default">Sin camión</string>
-    <string name="reportes_filtro_sync_default">Pendiente</string>
-    <string name="reportes_tab_resumen">Resumen</string>
-    <string name="reportes_tab_operacion">Operación</string>
-    <string name="reportes_tab_materiales">Materiales</string>
-    <string name="reportes_tab_inventario">Inventario</string>
-    <string name="reportes_tab_bitacora">Bitácora</string>
     <string name="reportes_action_export_excel">Exportar Excel</string>
     <string name="reportes_action_export_pdf">Exportar PDF</string>
-    <string name="reportes_action_share_last">Compartir último</string>
-    <string name="reportes_action_history">Historial</string>
-    <string name="reportes_action_config">Configurar</string>
     <string name="reportes_action_fab">Acciones de reportes</string>
-    <string name="reportes_insight_title">Insights</string>
-    <string name="reportes_insight_placeholder">Sin datos aún</string>
-    <string name="reportes_insight_material">Material consumido: %1$d</string>
-    <string name="reportes_insight_averias">Averías cerradas: %1$d</string>
-    <string name="reportes_insight_codigos">Códigos usados: %1$d</string>
-    <string name="reportes_sync_info">Sync: se actualizará al reconectar.</string>
-    <string name="reportes_config_proximamente">Configuración disponible pronto.</string>
-    <string name="reportes_filtro_rango">Rango de fechas</string>
     <string name="reportes_btn_rango">Cambiar rango</string>
     <string name="reportes_selector_titulo">¿Qué reporte necesitas revisar?</string>
-    <string name="reportes_selector_hint">Tipo de reporte</string>
     <string name="reportes_tipo_mi_resumen">Mi resumen</string>
     <string name="reportes_tipo_mis_averias">Mis averías</string>
     <string name="reportes_tipo_mis_luminarias">Mis luminarias</string>
     <string name="reportes_tipo_mi_inventario">Mi inventario</string>
     <string name="reportes_tipo_mi_bitacora">Mi bitácora</string>
     <string name="reportes_tipo_mi_etm_camion">ETM camión</string>
-    <string name="reportes_btn_limpiar_filtro">Limpiar rango</string>
-    <string name="reportes_btn_generar">Generar reporte</string>
-    <string name="reportes_btn_generar_tipo">Generar %1$s</string>
-    <string name="reportes_btn_exportar">Exportar a Excel</string>
-    <string name="reportes_fab_exportar">Exportar Excel</string>
     <string name="reportes_fab_correo">Enviar por correo</string>
-    <string name="reportes_resumen_encabezado">%1$s • %2$s</string>
-    <string name="reportes_resumen_card_averias">Averías</string>
-    <string name="reportes_resumen_card_material">Materiales</string>
-    <string name="reportes_resumen_card_codigos">Códigos</string>
     <string name="reportes_resumen_empty">Genera un reporte para ver el resumen del periodo.</string>
     <string name="reportes_mi_resumen_titulo">Indicadores rápidos</string>
     <string name="reportes_mis_averias_titulo">Mis averías</string>
@@ -1038,30 +642,20 @@ Cliente: %4$s</string>
     <string name="reportes_estado_pendiente">Selecciona el reporte y toca "Generar" para ver los datos.</string>
     <string name="reportes_estado_cargando">Generando reporte…</string>
     <string name="reportes_dialog_rango_titulo">Selecciona el rango de fechas</string>
-    <string name="reportes_material_sin_detalle">Sin materiales registrados.</string>
     <string name="reportes_error_carga">No se pudo generar el reporte.</string>
     <string name="reportes_material_desconocido">Material sin descripción</string>
     <string name="reportes_item_caso">Caso %1$s</string>
-    <string name="reportes_item_nise">NISE: %1$s</string>
-    <string name="reportes_item_ubicacion">Ubicación: %1$s</string>
     <string name="reportes_item_nise_label">NISE</string>
     <string name="reportes_item_ubicacion_label">Ubicación</string>
     <string name="reportes_item_materiales_label">Materiales usados</string>
     <string name="reportes_item_cantidad_label">Existencias</string>
     <string name="reportes_item_origen_label">Origen</string>
-    <string name="reportes_item_tecnico_label">Técnico(s)</string>
-    <string name="reportes_item_agencia_label">Agencia</string>
     <string name="reportes_item_ver_mas">Ver más</string>
     <string name="reportes_item_ver_menos">Ver menos</string>
-    <string name="reportes_item_fecha">Atendida: %1$s</string>
     <string name="reportes_item_fecha_compacto">%1$s</string>
-    <string name="reportes_item_agencia">Agencia: %1$s</string>
     <string name="reportes_item_estado">Estado: %1$s</string>
-    <string name="reportes_item_atendido">Atendido por: %1$s</string>
     <string name="reportes_item_vehiculo">Vehículo: %1$s</string>
     <string name="reportes_item_comunidad">Comunidad/Zona: %1$s</string>
-    <string name="reportes_item_vehiculo_desconocido">Sin vehículo asignado</string>
-    <string name="reportes_item_materiales">%1$d unidades · %2$s</string>
     <string name="reportes_item_materiales_mis_averias">Material usado: %1$d ítems · %2$s</string>
     <string name="reportes_item_materiales_resumen">Material usado: %1$s</string>
     <string name="reportes_item_fechas">Reporte: %1$s · Atención: %2$s</string>
@@ -1069,26 +663,11 @@ Cliente: %4$s</string>
     <string name="reportes_item_localizacion">Localización #%1$s</string>
     <string name="reportes_estado_luminaria_pendiente">Pendiente</string>
     <string name="reportes_estado_luminaria_reparada">Reparada</string>
-    <string name="reportes_estado_cerrada">Cerrada</string>
-    <string name="reportes_material_codigo">Código: %1$s</string>
-    <string name="reportes_material_total_detalle">%1$s · %2$s</string>
-    <string name="reportes_material_total_detalle_existencia">%1$s · %2$s · %3$s</string>
-    <string name="reportes_material_existencia_actual">Existencia actual: %1$s</string>
-    <plurals name="reportes_material_total_unidades">
-        <item quantity="one">%d unidad</item>
-        <item quantity="other">%d unidades</item>
-    </plurals>
-    <plurals name="reportes_material_total_averias">
-        <item quantity="one">%d avería</item>
-        <item quantity="other">%d averías</item>
-    </plurals>
     <string name="reportes_export_no_data">Genera el reporte antes de exportarlo.</string>
-    <string name="reportes_export_success">Reporte exportado correctamente.</string>
     <string name="reportes_export_success_file">Reporte descargado: %1$s</string>
     <string name="reportes_export_action_view">Abrir archivo</string>
     <string name="reportes_export_open_title">Abrir reporte</string>
     <string name="reportes_export_share_title">Compartir reporte</string>
-    <string name="reportes_export_default_name">reporte.xlsx</string>
     <string name="reportes_export_error">No se pudo exportar el archivo.</string>
     <string name="reportes_export_progress_preparar">Preparando reporte…</string>
     <string name="reportes_export_progress_escribir">Escribiendo datos…</string>
@@ -1106,7 +685,6 @@ Cliente: %4$s</string>
     <string name="reportes_download_channel_description">Notificaciones cuando se descargan reportes.</string>
     <string name="reportes_historial_titulo">Historial de reportes</string>
     <string name="reportes_historial_subtitulo">Últimos archivos generados en este dispositivo.</string>
-    <string name="reportes_historial_cerrar">Cerrar</string>
     <string name="reportes_historial_vacio">Sin reportes generados todavía.</string>
     <string name="reportes_historial_meta">%1$s · %2$s · %3$s</string>
     <string name="reportes_historial_tipo_excel">Excel</string>
@@ -1129,9 +707,6 @@ Cliente: %4$s</string>
     <string name="reportes_ver_historial">Ver historial de exportaciones</string>
     <string name="reportes_pdf_title">Reporte TecniApp ICE</string>
     <string name="reportes_pdf_rango">Rango: %1$s</string>
-    <string name="reportes_pdf_resumen_averias">Total averías: %1$d</string>
-    <string name="reportes_pdf_resumen_materiales">Total materiales: %1$d</string>
-    <string name="reportes_pdf_resumen_codigos">Códigos usados: %1$d</string>
     <string name="reportes_pdf_seccion_resumen">Resumen</string>
     <string name="reportes_pdf_seccion_averias">Mis averías</string>
     <string name="reportes_pdf_seccion_luminarias">Mis luminarias</string>
@@ -1166,8 +741,6 @@ Cliente: %4$s</string>
     <string name="reportes_excel_col_atendido">Atendido por</string>
     <string name="reportes_excel_col_vehiculo">Vehículo</string>
     <string name="reportes_excel_col_comunidad">Comunidad/Zona</string>
-    <string name="reportes_excel_col_materiales">Materiales</string>
-    <string name="reportes_excel_col_ejecutor">Ejecutor</string>
     <string name="reportes_excel_col_material_resumen">Materiales resumen</string>
     <string name="reportes_excel_col_material_total">Unidades</string>
     <string name="reportes_excel_col_localizacion">Localización</string>
@@ -1213,7 +786,6 @@ Cliente: %4$s</string>
     <string name="reportes_excel_col_cantidad">Cantidad</string>
     <string name="luminarias_importar_excel">Cargar XLSX de luminarias</string>
     <string name="luminarias_descargar_machote">Descargar machote de luminarias</string>
-    <string name="luminarias_enviar_machote">Enviar machote por correo</string>
     <string name="luminarias_menu_reportes">Opciones de luminarias</string>
     <string name="luminarias_menu_cargar">Cargar</string>
     <string name="luminarias_menu_enviar">Enviar</string>
@@ -1241,18 +813,9 @@ Cliente: %4$s</string>
     <string name="inventario_disponible_titulo">Materiales disponibles</string>
     <string name="inventario_vacio">No hay materiales cargados en este camión.</string>
     <string name="inventario_icono_material">Icono de material</string>
-    <string name="inventario_material_descripcion_placeholder">Descripción del material</string>
-    <string name="inventario_material_codigo_placeholder">Código: 0000</string>
-    <string name="inventario_material_existencia_badge_placeholder">0 uds</string>
-    <string name="inventario_material_existencia_placeholder">Existencias: 0 uds disponibles</string>
-    <string name="inventario_material_vehiculo_placeholder">Camión: ---</string>
     <string name="inventario_material_sin_descripcion">Material sin descripción</string>
     <string name="inventario_material_codigo">Código: %1$s</string>
-    <string name="inventario_material_existencia_badge">%1$s uds</string>
-    <string name="inventario_material_existencia">Existencias: %1$s unidades disponibles</string>
     <string name="inventario_material_vehiculo">Camión: %1$s</string>
-    <string name="inventario_accion_sumar">Sumar 1</string>
-    <string name="inventario_accion_restar">Restar 1</string>
     <string name="inventario_accion_eliminar">Eliminar</string>
     <string name="inventario_confirmar_eliminar_titulo">Eliminar material</string>
     <string name="inventario_confirmar_eliminar_mensaje">Se eliminará %1$s del inventario del camión. ¿Deseas continuar?</string>
@@ -1261,18 +824,6 @@ Cliente: %4$s</string>
     <string name="inventario_error_seleccionar_camion">Selecciona un camión para cargar el inventario.</string>
     <string name="reportes_excel_col_codigo">Código</string>
     <string name="reportes_excel_col_averias">Averías</string>
-    <string name="reportes_correo_asunto">Reporte %1$s · %2$s</string>
-    <string name="reportes_correo_saludo_generico">compañero ICE</string>
-    <string name="reportes_correo_exito">Te enviamos el reporte y el Excel adjunto al correo %1$s.</string>
-    <string name="reportes_correo_error_generacion">No pudimos preparar el archivo para enviarlo por correo.</string>
-    <string name="reportes_correo_error_sin_email">No encontramos un correo asociado a tu usuario.</string>
-    <string name="reportes_correo_error_envio">No se pudo enviar el correo. Inténtalo más tarde.</string>
-    <string name="reportes_correo_error_sin_datos">Genera el reporte antes de enviarlo por correo.</string>
-    <plurals name="reportes_correo_registros">
-        <item quantity="one">Incluye %1$d registro listo para ti.</item>
-        <item quantity="other">Incluye %1$d registros listos para ti.</item>
-    </plurals>
-    <string name="reportes_correo_cierre">Gracias por apoyarte en TecniApp ICE. ¡Seguimos a la orden!</string>
 
     <string name="reportes_resumen_label_averias">Averías</string>
     <string name="reportes_resumen_label_material">Materiales</string>
@@ -1299,7 +850,6 @@ Cliente: %4$s</string>
     <string name="descargo_subtitulo_vehiculo">Vehículo %1$s</string>
     <string name="descargo_cargando">Generando descargo…</string>
     <string name="descargo_vacio">No se encontraron materiales usados en el período seleccionado.</string>
-    <string name="descargo_unidades">uds</string>
 
     <!-- Orígenes -->
     <string name="descargo_origen_luminaria">Luminaria</string>
@@ -1315,8 +865,6 @@ Cliente: %4$s</string>
     <string name="descargo_id_programacion">Orden %1$s</string>
 
     <!-- Exportar -->
-    <string name="descargo_exportar_excel">Exportar Excel</string>
-    <string name="descargo_exportar_pdf">Exportar PDF</string>
     <string name="descargo_excel_hoja_resumen">Resumen</string>
     <string name="descargo_excel_hoja_detalle">Detalle materiales</string>
 
@@ -1402,7 +950,6 @@ Cliente: %4$s</string>
     <string name="admin_section_medidor_buscar_title">Buscar medidor</string>
     <string name="admin_section_medidor_buscar_hint">Ingresa el número de medidor para buscarlo.</string>
     <string name="admin_section_medidor_detalles_title">Detalles del medidor</string>
-    <string name="admin_field_medidor_buscar_hint">Buscar por número</string>
     <string name="admin_field_medidor_numero">Número de medidor</string>
     <string name="admin_field_medidor_cliente">Nombre del cliente</string>
     <string name="admin_field_medidor_localizacion">Localización generada</string>
@@ -1492,7 +1039,6 @@ Cliente: %4$s</string>
     <string name="admin_localizacion_error_latitud">Selecciona una latitud válida desde el mapa.</string>
     <string name="admin_localizacion_error_longitud">Selecciona una longitud válida desde el mapa.</string>
     <string name="admin_localizacion_error_relacion">El pueblo seleccionado no pertenece a la subregión.</string>
-    <string name="admin_localizacion_error_mapa">Selecciona la ubicación en el mapa antes de continuar.</string>
     <string name="admin_localizacion_error_existente">Ya existe una localización con estos datos.</string>
     <string name="admin_usuario_error_busqueda">Ingresa un correo o cédula válida.</string>
     <string name="admin_usuario_no_encontrado">No se encontró el usuario indicado.</string>
@@ -1523,13 +1069,8 @@ Cliente: %4$s</string>
     <string name="admin_confirm_eliminar_localizacion_message">¿Deseas eliminar la localización %1$s? Esta acción no se puede deshacer.</string>
     <string name="map_picker_title">Seleccionar ubicación</string>
     <string name="map_picker_hint">Mueve el mapa para alinear el marcador fijo con la ubicación deseada.</string>
-    <string name="map_picker_coordinates_title">Coordenadas seleccionadas</string>
-    <string name="map_picker_latitude_label">Latitud</string>
-    <string name="map_picker_longitude_label">Longitud</string>
     <string name="map_picker_latitude">Lat: %1$.6f</string>
     <string name="map_picker_longitude">Lng: %1$.6f</string>
-    <string name="map_picker_cancel">Cancelar</string>
-    <string name="map_picker_confirm">Confirmar ubicación</string>
     <string name="map_picker_action_my_location">Mi ubicación</string>
     <string name="map_picker_action_map_style">Cambiar estilo de mapa</string>
     <string name="map_picker_map_type_normal">Normal</string>
@@ -1554,8 +1095,6 @@ Cliente: %4$s</string>
     -->
     <!-- Legal: Terms dialog -->
 
-
-
     <string name="dialog_close">Cerrar</string>
 
     <!-- Legal: Privacy policy -->
@@ -1570,25 +1109,6 @@ Cliente: %4$s</string>
     <string name="about_contact_support">Escribir a soporte</string>
     <string name="structured_text_parse_error">No se pudo cargar el contenido informativo.</string>
 
-    <!-- Notificaciones de averías rediseñadas -->
-    <string name="averia_notificacion_header_nueva">NUEVA AVERÍA – %1$s</string>
-    <string name="averia_notificacion_header_resuelta">AVERÍA RESUELTA – %1$s</string>
-    <string name="averia_notificacion_caso_nise">Caso %1$s · NISE %2$s</string>
-    <string name="averia_notificacion_estado_clientes">Estado: %1$s · %2$s clientes</string>
-    <string name="averia_notificacion_estado">Estado: %1$s</string>
-    <string name="averia_notificacion_agencia">Agencia: %1$s</string>
-    <string name="averia_notificacion_direccion">%1$s</string>
-    <string name="averia_notificacion_causa">Causa: %1$s</string>
-    <string name="averia_notificacion_causa_no_definida">Causa no informada</string>
-    <string name="averia_notificacion_tecnico">Técnico: %1$s</string>
-    <string name="averia_notificacion_tecnico_no_asignado">Técnico: Sin asignar</string>
-    <string name="averia_notificacion_map_placeholder">Vista previa de mapa</string>
-    <string name="averia_notificacion_action_ver_detalle">Ver detalle</string>
-    <string name="averia_notificacion_action_ver_mapa">Ver en mapa</string>
-    <string name="averia_notificacion_action_asignar">Asignarme</string>
-    <string name="averia_notificacion_action_atender">Atender</string>
-    <string name="averia_notificacion_bubble_title">Averías ICE</string>
-
     <!-- Registro de usuario - Paso 3 -->
     <string name="registro_paso3_tipo_id">Tipo de identificación</string>
     <string name="registro_paso3_cedula">Cédula de identidad (9 dígitos)</string>
@@ -1602,11 +1122,8 @@ Cliente: %4$s</string>
     <string name="registro_paso3_error_cedula_9">La cédula debe tener 9 dígitos.</string>
     <string name="registro_paso3_error_dimex_12">El DIMEX debe tener 12 dígitos.</string>
     <string name="registro_paso3_hint_auto">Se completa automáticamente</string>
-    <string name="registro_paso3_hint_nombre_manual">Ingresa tu nombre</string>
-    <string name="registro_paso3_hint_apellido1_manual">Ingresa tu primer apellido</string>
-    <string name="registro_paso3_hint_apellido2_manual">Ingresa tu segundo apellido</string>
 
-    <!-- Mensajes del diálogo de carga (A15.1) -->
+    <!-- Mensajes del diálogo de carga -->
     <string name="loading_generic">Cargando…</string>
     <string name="registro_loading_enviando_codigo">Enviando código…</string>
     <string name="registro_loading_verificando_codigo">Verificando código…</string>
@@ -1625,7 +1142,6 @@ Cliente: %4$s</string>
     <string name="averia_evidencia_titulo_origen">Agregar evidencia</string>
     <string name="averia_evidencia_error_camara">No se pudo abrir la cámara.</string>
     <string name="averia_evidencia_error_galeria">No se pudo abrir la galería.</string>
-    <string name="averia_evidencia_eliminar">Eliminar evidencia</string>
     <string name="averia_pdf_section_evidencias">Evidencias fotográficas</string>
     <string name="averia_pdf_no_evidencias">Sin evidencias fotográficas</string>
 
@@ -1650,11 +1166,6 @@ Cliente: %4$s</string>
     <string name="reportes_btn_exportar_pdf_resumen">Exportar resumen en PDF</string>
 
     <!-- Historial de reportes (Room) -->
-    <string name="reportes_historial_enviado">Enviado al correo</string>
-    <string name="reportes_historial_pendiente_envio">Pendiente de envío</string>
-    <string name="reportes_historial_error_envio">Error al enviar</string>
-    <string name="reportes_historial_generado_hoy">Generado hoy</string>
-    <string name="reportes_email_enviado_correo">Reporte enviado correctamente a su correo registrado.</string>
     <string name="reportes_email_sin_correo">No se encontró un correo registrado para este usuario. Actualice su perfil antes de enviar reportes.</string>
 
     <!-- Inventario vehículo -->
@@ -1671,4 +1182,80 @@ Cliente: %4$s</string>
     <string name="dia_dom">Dom</string>
 
     <string name="error_operacion_fallida">No se pudo completar la operación. Revisa la conexión e inténtalo de nuevo.</string>
+
+    <!-- Navegación y pantallas del rediseño -->
+    <string name="home_quick_action_agenda">Agenda</string>
+    <string name="home_chart_vacio">No hay averías pendientes.</string>
+    <string name="menu_mapa">Mapa</string>
+    <string name="menu_vehiculo_corto">Vehículo</string>
+    <string name="menu_mas">Más</string>
+    <string name="mas_ver_perfil">Ver mi perfil</string>
+    <string name="mas_sistema">Aplicación</string>
+    <string name="home_siguiente">Sigue ahora</string>
+    <string name="home_siguiente_en_atencion">En atención</string>
+    <string name="home_ir_al_caso">Ir al caso</string>
+    <string name="home_sin_casos">No tienes casos asignados.</string>
+    <string name="home_ver_pendientes">Ver pendientes</string>
+    <string name="averia_compartir">Compartir avería</string>
+    <string name="averia_quitar">Quitar</string>
+    <string name="averia_cancelar_corto">Cancelar</string>
+    <string name="averia_mas_datos">Más datos</string>
+    <string name="averia_menos_datos">Menos datos</string>
+    <string name="averia_sin_causa">Causa por verificar</string>
+    <string name="averia_elige_caso">Elige un caso de la lista para verlo aquí.</string>
+    <string name="progreso_reportada">Reportada</string>
+    <string name="progreso_asignada">Asignada</string>
+    <string name="progreso_atencion">En atención</string>
+    <string name="progreso_resuelta">Resuelta</string>
+    <string name="progreso_descripcion">Paso %1$d de 4: %2$s</string>
+    <string name="reportes_pdf_pagina">Página %1$d</string>
+    <string name="reportes_pdf_sin_datos">Sin registros en este periodo.</string>
+    <string name="reportes_pdf_kpi_averias">Averías atendidas</string>
+    <string name="reportes_pdf_kpi_materiales">Materiales usados</string>
+    <string name="reportes_pdf_kpi_codigos">Códigos distintos</string>
+    <string name="descargo_excel">Excel</string>
+    <string name="descargo_pdf">PDF</string>
+    <string name="descargo_programacion_corto">Agenda</string>
+    <string name="averia_medidor_guardar_corto">Guardar</string>
+    <string name="averia_medidor_seccion_nuevo">Medidor instalado</string>
+    <string name="averia_medidor_seccion_retirado">Medidor retirado</string>
+    <string name="averia_medidor_numero_corto">Número de medidor</string>
+    <string name="material_cantidad_titulo">Cantidad</string>
+    <string name="material_cantidad_ayuda">Usa los botones o escribe la cantidad.</string>
+    <string name="material_cantidad_menos">Restar</string>
+    <string name="material_cantidad_mas">Sumar</string>
+    <string name="material_cantidad_supera">Supera lo disponible en el camión.</string>
+    <string name="material_cantidad_confirmar">Agregar</string>
+    <string name="map_picker_usar">Usar esta ubicación</string>
+    <string name="programacion_seccion_trabajo">Trabajo realizado</string>
+    <string name="programacion_trabajo_hint">Describe lo que hiciste</string>
+    <string name="programacion_seccion_fotos">Fotos</string>
+    <string name="programacion_agregar_foto">Agregar foto</string>
+    <string name="programacion_seccion_cuadrilla">Cuadrilla</string>
+    <string name="programacion_elegir_cuadrilla">Elegir compañeros</string>
+    <string name="programacion_uso_material">Se usó material</string>
+    <string name="programacion_material_hint">Material del camión</string>
+    <string name="programacion_motivo_reapertura">Motivo de la reapertura</string>
+    <string name="programacion_iniciar">Iniciar atención</string>
+    <string name="programacion_finalizar">Finalizar</string>
+    <string name="programacion_reabrir">Reabrir orden</string>
+    <string name="programacion_motivo_cancelacion">Motivo de la cancelación</string>
+    <string name="programacion_cancelar">Cancelar orden</string>
+    <string name="programacion_motivo_eliminacion">Motivo de la eliminación</string>
+    <string name="programacion_eliminar">Eliminar orden</string>
+    <string name="descargo_luminarias">Luminarias</string>
+    <string name="descargo_averias">Averías</string>
+    <string name="planilla_ver_pdf">Ver PDF</string>
+    <string name="planilla_compartir">Compartir</string>
+    <string name="planilla_reintentar">Reintentar envío</string>
+    <string name="bitacora_registrado">Registrado</string>
+    <string name="horas_titulo">Editar horas</string>
+    <string name="horas_entrada">Entrada (HH:mm)</string>
+    <string name="horas_salida">Salida (HH:mm)</string>
+    <string name="horas_pausa">Pausa en minutos</string>
+    <string name="horas_observaciones">Observaciones</string>
+    <string name="horas_guardar">Guardar cambios</string>
+    <string name="inventario_disponibles">disponibles</string>
+    <string name="horas_ver">Ver horas</string>
+    <string name="averia_pdf_pagina">Página %1$d</string>
 </resources>

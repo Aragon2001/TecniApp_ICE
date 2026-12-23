@@ -22,9 +22,9 @@
         android:layout_marginBottom="72dp"
         android:visibility="gone"
         app:cardCornerRadius="20dp"
-        app:cardElevation="10dp"
+        app:cardElevation="0dp"
         app:strokeColor="?attr/colorOutlineVariant"
-        app:strokeWidth="1dp"
+        app:strokeWidth="0dp"
         tools:visibility="visible">
 
         <LinearLayout
@@ -48,7 +48,7 @@
                     android:textColor="?attr/colorOnSurface"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    tools:text="⚡ Avería #2045" />
+                    tools:text="Avería #2045" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnMarkerCerrar"
@@ -66,9 +66,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="🕐 15/06/2025 · 14:32"
+                tools:text="15/06/2025 · 14:32"
                 tools:visibility="visible" />
 
             <!-- Agencia + chip estado -->
@@ -85,15 +85,15 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp"
-                    tools:text="🏢 Agencia Central" />
+                    android:textSize="14sp"
+                    tools:text="Agencia Central" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipMarkerEstado"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checkable="false"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     tools:text="Pendiente" />
             </LinearLayout>
 
@@ -104,9 +104,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="👷 Técnico: Juan Pérez"
+                tools:text="Técnico: Juan Pérez"
                 tools:visibility="visible" />
 
             <!-- Atendido por (solo resueltas) -->
@@ -116,9 +116,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="✅ Atendido por: Juan Pérez"
+                tools:text="Atendido por: Juan Pérez"
                 tools:visibility="visible" />
 
             <!-- Causa -->
@@ -128,9 +128,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="⚠️ Causa: Transformador quemado"
+                tools:text="Causa: Transformador quemado"
                 tools:visibility="visible" />
 
             <!-- Dirección -->
@@ -140,9 +140,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="📍 San José, Costa Rica"
+                tools:text="San José, Costa Rica"
                 tools:visibility="visible" />
 
             <!-- NISE -->
@@ -152,9 +152,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="🔢 NISE: 123456"
+                tools:text="NISE: 123456"
                 tools:visibility="visible" />
 
             <!-- Observación -->
@@ -166,14 +166,14 @@
                 android:maxLines="3"
                 android:ellipsize="end"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:visibility="gone"
-                tools:text="📝 Transformador quemado cerca del parque."
+                tools:text="Transformador quemado cerca del parque."
                 tools:visibility="visible" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMarkerVerAveria"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Tecni.Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -191,9 +191,9 @@
         android:layout_margin="16dp"
         android:contentDescription="@string/averias_mapa_mi_ubicacion"
         android:src="@drawable/ic_my_location"
-        android:tint="@color/white"
+        android:tint="@color/on_primary"
         app:backgroundTint="@color/ice_blue"
         app:fabSize="normal"
-        app:tint="@color/white" />
+        app:tint="@color/on_primary" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

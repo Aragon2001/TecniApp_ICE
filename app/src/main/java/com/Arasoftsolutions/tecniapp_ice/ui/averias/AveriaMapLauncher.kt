@@ -129,7 +129,7 @@ object AveriaMapLauncher {
         val googleMapsNavUri = Uri.parse("google.navigation:q=$centerParam")
         // Google Maps: muestra pin con número de avería como etiqueta
         val labelEncoded = label?.takeIf { it.isNotBlank() }?.let {
-            try { java.net.URLEncoder.encode("⚡ Avería #$it", "UTF-8") } catch (e: Exception) { it }
+            try { java.net.URLEncoder.encode("Avería #$it", "UTF-8") } catch (e: Exception) { it }
         }
         val googleMapsMapUri = if (labelEncoded != null) {
             Uri.parse("geo:$lat,$lng?q=$lat,$lng($labelEncoded)")
@@ -219,19 +219,19 @@ val wazeIntent = Intent(Intent.ACTION_VIEW, wazeUri).apply {
 
         val icon = when (option.packageName) {
 
-            // 🔵 TU ICONO FIELD MAPS
+            // TU ICONO FIELD MAPS
             PACKAGE_FIELD_MAPS -> {
                 ContextCompat.getDrawable(context, R.drawable.field_maps)
                     ?: fallbackIcon
             }
 
-            // 🟡 TU ICONO WAZE
+            // TU ICONO WAZE
             PACKAGE_WAZE -> {
                 ContextCompat.getDrawable(context, R.drawable.waze)
                     ?: fallbackIcon
             }
 
-            // 🗺 Google Maps usa icono real del sistema
+            // Google Maps usa icono real del sistema
             PACKAGE_GOOGLE_MAPS -> {
                 try {
                     pm.getApplicationIcon(PACKAGE_GOOGLE_MAPS)

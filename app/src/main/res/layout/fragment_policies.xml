@@ -22,10 +22,11 @@
 
         <TextView
             android:id="@+id/textPoliciesTitle"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/privacy_policy_title"
-            android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
+            android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
             android:textStyle="bold" />
 
         <TextView
@@ -33,10 +34,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
             android:textIsSelectable="true"
             android:lineSpacingExtra="4dp"
-            android:justificationMode="inter_word"
             tools:targetApi="o"
             tools:text="Resumen de privacidad" />
 
@@ -58,11 +58,10 @@
             android:id="@+id/textPoliciesFooter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
+            android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textIsSelectable="true"
             android:lineSpacingExtra="4dp"
-            android:justificationMode="inter_word"
             tools:targetApi="o"
             tools:text="Contacto" />
 

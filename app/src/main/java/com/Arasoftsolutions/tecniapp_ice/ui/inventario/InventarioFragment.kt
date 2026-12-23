@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.inventario
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.net.Uri
 import android.os.Bundle
@@ -59,6 +60,7 @@ class InventarioFragment : Fragment() {
         )
         binding.listInventario.layoutManager = LinearLayoutManager(requireContext())
         binding.listInventario.adapter = adapter
+        binding.listInventario.animarPrimeraCarga()
         setupListeners()
         observarEstado()
     }

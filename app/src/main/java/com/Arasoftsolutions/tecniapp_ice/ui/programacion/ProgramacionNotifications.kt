@@ -69,15 +69,15 @@ object ProgramacionNotifications {
         )
 
         val cuerpo = buildString {
-            appendLine("📋 Nueva orden de trabajo para tu cuadrilla.")
-            actividad?.takeIf { it.isNotBlank() }?.let { appendLine("🔧 Labor: $it") }
-            placa?.takeIf { it.isNotBlank() }?.let { appendLine("🚚 Camión: $it") }
-            append("👆 Toca para ver el detalle.")
+            appendLine("Nueva orden de trabajo para tu cuadrilla.")
+            actividad?.takeIf { it.isNotBlank() }?.let { appendLine("Labor: $it") }
+            placa?.takeIf { it.isNotBlank() }?.let { appendLine("Camión: $it") }
+            append("Toca para ver el detalle.")
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("🔔 Programación asignada a tu cuadrilla")
+            .setContentTitle("Programación asignada a tu cuadrilla")
             .setContentText(actividad?.takeIf { it.isNotBlank() } ?: "Nueva orden de trabajo")
             .setStyle(NotificationCompat.BigTextStyle().bigText(cuerpo))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

@@ -88,9 +88,4 @@ object ErrorReporter {
         directory?.listFiles { f -> f.name.startsWith("error_") }
             ?.sortedByDescending { it.name }
             .orEmpty()
-
-    fun textoParaCompartir(): String? =
-        informes().takeIf { it.isNotEmpty() }
-            ?.joinToString("\n\n────────────\n\n") { it.readText() }
-            ?.take(200_000)
 }

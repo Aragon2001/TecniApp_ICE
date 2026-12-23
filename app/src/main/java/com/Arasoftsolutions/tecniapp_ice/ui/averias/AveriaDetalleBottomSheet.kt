@@ -1,20 +1,18 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
+import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
-import java.util.UUID
-import java.io.File
 import com.bumptech.glide.Glide
-import androidx.core.content.FileProvider
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.net.Uri
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -54,7 +52,6 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.text.ParseException
 import java.text.SimpleDateFormat
@@ -245,7 +242,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
     private fun buildLecturaPayload(nueva: String, anterior: String?): String {
         return if (anterior.isNullOrBlank()) nueva else "$nueva|$anterior"
-        // TODO(Codex): Empaquetar lectura nueva y anterior en formato compacto
+        // Empaquetar lectura nueva y anterior en formato compacto
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -256,7 +253,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         if (!::item.isInitialized) {
             item = extractItem()
         }
-        // TODO(Codex): Inhabilitar cancelación por gestos o back del BottomSheet de detalle
+        // Inhabilitar cancelación por gestos o back del BottomSheet de detalle
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -275,9 +272,9 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         dialog.setOnShowListener {
             dialog.behavior.skipCollapsed = true
             dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            // TODO(Codex): Forzar el estado expandido para mostrar controles completos sin gestos
+            // Forzar el estado expandido para mostrar controles completos sin gestos
         }
-        // TODO(Codex): Forzar cierre únicamente mediante el botón de la esquina
+        // Forzar cierre únicamente mediante el botón de la esquina
         return dialog
     }
 
@@ -313,7 +310,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.btnAgregarEvidencia.setOnClickListener { abrirSelectorEvidencia() }
         renderEvidencias()
         setupResolvedEditChangeListeners()
-        // TODO(Codex): Cerrar hoja únicamente mediante botón explícito
+        // Cerrar hoja únicamente mediante botón explícito
 
         b.etHoraInicio.setOnClickListener {
             if (!horaInicioEditable) return@setOnClickListener
@@ -372,7 +369,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     b.etHoraInicio.setText(horaFormatter.format(Date()))
 }
 
-        // TODO(Codex): Prefijar hora de inicio con la hora actual al asignar
+        // Prefijar hora de inicio con la hora actual al asignar
 
         bindHeader(estadoInicial)
         bindResumenes()
@@ -562,15 +559,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         val bloqueadaPorClor = item.estadoClor.equals("RESUELTA", true)
         b.chipEstado.text = if (bloqueadaPorClor) "Resuelta (CLOR)" else item.estado
 
-        val color = when (estado) {
-            Estado.PENDIENTE -> "#E53935"
-            Estado.ASIGNADA -> "#FBC02D"
-            Estado.EN_ATENCION -> "#1E88E5"
-            Estado.RESUELTA -> "#43A047"
-            Estado.ANULADA -> "#546E7A"
-        }
-        b.chipEstado.backgroundTintList = ColorStateList.valueOf(Color.parseColor(color))
-        b.chipEstado.setTextColor(Color.WHITE)
+        val sobreFondo = ContextCompat.getColor(requireContext(), estado.sobreFondo())
+        b.chipEstado.backgroundTintList =
+            ColorStateList.valueOf(ContextCompat.getColor(requireContext(), estado.fondo()))
+        b.chipEstado.setTextColor(sobreFondo)
+        b.lineaProgreso.isVisible = estado != Estado.ANULADA
+        if (estado != Estado.ANULADA) b.lineaProgreso.irA(estado.ordinal)
 
         val emptyValue = getString(R.string.averia_pdf_empty_value)
         b.tvNise.text = item.nise.ifBlank { emptyValue }
@@ -758,7 +752,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             b.tilMedidor.helperText = null
             lastMedidorLookup = numero
             vm.buscarMedidor(numero)
-            // TODO(Codex): Validar estado del medidor antes de lanzar la búsqueda
+            // Validar estado del medidor antes de lanzar la búsqueda
         }
         b.etMedidor.doAfterTextChanged {
             if (it.isNullOrBlank()) {
@@ -1163,7 +1157,7 @@ private fun configureButtonsForRules(
 
     if (regionMismatch) return
 
-    // ✅ Regla global: CLOR resuelta = solo lectura (solo exportar + cerrar)
+    // Regla global: CLOR resuelta = solo lectura (solo exportar + cerrar)
     if (clorResuelta) {
         b.btnExportar.isVisible = false
         b.btnExportar.setOnClickListener {
@@ -1172,17 +1166,18 @@ private fun configureButtonsForRules(
         return
     }
 
-    // ✅ Asignada a otro: bottomsheet sin acciones
+    // Asignada a otro: bottomsheet sin acciones
     if (asignadaAOtro) return
 
     when (estado) {
         Estado.PENDIENTE -> {
-            // ✅ BottomSheet: Atender + Anular (NO asignar)
+            // BottomSheet: Atender + Anular (NO asignar)
             b.btnAtender.isVisible = true
             b.btnAtender.text = getString(R.string.averia_iniciar_atencion)
             b.btnAtender.setOnClickListener {
                 val data = collectFormData(ValidationContext.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
+                b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
             }
 
@@ -1201,7 +1196,7 @@ private fun configureButtonsForRules(
         }
 
         Estado.ASIGNADA -> {
-            // ✅ BottomSheet: sin edición, solo Atender + Eliminar asignación (si pertenece)
+            // BottomSheet: sin edición, solo Atender + Eliminar asignación (si pertenece)
             b.btnAtender.isVisible = true
             b.btnAtender.text = getString(R.string.averia_iniciar_atencion)
             b.btnAtender.isEnabled = pertenece
@@ -1209,6 +1204,7 @@ private fun configureButtonsForRules(
                 if (!pertenece) return@setOnClickListener
                 val data = collectFormData(ValidationContext.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
+                b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
             }
 
@@ -1223,7 +1219,7 @@ private fun configureButtonsForRules(
         }
 
         Estado.EN_ATENCION -> {
-            // ✅ Resolver (guardar) solo si pertenece
+            // Resolver (guardar) solo si pertenece
             b.btnResolver.isVisible = true
             b.btnResolver.text = getString(R.string.averia_guardar_resolucion)
             b.btnResolver.isEnabled = pertenece
@@ -1231,13 +1227,14 @@ private fun configureButtonsForRules(
                 if (!pertenece) return@setOnClickListener
                 val data = collectFormData(ValidationContext.RESOLVER) ?: return@setOnClickListener
                 vm.onResolver(item, data)
+                b.root.vibrarAlGuardar()
                 persistDraftOnDestroy = false
                 dismissAllowingStateLoss()
             }
         }
 
         Estado.RESUELTA -> {
-            // ✅ Resuelta por app y propia: mostrar botón Editar para habilitar cambios.
+            // Resuelta por app y propia: mostrar botón Editar para habilitar cambios.
             b.btnEditar.isVisible = pertenece && !habilitarEdicionResuelta
             b.btnEditar.isEnabled = pertenece
             b.btnEditar.setOnClickListener {
@@ -1255,6 +1252,7 @@ private fun configureButtonsForRules(
                 if (!pertenece || !habilitarEdicionResuelta) return@setOnClickListener
                 val data = collectFormData(ValidationContext.RESOLVER) ?: return@setOnClickListener
                 vm.onResolver(item, data, esActualizacion = true)
+                b.root.vibrarAlGuardar()
                 habilitarEdicionResuelta = false
                 snapshotEdicionResuelta = null
                 tieneCambiosEdicionResuelta = false

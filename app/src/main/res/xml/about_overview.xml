@@ -19,7 +19,7 @@
         </paragraph>
     </section>
 
-    <section title="🔧 Gestión de Averías">
+    <section title="Gestión de Averías">
         <paragraph>
             Recibe notificaciones en el instante en que se te asigna una avería. Consulta la
             dirección, el cliente y el tipo de falla desde el primer momento. Registra los materiales
@@ -31,7 +31,7 @@
         </paragraph>
     </section>
 
-    <section title="🗺️ Mapas y Geolocalización">
+    <section title="Mapas y Geolocalización">
         <paragraph>
             Visualiza la ubicación exacta de medidores, luminarias y averías en un mapa interactivo.
             Abre la navegación hacia el punto de trabajo con un solo toque, compatible con Google Maps
@@ -39,7 +39,7 @@
         </paragraph>
     </section>
 
-    <section title="💡 Control de Luminarias">
+    <section title="Control de Luminarias">
         <paragraph>
             Registra el estado de cada luminaria —dañada, revisada, reemplazada o en mantenimiento—
             y documenta la intervención con fotografías y ubicación. El ICE obtiene un historial
@@ -47,7 +47,7 @@
         </paragraph>
     </section>
 
-    <section title="🧰 Inventario y Materiales">
+    <section title="Inventario y Materiales">
         <paragraph>
             Lleva el control de los materiales que utilizas en cada trabajo. La aplicación genera
             resúmenes de consumo por técnico, avería o período para facilitar la gestión de
@@ -55,14 +55,14 @@
         </paragraph>
     </section>
 
-    <section title="🚚 Control de Vehículos">
+    <section title="Control de Vehículos">
         <paragraph>
             Vincula cada avería al vehículo que utilizaste. Registra el kilometraje de inicio y
             cierre para mantener el seguimiento de la flota institucional por agencia y subregión.
         </paragraph>
     </section>
 
-    <section title="📅 Programación y Agenda">
+    <section title="Programación y Agenda">
         <paragraph>
             Los supervisores asignan tareas y actividades desde la gestión central. Recibes
             notificaciones automáticas, visualizas tu agenda del día y actualizas el estado de cada
@@ -70,7 +70,7 @@
         </paragraph>
     </section>
 
-    <section title="📶 Funciona sin Internet">
+    <section title="Funciona sin Internet">
         <paragraph>
             TecniApp ICE está diseñada para trabajar incluso en zonas sin señal. Todo lo que
             registras se guarda de forma segura en el dispositivo y se sincroniza automáticamente
@@ -79,7 +79,7 @@
         </paragraph>
     </section>
 
-    <section title="📊 Reportes y Estadísticas">
+    <section title="Reportes y Estadísticas">
         <paragraph>
             Genera informes detallados sobre averías atendidas, materiales consumidos y rendimiento
             por técnico o vehículo. Los reportes se exportan en formato Excel o PDF con encabezados
@@ -87,7 +87,7 @@
         </paragraph>
     </section>
 
-    <section title="🔐 Seguridad y Privacidad">
+    <section title="Seguridad y Privacidad">
         <paragraph>
             El acceso a TecniApp ICE requiere correo institucional @ice.go.cr. Toda la información
             se transmite de forma cifrada y se almacena con los más altos estándares de seguridad,
@@ -95,7 +95,7 @@
         </paragraph>
     </section>
 
-    <section title="🏢 Desarrollado por Arasoft Solutions">
+    <section title="Desarrollado por Arasoft Solutions">
         <paragraph>
             TecniApp ICE es una creación original de Arasoft Solutions, empresa costarricense de
             desarrollo de software especializado. La aplicación, su código, su diseño y toda la
@@ -109,7 +109,7 @@
         </paragraph>
     </section>
 
-    <section title="📞 Soporte y Contacto">
+    <section title="Soporte y Contacto">
         <paragraph>
             Para consultas, reportes de errores o asistencia técnica comunícate con nosotros a
             través del correo {{supportEmail}} o al +506 6040 7517. Arasoft Solutions brinda

@@ -234,10 +234,6 @@ object StructuredTextFormatter {
         return builder.trimTrailingNewLines()
     }
 
-    fun buildSectionBody(context: Context, section: StructuredSection): CharSequence {
-        return buildBlocks(context, section.blocks)
-    }
-
     fun buildDocumentHtml(
         document: StructuredDocument,
         includeIntro: Boolean = true,
@@ -255,7 +251,7 @@ object StructuredTextFormatter {
             html.append("<div style=\"margin:0 0 20px 0;\">")
             if (section.title.isNotBlank()) {
                 html.append(
-                    "<p style=\"text-align:justify; font-weight:600; margin:0 0 8px 0;\">"
+                    "<p style=\"font-weight:600; margin:0 0 8px 0;\">"
                 )
                 html.append(TextUtils.htmlEncode(section.title.trim()))
                 html.append("</p>")
@@ -364,7 +360,7 @@ object StructuredTextFormatter {
     private fun StringBuilder.appendParagraphHtml(text: String?) {
         val content = text?.trim().orEmpty()
         if (content.isEmpty()) return
-        append("<p style=\"text-align:justify; margin:0 0 12px 0;\">")
+        append("<p style=\"margin:0 0 12px 0;\">")
         append(TextUtils.htmlEncode(content))
         append("</p>")
     }
@@ -374,7 +370,7 @@ object StructuredTextFormatter {
         if (sanitized.isEmpty()) return
         append("<ul style=\"margin:0 0 12px 20px; padding-left:12px;\">")
         sanitized.forEach { item ->
-            append("<li style=\"text-align:justify; margin-bottom:8px;\">")
+            append("<li style=\"margin-bottom:8px;\">")
             append(TextUtils.htmlEncode(item))
             append("</li>")
         }

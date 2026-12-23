@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import androidx.core.content.res.ResourcesCompat
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,10 +8,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Path
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.icu.util.Calendar
@@ -29,12 +29,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 
-object
-PdfGenerator {
+object PdfGenerator {
     private const val PAGE_WIDTH = 595 // A4
     private const val PAGE_HEIGHT = 842
     private const val PAGE_MARGIN = 36f
-    private const val FOOTER_HEIGHT = 64f
+    private const val FOOTER_HEIGHT = 30f
 
     private fun parseMedidorLecturas(raw: String?): Pair<String?, String?> {
         if (raw.isNullOrBlank()) return null to null
@@ -42,107 +41,15 @@ PdfGenerator {
         val nueva = parts.getOrNull(0)?.takeIf { it.isNotBlank() }
         val anterior = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
         return nueva to anterior
-        // TODO(Codex): Compartir formato de lecturas entre exportador y UI
     }
 
-    // 🔹 Variables globales (para multipágina)
     private lateinit var document: PdfDocument
-    private lateinit var page: PdfDocument.Page
-    private lateinit var canvas: Canvas
-    private var pageNumber = 0
-    private var currentY = 0f
+    private var negrita: Typeface = Typeface.DEFAULT_BOLD
+    private var normal: Typeface = Typeface.DEFAULT
 
-
-
-
-    // -------------------------------------------------------------
-    //  🔧 Helper: Crear nueva página con encabezado
-    // -------------------------------------------------------------
-    private fun startPage(context: Context) {
-        if (this::page.isInitialized) document.finishPage(page)
-
-        pageNumber++
-        val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
-        page = document.startPage(pageInfo)
-        canvas = page.canvas
-        currentY = drawHeader(context, canvas, 40f)
-    }
-
-    // -------------------------------------------------------------
-    //  🔧 Helper: Asegurar espacio disponible
-    // -------------------------------------------------------------
-    private fun ensureSpace(context: Context, neededHeight: Float) {
-        val bottomMargin = 80f
-        val maxY = PAGE_HEIGHT - bottomMargin - 60f
-        if (currentY + neededHeight > maxY) {
-            startPage(context)
-        }
-    }
-
-    // -------------------------------------------------------------
-    //  🧾 Dibujar encabezado
-    // -------------------------------------------------------------
-    private fun drawHeader(context: Context, canvas: Canvas, margin: Float): Float {
-        val headerHeight = 150f
-        val headerRect = RectF(margin, margin, PAGE_WIDTH - margin, margin + headerHeight)
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                headerRect.left, headerRect.top,
-                headerRect.right, headerRect.bottom,
-                Color.parseColor("#2E3192"),
-                Color.parseColor("#1BFFFF"),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(headerRect, 28f, 28f, headerPaint)
-
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 32f
-            color = Color.WHITE
-        }
-        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 16f
-            color = Color.WHITE
-        }
-        val taglinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 12f
-            color = Color.WHITE
-        }
-
-        val title = context.getString(R.string.averia_pdf_header_title)
-        val subtitle = context.getString(R.string.averia_pdf_header_subtitle)
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
-        val tagline = context.getString(R.string.averia_pdf_header_tagline, currentYear)
-
-        val textX = headerRect.left + 32f
-        var textY = headerRect.top + 48f
-        canvas.drawText(title, textX, textY, titlePaint)
-        textY += 28f
-        canvas.drawText(subtitle, textX, textY, subtitlePaint)
-        textY += 22f
-        canvas.drawText(tagline, textX, textY, taglinePaint)
-
-        val logoDrawable = ContextCompat.getDrawable(context, R.drawable.logo)
-        logoDrawable?.let { drawable ->
-            val logoBitmapSize = 256
-            val logoBitmap = Bitmap.createBitmap(logoBitmapSize, logoBitmapSize, Bitmap.Config.ARGB_8888)
-            val logoCanvas = Canvas(logoBitmap)
-            drawable.setBounds(0, 0, logoBitmapSize, logoBitmapSize)
-            drawable.draw(logoCanvas)
-            val logoSize = 88f
-            val logoRect = RectF(
-                headerRect.right - 32f - logoSize,
-                headerRect.top + 16f,
-                headerRect.right - 32f,
-                headerRect.top + 16f + logoSize
-            )
-            canvas.drawBitmap(logoBitmap, null, logoRect, null)
-        }
-
-        return headerRect.bottom + 40f
-    }
     suspend fun exportAveria(context: Context, item: AveriaUI) = withContext(Dispatchers.IO) {
+        ResourcesCompat.getFont(context, R.font.barlow_bold)?.let { negrita = it }
+        ResourcesCompat.getFont(context, R.font.barlow_medium)?.let { normal = it }
         document = PdfDocument()
         try {
             val now = Date()
@@ -150,11 +57,6 @@ PdfGenerator {
             val dateOnlyFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
             val yearFormatter = SimpleDateFormat("yyyy", Locale.getDefault())
             val shortTimeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
-
-            fun formatMillis(millis: Long?, fallback: String): String =
-                millis?.takeIf { it > 0 }
-                    ?.let { dateTimeFormatter.format(Date(it)) }
-                    ?: fallback
 
             fun formatDateOnly(millis: Long?, fallback: String): String =
                 millis?.takeIf { it > 0 }
@@ -225,7 +127,6 @@ PdfGenerator {
             }
             val medidorNumero = item.numeroMedidor?.takeIf { it.isNotBlank() } ?: emptyValue
 
-
             val infoRows = listOfNotNull(
                 InfoRow(context.getString(R.string.averia_pdf_table_label_case), item.id),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_status), item.estado),
@@ -256,7 +157,7 @@ PdfGenerator {
             drawInfoGrid(state, style, infoRows)
             state.currentY += 16f
 
-            drawSectionHeader(state, style, context.getString(R.string.averia_pdf_section_timeline_dates), contentHeight = 152f)
+            drawSectionHeader(state, style, context.getString(R.string.averia_pdf_section_timeline_dates), contentHeight = TIMELINE_HEIGHT)
             drawTimeline(
                 context = context,
                 state = state,
@@ -285,7 +186,7 @@ PdfGenerator {
                 )
             )
 
-            drawSectionHeader(state, style, context.getString(R.string.averia_pdf_section_timeline_km), contentHeight = 152f)
+            drawSectionHeader(state, style, context.getString(R.string.averia_pdf_section_timeline_km), contentHeight = TIMELINE_HEIGHT)
             drawTimeline(
                 context = context,
                 state = state,
@@ -431,7 +332,7 @@ PdfGenerator {
             val dayComponent = String.format(Locale.getDefault(), "%02d", calendar.get(Calendar.DAY_OF_MONTH))
             val sanitizedId = item.id.replace("[^A-Za-z0-9_-]".toRegex(), "").ifBlank { item.id }
             val fileName = "Averia_IM_${sanitizedId}_${yearComponent}_${monthComponent}_${dayComponent}.pdf"
-            // TODO(Codex): Ajustar nombre del PDF al formato solicitado por ICE
+            // Ajustar nombre del PDF al formato solicitado por ICE
             val file = File(reportsDir, fileName)
             FileOutputStream(file).use { output -> document.writeTo(output) }
 
@@ -513,77 +414,74 @@ PdfGenerator {
 
     private fun PdfStyle(context: Context): PdfStyle {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = negrita
             textSize = 14f
-            color = Color.parseColor("#1D2A44")
+            color = Color.parseColor("#0E1B2A")
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = normal
             textSize = 12f
-            color = Color.parseColor("#3A4A6B")
+            color = Color.parseColor("#0E1B2A")
         }
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = negrita
             textSize = 9f
-            color = Color.parseColor("#8FA0C0")
-            letterSpacing = 0.08f
+            color = Color.parseColor("#51606E")
         }
         val cardBackground = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F7F9FF")
+            color = Color.parseColor("#F1F2EF")
         }
         val cardBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E0E8FF")
+            color = Color.parseColor("#D5D8D2")
             strokeWidth = 1.2f
             style = Paint.Style.STROKE
         }
         val cardAccent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3D5AFE")
+            color = Color.parseColor("#005DAA")
             style = Paint.Style.FILL
         }
         val timeline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#C5CCFF")
+            color = Color.parseColor("#D3E6F7")
             strokeWidth = 2f
             style = Paint.Style.STROKE
         }
         val timelineDotFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3D5AFE")
+            color = Color.parseColor("#005DAA")
             style = Paint.Style.FILL
         }
         val timelineLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = normal
             textSize = 10f
-            color = Color.parseColor("#5C6B8A")
+            color = Color.parseColor("#51606E")
         }
         val timelineLabelBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = negrita
             textSize = 9f
-            color = Color.parseColor("#8FA0C0")
-            letterSpacing = 0.06f
+            color = Color.parseColor("#51606E")
         }
         val sectionTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 11f
-            color = Color.parseColor("#3D5AFE")
-            letterSpacing = 0.06f
+            typeface = negrita
+            textSize = 14f
+            color = Color.parseColor("#0E1B2A")
         }
         val sectionLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E0E8FF")
+            color = Color.parseColor("#D5D8D2")
             strokeWidth = 1f
             style = Paint.Style.STROKE
         }
         val footerText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = normal
             textSize = 9.5f
-            color = Color.WHITE
+            color = Color.parseColor("#51606E")
         }
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#EEF1FF")
+            color = Color.parseColor("#E3E5E0")
             style = Paint.Style.FILL
         }
         val tagText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = negrita
             textSize = 10f
-            color = Color.parseColor("#3D5AFE")
+            color = Color.parseColor("#005DAA")
         }
         return PdfStyle(
             titlePaint = titlePaint,
@@ -626,19 +524,12 @@ PdfGenerator {
             currentY = onPageStarted(canvas, pageNumber)
         }
 
-        fun ensureSpace(requiredHeight: Float, onPageBreak: (() -> Unit)? = null) {
+        fun ensureSpace(requiredHeight: Float) {
             val usableBottom = PAGE_HEIGHT - bottomMargin
             if (!::page.isInitialized) {
                 startPage()
             }
             if (currentY + requiredHeight > usableBottom) {
-                startPage()
-                onPageBreak?.invoke()
-            }
-        }
-
-        private fun ensurePage() {
-            if (!::page.isInitialized) {
                 startPage()
             }
         }
@@ -663,20 +554,20 @@ PdfGenerator {
         generatedAt: String
     ): Float {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = negrita
             textSize = 22f
-            color = Color.parseColor("#1D2A44")
+            color = Color.parseColor("#0E1B2A")
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = normal
             textSize = 13f
-            color = Color.parseColor("#1D2A44")
+            color = Color.parseColor("#0E1B2A")
             alpha = 210
         }
         val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = normal
             textSize = 11f
-            color = Color.parseColor("#3A4A6B")
+            color = Color.parseColor("#51606E")
             alpha = 190
         }
 
@@ -705,11 +596,11 @@ PdfGenerator {
         val caseLabel = context.getString(R.string.averia_pdf_table_label_case)
         // Case number as pill tag
         val tagText = "$caseLabel: ${item.id}"
-        val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EEF1FF"); style = Paint.Style.FILL }
+        val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E3E5E0"); style = Paint.Style.FILL }
         val tagTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 11f
-            color = Color.parseColor("#3D5AFE")
+            typeface = negrita
+            textSize = 14f
+            color = Color.parseColor("#0E1B2A")
         }
         val tagW = tagTextPaint.measureText(tagText) + 16f
         val tagH = tagTextPaint.textSize + 8f
@@ -740,13 +631,13 @@ PdfGenerator {
 
         // Accent separator line
         val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3D5AFE")
+            color = Color.parseColor("#005DAA")
             strokeWidth = 3f
             style = Paint.Style.STROKE
         }
         canvas.drawLine(left, contentBottom + 4f, left + PAGE_WIDTH * 0.35f, contentBottom + 4f, accentPaint)
         val faintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E0E8FF")
+            color = Color.parseColor("#D5D8D2")
             strokeWidth = 1f
             style = Paint.Style.STROKE
         }
@@ -761,49 +652,17 @@ PdfGenerator {
         pageNumber: Int,
         currentYear: String
     ) {
-        val footerRect = RectF(
-            PAGE_MARGIN,
-            PAGE_HEIGHT - FOOTER_HEIGHT - PAGE_MARGIN / 2f,
-            PAGE_WIDTH - PAGE_MARGIN,
-            PAGE_HEIGHT - PAGE_MARGIN / 2f
+        val linea = PAGE_HEIGHT - FOOTER_HEIGHT
+        canvas.drawLine(PAGE_MARGIN, linea, PAGE_WIDTH - PAGE_MARGIN, linea, style.sectionLinePaint)
+        val pie = context.getString(R.string.averia_pdf_footer_copyright, currentYear)
+        canvas.drawText(pie, PAGE_MARGIN, linea + 16f, style.footerTextPaint)
+        val pagina = context.getString(R.string.averia_pdf_pagina, pageNumber)
+        canvas.drawText(
+            pagina,
+            PAGE_WIDTH - PAGE_MARGIN - style.footerTextPaint.measureText(pagina),
+            linea + 16f,
+            style.footerTextPaint
         )
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                footerRect.left,
-                footerRect.top,
-                footerRect.right,
-                footerRect.bottom,
-                Color.parseColor("#2E3192"),
-                Color.parseColor("#0B8E9A"),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRoundRect(footerRect, 18f, 18f, footerPaint)
-
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textSize = 13f
-            color = Color.WHITE
-        }
-        val bodyPaint = style.footerTextPaint
-        val line1 = context.getString(R.string.averia_pdf_footer_title)
-        val line2 = context.getString(R.string.averia_pdf_footer_content)
-        val line3 = context.getString(R.string.averia_pdf_footer_copyright, currentYear)
-        var textY = footerRect.top + 20f
-        val textX = footerRect.left + 24f
-        canvas.drawText(line1, textX, textY, titlePaint)
-        textY += 16f
-        canvas.drawText(line2, textX, textY, bodyPaint)
-        textY += 16f
-        canvas.drawText(line3, textX, textY, bodyPaint)
-
-        val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 10f
-            color = Color.WHITE
-            alpha = 200
-        }
-        val metaText = "TecniApp ICE · Página $pageNumber"
-        canvas.drawText(metaText, footerRect.right - metaPaint.measureText(metaText) - 24f, footerRect.bottom - 14f, metaPaint)
     }
 
     private fun drawEvidenciasCard(
@@ -839,16 +698,13 @@ PdfGenerator {
         evidencias.forEachIndexed { idx, evidencia ->
             if (x + thumb > maxX) {
                 x = PAGE_MARGIN
-                y += thumb + labelTagHeight + gap + 6f
+                state.currentY = y + thumb + labelTagHeight + gap + 6f
                 state.ensureSpace(thumb + labelTagHeight + 24f)
+                y = state.currentY
             }
 
             val imgRect = RectF(x, y, x + thumb, y + thumb)
-            val bmp = runCatching {
-                context.contentResolver.openInputStream(Uri.parse(evidencia.uri))?.use { ins ->
-                    BitmapFactory.decodeStream(ins)
-                }
-            }.getOrNull()
+            val bmp = cargarFoto(context, evidencia.uri)
 
             if (bmp != null) {
                 // Clip to rounded rect for photo
@@ -857,12 +713,14 @@ PdfGenerator {
                     addRoundRect(imgRect, 10f, 10f, Path.Direction.CW)
                 }
                 state.canvas.clipPath(clipPath)
-                state.canvas.drawBitmap(bmp, null, imgRect, null)
+                val lado = minOf(bmp.width, bmp.height)
+                val recorte = Rect((bmp.width - lado) / 2, (bmp.height - lado) / 2, (bmp.width + lado) / 2, (bmp.height + lado) / 2)
+                state.canvas.drawBitmap(bmp, recorte, imgRect, Paint(Paint.FILTER_BITMAP_FLAG))
                 state.canvas.restore()
             } else {
                 // Placeholder when image not available
                 val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.parseColor("#E8ECFF")
+                    color = Color.parseColor("#D3E6F7")
                 }
                 state.canvas.drawRoundRect(imgRect, 10f, 10f, placeholderPaint)
             }
@@ -882,169 +740,89 @@ PdfGenerator {
         state.currentY = y + thumb + labelTagHeight + 18f
     }
 
+    /** Abre la foto reducida: a tamaño completo varias fotos agotan la memoria. */
+    private fun cargarFoto(context: Context, uri: String): Bitmap? = runCatching {
+        val origen = Uri.parse(uri)
+        val opciones = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(origen)?.use { BitmapFactory.decodeStream(it, null, opciones) }
+        opciones.inSampleSize = (minOf(opciones.outWidth, opciones.outHeight) / 480).coerceAtLeast(1)
+        opciones.inJustDecodeBounds = false
+        context.contentResolver.openInputStream(origen)?.use { BitmapFactory.decodeStream(it, null, opciones) }
+    }.getOrNull()
+
     private data class InfoRow(val label: String, val value: String)
 
+    /** Ficha del caso: una sola tarjeta con los datos en dos columnas. */
     private fun drawInfoGrid(state: PageState, style: PdfStyle, rows: List<InfoRow>) {
-        val columns = 2
-        val horizontalGap = 10f
-        val verticalGap = 8f
-        val cardRadius = 12f
-        val columnWidth = (PAGE_WIDTH - PAGE_MARGIN * 2 - horizontalGap) / columns
-        val labelGap = 5f
-        val basePadding = 14f
-        val accentBarWidth = 4f
+        val margen = 16f
+        val columna = (PAGE_WIDTH - PAGE_MARGIN * 2 - margen * 3) / 2
+        val interlineado = style.bodyPaint.textSize + 3f
+        val filas = rows.chunked(2).map { par ->
+            par.map { it.label to wrapText(style.bodyPaint, it.value.ifBlank { "—" }, columna).ifEmpty { listOf("—") } }
+        }
+        val altos = filas.map { fila -> style.labelPaint.textSize + 4f + fila.maxOf { it.second.size } * interlineado + 9f }
+        val alto = altos.sum() + margen * 2 - 9f
+        state.ensureSpace(alto)
 
-        rows.chunked(columns).forEach { chunk ->
-            val rowHeight = chunk.maxOf { row ->
-                val lines = wrapText(style.bodyPaint, row.value, columnWidth - basePadding * 2 - accentBarWidth)
-                basePadding * 2 + style.labelPaint.textSize + labelGap + lines.size * (style.bodyPaint.textSize + 4f)
-            }
-            state.ensureSpace(rowHeight + verticalGap)
-
-            chunk.forEachIndexed { index, row ->
-                val left = PAGE_MARGIN + (columnWidth + horizontalGap) * index
-                val top = state.currentY
-                val rect = RectF(left, top, left + columnWidth, top + rowHeight)
-
-                // Card background
-                state.canvas.drawRoundRect(rect, cardRadius, cardRadius, style.cardBackgroundPaint)
-                state.canvas.drawRoundRect(rect, cardRadius, cardRadius, style.cardBorderPaint)
-
-                // Accent bar on left edge (clipped to card shape)
-                val accentRect = RectF(rect.left, rect.top, rect.left + accentBarWidth + cardRadius, rect.bottom)
-                state.canvas.save()
-                state.canvas.clipRect(rect.left, rect.top, rect.left + accentBarWidth, rect.bottom)
-                state.canvas.drawRoundRect(
-                    RectF(rect.left, rect.top, rect.left + accentBarWidth * 2 + cardRadius, rect.bottom),
-                    cardRadius, cardRadius,
-                    style.cardAccentPaint
-                )
-                state.canvas.restore()
-
-                val textLeft = rect.left + accentBarWidth + basePadding
-                val labelBaseline = rect.top + basePadding + style.labelPaint.textSize
-                state.canvas.drawText(row.label.uppercase(Locale.getDefault()), textLeft, labelBaseline, style.labelPaint)
-                val bodyLines = wrapText(style.bodyPaint, row.value.ifBlank { "—" }, rect.width() - basePadding * 2 - accentBarWidth)
-                var lineY = labelBaseline + labelGap + style.bodyPaint.textSize
-                bodyLines.forEach { line ->
-                    state.canvas.drawText(line, textLeft, lineY, style.bodyPaint)
-                    lineY += style.bodyPaint.textSize + 4f
+        val tarjeta = RectF(PAGE_MARGIN, state.currentY, PAGE_WIDTH - PAGE_MARGIN, state.currentY + alto)
+        state.canvas.drawRoundRect(tarjeta, 14f, 14f, style.cardBackgroundPaint)
+        var arriba = tarjeta.top + margen
+        filas.forEachIndexed { i, fila ->
+            fila.forEachIndexed { c, (etiqueta, lineas) ->
+                val x = tarjeta.left + margen + (columna + margen) * c
+                var y = arriba + style.labelPaint.textSize
+                state.canvas.drawText(etiqueta, x, y, style.labelPaint)
+                y += 4f
+                lineas.forEach {
+                    y += interlineado
+                    state.canvas.drawText(it, x, y - 3f, style.bodyPaint)
                 }
             }
-            state.currentY += rowHeight + verticalGap
+            arriba += altos[i]
         }
+        state.currentY = tarjeta.bottom
     }
 
     private fun drawSectionHeader(state: PageState, style: PdfStyle, title: String, contentHeight: Float = 0f) {
-        // Reservar espacio para el título + el contenido que vendrá justo después,
-        // así nunca queda el título solo al final de una página.
-        val totalNeeded = style.sectionTitlePaint.textSize + 12f + contentHeight
-        state.ensureSpace(totalNeeded)
-        val x = PAGE_MARGIN
-        val y = state.currentY + style.sectionTitlePaint.textSize
-        state.canvas.drawText(title.uppercase(Locale.getDefault()), x, y, style.sectionTitlePaint)
-        val lineY = y + 5f
-        state.canvas.drawLine(
-            x + style.sectionTitlePaint.measureText(title.uppercase(Locale.getDefault())) + 8f,
-            lineY,
-            PAGE_WIDTH - PAGE_MARGIN,
-            lineY,
-            style.sectionLinePaint
-        )
-        state.currentY += style.sectionTitlePaint.textSize + 12f
+        // Reserva también el contenido: el título nunca queda solo al final de una página.
+        val alto = style.sectionTitlePaint.textSize + 10f
+        state.ensureSpace(alto + contentHeight)
+        state.canvas.drawText(title, PAGE_MARGIN, state.currentY + style.sectionTitlePaint.textSize, style.sectionTitlePaint)
+        state.currentY += alto
     }
+
+    private const val TIMELINE_HEIGHT = 88f
 
     private data class TimelineEntry(val title: String, val date: String, val time: String)
 
     private fun drawTimeline(context: Context, state: PageState, style: PdfStyle, items: List<TimelineEntry>) {
         if (items.isEmpty()) return
 
-        // Layout constants
-        val outerPadH = 20f
-        val outerPadV = 16f
-        val labelAreaHeight = 44f
-        val lineSection = 20f
-        val belowAreaHeight = 44f
-        val cardHeight = outerPadV + labelAreaHeight + lineSection + belowAreaHeight + outerPadV
+        val alto = if (items.any { it.time.isNotBlank() && it.time != "--" }) TIMELINE_HEIGHT else TIMELINE_HEIGHT - 14f
+        // El espacio ya lo reservó drawSectionHeader, que mantiene título y tarjeta juntos.
+        val rect = RectF(PAGE_MARGIN, state.currentY, PAGE_WIDTH - PAGE_MARGIN, state.currentY + alto)
+        val fondo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F1F2EF") }
+        val centro = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        state.canvas.drawRoundRect(rect, 14f, 14f, fondo)
 
-        // No llamamos ensureSpace aquí: el drawSectionHeader que antecede a esta función
-        // ya reservó espacio suficiente para header + card juntos en la misma página.
+        val columna = rect.width() / items.size
+        val lineY = rect.top + 20f
+        fun x(i: Int) = rect.left + columna * (i + 0.5f)
+        if (items.size > 1) state.canvas.drawLine(x(0), lineY, x(items.lastIndex), lineY, style.timelinePaint)
 
-        val rect = RectF(
-            PAGE_MARGIN,
-            state.currentY,
-            PAGE_WIDTH - PAGE_MARGIN,
-            state.currentY + cardHeight
-        )
-
-        // Card with very subtle background
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F0F3FF")
-        }
-        state.canvas.drawRoundRect(rect, 16f, 16f, bgPaint)
-        state.canvas.drawRoundRect(rect, 16f, 16f, style.cardBorderPaint)
-
-        val lineY = rect.top + outerPadV + labelAreaHeight + lineSection / 2f
-        val lineLeft = rect.left + outerPadH
-        val lineRight = rect.right - outerPadH
-
-        // Draw the connector line
-        if (items.size > 1) {
-            state.canvas.drawLine(lineLeft, lineY, lineRight, lineY, style.timelinePaint)
-        }
-
-        val segmentWidth = if (items.size > 1) (lineRight - lineLeft) / (items.size - 1) else 0f
-        val centers = if (items.size == 1) {
-            listOf((lineLeft + lineRight) / 2f)
-        } else {
-            items.indices.map { i -> lineLeft + segmentWidth * i }
-        }
-
-        items.forEachIndexed { index, entry ->
-            val cx = centers[index]
-
-            // Outer ring
-            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#3D5AFE")
-                this.style = Paint.Style.STROKE
-                strokeWidth = 2f
+        items.forEachIndexed { i, entry ->
+            state.canvas.drawCircle(x(i), lineY, 8f, style.timelineDotFillPaint)
+            state.canvas.drawCircle(x(i), lineY, 4f, centro)
+            var y = lineY + 26f
+            wrapText(style.timelineLabelBoldPaint, entry.title, columna - 12f).take(1).forEach {
+                drawCenteredText(state.canvas, it, x(i), y, style.timelineLabelBoldPaint)
+                y += 12f
             }
-            // White fill for inner dot
-            val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                this.style = Paint.Style.FILL
-            }
-            state.canvas.drawCircle(cx, lineY, 8f, style.timelineDotFillPaint)
-            state.canvas.drawCircle(cx, lineY, 4f, whiteFill)
-            state.canvas.drawCircle(cx, lineY, 8f, ringPaint)
-
-            // Alternate: even indices → label above line, odd → below
-            val isAbove = (index % 2 == 0)
-
-            val titleText = entry.title.uppercase(Locale.getDefault())
-            val dateText = entry.date.ifBlank { context.getString(R.string.averia_pdf_empty_value) }
-            val timeText = entry.time.ifBlank { "" }
-
-            if (isAbove) {
-                // Title at top of upper area, date+time just above the line
-                val titleY = rect.top + outerPadV + style.timelineLabelBoldPaint.textSize
-                val dateY = lineY - 14f
-                val timeY = lineY - 3f
-                drawCenteredText(state.canvas, titleText, cx, titleY, style.timelineLabelBoldPaint)
-                drawCenteredText(state.canvas, dateText, cx, dateY, style.timelineLabelPaint)
-                if (timeText.isNotBlank()) {
-                    drawCenteredText(state.canvas, timeText, cx, timeY, style.timelineLabelPaint)
-                }
-            } else {
-                // Title just below the line, date+time below it
-                val titleY = lineY + 16f
-                val dateY = lineY + 16f + style.timelineLabelBoldPaint.textSize + 4f
-                val timeY = dateY + style.timelineLabelPaint.textSize + 2f
-                drawCenteredText(state.canvas, titleText, cx, titleY, style.timelineLabelBoldPaint)
-                drawCenteredText(state.canvas, dateText, cx, dateY, style.timelineLabelPaint)
-                if (timeText.isNotBlank()) {
-                    drawCenteredText(state.canvas, timeText, cx, timeY, style.timelineLabelPaint)
-                }
+            y = lineY + 41f
+            val fecha = entry.date.ifBlank { context.getString(R.string.averia_pdf_empty_value) }
+            drawCenteredText(state.canvas, fecha, x(i), y, style.timelineLabelPaint)
+            if (entry.time.isNotBlank() && entry.time != "--") {
+                drawCenteredText(state.canvas, entry.time, x(i), y + 13f, style.timelineLabelPaint)
             }
         }
 
@@ -1063,13 +841,12 @@ PdfGenerator {
     )
 
     private fun drawDetailCard(context: Context, state: PageState, style: PdfStyle, card: DetailCard) {
-        val innerPadding = 16f
-        val lineSpacing = style.bodyPaint.textSize + 7f
+        val innerPadding = 14f
+        val lineSpacing = style.bodyPaint.textSize + 4f
         val titleGap = 10f
-        val accentBarWidth = 4f
         val bulletPrefix = "• "
         val indentWidth = style.bodyPaint.measureText(bulletPrefix)
-        val availableWidth = PAGE_WIDTH - PAGE_MARGIN * 2 - innerPadding * 2 - accentBarWidth
+        val availableWidth = PAGE_WIDTH - PAGE_MARGIN * 2 - innerPadding * 2
         val lines = buildList {
             card.content.forEach { raw ->
                 val text = raw.ifBlank { "—" }
@@ -1095,15 +872,8 @@ PdfGenerator {
         val usableBottom = PAGE_HEIGHT - (FOOTER_HEIGHT + PAGE_MARGIN)
         val baseHeight = innerPadding * 2 + style.titlePaint.textSize + titleGap
         var startIndex = 0
-        var segment = 0
         while (startIndex < lines.size) {
-            var pageBreakTriggered = false
-            state.ensureSpace(baseHeight + lineSpacing) {
-                pageBreakTriggered = true
-            }
-            if (pageBreakTriggered) {
-                segment++
-            }
+            state.ensureSpace(baseHeight + lineSpacing)
 
             val availableHeight = usableBottom - state.currentY
             val maxLinesHere = ((availableHeight - baseHeight) / lineSpacing).toInt().coerceAtLeast(1)
@@ -1112,7 +882,6 @@ PdfGenerator {
             val cardHeight = baseHeight + linesForPage.size * lineSpacing
             if (state.currentY + cardHeight > usableBottom) {
                 state.startPage()
-                segment++
                 continue
             }
             val rect = RectF(
@@ -1121,42 +890,23 @@ PdfGenerator {
                 PAGE_WIDTH - PAGE_MARGIN,
                 state.currentY + cardHeight
             )
-            state.canvas.drawRoundRect(rect, 12f, 12f, style.cardBackgroundPaint)
-            state.canvas.drawRoundRect(rect, 12f, 12f, style.cardBorderPaint)
-
-            // Accent bar left edge
-            state.canvas.save()
-            state.canvas.clipRect(rect.left, rect.top, rect.left + accentBarWidth, rect.bottom)
-            state.canvas.drawRoundRect(
-                RectF(rect.left, rect.top, rect.left + accentBarWidth * 2 + 12f, rect.bottom),
-                12f, 12f,
-                style.cardAccentPaint
-            )
-            state.canvas.restore()
-
-            val textLeft = rect.left + accentBarWidth + innerPadding
+            state.canvas.drawRoundRect(rect, 14f, 14f, style.cardBackgroundPaint)
+            val textLeft = rect.left + innerPadding
             val titleBaseline = rect.top + innerPadding + style.titlePaint.textSize
-            val displayTitle = if (segment == 0) {
+            val displayTitle = if (startIndex == 0) {
                 card.title
             } else {
                 context.getString(R.string.averia_pdf_card_continuation_title, card.title)
             }
             state.canvas.drawText(displayTitle, textLeft, titleBaseline, style.titlePaint)
 
-            // Thin divider line under title
-            val dividerY = titleBaseline + titleGap / 2f
-            state.canvas.drawLine(textLeft, dividerY, rect.right - innerPadding, dividerY, style.sectionLinePaint)
-
-            var lineY = dividerY + titleGap / 2f + style.bodyPaint.textSize
+            var lineY = titleBaseline + titleGap / 2f + style.bodyPaint.textSize
             linesForPage.forEach { line ->
                 state.canvas.drawText(line, textLeft, lineY, style.bodyPaint)
                 lineY += lineSpacing
             }
             state.currentY += cardHeight + 10f
             startIndex = endIndex
-            if (startIndex < lines.size) {
-                segment++
-            }
         }
     }
 

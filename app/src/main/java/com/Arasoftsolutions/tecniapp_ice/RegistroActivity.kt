@@ -15,7 +15,7 @@ class RegistroActivity : AppCompatActivity() {
 
     private lateinit var viewModel: RegistroViewModel
 
-    // FIX: eliminado el stepFragmentMap que creaba 3 instancias de Fragment
+    // eliminado el stepFragmentMap que creaba 3 instancias de Fragment
     // en onCreate (y en cada rotación). Ahora se instancian solo cuando se
     // necesitan dentro de goToNextStep.
 
@@ -45,7 +45,7 @@ class RegistroActivity : AppCompatActivity() {
         finish()
     }
 
-    // FIX: instanciar el fragmento en el momento de navegar para que el
+    // instanciar el fragmento en el momento de navegar para que el
     // sistema de fragmentos gestione correctamente su ciclo de vida.
     fun goToNextStep(step: Int) {
         val fragment: Fragment = when (step) {

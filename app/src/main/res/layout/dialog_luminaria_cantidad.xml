@@ -1,185 +1,120 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:animateLayoutChanges="true"
-    android:padding="20dp">
-
-    <!-- Ícono + Título -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cantidadIconCard"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        app:cardBackgroundColor="?attr/colorSecondaryContainer"
-        app:cardCornerRadius="14dp"
-        app:cardElevation="0dp"
-        app:strokeWidth="0dp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <ImageView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:padding="11dp"
-            android:src="@drawable/ic_summary_material"
-            app:tint="?attr/colorOnSecondaryContainer" />
-    </com.google.android.material.card.MaterialCardView>
-
+    android:paddingHorizontal="24dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:orientation="vertical">
     <TextView
         android:id="@+id/tvCantidadTitulo"
-        style="@style/TextAppearance.Material3.TitleLarge"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:text="Cantidad de material"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="@id/cantidadIconCard"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/cantidadIconCard"
-        app:layout_constraintTop_toTopOf="@id/cantidadIconCard" />
+        android:visibility="gone"
+        android:text="@string/material_cantidad_titulo"
+        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge" />
 
     <TextView
         android:id="@+id/tvCantidadSubtitulo"
-        style="@style/TextAppearance.Material3.BodySmall"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Ajusta la cantidad con los botones o escribe el número"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/cantidadIconCard" />
+        android:text="@string/material_cantidad_ayuda"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant" />
 
-    <!-- Selector rápido de cantidad -->
     <LinearLayout
-        android:id="@+id/groupCantidad"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvCantidadSubtitulo">
-
+        android:layout_marginTop="20dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCantidadMenos"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="Disminuir cantidad"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:paddingHorizontal="0dp"
-            app:backgroundTint="?attr/colorErrorContainer"
+            style="@style/Tecni.Button.Paso"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             app:icon="@drawable/ic_remove"
-            app:iconTint="?attr/colorOnErrorContainer"
-            app:iconSize="22dp"
-            app:iconPadding="0dp" />
+            android:contentDescription="@string/material_cantidad_menos" />
 
         <com.google.android.material.textfield.TextInputLayout
+            style="@style/Tecni.TextInput.Outlined"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="12dp"
             android:layout_weight="1"
-            android:hint="Cantidad"
-            app:boxStrokeColor="?attr/colorPrimary">
-
+            android:layout_marginHorizontal="12dp"
+            app:hintEnabled="false">
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etCantidadMaterial"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
                 android:inputType="numberDecimal"
+                android:gravity="center"
                 android:textAlignment="center"
-                android:textAppearance="@style/TextAppearance.Material3.HeadlineSmall"
-                android:maxLines="1" />
+                android:textAppearance="@style/TextAppearance.Tecni.Cantidad"
+                android:textColor="?attr/colorOnSurface"
+                android:selectAllOnFocus="true"
+                android:imeOptions="actionDone" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCantidadMas"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="Aumentar cantidad"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:paddingHorizontal="0dp"
-            app:backgroundTint="?attr/colorTertiaryContainer"
+            style="@style/Tecni.Button.Paso"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             app:icon="@drawable/ic_add"
-            app:iconTint="?attr/colorOnTertiaryContainer"
-            app:iconSize="22dp"
-            app:iconPadding="0dp" />
+            android:contentDescription="@string/material_cantidad_mas" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/tvDisponibleCantidad"
-        style="@style/TextAppearance.Material3.LabelMedium"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Disponible: 24"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
         android:textColor="?attr/colorOnSurfaceVariant"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/groupCantidad" />
+        tools:text="Disponible: 10" />
 
-    <!-- Feedback de stock / warning -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardWarningCantidad"
-        style="@style/Tecni.SectionCard"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
         android:visibility="gone"
-        app:cardBackgroundColor="?attr/colorErrorContainer"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvDisponibleCantidad"
-        tools:visibility="visible">
-
+        app:cardBackgroundColor="@color/state_warning"
+        app:cardCornerRadius="14dp">
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:padding="12dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="12dp">
-
+            android:orientation="horizontal">
             <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="8dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:src="@drawable/ic_warning"
                 android:contentDescription="@null"
-                app:tint="?attr/colorOnErrorContainer" />
+                app:tint="@color/on_state_warning" />
 
             <TextView
                 android:id="@+id/tvWarningCantidad"
-                style="@style/TextAppearance.Material3.BodySmall"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Supera el disponible. Ajusta la cantidad."
-                android:textColor="?attr/colorOnErrorContainer" />
+                android:layout_marginStart="10dp"
+                android:text="@string/material_cantidad_supera"
+                android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                android:textColor="@color/on_state_warning" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnConfirmarCantidad"
         style="@style/Tecni.Button.Primary"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        app:icon="@drawable/ic_check"
-        android:text="Confirmar"
-        app:iconGravity="textStart"
-        app:iconPadding="8dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/cardWarningCantidad" />
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+        android:layout_marginTop="20dp"
+        android:text="@string/material_cantidad_confirmar" />
+</LinearLayout>

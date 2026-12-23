@@ -7,8 +7,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     app:cardBackgroundColor="@color/glass_light"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="3dp"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -17,7 +17,7 @@
 
         <View
             android:id="@+id/viewLuminariaAccent"
-            android:layout_width="4dp"
+            android:layout_width="0dp"
             android:layout_height="0dp"
             android:background="@color/success_green"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -64,7 +64,7 @@
 
                     <TextView
                         android:id="@+id/tvLuminariaLocalizacion"
-                        style="@style/TextAppearance.Material3.TitleSmall"
+                        style="@style/TextAppearance.Tecni.TitleSmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textStyle="bold"
@@ -72,7 +72,7 @@
 
                     <TextView
                         android:id="@+id/tvLuminariaEstado"
-                        style="@style/TextAppearance.Material3.BodySmall"
+                        style="@style/TextAppearance.Tecni.BodySmall"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -87,7 +87,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_report_header_kpi"
-                android:backgroundTint="#F2FBF4"
+                android:backgroundTint="@color/surface_variant"
                 android:orientation="horizontal"
                 android:padding="10dp"
                 android:weightSum="2">
@@ -113,7 +113,7 @@
 
                         <TextView
                             android:id="@+id/tvLuminariaFecha"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
@@ -137,7 +137,7 @@
 
                         <TextView
                             android:id="@+id/tvLuminariaVehiculo"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
@@ -167,7 +167,7 @@
 
                         <TextView
                             android:id="@+id/tvLuminariaComunidad"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"
@@ -191,7 +191,7 @@
 
                         <TextView
                             android:id="@+id/tvLuminariaMateriales"
-                            style="@style/TextAppearance.Material3.BodySmall"
+                            style="@style/TextAppearance.Tecni.BodySmall"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="4dp"

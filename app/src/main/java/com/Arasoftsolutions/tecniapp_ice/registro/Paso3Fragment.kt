@@ -24,7 +24,7 @@ import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-// FIX: hereda de BaseRegistroFragment
+// hereda de BaseRegistroFragment
 class Paso3Fragment : BaseRegistroFragment() {
 
     private lateinit var viewModel: RegistroViewModel
@@ -125,7 +125,7 @@ class Paso3Fragment : BaseRegistroFragment() {
         return view
     }
 
-    // FIX: animar barra al 75% al entrar
+    // animar barra al 75% al entrar
     override fun onResume() {
         super.onResume()
         _progressBar?.let { animateProgress(it, 75) }

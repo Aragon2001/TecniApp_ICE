@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/raiz_principal"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:baselineAligned="false">
+
+    <com.google.android.material.navigationrail.NavigationRailView
+        android:id="@+id/barra_navegacion"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:background="@color/background"
+        app:elevation="0dp"
+        app:itemActiveIndicatorStyle="@style/Tecni.IndicadorNavegacion"
+        app:itemIconTint="@color/nav_barra_icono"
+        app:itemTextAppearanceActive="@style/TextAppearance.Tecni.Navegacion"
+        app:itemTextAppearanceInactive="@style/TextAppearance.Tecni.Navegacion"
+        app:itemTextColor="@color/nav_barra_texto"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/barra_principal"
+        tools:viewBindingType="com.google.android.material.navigation.NavigationBarView"
+        app:menuGravity="center" />
+
+    <include
+        android:id="@+id/app_bar_main"
+        layout="@layout/app_bar_main"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+</LinearLayout>

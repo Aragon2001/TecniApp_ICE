@@ -3,11 +3,9 @@ package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
-import com.Arasoftsolutions.tecniapp_ice.R
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
-import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SyncStatus
 import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
@@ -33,14 +31,14 @@ import java.util.UUID
 // ─────────────────────────────────────────────────────────────────────────────
 // CORRECCIONES aplicadas en este archivo:
 //
-// FIX-5: registrarKm() y registrarDiario() usan UUID en logId para evitar
+// registrarKm() y registrarDiario() usan UUID en logId para evitar
 //        colisiones entre dispositivos que registren en el mismo milisegundo.
 //
-// FIX-2: cargarDashboard() llama a syncVehiculoDesdeFirebase() al inicio para
+// cargarDashboard() llama a syncVehiculoDesdeFirebase() al inicio para
 //        recuperar el historial ETM desde Firebase cuando se abre la app en
 //        un teléfono nuevo o después de reinstalar.
 //
-// FIX-4: registrarDiario() incluye en el payload todos los campos ETM
+// registrarDiario() incluye en el payload todos los campos ETM
 //        necesarios para que pushLogs() en FirebaseVehicleDataSource los
 //        pueda separar en apertura/cierre correctamente.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -247,91 +245,6 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * FIX-5: logId con UUID para evitar colisiones entre dispositivos.
-     */
-    fun registrarKm(km: Double) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            val state   = _uiState.value
-            val vehiculo = state.vehiculo ?: return@launch
-            val actual  = state.valorActual ?: 0.0
-            if (km < actual) {
-                _eventos.emit("No se permite registrar una lectura menor a la actual (${formatearValor(actual, state.unidad)}).")
-                return@launch
-            }
-            val now      = System.currentTimeMillis()
-            val uniqueId = UUID.randomUUID().toString().replace("-", "").take(12)
-            repository.addLogAndUpdateKm(
-                VehiculoLogEntity(
-                    logId      = "km_${vehiculo.vehiculoId}_${now}_$uniqueId",
-                    vehiculoId = vehiculo.vehiculoId,
-                    tipo       = "KM",
-                    timestamp  = now,
-                    km         = km,
-                    payloadJson = "{}",
-                    syncState  = "PENDING"
-                )
-            )
-            syncAhora()
-        }
-    }
-
-    /**
-     * FIX-4 + FIX-5: payload completo con campos ETM y UUID en logId.
-     */
-    fun registrarDiario(
-        valor: Double,
-        observaciones: String?,
-        cerrado: Boolean = false,
-        kmFinal: Double? = null,
-        actividad: String? = null,
-        cuenta: String? = null,
-        numeroCaso: String? = null,
-        lugar: String? = null,
-        horasLaboradas: Int? = null,
-        combustible: String? = null
-    ) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            val state    = _uiState.value
-            val vehiculo = state.vehiculo ?: return@launch
-            val actual   = state.valorActual ?: 0.0
-            if (valor < actual) {
-                _eventos.emit("No se permite registrar una lectura menor a la actual (${formatearValor(actual, state.unidad)}).")
-                return@launch
-            }
-            val now      = System.currentTimeMillis()
-            val uniqueId = UUID.randomUUID().toString().replace("-", "").take(12)
-            // FIX-4: payload con todos los campos ETM para que pushLogs()
-            // pueda construir apertura/cierre correctamente en Firebase.
-            val payload  = org.json.JSONObject()
-                .put("fecha",          fechaHoy())
-                .put("unidad",         state.unidad)
-                .put("registradoPor",  auth.currentUser?.displayName)
-                .put("cerrado",        cerrado)
-                .put("observaciones",  observaciones)
-                .put("combustible",    combustible)
-                .put("actividad",      actividad)
-                .put("cuenta",         cuenta)
-                .put("numeroCaso",     numeroCaso)
-                .put("lugar",          lugar)
-                .put("horasLaboradas", horasLaboradas)
-            kmFinal?.let { payload.put("kmFinal", it) }
-
-            repository.addLogAndUpdateKm(
-                VehiculoLogEntity(
-                    logId       = "diario_${vehiculo.vehiculoId}_${now}_$uniqueId",
-                    vehiculoId  = vehiculo.vehiculoId,
-                    tipo        = "DIARIO",
-                    timestamp   = now,
-                    km          = valor,
-                    payloadJson = payload.toString(),
-                    syncState   = "PENDING"
-                )
-            )
-            syncAhora()
-        }
-    }
-
     // ─── MANTENIMIENTO ────────────────────────────────────────────────────────
     fun guardarIntervaloMantenimiento(tipoMantenimiento: String, km: Double?, horas: Double?) {
         prefs.edit().apply {
@@ -353,7 +266,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
         obtenerIntervaloMantenimiento(tipoMantenimiento, false)
 
     /**
-     * FIX-5: registrarMantenimiento usa UUID en el logId generado internamente
+     * registrarMantenimiento usa UUID en el logId generado internamente
      * por insertarRegistroDiario / insertarRegistroMantenimiento.
      */
     fun registrarMantenimiento(valor: Double, tipoMantenimiento: String, observaciones: String?) {

@@ -23,7 +23,7 @@
         android:gravity="center"
         android:minHeight="24dp"
         android:text="@string/loading_generic"
-        android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
         android:textColor="?attr/colorOnSurface" />
 
     <com.google.android.material.progressindicator.LinearProgressIndicator

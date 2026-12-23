@@ -1,6 +1,5 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
-import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -131,8 +130,10 @@ class LuminariaReparacionAdapter(
             val iconTint = android.content.res.ColorStateList.valueOf(statusColor)
 
             binding.viewStatusStrip.setBackgroundColor(statusColor)
-            binding.cardEstadoLuminaria.setCardBackgroundColor(statusColor)
-            binding.tvReparacionEstado.setTextColor(Color.WHITE)
+            binding.cardEstadoLuminaria.setCardBackgroundColor(
+                ContextCompat.getColor(ctx, if (isPendiente) R.color.state_danger else R.color.state_success)
+            )
+            binding.tvReparacionEstado.setTextColor(statusColor)
             binding.cardIconLuminaria.setCardBackgroundColor(iconBgColor)
             binding.ivIconLuminaria.imageTintList = iconTint
 

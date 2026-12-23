@@ -235,11 +235,11 @@ class LoginActivity : AppCompatActivity() {
                     executePostLoginBootstrap(uid = uid, email = email)
                 }
 
-                // ✅ 1) Guardar token FCM en RTDB en el login
+                // 1) Guardar token FCM en RTDB en el login
                 // Se hace después del bootstrap para asegurar que el nodo /usuarios/{uid} ya existe.
                 saveFcmTokenOnLogin(uid)
 
-                // ✅ 2) Subir filtros de notificación (si el usuario los tiene configurados)
+                // 2) Subir filtros de notificación (si el usuario los tiene configurados)
                 AveriaNotificationPreferences.pushFiltersToFirebase(this@LoginActivity)
 
                 val subId = bootstrap.user.subregion?.trim().orEmpty()

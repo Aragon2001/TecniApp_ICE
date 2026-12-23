@@ -28,9 +28,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import java.text.Normalizer
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +54,34 @@ import java.util.Locale
 
 enum class Estado {
     PENDIENTE, ASIGNADA, EN_ATENCION, RESUELTA, ANULADA;
+
+    /** Icono del chip: el estado no depende solo del color. */
+    @androidx.annotation.DrawableRes
+    fun icono(): Int = when (this) {
+        PENDIENTE -> R.drawable.ic_warning
+        ASIGNADA -> R.drawable.ic_person
+        EN_ATENCION -> R.drawable.ic_build
+        RESUELTA -> R.drawable.ic_check
+        ANULADA -> R.drawable.ic_close_sheet
+    }
+
+    @androidx.annotation.ColorRes
+    fun fondo(): Int = when (this) {
+        PENDIENTE -> R.color.state_danger
+        ASIGNADA -> R.color.state_warning
+        EN_ATENCION -> R.color.state_info
+        RESUELTA -> R.color.state_success
+        ANULADA -> R.color.state_neutral
+    }
+
+    @androidx.annotation.ColorRes
+    fun sobreFondo(): Int = when (this) {
+        PENDIENTE -> R.color.on_state_danger
+        ASIGNADA -> R.color.on_state_warning
+        EN_ATENCION -> R.color.on_state_info
+        RESUELTA -> R.color.on_state_success
+        ANULADA -> R.color.on_state_neutral
+    }
 
     companion object {
         fun fromLabel(value: String): Estado {
@@ -316,23 +342,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(value: String) = viewModelScope.launch(ErrorReporter.handler) { q.emit(value) }
     fun setEstado(value: Estado?) = viewModelScope.launch(ErrorReporter.handler) { estado.emit(value) }
 
-    fun setFechaFiltro(inicioMillis: Long, finMillis: Long) {
-        val startDate = pickerUtcToLocalDate(inicioMillis)
-        val endDate = pickerUtcToLocalDate(finMillis)
-        val (first, last) = if (startDate <= endDate) startDate to endDate else endDate to startDate
-        val startOfDay = first.atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val endExclusive = last.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-        fechaFiltro.value = FechaFiltro(startOfDay, endExclusive)
-        // TODO(Codex): Recalcular rango respetando límites locales sin desfase de zona
-    }
-
-    private fun pickerUtcToLocalDate(millis: Long): LocalDate {
-        return Instant.ofEpochMilli(millis)
-            .atZone(ZoneOffset.UTC)
-            .toLocalDate()
-        // TODO(Codex): Interpretar selección del DatePicker en UTC puro para evitar restar un día
-    }
-
     fun clearFechaFiltro() {
         fechaFiltro.value = null
     }
@@ -400,21 +409,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         AveriaNotificationPreferences.setNotificationsEnabled(getApplication(), enabled)
         AveriaNotifications.notifyPreferenceToggle(getApplication(), enabled)
         viewModelScope.launch(ErrorReporter.handler) { dataStore.setNotificationsEnabled(enabled) }
-        // TODO(Codex): Emitir notificación local al activar/desactivar alertas
-    }
-
-    fun addNotificationAgency(nombre: String) {
-        val trimmed = nombre.trim()
-        if (trimmed.isEmpty()) return
-        AveriaNotificationPreferences.addAgency(getApplication(), trimmed)
-        _notificationAgencies.value = AveriaNotificationPreferences.getSelectedAgencies(getApplication())
-        refreshAgenciasRapidas()
-    }
-
-    fun removeNotificationAgency(nombre: String) {
-        AveriaNotificationPreferences.removeAgency(getApplication(), nombre)
-        _notificationAgencies.value = AveriaNotificationPreferences.getSelectedAgencies(getApplication())
-        refreshAgenciasRapidas()
+        // Emitir notificación local al activar/desactivar alertas
     }
 
     fun setNotificationAgencies(agencies: Set<String>) {
@@ -589,31 +584,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             if (minutos < hora.inicioMinutos || minutos > hora.finMinutos) return false
         }
         return true
-    }
-
-    private fun matchesQuery(entity: AveriaEntity, query: String): Boolean {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return true
-        val objetivo = trimmed.lowercase(Locale.getDefault())
-        return listOfNotNull(
-            entity.caseId,
-            entity.nombreAgencia,
-            entity.causa,
-            entity.observaciones,
-            entity.clientesAfectados
-        ).any { campo ->
-            campo.lowercase(Locale.getDefault()).contains(objetivo)
-        }
-    }
-
-    private fun toStartOfDay(millis: Long): Long {
-        return Instant.ofEpochMilli(millis).atZone(zoneId).toLocalDate()
-            .atStartOfDay(zoneId).toInstant().toEpochMilli()
-    }
-
-    private fun toEndExclusive(millis: Long): Long {
-        val date: LocalDate = Instant.ofEpochMilli(millis).atZone(zoneId).toLocalDate()
-        return date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
     }
 
     private suspend fun loadUsuarioActual() {
@@ -934,12 +904,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return regionNombre ?: regionFromId ?: regionFromSubregion ?: regionId
     }
 
-    private fun normalizeSubregionKey(value: String?): String? {
-        val normalized = normalizeAveriaText(value)
-        val compact = normalized.replace("[^a-z0-9]".toRegex(), "")
-        return compact.takeIf { it.isNotBlank() }
-    }
-
     private fun normalizeRegionKey(value: String?): String? {
         val normalized = normalizeAveriaText(value)
         val compact = normalized.replace("[^a-z0-9]".toRegex(), "")
@@ -1061,19 +1025,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onAutoAsignarPendiente(ui: AveriaUI) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            if (!ensureSubregionAllowed(ui)) return@launch
-            if (Estado.fromLabel(ui.estado) != Estado.PENDIENTE) return@launch
-            if (!ui.tecnicoUid.isNullOrBlank()) return@launch
-            val user = requireUsuario() ?: return@launch
-            val nombreTecnico = nombreCompleto(user)
-            val vehiculo = user.placaVehiculo?.takeIf { !it.isNullOrBlank() }
-            repo.asignar(ui.id, user.uid, nombreTecnico, vehiculo)
-            _messages.tryEmit(getApplication<Application>().getString(R.string.averia_exito_asignada))
-        }
-    }
-
     fun onAtender(ui: AveriaUI, data: AveriaActionData) {
         viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
@@ -1161,23 +1112,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             _messages.tryEmit(mensaje)
             clearDraft(ui.id)
             AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = false)
-        }
-    }
-
-    fun onEliminarResuelta(ui: AveriaUI) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            if (!ensureSubregionAllowed(ui)) return@launch
-            if (Estado.fromLabel(ui.estado) != Estado.RESUELTA) return@launch
-            ensurePropietario(ui) ?: return@launch
-            runCatching { repo.eliminarAveria(ui.id) }
-                .onSuccess {
-                    _messages.tryEmit(getApplication<Application>().getString(R.string.averia_exito_eliminada))
-                    AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = false)
-                }
-                .onFailure {
-                    Log.e(TAG, "No se pudo eliminar la avería ${ui.id}", it)
-                    _messages.tryEmit(getApplication<Application>().getString(R.string.averia_error_eliminar))
-                }
         }
     }
 

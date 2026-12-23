@@ -59,8 +59,6 @@ android {
         applicationId = "com.Arasoftsolutions.tecniapp_ice"
 
         // Usados por IceApi / Repository
-        buildConfigField("String", "ICE_BASE_URL", "\"https://agenciaelectricidad.cn.ice.go.cr/api/\"")
-        buildConfigField("String", "ICE_BEARER", "\"\"")
         buildConfigField(
             "String",
             "UPDATE_JSON_URL",
@@ -157,11 +155,9 @@ dependencies {
     implementation(libs.play.services.location)
 
     /* =========================================================
-       Firebase (IMPORTANTE)
+       Firebase
        ---------------------------------------------------------
-       ✅ Usamos BoM como ÚNICA fuente de versiones.
-       ❌ NO mezclar con libs.firebase.messaging.ktx / libs.firebase.functions.ktx
-          porque eso introduce versiones que pueden no existir y rompe Gradle.
+       El BoM es la única fuente de versiones: no mezclar con versiones propias.
        ========================================================= */
     implementation(platform(libs.firebase.bom))
 
@@ -184,25 +180,22 @@ dependencies {
 
     ksp(libs.androidx.room.compiler)
 
-    // Extras que ya usas en UI/layout
+    // Extras de interfaz
     implementation(libs.androidx.gridlayout)
     implementation(libs.androidx.datastore.preferences.core.android)
 
     /* =========================================================
        Coroutines / WorkManager
        ---------------------------------------------------------
-       ⚠️ Antes tenías play-services en 2 versiones distintas.
-       Dejamos SOLO una (1.8.1) para evitar conflictos.
+       Ambos artefactos de coroutines deben llevar la misma versión.
        ========================================================= */
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     /* =========================================================
-       Networking: Retrofit + Moshi (codegen)
+       Red: OkHttp + Moshi (comprobación de actualizaciones)
        ========================================================= */
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-moshi:2.11.0")
 
     implementation("com.squareup.moshi:moshi:1.15.1")
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")

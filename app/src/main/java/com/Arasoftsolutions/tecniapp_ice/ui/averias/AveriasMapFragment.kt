@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import androidx.core.view.updateLayoutParams
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import android.view.Gravity
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.Manifest
 import android.content.pm.PackageManager
@@ -72,6 +75,12 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         super.onViewCreated(view, savedInstanceState)
 
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(requireActivity())
+        if (resources.getBoolean(R.bool.dos_paneles)) {
+            b.cardMarkerInfo.updateLayoutParams<CoordinatorLayout.LayoutParams> {
+                width = (400 * resources.displayMetrics.density).toInt()
+                gravity = Gravity.BOTTOM or Gravity.START
+            }
+        }
         b.btnMarkerCerrar.setOnClickListener { hideMarkerCard() }
         b.fabMiUbicacion.setOnClickListener { centerOnMyLocation() }
 
@@ -226,11 +235,11 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
     private fun showMarkerCard(averia: AveriaEntity) {
         val estadoLabel = Estado.fromLabel(averia.estado)
-        b.tvMarkerTitulo.text = "⚡ Avería #${averia.caseId}"
+        b.tvMarkerTitulo.text = "Avería #${averia.caseId}"
 
         // Fecha y hora del evento
         if (averia.fechaInicioMillis > 0) {
-            b.tvMarkerFecha.text = "🕐 ${dateTimeFormat.format(Date(averia.fechaInicioMillis))}"
+            b.tvMarkerFecha.text = dateTimeFormat.format(Date(averia.fechaInicioMillis))
             b.tvMarkerFecha.isVisible = true
         } else {
             b.tvMarkerFecha.isVisible = false
@@ -238,29 +247,24 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
         // Agencia + chip estado
         val agencia = averia.nombreAgencia?.takeIf { it.isNotBlank() } ?: averia.agencia
-        b.tvMarkerAgencia.text = agencia?.let { "🏢 $it" } ?: ""
+        b.tvMarkerAgencia.text = agencia.orEmpty()
         b.tvMarkerAgencia.isVisible = !agencia.isNullOrBlank()
 
-        val chipBgColor = when (estadoLabel) {
-            Estado.PENDIENTE   -> ContextCompat.getColor(requireContext(), R.color.chip_pendiente)
-            Estado.ASIGNADA    -> ContextCompat.getColor(requireContext(), R.color.chip_asignada)
-            Estado.EN_ATENCION -> ContextCompat.getColor(requireContext(), R.color.chip_en_atencion)
-            Estado.RESUELTA    -> ContextCompat.getColor(requireContext(), R.color.chip_resuelta)
-            Estado.ANULADA     -> ContextCompat.getColor(requireContext(), R.color.chip_anulada)
-        }
         b.chipMarkerEstado.text = averia.estado
-        b.chipMarkerEstado.chipBackgroundColor = android.content.res.ColorStateList.valueOf(chipBgColor)
-        b.chipMarkerEstado.setTextColor(Color.WHITE)
+        b.chipMarkerEstado.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
+            ContextCompat.getColor(requireContext(), estadoLabel.fondo())
+        )
+        b.chipMarkerEstado.setTextColor(ContextCompat.getColor(requireContext(), estadoLabel.sobreFondo()))
 
         // Técnico asignado
         val tecnico = averia.tecnicoAsignadoNombre?.takeIf { it.isNotBlank() }
-        b.tvMarkerTecnico.text = tecnico?.let { "👷 $it" } ?: ""
+        b.tvMarkerTecnico.text = tecnico.orEmpty()
         b.tvMarkerTecnico.isVisible = !tecnico.isNullOrBlank()
 
         // Atendido por (solo resueltas)
         val atendidoPor = averia.atendidoPorNombre?.takeIf { it.isNotBlank() }
         if (estadoLabel == Estado.RESUELTA && !atendidoPor.isNullOrBlank()) {
-            b.tvMarkerAtendidoPor.text = "✅ Atendido por: $atendidoPor"
+            b.tvMarkerAtendidoPor.text = "Atendido por: $atendidoPor"
             b.tvMarkerAtendidoPor.isVisible = true
         } else {
             b.tvMarkerAtendidoPor.isVisible = false
@@ -268,23 +272,23 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
         // Causa
         val causa = averia.causa?.takeIf { it.isNotBlank() }
-        b.tvMarkerCausa.text = causa?.let { "⚠️ $it" } ?: ""
+        b.tvMarkerCausa.text = causa.orEmpty()
         b.tvMarkerCausa.isVisible = !causa.isNullOrBlank()
 
         // Dirección
         val dir = averia.direccion?.takeIf { it.isNotBlank() }
             ?: averia.localizacion?.takeIf { it.isNotBlank() }
-        b.tvMarkerDireccion.text = dir?.let { "📍 $it" } ?: ""
+        b.tvMarkerDireccion.text = dir.orEmpty()
         b.tvMarkerDireccion.isVisible = !dir.isNullOrBlank()
 
         // NISE
         val nise = averia.nise?.takeIf { it.isNotBlank() }
-        b.tvMarkerNise.text = nise?.let { "🔢 NISE: $it" } ?: ""
+        b.tvMarkerNise.text = nise?.let { "NISE: $it" } ?: ""
         b.tvMarkerNise.isVisible = !nise.isNullOrBlank()
 
         // Observaciones
         val obs = averia.observaciones?.takeIf { it.isNotBlank() }
-        b.tvMarkerObservacion.text = obs?.let { "📝 $it" } ?: ""
+        b.tvMarkerObservacion.text = obs.orEmpty()
         b.tvMarkerObservacion.isVisible = !obs.isNullOrBlank()
 
         b.btnMarkerVerAveria.setOnClickListener {
@@ -384,13 +388,13 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         val r = size / 2f - 3 * dp
 
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (selected) Color.parseColor("#FF005DAA") else Color.parseColor("#80B71C1C")
+            color = if (selected) Color.parseColor("#FFD200") else Color.WHITE
             style = Paint.Style.STROKE
             strokeWidth = if (selected) 4f * dp else 2.5f * dp
         }.also { canvas.drawCircle(cx, cy, r + 2.5f * dp, it) }
 
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E53935")
+            color = Color.parseColor("#B3261E")
             style = Paint.Style.FILL
         }.also { canvas.drawCircle(cx, cy, r, it) }
 
@@ -423,13 +427,13 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         val r = size / 2f - 3 * dp
 
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (selected) Color.parseColor("#FF005DAA") else Color.parseColor("#802E7D32")
+            color = if (selected) Color.parseColor("#FFD200") else Color.WHITE
             style = Paint.Style.STROKE
             strokeWidth = if (selected) 4f * dp else 2.5f * dp
         }.also { canvas.drawCircle(cx, cy, r + 2.5f * dp, it) }
 
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#43A047")
+            color = Color.parseColor("#1C6B34")
             style = Paint.Style.FILL
         }.also { canvas.drawCircle(cx, cy, r, it) }
 

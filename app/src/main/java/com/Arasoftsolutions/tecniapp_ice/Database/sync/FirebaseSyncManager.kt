@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice.Database.sync
 
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.google.android.gms.tasks.Task
 import com.google.firebase.database.DatabaseError
@@ -76,7 +75,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 SyncLog.e(TAG, "Error inicializando FirebaseDatabase", throwable)
                 throw IllegalStateException("No se pudo inicializar la base de datos en $url", throwable)
             }
-
     }
 
     private suspend fun resolveDatosGeneralesNode(vararg candidates: String): String =
@@ -86,17 +84,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     suspend fun obtenerUsuario(uid: String): UserEntity? {
         val snap = dbUsers.child("usuarios").child(uid).get().await()
         return snap.toUserEntity()
-    }
-
-    suspend fun upsertUsuarioConEmail(uid: String, email: String, otrosCampos: Map<String, Any?> = emptyMap()) {
-        val emailLower = email.trim().lowercase()
-        val base = mapOf(
-            "uid" to uid,
-            "email" to email,
-            "email_lower" to emailLower
-        )
-        val payload = base + otrosCampos
-        dbUsers.child("usuarios").child(uid).updateChildren(payload).awaitRtdb()
     }
 
     suspend fun buscarUsuarioPorEmail(email: String): UserEntity? {
@@ -312,7 +299,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             emptyList()
         }
     }
-
 
     suspend fun obtenerSubregiones(): List<SubregionesEntity> {
         val snap = dbDatosGenerales.child("subregiones").get().await()
@@ -694,36 +680,12 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         referencia.child(numero).removeValue().awaitRtdb()
     }
 
-
     suspend fun actualizarVehiculoCampos(vehiculoKey: String, campos: Map<String, Any?>) {
         if (vehiculoKey.isBlank() || campos.isEmpty()) return
         val payload = campos.toMutableMap()
         payload["updatedAt"] = ServerValue.TIMESTAMP
         // Base con persistencia en disco: se envía al recuperar la señal, sin hacer esperar.
         dbDatosGenerales.child("vehiculos").child(vehiculoKey).updateChildren(payload).encolar()
-    }
-
-    suspend fun actualizarVehiculoKm(vehiculoKey: String, kmActual: Double) {
-        actualizarVehiculoCampos(vehiculoKey, mapOf("kmActual" to kmActual))
-    }
-    suspend fun guardarVehiculoMeta(vehiculo: VehiculosEntity) {
-        val root = dbDatosGenerales.child("vehiculos")
-        val idKey = vehiculo.id.takeIf { it != 0 }?.toString()
-        val placaKey = vehiculo.placa.takeIf { it != 0L }?.toString()
-        val primaryKey = placaKey ?: idKey
-        ?: throw IllegalArgumentException("Vehículo inválido, requiere id o placa")
-
-        val payload = mapOf(
-            "placa" to (vehiculo.placaRaw.ifBlank { placaKey ?: primaryKey }),
-            "tipo" to vehiculo.tipo,
-            "subregion" to vehiculo.subregion,
-            "agencia" to vehiculo.agencia,
-            "kmActual" to vehiculo.kmActual,
-            "registroCerrado" to vehiculo.registroCerrado,
-            "updatedAt" to ServerValue.TIMESTAMP
-        )
-
-        root.child(primaryKey).updateChildren(payload).awaitRtdb()
     }
 
     /** Borra el vehículo cuya clave remota sea alguna de [claves] (placa o id, según quién lo creó). */
@@ -846,11 +808,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         if (codigo.isEmpty()) return
         val root = inventarioRoot()
         root.child(vehiculoKey).child(codigo).removeValue().encolar()
-    }
-
-    suspend fun eliminarInventarioVehiculo(vehiculoKey: String) {
-        val root = inventarioRoot()
-        root.child(vehiculoKey).removeValue().encolar()
     }
 
     suspend fun obtenerLuminariasPorAgencia(agencia: String): List<LuminariaReparacionEntity> {
@@ -1139,7 +1096,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return result
     }
 
-
     private suspend fun localizacionesRoot(): DatabaseReference =
         RtdbNodeResolver.hijo(dbLocal, "Localizaciones", "localizaciones")
 
@@ -1341,9 +1297,9 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return NON_ALNUM_REGEX.replace(sinTildes.lowercase(Locale.getDefault()), "")
     }
 
-    // --- META DE SINCRONIZACIÓN (compuerta de descarga incremental, AUDITORIA.md §A12) ---
+    // --- META DE SINCRONIZACIÓN (compuerta de descarga incremental ) ---
     // Los nodos de técnicos/materiales/medidores NO tienen campo de fecha por registro, así que
-    // no admiten el delta-sync de Averías (§A9). En su lugar, una Cloud Function mantiene un
+    // no admiten el delta-sync de Averías. En su lugar, una Cloud Function mantiene un
     // único timestamp pequeño `_meta/lastUpdated` que avanza en cada alta/baja/edición del
     // catálogo. La app lee ese timestamp (unos bytes) antes de decidir si re-descarga todo el
     // catálogo. Devuelve null si el nodo `_meta` aún no existe (p. ej. antes de desplegar la
@@ -1477,7 +1433,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return null
     }
 
-
     private fun estimatePayloadBytes(value: Any?): Long =
         value?.toString()?.toByteArray(Charsets.UTF_8)?.size?.toLong() ?: 0L
 
@@ -1566,7 +1521,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             agencia = stringValueAnyTrim("agencia"),
             placaVehiculo = stringValueAnyTrim("placaVehiculo", "placa_vehiculo", "placa"),
             telefono = stringValueAnyTrim("telefono", "tel", "phone"),
-            // No re-hidratamos la contraseña en texto plano desde Firebase (ver AUDITORIA.md §A5).
+            // No re-hidratamos la contraseña en texto plano desde Firebase.
             password = null,
             fotoUrl = stringValueAnyTrim("fotoUrl", "foto_url", "foto"),
             rol = stringValueAnyTrim("rol")

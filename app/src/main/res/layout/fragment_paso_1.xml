@@ -6,7 +6,7 @@
      - contentContainer limita el ancho a @dimen/max_content_width (9999dp en
        teléfonos = sin límite; 520dp desde w600dp) y se centra solo. Sustituye a
        las Guidelines guideStart/guideEnd, que estaban declaradas en 0%/100% y
-       ningún elemento las referenciaba (A15.4).
+       ningún elemento las referenciaba.
      - android:progress="0" en ProgressBar: el valor real se anima desde Kotlin
        via animateProgress(bar, 25) en onResume(). Si se deja progress="25" el
        usuario nunca ve la animación al entrar al paso.
@@ -64,7 +64,8 @@
             android:textSize="@dimen/text_size_title"
             android:textStyle="bold"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/countryLayout" />
+            app:layout_constraintTop_toBottomOf="@id/countryLayout"
+            android:textColor="@color/on_background" />
 
         <!-- Barra de progreso animada
              FIX: progress="0" para que la animación desde Kotlin sea visible.
@@ -89,10 +90,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Paso 1 de 4"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/progressBar" />
+            app:layout_constraintTop_toBottomOf="@id/progressBar"
+            android:textColor="@color/on_surface_variant" />
 
         <!-- Instrucciones -->
         <TextView
@@ -101,10 +103,11 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Ingresa la siguiente información para crear una cuenta."
-            android:textSize="14sp"
+            android:textSize="15sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tvStep" />
+            app:layout_constraintTop_toBottomOf="@id/tvStep"
+            android:textColor="@color/on_surface_variant" />
 
         <!-- Link login -->
         <TextView
@@ -114,7 +117,7 @@
             android:layout_marginTop="8dp"
             android:text="¿Ya tienes una cuenta? Inicia sesión."
             android:textColor="@color/ice_blue"
-            android:textSize="14sp"
+            android:textSize="15sp"
             android:textStyle="bold"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvInstructions" />
@@ -136,7 +139,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Número celular"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -150,8 +153,10 @@
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
-                    android:background="@drawable/rounded_bg_f0f2f4"
-                    android:padding="8dp">
+                    android:background="@drawable/bg_campo"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:minHeight="56dp">
 
                     <ImageView
                         android:layout_width="24dp"
@@ -175,13 +180,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:background="@drawable/rounded_bg_f0f2f4"
+                    android:background="@drawable/bg_campo"
                     android:hint="0000-0000"
                     android:inputType="phone"
                     android:maxLength="9"
-                    android:padding="12dp"
+                    android:paddingHorizontal="16dp"
                     android:textColor="@color/dark_gray"
-                    android:textColorHint="@color/light_gray" />
+                    android:textColorHint="@color/light_gray"
+                    android:minHeight="56dp" />
             </LinearLayout>
 
             <TextView
@@ -189,7 +195,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/red"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
 
             <!-- Correo -->
@@ -198,7 +204,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Correo electrónico"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -207,19 +213,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:hint="Tuemail@ice.go.cr"
                 android:inputType="textEmailAddress"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvEmailError"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/red"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
 
             <!-- Contraseña -->
@@ -228,7 +235,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Contraseña"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -237,19 +244,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:hint="Ingresa tu contraseña"
                 android:inputType="textPassword"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvPasswordError"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/red"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
 
             <!-- Confirmar contraseña -->
@@ -258,7 +266,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Confirmar contraseña"
-                android:textColor="@color/ice_blue_dark"
+                android:textColor="@color/on_background"
                 android:textSize="@dimen/text_size_label"
                 android:textStyle="bold" />
 
@@ -267,19 +275,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/rounded_bg_f0f2f4"
+                android:background="@drawable/bg_campo"
                 android:hint="Confirma tu contraseña"
                 android:inputType="textPassword"
-                android:padding="12dp"
+                android:paddingHorizontal="16dp"
                 android:textColor="@color/dark_gray"
-                android:textColorHint="@color/light_gray" />
+                android:textColorHint="@color/light_gray"
+                android:minHeight="56dp" />
 
             <TextView
                 android:id="@+id/tvConfirmPasswordError"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/red"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:visibility="gone" />
 
             <CheckBox
@@ -288,7 +297,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="Mostrar contraseña"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
 
         </LinearLayout>
 
@@ -297,10 +306,10 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:backgroundTint="@color/ice_blue_dark"
-            android:text="CONTINUAR"
-            android:textColor="@color/white"
-            app:cornerRadius="32dp"
+            android:backgroundTint="@color/primary"
+            android:text="Continuar"
+            android:textColor="@color/on_primary"
+            app:cornerRadius="16dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/step1Layout" />

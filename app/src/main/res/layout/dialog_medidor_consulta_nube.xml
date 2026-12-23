@@ -33,7 +33,7 @@
 
     <TextView
         android:id="@+id/textConsultaTitulo"
-        style="@style/TextAppearance.Material3.TitleMedium"
+        style="@style/TextAppearance.Tecni.TitleMedium"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -44,7 +44,7 @@
 
     <TextView
         android:id="@+id/textConsultaMensaje"
-        style="@style/TextAppearance.Material3.BodyMedium"
+        style="@style/TextAppearance.Tecni.BodyMedium"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
