@@ -3,23 +3,24 @@ package com.Arasoftsolutions.tecniapp_ice.Database.sync
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.google.android.gms.tasks.Task
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import com.google.firebase.database.ChildEventListener
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.database.DataSnapshot
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
 import java.text.Normalizer
+import java.io.IOException
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Acceso centralizado a Realtime Database en *varios* proyectos.
@@ -64,22 +65,9 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         database("https://tecniapp-ice-luminarias.firebaseio.com/")
     }
 
-    private val dbVehiculoOps: DatabaseReference by lazy {
-        database( "https://tecniapp-ice-datosgenerales.firebaseio.com/vehiculos")
-    }
-
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private val subregionNombreCache = mutableMapOf<String, String>()
-    private val inventarioChildListeners = mutableMapOf<ValueEventListener, ChildEventListener>()
-    private val luminariasChildListeners = mutableMapOf<ValueEventListener, ChildEventListener>()
-    private val inventarioChildRefs = mutableMapOf<ValueEventListener, Query>()
-    private val luminariasChildRefs = mutableMapOf<ValueEventListener, Query>()
+    private val subregionNombreCache = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var campoPuebloDetectado: String? = null
     private val localizacionesFallbackWarnThreshold = 10_000
 
     private fun database(url: String): DatabaseReference {
@@ -91,14 +79,8 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     }
 
-    private suspend fun resolveDatosGeneralesNode(vararg candidates: String): String {
-        for (name in candidates) {
-            if (dbDatosGenerales.child(name).get().await().exists()) {
-                return name
-            }
-        }
-        return candidates.first()
-    }
+    private suspend fun resolveDatosGeneralesNode(vararg candidates: String): String =
+        RtdbNodeResolver.hijo(dbDatosGenerales, *candidates).key ?: candidates.first()
 
     // --- USUARIOS ---
     suspend fun obtenerUsuario(uid: String): UserEntity? {
@@ -114,7 +96,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "email_lower" to emailLower
         )
         val payload = base + otrosCampos
-        dbUsers.child("usuarios").child(uid).updateChildren(payload).await()
+        dbUsers.child("usuarios").child(uid).updateChildren(payload).awaitRtdb()
     }
 
     suspend fun buscarUsuarioPorEmail(email: String): UserEntity? {
@@ -169,7 +151,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             user.telefono?.let { put("telefono", it) }
             user.rol?.let { put("rol", it) }
         }
-        dbUsers.child("usuarios").child(uid).updateChildren(payload).await()
+        dbUsers.child("usuarios").child(uid).updateChildren(payload).awaitRtdb()
     }
 
     // --- DATOS GENERALES (Regiones / Agencias / Subregiones / Vehículos) ---
@@ -265,39 +247,42 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         }
     }
 
-    suspend fun obtenerVehiculos(subregionId: String? = null): List<VehiculosEntity> {
+    suspend fun obtenerVehiculos(): List<VehiculosEntity> {
         val nodeName = resolveDatosGeneralesNode("vehiculos", "Vehiculos")
-        val snap = dbDatosGenerales.child(nodeName).get().await()
-        val filtroSubregion = subregionId?.trim()?.takeIf { it.isNotEmpty() }
+        return dbDatosGenerales.child(nodeName).get().await().children.mapNotNull(::parseVehiculo)
+    }
 
-        return snap.children.mapNotNull { child ->
-            val placaNodo = child.key?.trim().orEmpty().takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            val placaTexto = child.stringChild("placa")?.trim().takeIf { !it.isNullOrEmpty() }
-                ?: placaNodo
-            val placaLong = placaTexto.toLongOrNull() ?: return@mapNotNull null
-            val agencia = child.stringChild("agencia")?.trim().orEmpty()
-            if (agencia.isEmpty()) return@mapNotNull null
+    /**
+     * Solo los vehículos modificados desde [desde]. Cada registro de kilometraje mueve el
+     * `updatedAt` máximo, y con él todos los teléfonos volvían a bajar la flota completa.
+     */
+    suspend fun obtenerVehiculosDesde(desde: Long): List<VehiculosEntity> {
+        val nodeName = resolveDatosGeneralesNode("vehiculos", "Vehiculos")
+        return dbDatosGenerales.child(nodeName)
+            .orderByChild("updatedAt")
+            .startAt(desde.toDouble())
+            .get()
+            .await()
+            .children.mapNotNull(::parseVehiculo)
+    }
 
-            val tipo = child.stringChild("tipo")?.trim().orEmpty()
-            val subregion = child.stringChild("subregion")?.trim()
-            val kmActual = child.doubleValueAny("kmActual") ?: 0.0
-            val registroCerrado = child.booleanValueAny("registroCerrado", "registro_cerrado") ?: false
-
-            VehiculosEntity(
-                vehiculoId = placaNodo,
-                placaRaw = placaTexto,
-                placa = placaLong,
-                id = placaTexto.hashCode(),
-                tipo = tipo,
-                subregion = subregion,
-                agencia = agencia,
-                kmActual = kmActual,
-                registroCerrado = registroCerrado
-            )
-        }.filter { vehiculo ->
-            filtroSubregion == null || vehiculo.subregion?.equals(filtroSubregion, ignoreCase = true) == true
-        }
+    private fun parseVehiculo(child: DataSnapshot): VehiculosEntity? {
+        val placaNodo = child.key?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val placaTexto = child.stringChild("placa")?.trim()?.takeIf { it.isNotEmpty() } ?: placaNodo
+        val placaLong = placaTexto.toLongOrNull() ?: return null
+        val agencia = child.stringChild("agencia")?.trim().orEmpty()
+        if (agencia.isEmpty()) return null
+        return VehiculosEntity(
+            vehiculoId = placaNodo,
+            placaRaw = placaTexto,
+            placa = placaLong,
+            id = placaTexto.hashCode(),
+            tipo = child.stringChild("tipo")?.trim().orEmpty(),
+            subregion = child.stringChild("subregion")?.trim(),
+            agencia = agencia,
+            kmActual = child.doubleValueAny("kmActual") ?: 0.0,
+            registroCerrado = child.booleanValueAny("registroCerrado", "registro_cerrado") ?: false
+        )
     }
 
     suspend fun obtenerVehiculosPorSubregion(subregionId: String): List<VehiculosEntity> {
@@ -314,32 +299,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             val result = if (!snap.exists()) {
                 emptyList()
             } else {
-                snap.children.mapNotNull { child ->
-                    val placaNodo = child.key?.trim().orEmpty().takeIf { it.isNotEmpty() }
-                        ?: return@mapNotNull null
-                    val placaTexto = child.stringChild("placa")?.trim().takeIf { !it.isNullOrEmpty() }
-                        ?: placaNodo
-                    val placaLong = placaTexto.toLongOrNull() ?: return@mapNotNull null
-                    val agencia = child.stringChild("agencia")?.trim().orEmpty()
-                    if (agencia.isEmpty()) return@mapNotNull null
-
-                    val tipo = child.stringChild("tipo")?.trim().orEmpty()
-                    val subregion = child.stringChild("subregion")?.trim()
-                    val kmActual = child.doubleValueAny("kmActual") ?: 0.0
-                    val registroCerrado = child.booleanValueAny("registroCerrado", "registro_cerrado") ?: false
-
-                    VehiculosEntity(
-                        vehiculoId = placaNodo,
-                        placaRaw = placaTexto,
-                        placa = placaLong,
-                        id = placaTexto.hashCode(),
-                        tipo = tipo,
-                        subregion = subregion,
-                        agencia = agencia,
-                        kmActual = kmActual,
-                        registroCerrado = registroCerrado
-                    )
-                }
+                snap.children.mapNotNull(::parseVehiculo)
             }
             SyncLog.i(TAG, "[SYNC_FETCH][datos_generales/$nodeName] query_indexed=true fallback=false count=${result.size} bytes=${estimatePayloadBytes(result)} tookMs=${System.currentTimeMillis()-startedAt}")
             result
@@ -374,30 +334,8 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     // --- LOCALIZACIONES / PUEBLOS ---
-    suspend fun obtenerLocalizaciones(): List<LocalizacionesEntity> {
-        val nodeName = if (dbLocal.child("Localizaciones").get().await().exists()) {
-            "Localizaciones"
-        } else {
-            "localizaciones"
-        }
-
-        val snap = dbLocal.child(nodeName).get().await()
-        if (!snap.exists()) return emptyList()
-
-        return snap.children.flatMap { child ->
-            val inherited = child.key?.trim()?.toIntOrNull()
-            parseLocalizacionNode(child, inheritedPueblo = inherited)
-        }.map { entity ->
-            val direccionLimpia = entity.direccion.trim()
-            entity.copy(
-                direccion = direccionLimpia,
-                subregion = null
-            )
-        }.distinctBy { it.id }
-    }
-
     suspend fun obtenerPueblos(): List<PueblosEntity> {
-        val node = if (dbLocal.child("pueblos").get().await().exists()) "pueblos" else "Pueblos"
+        val node = RtdbNodeResolver.hijo(dbLocal, "pueblos", "Pueblos").key ?: "pueblos"
         val snap = dbLocal.child(node).get().await()
         if (!snap.exists()) return emptyList()
 
@@ -420,19 +358,18 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     suspend fun obtenerPueblosPorSubregion(subregionId: String): List<PueblosEntity> {
-        val node = if (dbLocal.child("pueblos").get().await().exists()) "pueblos" else "Pueblos"
+        val node = RtdbNodeResolver.hijo(dbLocal, "pueblos", "Pueblos").key ?: "pueblos"
         val filtro = subregionId.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
         val canonicalFiltro = SubregionNormalizer.canonicalIdOrSelf(filtro) ?: filtro
         val filtroNormalizado = normalizarClave(filtro)
         val canonicalFiltroNormalizado = normalizarClave(canonicalFiltro)
 
-        val resultadoIndexado = runCatching {
-            dbLocal.child(node)
-                .orderByChild("subregion")
-                .equalTo(filtro)
-                .get()
-                .await()
-        }.getOrNull()?.children?.toList().orEmpty().mapNotNull { child ->
+        val resultadoIndexado = dbLocal.child(node)
+            .orderByChild("subregion")
+            .equalTo(filtro)
+            .get()
+            .await()
+            .children.mapNotNull { child ->
             child.toPuebloEntity()
         }.distinctBy { it.id }
         SyncLog.i(
@@ -490,11 +427,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     ): List<LocalizacionesEntity> {
         if (puebloIds.isEmpty()) return emptyList()
 
-        val nodeName = if (dbLocal.child("Localizaciones").get().await().exists()) {
-            "Localizaciones"
-        } else {
-            "localizaciones"
-        }
+        val nodeName = localizacionesRoot().key ?: "Localizaciones"
 
         val canonicalSubregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
             ?: subregionId?.trim()
@@ -506,31 +439,26 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         val resultadosIndexados = mutableListOf<LocalizacionesEntity>()
         var queryIndexadaExitosa = false
 
-        for (campo in camposPueblo) {
+        // Un fallo de red se propaga: interpretarlo como "sin resultados" disparaba la descarga
+        // del nodo completo justo cuando la conexión era peor.
+        for (campo in (listOfNotNull(campoPuebloDetectado) + camposPueblo).distinct()) {
             var alMenosUnaExitosa = false
             for (puebloId in puebloIds) {
-                try {
-                    val snap = dbLocal.child(nodeName)
-                        .orderByChild(campo)
-                        .equalTo(puebloId.toDouble())
-                        .get()
-                        .await()
-                    if (snap.exists() && snap.childrenCount > 0) {
-                        alMenosUnaExitosa = true
-                        val entidades = snap.children
-                            .flatMap { parseLocalizacionNode(it, inheritedPueblo = puebloId) }
-                            .filter { it.calle != 0 }
-                            .map { it.copy(direccion = it.direccion.trim(), subregion = canonicalSubregion) }
-                        resultadosIndexados.addAll(entidades)
-                        SyncLog.i(TAG, "[SYNC_FETCH][local/$nodeName] indexed campo=$campo pueblo=$puebloId count=${entidades.size}")
-                    }
-                } catch (e: Exception) {
-                    val isIndexError = e.message?.contains("Index not defined", ignoreCase = true) == true
-                    SyncLog.w(TAG, "[SYNC_FETCH][local/$nodeName] indexed_failed campo=$campo pueblo=$puebloId indexError=$isIndexError detail=${e.message}")
-                    break
+                val snap = dbLocal.child(nodeName)
+                    .orderByChild(campo)
+                    .equalTo(puebloId.toDouble())
+                    .get()
+                    .await()
+                if (snap.exists() && snap.childrenCount > 0) {
+                    alMenosUnaExitosa = true
+                    resultadosIndexados += snap.children
+                        .flatMap { parseLocalizacionNode(it, inheritedPueblo = puebloId) }
+                        .filter { it.calle != 0 }
+                        .map { it.copy(direccion = it.direccion.trim(), subregion = canonicalSubregion) }
                 }
             }
             if (alMenosUnaExitosa) {
+                campoPuebloDetectado = campo
                 queryIndexadaExitosa = true
                 break
             }
@@ -688,54 +616,10 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
 
         val referencia = obtenerReferenciaSubregion(storageKey, lookupNombre, createIfMissing = false)
             ?: return 0
-        val path = referencia.path.toString().trimStart('/')
-        if (path.isBlank()) return 0
-
-        val request = Request.Builder()
-            .url("https://tecniapp-ice-default-rtdb.firebaseio.com/$path.json?shallow=true")
-            .get()
-            .build()
-
-        return runCatching {
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use 0
-                val body = response.body?.string()?.trim().orEmpty()
-                if (body.isBlank() || body == "null" || body == "{}") return@use 0
-                JSONObject(body).length()
-            }
-        }.getOrElse {
-            SyncLog.w(TAG, "No se pudo contar medidores por shallow endpoint: ${it.message}")
-            0
-        }
+        return RtdbNodeResolver.claves(referencia)?.size ?: 0
     }
 
     // --- MEDIDOR (Búsqueda puntual de uno solo) ---
-    suspend fun buscarMedidorEnFirebase(
-        subregionId: String,
-        subregionNombre: String?,
-        medidorNumber: String
-    ): MedidorEntity? {
-        val storageKey = subregionId.takeIf { it.isNotBlank() }?.trim()
-            ?: subregionNombre?.takeIf { it.isNotBlank() }?.trim()
-            ?: return null
-        val numeroBuscado = medidorNumber.trim()
-        if (numeroBuscado.isEmpty()) return null
-
-        val lookupNombre = subregionNombre?.takeIf { it.isNotBlank() }
-            ?: nombreSubregionDesdeCatalogo(subregionId)
-
-        val referencia = obtenerReferenciaSubregion(storageKey, lookupNombre, createIfMissing = false)
-            ?: return null
-
-        val directo = referencia.child(numeroBuscado).get().await()
-        if (directo.exists()) {
-            parseMedidorSnapshot(directo, storageKey, numeroBuscado)?.let { return it }
-        }
-
-        val snapshot = referencia.get().await()
-        return buscarMedidorEnNodo(snapshot, storageKey, numeroBuscado)
-    }
-
     suspend fun buscarMedidorEnFirebaseLigero(
         subregionId: String,
         subregionNombre: String?,
@@ -787,7 +671,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         medidor.localizacion?.let { payload["localizacion"] = it }
         payload["subregion"] = storageKey
 
-        referencia.child(numero).setValue(payload).await()
+        referencia.child(numero).setValue(payload).awaitRtdb()
     }
 
     suspend fun eliminarMedidor(
@@ -807,7 +691,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         val referencia = obtenerReferenciaSubregion(storageKey, lookupNombre, createIfMissing = false)
             ?: return
 
-        referencia.child(numero).removeValue().await()
+        referencia.child(numero).removeValue().awaitRtdb()
     }
 
 
@@ -815,7 +699,8 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         if (vehiculoKey.isBlank() || campos.isEmpty()) return
         val payload = campos.toMutableMap()
         payload["updatedAt"] = ServerValue.TIMESTAMP
-        dbDatosGenerales.child("vehiculos").child(vehiculoKey).updateChildren(payload).await()
+        // Base con persistencia en disco: se envía al recuperar la señal, sin hacer esperar.
+        dbDatosGenerales.child("vehiculos").child(vehiculoKey).updateChildren(payload).encolar()
     }
 
     suspend fun actualizarVehiculoKm(vehiculoKey: String, kmActual: Double) {
@@ -838,28 +723,20 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "updatedAt" to ServerValue.TIMESTAMP
         )
 
-        root.child(primaryKey).updateChildren(payload).await()
+        root.child(primaryKey).updateChildren(payload).awaitRtdb()
     }
 
-    suspend fun eliminarVehiculo(id: Int) {
-        if (id == 0) return
-        val root = dbDatosGenerales.child("vehiculos")
-        val key = id.toString()
-        val direct = runCatching { root.child(key).get().await() }.getOrNull()
-        if (direct != null && direct.exists()) {
-            direct.ref.removeValue().await()
-            return
+    /** Borra el vehículo cuya clave remota sea alguna de [claves] (placa o id, según quién lo creó). */
+    suspend fun eliminarVehiculo(claves: List<String>) {
+        val root = dbDatosGenerales.child(resolveDatosGeneralesNode("vehiculos", "Vehiculos"))
+        val candidatas = claves.map { it.trim() }.filter { it.isNotEmpty() && it != "0" }.distinct()
+        for (clave in candidatas) {
+            if (root.child(clave).get().await().exists()) {
+                root.child(clave).removeValue().awaitRtdb()
+                return
+            }
         }
-
-        val numericMatch = runCatching {
-            root.orderByChild("id").equalTo(id.toDouble()).get().await()
-        }.getOrNull()
-        val fallback = numericMatch?.children?.firstOrNull()
-            ?: runCatching {
-                root.orderByChild("id").equalTo(id.toString()).get().await().children.firstOrNull()
-            }.getOrNull()
-
-        fallback?.ref?.removeValue()?.await()
+        throw IllegalStateException("El vehículo no se encontró en el servidor")
     }
 
     suspend fun guardarLocalizacion(localizacion: LocalizacionesEntity) {
@@ -879,7 +756,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "subregion" to localizacion.subregion
         )
 
-        root.child(key).setValue(payload).await()
+        root.child(key).setValue(payload).awaitRtdb()
     }
 
     suspend fun guardarReparacionLuminaria(
@@ -905,24 +782,17 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         val estado = LuminariaEstado.fromRaw(reparacion.estado)
         val destino = if (estado == LuminariaEstado.PENDIENTE) "pendientes" else "reparadas"
         val limpiar = if (estado == LuminariaEstado.PENDIENTE) "reparadas" else "pendientes"
-        root.child(destino).child(reparacion.id.toString()).setValue(payload).await()
-        root.child(limpiar).child(reparacion.id.toString()).removeValue().await()
+        root.child(destino).child(reparacion.id.toString()).setValue(payload).encolar()
+        root.child(limpiar).child(reparacion.id.toString()).removeValue().encolar()
     }
 
     suspend fun eliminarReparacionLuminaria(id: Long, agencia: String?) {
         val root = luminariasRoot(agencia)
-        root.child("pendientes").child(id.toString()).removeValue().await()
-        root.child("reparadas").child(id.toString()).removeValue().await()
+        root.child("pendientes").child(id.toString()).removeValue().encolar()
+        root.child("reparadas").child(id.toString()).removeValue().encolar()
     }
 
     // --- INVENTARIO ---
-    suspend fun obtenerInventario(): List<InventarioItemEntity> {
-        val root = inventarioRoot()
-        val snap = root.get().await()
-        if (!snap.exists()) return emptyList()
-        return parseInventarioSnapshot(snap)
-    }
-
     suspend fun obtenerInventarioDeVehiculo(vehiculoKey: String): List<InventarioItemEntity> {
         val key = vehiculoKey.trim()
         if (key.isEmpty()) {
@@ -931,14 +801,14 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         }
         val base = inventarioRoot()
         val root = base.child(key)
-        SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] basePath=${base.path} candidatePath=${root.path} key=$key")
+        SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] basePath=$base candidatePath=$root key=$key")
         val snap = root.get().await()
         if (!snap.exists()) {
-            SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] path_not_found candidatePath=${root.path} key=$key")
+            SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] path_not_found candidatePath=$root key=$key")
             return emptyList()
         }
         val parsed = parseInventarioVehiculoNode(snap)
-        SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] path_found candidatePath=${root.path} key=$key items=${parsed.size}")
+        SyncLog.i(TAG, "[INV_DIAG][FIREBASE_INVENTARIO_FETCH] path_found candidatePath=$root key=$key items=${parsed.size}")
         return parsed
     }
 
@@ -954,7 +824,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             )
         }
         val root = inventarioRoot()
-        root.child(vehiculoKey).setValue(payload).await()
+        root.child(vehiculoKey).setValue(payload).encolar()
     }
 
     suspend fun guardarInventarioItem(vehiculoKey: String, item: InventarioItemEntity) {
@@ -968,37 +838,19 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "cantidadDisponible" to item.cantidadDisponible
         )
         val root = inventarioRoot()
-        root.child(vehiculoKey).child(codigo).setValue(payload).await()
+        root.child(vehiculoKey).child(codigo).setValue(payload).encolar()
     }
 
     suspend fun eliminarInventarioItem(vehiculoKey: String, codigoMaterial: String) {
         val codigo = codigoMaterial.trim()
         if (codigo.isEmpty()) return
         val root = inventarioRoot()
-        root.child(vehiculoKey).child(codigo).removeValue().await()
+        root.child(vehiculoKey).child(codigo).removeValue().encolar()
     }
 
     suspend fun eliminarInventarioVehiculo(vehiculoKey: String) {
         val root = inventarioRoot()
-        root.child(vehiculoKey).removeValue().await()
-    }
-
-    suspend fun obtenerLuminarias(agencia: String?): List<LuminariaReparacionEntity> {
-        val base = luminariasBase()
-        val agencias = if (agencia.isNullOrBlank()) {
-            base.get().await().children.mapNotNull { it.key }
-        } else {
-            listOf(normalizarClave(agencia) ?: agencia)
-        }
-
-        val reparaciones = mutableListOf<LuminariaReparacionEntity>()
-        agencias.forEach { agenciaKey ->
-            val root = base.child(agenciaKey)
-            val snap = root.get().await()
-            if (!snap.exists()) return@forEach
-            reparaciones += parseLuminariasSnapshot(snap)
-        }
-        return reparaciones
+        root.child(vehiculoKey).removeValue().encolar()
     }
 
     suspend fun obtenerLuminariasPorAgencia(agencia: String): List<LuminariaReparacionEntity> {
@@ -1008,14 +860,14 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             return emptyList()
         }
         val base = luminariasBase()
-        SyncLog.i(TAG, "[LUM_FIREBASE][ROOT] path=${base.path}")
+        SyncLog.i(TAG, "[LUM_FIREBASE][ROOT] path=$base")
         val candidates = buildAgencyKeyCandidates(agenciaRaw)
         candidates.forEach { agencyKey ->
             val node = base.child(agencyKey)
-            SyncLog.i(TAG, "[LUM_FIREBASE][AGENCY_PATH] trying=${node.path}")
+            SyncLog.i(TAG, "[LUM_FIREBASE][AGENCY_PATH] trying=$node")
             val snap = node.get().await()
             if (!snap.exists()) {
-                SyncLog.w(TAG, "[LUM_FIREBASE][PATH_NOT_FOUND] path=${node.path}")
+                SyncLog.w(TAG, "[LUM_FIREBASE][PATH_NOT_FOUND] path=$node")
                 return@forEach
             }
             val pendientesCount = snap.child("pendientes").childrenCount.toInt()
@@ -1099,172 +951,125 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return fixed
     }
 
-    suspend fun guardarKilometrajeVehicular(
-        placa: String,
-        kilometrajeFinal: Double,
-        registradoEn: Long
-    ) {
-        val placaNormalizada = VehiculoPlacaUtils.parsePlacaLong(placa)?.toString() ?: return
-        val payload = mapOf(
-            "placa" to placa.trim(),
-            "placaNormalizada" to placaNormalizada,
-            "kilometrajeFinal" to kilometrajeFinal,
-            "registradoEn" to registradoEn
-        )
-        vehiculoKilometrajesRoot()
-            .child(placaNormalizada)
-            .child(registradoEn.toString())
-            .updateChildren(payload)
-            .await()
+    /** Suscripción en vivo; [detach] la libera. */
+    fun interface RealtimeHandle {
+        fun detach()
     }
 
-    suspend fun guardarMantenimientoVehicular(
-        placa: String,
-        vehiculoId: Int?,
-        tipo: String,
-        fecha: Long?,
-        valorAlMomento: Double?,
-        observaciones: String?,
-        proximoKm: Double?,
-        proximoHoras: Double?,
-        proximoFecha: Long?,
-        registradoEn: Long
-    ) {
-        val placaNormalizada = VehiculoPlacaUtils.parsePlacaLong(placa)?.toString() ?: return
-        val payload = mapOf(
-            "placa" to placa.trim(),
-            "placaNormalizada" to placaNormalizada,
-            "vehiculoId" to vehiculoId,
-            "tipo" to tipo,
-            "fecha" to fecha,
-            "valorAlMomento" to valorAlMomento,
-            "observaciones" to observaciones,
-            "proximoKm" to proximoKm,
-            "proximoHoras" to proximoHoras,
-            "proximoFecha" to proximoFecha,
-            "registradoEn" to registradoEn
-        )
-        vehiculoMantenimientosRoot()
-            .child(placaNormalizada)
-            .child(registradoEn.toString())
-            .updateChildren(payload)
-            .await()
+    /**
+     * Escritura local-primero: el SDK la guarda en disco y la envía cuando haya red, así que no se
+     * espera. Solo para bases con persistencia activada (ver `TecniApp.enableFirebasePersistence`).
+     * Un rechazo real del servidor (permisos) se registra y se avisa.
+     */
+    private fun Task<Void>.encolar() {
+        addOnFailureListener { error ->
+            ErrorReporter.registrar("escritura rechazada por Firebase", error)
+            ErrorReporter.avisar(error)
+        }
     }
 
+    /**
+     * Inventario en vivo de un vehículo. Entrega el estado completo del nodo (el SDK solo descarga
+     * lo que cambió) para que también se reflejen los materiales borrados desde otro teléfono.
+     */
     suspend fun startInventarioRealtimeForVehiculo(
         vehiculoKey: String,
         vehiculoIdLocal: Int,
         scope: CoroutineScope,
-        onItemUpsert: suspend (InventarioItemEntity) -> Unit,
-        onItemRemove: suspend (vehiculoId: Int, codigo: String) -> Unit,
+        onEstado: suspend (List<InventarioItemEntity>) -> Unit,
         onError: (DatabaseError) -> Unit
-    ): ValueEventListener {
-
-        val token = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) = Unit
-            override fun onCancelled(error: DatabaseError) = Unit
-        }
-
+    ): RealtimeHandle {
         val target = inventarioRoot().child(vehiculoKey.trim())
-        SyncLog.i(TAG, "[INV_DIAG][REALTIME_INVENTARIO] listening key=${vehiculoKey.trim()} vehiculoIdLocal=$vehiculoIdLocal path=${target.path}")
+        val estados = Channel<List<InventarioItemEntity>>(Channel.CONFLATED)
+        val consumidor = scope.launch {
+            for (items in estados) {
+                aplicar("inventario en vivo") { onEstado(items) }
+            }
+        }
+        val listener = object : ValueEventListener {
+            private var huboDatos = false
 
-        val childListener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                scope.launch {
-                    val codigo = snapshot.key?.trim().orEmpty()
-                    if (codigo.isBlank()) return@launch
-
-                    val item = InventarioItemEntity(
-                        id = snapshot.child("id").getValue(Long::class.java) ?: 0L,
-                        vehiculoId = vehiculoIdLocal,
-                        codigoMaterial = codigo,
-                        descripcionMaterial = snapshot.child("descripcionMaterial").getValue(String::class.java).orEmpty(),
-                        cantidadDisponible = snapshot.child("cantidadDisponible").getValue(Double::class.java) ?: 0.0
-                    )
-                    onItemUpsert(item)
-                }
+            override fun onDataChange(snapshot: DataSnapshot) {
+                // Un nodo que nunca existió puede ser una clave equivocada: no vaciar lo local.
+                if (!snapshot.exists() && !huboDatos) return
+                huboDatos = true
+                estados.trySend(parseInventarioItems(snapshot, vehiculoIdLocal))
             }
 
-            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
-                onChildAdded(snapshot, previousChildName)
-            }
-
-            override fun onChildRemoved(snapshot: DataSnapshot) {
-                scope.launch {
-                    val codigo = snapshot.key?.trim().orEmpty()
-                    if (codigo.isBlank()) return@launch
-                    onItemRemove(vehiculoIdLocal, codigo)
-                }
-            }
-
-            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) = Unit
             override fun onCancelled(error: DatabaseError) = onError(error)
         }
-
-        inventarioChildListeners[token] = childListener
-        inventarioChildRefs[token] = target
-        target.addChildEventListener(childListener)
-
-        return token
-    }
-
-    fun stopInventarioRealtime(listener: ValueEventListener) {
-        val childListener = inventarioChildListeners.remove(listener)
-        val target = inventarioChildRefs.remove(listener)
-        if (childListener != null && target != null) {
-            target.removeEventListener(childListener)
+        target.addValueEventListener(listener)
+        return RealtimeHandle {
+            target.removeEventListener(listener)
+            consumidor.cancel()
         }
     }
 
+    sealed interface CambioLuminaria {
+        data class Guardada(val entidad: LuminariaReparacionEntity) : CambioLuminaria
+        data class Quitada(val id: Long, val estado: LuminariaEstado) : CambioLuminaria
+    }
+
+    /**
+     * Luminarias en vivo de una agencia. Los registros viven en `pendientes` y `reparadas`, así que
+     * se escucha cada subnodo. Los eventos se agrupan para hacer una sola transacción en Room en
+     * lugar de una por registro al conectar.
+     */
     suspend fun startLuminariasRealtimeForAgencia(
         agenciaKey: String,
         scope: CoroutineScope,
-        onUpsert: suspend (LuminariaReparacionEntity) -> Unit,
-        onRemove: suspend (id: Long) -> Unit,
+        onCambios: suspend (List<CambioLuminaria>) -> Unit,
         onError: (DatabaseError) -> Unit
-    ): ValueEventListener {
-
-        val token = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) = Unit
-            override fun onCancelled(error: DatabaseError) = Unit
+    ): RealtimeHandle {
+        val root = luminariasRoot(agenciaKey.trim())
+        val cola = Channel<CambioLuminaria>(Channel.UNLIMITED)
+        val consumidor = scope.launch {
+            for (primero in cola) {
+                delay(AGRUPAR_CAMBIOS_MS)
+                val lote = mutableListOf(primero)
+                while (true) lote += cola.tryReceive().getOrNull() ?: break
+                aplicar("luminarias en vivo") { onCambios(lote) }
+            }
         }
 
-        val target = luminariasRoot(agenciaKey.trim())
-
-        val childListener = object : ChildEventListener {
-            override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                scope.launch {
-                    parseLuminariaSnapshot(snapshot, null)?.let { onUpsert(it) }
+        val suscripciones = listOf(
+            "pendientes" to LuminariaEstado.PENDIENTE,
+            "reparadas" to LuminariaEstado.REPARADA
+        ).map { (nodo, estado) ->
+            val target = root.child(nodo)
+            val listener = object : ChildEventListener {
+                override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
+                    parseLuminariaSnapshot(snapshot, estado)?.let { cola.trySend(CambioLuminaria.Guardada(it)) }
                 }
-            }
 
-            override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {
-                onChildAdded(snapshot, previousChildName)
-            }
+                override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) =
+                    onChildAdded(snapshot, previousChildName)
 
-            override fun onChildRemoved(snapshot: DataSnapshot) {
-                scope.launch {
-                    val nodeId = parseLuminariaSnapshot(snapshot, null)?.id
-                    if (nodeId != null) onRemove(nodeId)
+                override fun onChildRemoved(snapshot: DataSnapshot) {
+                    parseLuminariaSnapshot(snapshot, estado)?.let {
+                        cola.trySend(CambioLuminaria.Quitada(it.id, estado))
+                    }
                 }
-            }
 
-            override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) = Unit
-            override fun onCancelled(error: DatabaseError) = onError(error)
+                override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) = Unit
+                override fun onCancelled(error: DatabaseError) = onError(error)
+            }
+            target.addChildEventListener(listener)
+            target to listener
         }
-
-        luminariasChildListeners[token] = childListener
-        luminariasChildRefs[token] = target
-        target.addChildEventListener(childListener)
-
-        return token
+        return RealtimeHandle {
+            suscripciones.forEach { (target, listener) -> target.removeEventListener(listener) }
+            consumidor.cancel()
+        }
     }
 
-    fun stopLuminariasRealtime(listener: ValueEventListener) {
-        val childListener = luminariasChildListeners.remove(listener)
-        val target = luminariasChildRefs.remove(listener)
-        if (childListener != null && target != null) {
-            target.removeEventListener(childListener)
+    private suspend fun aplicar(origen: String, bloque: suspend () -> Unit) {
+        try {
+            bloque()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ErrorReporter.registrar(origen, e)
         }
     }
 
@@ -1274,14 +1079,14 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         val key = id.toString()
         val direct = runCatching { root.child(key).get().await() }.getOrNull()
         if (direct != null && direct.exists()) {
-            direct.ref.removeValue().await()
+            direct.ref.removeValue().awaitRtdb()
             return
         }
 
         val match = runCatching {
             root.orderByChild("id").equalTo(id.toDouble()).get().await().children.firstOrNull()
         }.getOrNull()
-        match?.ref?.removeValue()?.await()
+        match?.ref?.removeValue()?.awaitRtdb()
     }
 
     private suspend fun nombreSubregionDesdeCatalogo(subregionId: String): String? {
@@ -1302,55 +1107,24 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         lookupNombre: String?,
         createIfMissing: Boolean
     ): DatabaseReference? {
-        val candidatos = buildList {
-            add(storageKey)
-            lookupNombre?.takeIf { it.isNotBlank() }?.let { add(it) }
-            nombreSubregionDesdeCatalogo(storageKey)?.let { add(it) }
-        }.mapNotNull { it?.trim()?.takeIf { trimmed -> trimmed.isNotEmpty() } }
+        val candidatos = listOfNotNull(storageKey, lookupNombre, nombreSubregionDesdeCatalogo(storageKey))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
             .distinct()
-
         if (candidatos.isEmpty()) return null
 
-        val normalizedTargets = candidatos.mapNotNull { normalizarClave(it) }.distinct()
-        val rootCandidates = listOf("Medidores", "medidores")
-        var fallbackRoot: DatabaseReference? = null
-
-        for (rootKey in rootCandidates) {
-            val rootRef = dbMedidores.child(rootKey)
-            val rootSnap = runCatching { rootRef.get().await() }.getOrNull()
-            fallbackRoot = rootRef
-            if (rootSnap == null || !rootSnap.exists()) continue
-            val match = encontrarSubregion(rootSnap, normalizedTargets)
-            if (match != null) return match.ref
+        return when (val resultado = RtdbNodeResolver.subregionMedidores(dbMedidores, candidatos)) {
+            is RtdbNodeResolver.Subregion.Encontrada -> resultado.ref
+            is RtdbNodeResolver.Subregion.NoExiste ->
+                if (createIfMissing) {
+                    resultado.raiz.child(lookupNombre?.trim()?.takeIf { it.isNotEmpty() } ?: candidatos.first())
+                } else {
+                    null
+                }
+            // Sin respuesta no equivale a "no existe": crear aquí duplicaría la subregión.
+            RtdbNodeResolver.Subregion.SinRespuesta ->
+                throw IOException("No se pudo consultar el catálogo de medidores. Revisa la conexión.")
         }
-
-        if (!createIfMissing) return null
-        val rootRef = fallbackRoot ?: dbMedidores.child(rootCandidates.first())
-        val preferred = lookupNombre?.takeIf { it.isNotBlank() }?.trim()
-        val newKey = preferred ?: candidatos.first()
-        return rootRef.child(newKey)
-    }
-
-    private fun encontrarSubregion(
-        snapshot: DataSnapshot,
-        normalizedTargets: List<String>
-    ): DataSnapshot? {
-        if (normalizedTargets.isEmpty()) return null
-        snapshot.children.forEach { child ->
-            val keyNormalized = normalizarClave(child.key)
-            if (keyNormalized != null && normalizedTargets.any { it == keyNormalized }) {
-                return child
-            }
-        }
-
-        snapshot.children.forEach { child ->
-            val key = child.key ?: return@forEach
-            val shouldDive = key.any { it.isLetter() } && child.childrenCount > 0
-            if (!shouldDive) return@forEach
-            val nested = encontrarSubregion(child, normalizedTargets)
-            if (nested != null) return nested
-        }
-        return null
     }
 
     private fun extraerMedidores(node: DataSnapshot, storageKey: String): List<MedidorEntity> {
@@ -1366,80 +1140,17 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
 
-    private suspend fun selectInventarioRealtimeRef(): DatabaseReference {
-        val lower = dbInventario.child("inventario")
-        val upper = dbInventario.child("Inventario")
-        val lowerExists = runCatching { lower.get().await().exists() }.getOrDefault(false)
-        val upperExists = runCatching { upper.get().await().exists() }.getOrDefault(false)
-        return when {
-            lowerExists -> lower
-            upperExists -> upper
-            else -> lower
-        }
-    }
+    private suspend fun localizacionesRoot(): DatabaseReference =
+        RtdbNodeResolver.hijo(dbLocal, "Localizaciones", "localizaciones")
 
-    private suspend fun selectLuminariasRealtimeRef(): DatabaseReference {
-        val lower = dbLuminarias.child("luminarias")
-        val upper = dbLuminarias.child("Luminarias")
-        val lowerExists = runCatching { lower.get().await().exists() }.getOrDefault(false)
-        val upperExists = runCatching { upper.get().await().exists() }.getOrDefault(false)
-        return when {
-            lowerExists -> lower
-            upperExists -> upper
-            else -> lower
-        }
-    }
+    private suspend fun luminariasRoot(agencia: String?): DatabaseReference =
+        luminariasBase().child(normalizarClave(agencia)?.takeIf { it.isNotBlank() } ?: "sin_agencia")
 
-    private suspend fun localizacionesRoot(): DatabaseReference {
-        val upper = dbLocal.child("Localizaciones")
-        val lower = dbLocal.child("localizaciones")
-        val upperExists = runCatching { upper.get().await().exists() }.getOrDefault(false)
-        val lowerExists = runCatching { lower.get().await().exists() }.getOrDefault(false)
-        return when {
-            upperExists -> upper
-            lowerExists -> lower
-            else -> upper
-        }
-    }
+    private suspend fun luminariasBase(): DatabaseReference =
+        RtdbNodeResolver.hijo(dbLuminarias, "luminarias", "Luminarias")
 
-    private suspend fun luminariasRoot(agencia: String?): DatabaseReference {
-        val agenciaKey = normalizarClave(agencia)?.takeIf { it.isNotBlank() } ?: "sin_agencia"
-        val root = luminariasBase().child(agenciaKey)
-        val exists = runCatching { root.get().await().exists() }.getOrDefault(false)
-        return if (exists) root else root
-    }
-
-    private suspend fun luminariasBase(): DatabaseReference {
-        val lower = dbLuminarias.child("luminarias")
-        val upper = dbLuminarias.child("Luminarias")
-        val lowerExists = runCatching { lower.get().await().exists() }.getOrDefault(false)
-        val upperExists = runCatching { upper.get().await().exists() }.getOrDefault(false)
-        return when {
-            lowerExists -> lower
-            upperExists -> upper
-            else -> lower
-        }
-    }
-
-    private suspend fun inventarioRoot(): DatabaseReference {
-        val lower = dbInventario.child("inventario")
-        val upper = dbInventario.child("Inventario")
-        val lowerExists = runCatching { lower.get().await().exists() }.getOrDefault(false)
-        val upperExists = runCatching { upper.get().await().exists() }.getOrDefault(false)
-        return when {
-            lowerExists -> lower
-            upperExists -> upper
-            else -> lower
-        }
-    }
-
-    private fun vehiculoKilometrajesRoot(): DatabaseReference {
-        return dbVehiculoOps.child("vehiculo_etm")
-    }
-
-    private fun vehiculoMantenimientosRoot(): DatabaseReference {
-        return dbVehiculoOps.child("vehiculo_mantenimiento")
-    }
+    private suspend fun inventarioRoot(): DatabaseReference =
+        RtdbNodeResolver.hijo(dbInventario, "inventario", "Inventario")
 
     private fun parseLuminariaSnapshot(
         snapshot: DataSnapshot,
@@ -1493,54 +1204,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         )
     }
 
-    private fun resolveInventarioNode(snapshot: DataSnapshot): DataSnapshot {
-        return when {
-            snapshot.hasChild("inventario") -> snapshot.child("inventario")
-            snapshot.hasChild("Inventario") -> snapshot.child("Inventario")
-            else -> snapshot
-        }
-    }
-
-    private fun parseInventarioSnapshot(snapshot: DataSnapshot): List<InventarioItemEntity> {
-        return snapshot.children.flatMap { vehiculoNode ->
-            vehiculoNode.children.mapNotNull { itemNode ->
-                val vehiculoId = itemNode.intValueAny("vehiculoId", "vehiculo_id")
-                    ?: vehiculoNode.intValueAny("vehiculoId", "vehiculo_id")
-                    ?: vehiculoNode.key?.toIntOrNull()
-                    ?: return@mapNotNull null
-                val codigo = itemNode.stringChildAny("codigoMaterial", "codigo", "codigo_material")
-                    ?: itemNode.key?.trim()
-                if (codigo.isNullOrBlank()) return@mapNotNull null
-                val descripcion = itemNode.stringChildAny(
-                    "descripcionMaterial",
-                    "descripcion",
-                    "descripcion_material"
-                ).orEmpty()
-                val cantidad = itemNode.doubleValueAny(
-                    "cantidadDisponible",
-                    "cantidad",
-                    "cantidad_disponible"
-                ) ?: 0.0
-                val id = itemNode.longChildAny("id") ?: 0L
-                InventarioItemEntity(
-                    id = id,
-                    vehiculoId = vehiculoId,
-                    codigoMaterial = codigo,
-                    descripcionMaterial = descripcion,
-                    cantidadDisponible = cantidad
-                )
-            }
-        }
-    }
-
-    private fun resolveLuminariasNode(snapshot: DataSnapshot): DataSnapshot {
-        return when {
-            snapshot.hasChild("luminarias") -> snapshot.child("luminarias")
-            snapshot.hasChild("Luminarias") -> snapshot.child("Luminarias")
-            else -> snapshot
-        }
-    }
-
     private fun parseLuminariasSnapshot(snapshot: DataSnapshot): List<LuminariaReparacionEntity> {
         if (!snapshot.exists()) return emptyList()
         val parsed = if (snapshot.hasChild("pendientes") || snapshot.hasChild("reparadas")) {
@@ -1581,34 +1244,16 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         }
     }
 
-    private fun processInventarioNodeUpdate(
-        snapshot: DataSnapshot,
-        byNode: MutableMap<String, List<InventarioItemEntity>>,
-        scope: CoroutineScope,
-        onUpdate: suspend (List<InventarioItemEntity>) -> Unit
-    ) {
-        val nodeKey = snapshot.key.orEmpty()
-        val parsed = parseInventarioVehiculoNode(snapshot)
-        byNode[nodeKey] = parsed
-        emitInventarioSnapshot(scope, byNode, onUpdate)
-    }
-
-    private fun emitInventarioSnapshot(
-        scope: CoroutineScope,
-        byNode: Map<String, List<InventarioItemEntity>>,
-        onUpdate: suspend (List<InventarioItemEntity>) -> Unit
-    ) {
-        scope.launch {
-            onUpdate(byNode.values.flatten())
-        }
-    }
-
     private fun parseInventarioVehiculoNode(vehiculoNode: DataSnapshot): List<InventarioItemEntity> {
         if (!vehiculoNode.exists()) return emptyList()
         val vehiculoId = vehiculoNode.intValueAny("vehiculoId", "vehiculo_id")
             ?: vehiculoNode.key?.toIntOrNull()
         if (vehiculoId == null) return emptyList()
-        return vehiculoNode.children.mapNotNull { itemNode ->
+        return parseInventarioItems(vehiculoNode, vehiculoId)
+    }
+
+    private fun parseInventarioItems(vehiculoNode: DataSnapshot, vehiculoId: Int): List<InventarioItemEntity> =
+        vehiculoNode.children.mapNotNull { itemNode ->
             val codigo = itemNode.stringChildAny("codigoMaterial", "codigo", "codigo_material")
                 ?: itemNode.key?.trim()
             if (codigo.isNullOrBlank()) return@mapNotNull null
@@ -1631,34 +1276,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 cantidadDisponible = cantidad
             )
         }
-    }
-
-    private fun processLuminariasNodeUpdate(
-        snapshot: DataSnapshot,
-        byNode: MutableMap<String, List<LuminariaReparacionEntity>>,
-        scope: CoroutineScope,
-        onUpdate: suspend (List<LuminariaReparacionEntity>) -> Unit
-    ) {
-        val nodeKey = snapshot.key.orEmpty()
-        val parsed = parseLuminariasNode(snapshot)
-        byNode[nodeKey] = parsed
-        emitLuminariasSnapshot(scope, byNode, onUpdate)
-    }
-
-    private fun parseLuminariasNode(snapshot: DataSnapshot): List<LuminariaReparacionEntity> {
-        if (!snapshot.exists()) return emptyList()
-        return parseLuminariasFromAgencia(snapshot)
-    }
-
-    private fun emitLuminariasSnapshot(
-        scope: CoroutineScope,
-        byNode: Map<String, List<LuminariaReparacionEntity>>,
-        onUpdate: suspend (List<LuminariaReparacionEntity>) -> Unit
-    ) {
-        scope.launch {
-            onUpdate(byNode.values.flatten())
-        }
-    }
 
     private fun esNodoMedidor(node: DataSnapshot): Boolean {
         if (!node.hasChildren()) return false
@@ -1715,33 +1332,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             subregion = storageKey
         )
         return cleaned.takeIf { it.medidorNumber.isNotBlank() }
-    }
-
-    private fun buscarMedidorEnNodo(
-        node: DataSnapshot,
-        storageKey: String,
-        numero: String
-    ): MedidorEntity? {
-        if (!node.hasChildren()) return null
-        if (esNodoMedidor(node)) {
-            val candidato = parseMedidorSnapshot(node, storageKey, numero)
-            if (candidato != null && coincideNumero(numero, candidato.medidorNumber)) {
-                return candidato
-            }
-        }
-        node.children.forEach { child ->
-            val encontrado = buscarMedidorEnNodo(child, storageKey, numero)
-            if (encontrado != null) return encontrado
-        }
-        return null
-    }
-
-    private fun coincideNumero(target: String, candidate: String?): Boolean {
-        if (candidate.isNullOrBlank()) return false
-        val esperado = target.trim()
-        val comparado = candidate.trim()
-        if (esperado.equals(comparado, ignoreCase = true)) return true
-        return esperado.trimStart('0') == comparado.trimStart('0')
     }
 
     private fun normalizarClave(valor: String?): String? {
@@ -2022,3 +1612,6 @@ private val DIACRITIC_REGEX = Regex("\\p{Mn}+")
 private val NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
 
 private const val TAG = "FirebaseSyncManager"
+
+/** Ventana para agrupar eventos en vivo en una sola transacción de Room. */
+private const val AGRUPAR_CAMBIOS_MS = 250L

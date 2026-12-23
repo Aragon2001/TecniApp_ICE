@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.sync
 
+import kotlinx.coroutines.CancellationException
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.google.firebase.auth.FirebaseAuth
 
@@ -46,8 +47,7 @@ class Synchronizer(
 
         val shouldSyncVehiculo = scope?.vehiculoKey
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.toIntOrNull() != null
+            ?.isNotEmpty() == true
         val shouldSyncAgencia = !agenciaTagRaw.isNullOrBlank()
 
         val scopedSteps = (if (shouldSyncVehiculo) 1 else 0) + (if (shouldSyncAgencia) 1 else 0)
@@ -101,18 +101,16 @@ class Synchronizer(
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { vehiculoKey ->
                         SyncLog.i(TAG, "[INV_DIAG][SYNC_SCOPED] uid=${uid ?: "null"} vehiculoKeyRaw=$vehiculoKey")
-                        val vehiculoId = vehiculoKey.toIntOrNull()
-                        if (vehiculoId != null) {
-                            try {
-                                SyncLog.i(TAG, "[INV_DIAG][SYNC_SCOPED] vehiculoKeyParsedInt=$vehiculoId")
-                                downloadedBytes += repository.syncInventarioVehiculo(vehiculoId, vehiculoKey)
-                                done += 100
-                                onSyncProgress(done, total, "Sincronizando inventario del vehículo…", downloadedBytes)
-                            } catch (e: Exception) {
-                                throw Exception("Error en syncInventarioVehiculo(): ${e.message}", e)
-                            }
-                        } else {
-                            SyncLog.w(TAG, "[INV_DIAG][SYNC_SCOPED_SKIP] reason=vehiculoKey_not_numeric uid=${uid ?: "null"} vehiculoKeyRaw=$vehiculoKey")
+                        // El repositorio localiza el vehículo por su placa; exigir aquí un número
+                        // dejaba sin inventario a los vehículos con letras en la placa.
+                        try {
+                            downloadedBytes += repository.syncInventarioVehiculo(vehiculoKey.toIntOrNull() ?: 0, vehiculoKey)
+                            done += 100
+                            onSyncProgress(done, total, "Sincronizando inventario del vehículo…", downloadedBytes)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            throw Exception("Error en syncInventarioVehiculo(): ${e.message}", e)
                         }
                     }
 
@@ -151,8 +149,9 @@ class Synchronizer(
                     TAG,
                     "[SYNC_FLOW] completed bytes=$downloadedBytes tookMs=${System.currentTimeMillis() - syncStartedAt}"
                 )
-                onSyncSuccess()
             }
+        } catch (e: CancellationException) {
+            throw e // la pantalla se cerró; no es un fallo de sincronización
         } catch (t: Throwable) {
             SyncLog.e(
                 TAG,
@@ -160,6 +159,9 @@ class Synchronizer(
                 t
             )
             onSyncError(t)
+            return
         }
+        // Fuera del try: un error al navegar no debe mostrarse como fallo de sincronización.
+        onSyncSuccess()
     }
 }

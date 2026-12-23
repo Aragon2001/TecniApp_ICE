@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.text.TextUtils
 import android.util.Log
@@ -131,7 +132,7 @@ data class MisAveriaReportItem(
 )
 
 data class MisLuminariaReportItem(
-    val id: Int = 0,
+    val id: Long = 0L,
     val localizacion: String,
     val estado: String,
     val fecha: String,
@@ -441,7 +442,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun eliminarHistorial(item: ExportHistoryItem) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + ErrorReporter.handler) {
             database.reporteGeneradoDao().eliminarPorId(item.id)
         }
         _uiState.update { state ->
@@ -456,7 +457,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     fun generarReporte(tipo: ReportType) {
         val state = uiState.value
         setSectionLoading(tipo)
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 when (tipo) {
                     ReportType.MI_RESUMEN -> {
@@ -557,7 +558,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
 
         _uiState.update { it.copy(isEmailSending = true) }
 
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 val exportPayload = ExportPayload(
                     tipo = tipo,
@@ -902,7 +903,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
                 LuminariaEstado.REPARADA -> getString(R.string.reportes_estado_luminaria_reparada)
             }
             MisLuminariaReportItem(
-                id = reparacion.id.toInt(),
+                id = reparacion.id,
                 localizacion = reparacion.localizacion,
                 estado = estado,
                 fecha = formatDateTime(reparacion.fechaRegistro),
@@ -1632,7 +1633,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun cargarHistorialDesdeRoom() {
         val uid = auth.currentUser?.uid ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             database.reporteGeneradoDao().observarReportes(uid).collect { entidades ->
                 val items = entidades.map { e ->
                     ExportHistoryItem(
@@ -1656,7 +1657,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun persistirReporte(entity: ReporteGeneradoEntity) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + ErrorReporter.handler) {
             database.reporteGeneradoDao().insertar(entity)
         }
     }
@@ -1664,7 +1665,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     // ========== Placa vehículo (para título Inventario) ==========
 
     private fun cargarPlacaVehiculo() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val uid = auth.currentUser?.uid ?: return@launch
             val usuario = withContext(Dispatchers.IO) { repository.obtenerUsuario(uid) }
             val placa = usuario?.placaVehiculo?.trim()?.takeIf { it.isNotBlank() }

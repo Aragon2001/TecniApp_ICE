@@ -46,7 +46,7 @@ interface VehiculoLogDao {
     @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND tipo = :tipo ORDER BY timestamp DESC")
     suspend fun getAll(vehiculoId: String, tipo: String): List<VehiculoLogEntity>
 
-    @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND syncState = :syncState ORDER BY timestamp ASC LIMIT :limit")
+    @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND syncState IN (:syncState, 'ERROR') ORDER BY timestamp ASC LIMIT :limit")
     suspend fun getPending(vehiculoId: String, syncState: String = "PENDING", limit: Int = 100): List<VehiculoLogEntity>
 
     // ─── ACTUALIZACIONES ──────────────────────────────────────────────────────

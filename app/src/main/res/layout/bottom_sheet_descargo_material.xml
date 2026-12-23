@@ -104,7 +104,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/descargo_origen_luminaria"
                         android:textColor="#CCffffff"
-                        android:textSize="9sp" />
+                        android:textSize="11sp" />
 
                 </LinearLayout>
 
@@ -132,7 +132,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/descargo_origen_averia"
                         android:textColor="#CCffffff"
-                        android:textSize="9sp" />
+                        android:textSize="11sp" />
 
                 </LinearLayout>
 
@@ -160,7 +160,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/descargo_origen_programacion"
                         android:textColor="#CCffffff"
-                        android:textSize="9sp" />
+                        android:textSize="11sp" />
 
                 </LinearLayout>
 
@@ -220,7 +220,7 @@
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#12000000" />
+                android:background="?attr/colorOutlineVariant" />
 
         </LinearLayout>
 

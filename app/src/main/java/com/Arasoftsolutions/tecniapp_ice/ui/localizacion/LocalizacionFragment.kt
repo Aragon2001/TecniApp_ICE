@@ -62,8 +62,13 @@ import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.StreetViewPanoramaCamera
 import com.google.android.gms.tasks.CancellationTokenSource
 import java.lang.Math.toDegrees
+import java.lang.Math.toRadians
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * LocalizacionFragment
@@ -117,6 +122,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private var svAddressText: TextView? = null
     private var svCodeChip: TextView? = null
     private var svHeadingArrow: ImageView? = null
+    // Pin flotante que aproxima, por proyección de rumbo (NO anclaje 3D real — el SDK de
+    // StreetViewPanorama no expone eso), hacia dónde queda la localización objetivo mientras
+    // el usuario gira la vista panorámica. Ver actualizarPinObjetivoEnStreetView().
+    private var svTargetPin: ImageView? = null
+    private var streetViewOwnPosition: LatLng? = null
     private var lastStreetViewCameraUpdate = 0L
     private val mapLayers = intArrayOf(GoogleMap.MAP_TYPE_NORMAL, GoogleMap.MAP_TYPE_SATELLITE, GoogleMap.MAP_TYPE_HYBRID)
     private var currentMapLayerIndex = 0
@@ -525,6 +535,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             svAddressText = streetViewContainer?.findViewById(R.id.svAddressText)
             svCodeChip = streetViewContainer?.findViewById(R.id.svCodeChip)
             svHeadingArrow = streetViewContainer?.findViewById(R.id.svHeadingArrow)
+            svTargetPin = streetViewContainer?.findViewById(R.id.svTargetPin)
         }
 
         val panoramaView = streetViewPanoramaView ?: return
@@ -543,7 +554,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                         if (now - lastStreetViewCameraUpdate > 200L) {
                             lastStreetViewCameraUpdate = now
                             svHeadingArrow?.rotation = camera.bearing
+                            streetViewPegmanMarker?.rotation = camera.bearing
                         }
+                        // El pin objetivo se actualiza en cada evento (sin throttle) para que
+                        // el movimiento se vea fluido mientras el usuario arrastra la vista.
+                        actualizarPinObjetivoEnStreetView(camera)
                     }
                     setOnStreetViewPanoramaChangeListener { location: StreetViewPanoramaLocation? ->
                         if (location == null) {
@@ -577,6 +592,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                         streetViewUnavailableTarget = null
                         binding.actionStreetView.isEnabled = true
                         streetViewContainer?.isVisible = true
+                        streetViewOwnPosition = location.position
+                        addOrUpdateStreetViewPegman(location.position)
                         actualizarStreetViewEstadoDesdeSheet()
                         actualizarStreetViewUi()
                     }
@@ -612,6 +629,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         svAddressText = null
         svCodeChip = null
         svHeadingArrow = null
+        svTargetPin = null
+        streetViewOwnPosition = null
 
         streetViewPanorama = null
         streetViewHasPanorama = false
@@ -929,6 +948,75 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         return normalizeBearing(adjusted)
     }
 
+    /**
+     * Rumbo inicial (forward azimuth) en grados [0, 360) desde [desde] hacia [hacia].
+     * Fórmula estándar de navegación esférica (great-circle initial bearing).
+     */
+    private fun calcularBearing(desde: LatLng, hacia: LatLng): Float {
+        val lat1 = toRadians(desde.latitude)
+        val lat2 = toRadians(hacia.latitude)
+        val dLng = toRadians(hacia.longitude - desde.longitude)
+        val y = sin(dLng) * cos(lat2)
+        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
+        val bearingRad = atan2(y, x)
+        return normalizeBearing(toDegrees(bearingRad).toFloat())
+    }
+
+    /**
+     * Aproximación EMPÍRICA del campo de visión horizontal (en grados) de la cámara del
+     * Street View panorama según su nivel de zoom. Google no publica una fórmula oficial
+     * para StreetViewPanoramaCamera (a diferencia de GoogleMap, que sí tiene proyección
+     * consultable). Este valor es un punto de partida razonable (a zoom 1f ~ 90°, a mayor
+     * zoom el FOV se estrecha) pero DEBE calibrarse en un dispositivo real comparando el
+     * pin proyectado contra la posición visual real en la panorámica.
+     */
+    private fun estimarFovHorizontalGrados(zoom: Float): Float {
+        val zoomSeguro = zoom.coerceIn(0f, 5f)
+        return (90f / 2.0.pow(zoomSeguro.toDouble())).toFloat().coerceIn(15f, 120f)
+    }
+
+    /**
+     * Aproxima, mediante proyección de rumbo, dónde debería verse el pin de la localización
+     * objetivo dentro de la vista panorámica 3D mientras el usuario gira la cámara.
+     *
+     * IMPORTANTE — esto NO es un anclaje 3D real (el SDK público de StreetViewPanorama no
+     * expone ninguna API de overlay/marker dentro del panorama, a diferencia de GoogleMap).
+     * Es una aproximación 2D: se calcula el rumbo desde la posición real del panorama hacia
+     * el punto objetivo, se compara contra hacia dónde apunta la cámara ahora mismo
+     * (camera.bearing), y si la diferencia angular cae dentro del campo de visión estimado,
+     * se traduce a un desplazamiento horizontal proporcional en pantalla. No hay profundidad
+     * ni oclusión: el pin se ve "flotando" a la altura fija que definamos en el layout, no
+     * pegado al piso/pared real como en Google Maps nativo.
+     */
+    private fun actualizarPinObjetivoEnStreetView(camera: StreetViewPanoramaCamera) {
+        val pin = svTargetPin ?: return
+        val origen = streetViewOwnPosition
+        val destino = getStreetViewTargetOrNull()
+        if (origen == null || destino == null) {
+            pin.visibility = View.GONE
+            return
+        }
+        val bearingHaciaDestino = calcularBearing(origen, destino)
+        val diferencia = deltaBearing(camera.bearing, bearingHaciaDestino)
+        val fovHorizontal = estimarFovHorizontalGrados(camera.zoom)
+        val mitadFov = fovHorizontal / 2f
+
+        if (abs(diferencia) > mitadFov) {
+            pin.visibility = View.GONE
+            return
+        }
+
+        val contenedor = streetViewContainer
+        val anchoContenedor = contenedor?.width?.takeIf { it > 0 } ?: pin.rootView.width
+        // Proporción [-1, 1] de dónde cae el objetivo dentro del FOV actual, 0 = centro.
+        val proporcion = (diferencia / mitadFov).coerceIn(-1f, 1f)
+        val offsetX = (proporcion * (anchoContenedor / 2f))
+
+        pin.visibility = View.VISIBLE
+        pin.translationX = offsetX
+        pin.translationY = 0f
+    }
+
     private fun configurarInfoWindowPersonalizadoSiHaceFalta() {
         if (infoWindowAdapterConfigured) return
         mapaGoogle?.setInfoWindowAdapter(object : GoogleMap.InfoWindowAdapter {
@@ -1015,6 +1103,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         }
 
         binding.spinnerCalles.postDelayed({
+            if (_binding == null) return@postDelayed
             val calleItem = buscarItemSpinner(binding.spinnerCalles, marker.codigoCalle)
             if (calleItem != null) {
                 binding.spinnerCalles.setSelection(calleItem)
@@ -1151,26 +1240,51 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     }
 
     /** Círculo azul estilo GPS que indica la posición de la cámara Street View en el mapa. */
+    /**
+     * Icono direccional (círculo + cono de visión) al estilo del "pegman" de Google Maps,
+     * en vez del punto azul plano anterior (que no comunicaba hacia dónde mira la cámara).
+     * El cono apunta "hacia arriba" en el bitmap; `.flat(true)` + `marker.rotation` en
+     * addOrUpdateStreetViewPegman() lo orientan según camera.bearing en el mapa real.
+     */
     private fun createStreetViewPositionMarker(): BitmapDescriptor {
         val density = resources.displayMetrics.density
-        val sizePx = (38f * density).toInt()
+        val sizePx = (52f * density).toInt()
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val cx = sizePx / 2f
-        val outerR = sizePx / 2f - density
-        val innerR = outerR * 0.6f
-        paint.color = android.graphics.Color.parseColor("#554285F4")
-        canvas.drawCircle(cx, cx, outerR, paint)
+        val cy = sizePx / 2f
+        val circleR = sizePx * 0.22f
+
+        // Cono de visión (semitransparente), apuntando hacia arriba (norte del bitmap).
+        val conePath = android.graphics.Path()
+        val coneLength = sizePx * 0.46f
+        val coneHalfWidthRad = Math.toRadians(32.0)
+        val tipX = cx
+        val tipY = cy - coneLength
+        val leftX = (cx - coneLength * sin(coneHalfWidthRad)).toFloat()
+        val leftY = (cy - coneLength * cos(coneHalfWidthRad)).toFloat()
+        val rightX = (cx + coneLength * sin(coneHalfWidthRad)).toFloat()
+        val rightY = leftY
+        conePath.moveTo(cx, cy)
+        conePath.lineTo(leftX, leftY)
+        conePath.lineTo(tipX, tipY)
+        conePath.lineTo(rightX, rightY)
+        conePath.close()
+        paint.color = android.graphics.Color.parseColor("#664285F4")
+        canvas.drawPath(conePath, paint)
+
+        // Halo blanco + círculo azul (cuerpo del pegman), igual que antes pero más chico
+        // proporcionalmente para dejar espacio visual al cono.
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawCircle(cx, cy, circleR + density * 2f, paint)
         paint.color = android.graphics.Color.parseColor("#4285F4")
-        canvas.drawCircle(cx, cx, innerR, paint)
+        canvas.drawCircle(cx, cy, circleR, paint)
         paint.color = android.graphics.Color.WHITE
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = density * 2f
-        canvas.drawCircle(cx, cx, innerR, paint)
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.color = android.graphics.Color.WHITE
-        canvas.drawCircle(cx, cx, density * 2.5f, paint)
+        canvas.drawCircle(cx, cy, circleR, paint)
+
         return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 
@@ -1184,6 +1298,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                     .anchor(0.5f, 0.5f)
                     .zIndex(10f)
                     .title("")
+                    // .flat(true) es imprescindible para que .rotation se interprete respecto
+                    // al norte del mapa (y gire junto con éste) en vez de siempre "mirar" a la
+                    // pantalla — sin esto, la orientación de la cámara no se reflejaría bien.
+                    .flat(true)
+                    .rotation(0f)
             )
         } else {
             streetViewPegmanMarker?.position = position
@@ -1445,6 +1564,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         svAddressText = null
         svCodeChip = null
         svHeadingArrow = null
+        svTargetPin = null
+        streetViewOwnPosition = null
         _binding = null
         mapaGoogle = null
         marcador = null
@@ -1452,14 +1573,15 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
     override fun onLowMemory() {
         super.onLowMemory()
-        binding.mapView.onLowMemory()
+        _binding?.mapView?.onLowMemory()
         streetViewPanoramaView?.onLowMemory()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val mapaBundle = outState.getBundle(CLAVE_MAPA_VISTA_BUNDLE) ?: Bundle()
-        binding.mapView.onSaveInstanceState(mapaBundle)
+        // En la pila de navegación el fragmento sigue vivo sin vista.
+        _binding?.mapView?.onSaveInstanceState(mapaBundle)
         outState.putBundle(CLAVE_MAPA_VISTA_BUNDLE, mapaBundle)
         if (streetViewCreated) {
             val streetBundle = outState.getBundle(CLAVE_STREET_VIEW_BUNDLE) ?: Bundle()
@@ -1534,6 +1656,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     }
 
     private fun solicitarUbicacionPrecisa() {
+        if (!isAdded || view == null) return
         val fine = ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ActivityCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION)
         if (fine != PackageManager.PERMISSION_GRANTED && coarse != PackageManager.PERMISSION_GRANTED) return
@@ -1554,6 +1677,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     }
 
     private fun manejarUbicacionUsuario(location: Location) {
+        // El GPS puede responder con la pantalla ya cerrada.
+        if (!isAdded || view == null) return
         lastLocationReceivedAt = SystemClock.elapsedRealtime()
         ocultarIndicadorGps()
         if (followLocationEnabled && !userIsInteracting) {

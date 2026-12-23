@@ -1,5 +1,13 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CancellationException
+import com.google.firebase.database.ServerValue
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
+import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
+import androidx.room.withTransaction
 import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioMovimientoAveriaEntity
@@ -31,11 +39,6 @@ class AveriasRepository(private val db: AppDatabase) {
         .reference
         .child("averias")
 
-
-    // Base de materiales usada por ICE
-    private val materialesRef = FirebaseDatabase
-        .getInstance("https://tecniapp-ice-materiales.firebaseio.com/")
-        .reference
 
     private val usersRef = FirebaseDatabase
         .getInstance("https://tecniapp-ice-user.firebaseio.com/")
@@ -93,10 +96,16 @@ class AveriasRepository(private val db: AppDatabase) {
     private val operativeStates = setOf("Pendiente", "Asignada", "En atención")
     private val useScopedAverias = true
 
+    fun observeParaInicio(desde: Long): Flow<List<AveriaEntity>> = dao.observeParaInicio(desde)
+
     fun observe(agencias: List<String>, estado: String, q: String, s: String): Flow<List<AveriaEntity>> =
         dao.observe(agencias, agencias.size, estado, q)
 
     suspend fun upsertFromPush(push: AveriaEntity) = withContext(Dispatchers.IO) {
+        db.withTransaction { mergePush(push) }
+    }
+
+    private suspend fun mergePush(push: AveriaEntity) {
         val normalizedEstado = normalizeEstadoLabel(push.estado)
         val canonical = canonicalizeAgenciaFields(push.copy(estado = normalizedEstado))
         val now = System.currentTimeMillis()
@@ -113,6 +122,12 @@ class AveriasRepository(private val db: AppDatabase) {
         } else {
             val estadoElegido = pickEstadoPreferAdvanced(existing.estado, canonical.estado, canonical.estadoClor)
             val idEstadoElegido = idEstadoFromLabel(estadoElegido)
+            // Mismo criterio que mergeChildrenIntoRoom: no dejar que un CLOR-RESUELTA
+            // pise una resolución hecha por el técnico antes de que el CLOR cerrara.
+            val bloquearPromocionAClorResuelta =
+                normalizeEstadoLabel(existing.estado) == "Resuelta" &&
+                    !isClorResuelta(existing.estadoClor) &&
+                    isClorResuelta(canonical.estadoClor)
 
             existing.copy(
                 region = canonical.region ?: existing.region,
@@ -160,8 +175,19 @@ class AveriasRepository(private val db: AppDatabase) {
                 medidorPueblo = preferMeaningful(canonical.medidorPueblo, existing.medidorPueblo),
                 medidorMetros = preferMeaningful(canonical.medidorMetros, existing.medidorMetros),
                 medidorPoste = preferMeaningful(canonical.medidorPoste, existing.medidorPoste),
-                lastUpdated = listOf(existing.lastUpdated, canonical.lastUpdated, now).maxOrNull() ?: now,
-                isSynced = true
+                // ✅ FIX label "Resuelta (CLOR)": el push de avería_resuelta trae
+                // estadoClor=RESUELTA, pero antes NO se persistía aquí → el chip perdía
+                // el "(CLOR)" de forma permanente (el delta de sync no lo sanaba porque
+                // el lastUpdated del caso queda bajo el watermark móvil).
+                estadoClor = if (bloquearPromocionAClorResuelta) existing.estadoClor
+                    else preferMeaningfulClor(canonical.estadoClor, existing.estadoClor),
+                causaClor = if (bloquearPromocionAClorResuelta) existing.causaClor
+                    else preferMeaningfulClor(canonical.causaClor, existing.causaClor),
+                observacionesClor = if (bloquearPromocionAClorResuelta) existing.observacionesClor
+                    else preferMeaningfulClor(canonical.observacionesClor, existing.observacionesClor),
+                lastUpdated = maxOf(existing.lastUpdated, canonical.lastUpdated),
+                // Un push no puede dar por subido lo que el técnico editó sin conexión.
+                isSynced = existing.isSynced
             )
         }
 
@@ -711,22 +737,14 @@ class AveriasRepository(private val db: AppDatabase) {
         return merged.values.map { it.entity }
     }
 
-    suspend fun persistDireccion(caseId: String, direccion: String) {
-        val cleaned = direccion.trim()
-        if (cleaned.isEmpty()) return
-
-        val existing = dao.getByCaseId(caseId) ?: return
-        if (!shouldReplaceAddress(existing.direccion, cleaned)) return
-
-        val now = System.currentTimeMillis()
-        dao.actualizarDireccion(caseId, cleaned, now)
-
-        runCatching {
-            firebaseRef.child(caseId)
-                .updateChildren(mapOf("direccion" to cleaned, "lastUpdated" to now))
-                .await()
-        }.onFailure { error ->
-            Log.w(TAG, "No se pudo actualizar la dirección en Firebase para $caseId", error)
+    /**
+     * Solo en este teléfono. La dirección se deduce de las coordenadas, así que cada uno la calcula;
+     * subirla renovaba `lastUpdated` y hacía que todos los demás volvieran a bajar la avería.
+     */
+    suspend fun persistDirecciones(direcciones: Map<String, String>) = db.withTransaction {
+        direcciones.forEach { (caseId, direccion) ->
+            val actual = dao.getByCaseId(caseId) ?: return@forEach
+            if (shouldReplaceAddress(actual.direccion, direccion)) dao.actualizarDireccion(caseId, direccion)
         }
     }
 
@@ -739,7 +757,9 @@ class AveriasRepository(private val db: AppDatabase) {
         dao.pendingSync().forEach { entity ->
             try {
                 pushToFirebase(entity)
-                dao.marcarSincronizado(entity.caseId)
+                dao.marcarSincronizado(entity.caseId, entity.lastUpdated)
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 Log.e(TAG, "Firebase sync failed for ${entity.caseId}", t)
             }
@@ -755,8 +775,18 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     suspend fun revertirAPendiente(caseId: String) = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        dao.revertirAPendiente(caseId, now)
+        guardadoMutex.withLock {
+            val base = dao.getByCaseId(caseId)
+            dao.revertirAPendiente(caseId, System.currentTimeMillis())
+            aplicarConsumo(
+                caseId = caseId,
+                vehiculo = base?.vehiculoAsignado,
+                previos = MaterialesSerializer.fromJson(base?.materialesDetalleJson),
+                nuevos = emptyList(),
+                tecnicoUid = base?.atendidoPorUid,
+                tecnicoNombre = base?.atendidoPorNombre
+            )
+        }
         syncSingle(caseId)
     }
 
@@ -767,7 +797,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     suspend fun eliminarAveria(caseId: String) = withContext(Dispatchers.IO) {
-        firebaseRef.child(caseId).removeValue().await()
+        firebaseRef.child(caseId).removeValue().awaitRtdb()
         dao.eliminarPorCaseId(caseId)
     }
 
@@ -848,66 +878,16 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     suspend fun enAtencion(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val base = dao.getByCaseId(caseId)
-        actualizarCambioMedidorSiAplica(caseId, base?.numeroMedidor, data)
-        val horaInicio = data.horaInicioMillis
-            ?: base?.atencionHoraInicioMillis
-            ?: base?.horaInicioMillis
-        val horaFinal = data.horaFinalMillis
-            ?: base?.atencionHoraFinalMillis
-            ?: base?.horaFinalMillis
-        val horaLlegada = data.horaLlegadaMillis ?: base?.horaLlegadaMillis
-        val resumen = MaterialesSerializer.toSummary(data.materiales).ifBlank { null }
-        val detalle = MaterialesSerializer.toJson(data.materiales)
-        val tecnicosEntrada = ensurePrincipalInTecnicos(
-            data.tecnicos,
-            data.atendidoPorUid,
-            data.atendidoPorNombre
-        )
-        val principalPresent = data.atendidoPorUid?.isNotBlank() == true || data.atendidoPorNombre?.isNotBlank() == true
-        Log.i(TAG, "[AVERIA_TECNICOS][PRINCIPAL_ENSURE] input=${data.tecnicos.size} output=${tecnicosEntrada.size} principal_present=$principalPresent")
-        val tecnicosExistentes = TecnicosSerializer.fromJson(base?.tecnicosAtendieronJson)
-        val tecnicosMergeados = mergeTecnicosAtendieron(tecnicosExistentes, tecnicosEntrada)
-        Log.i(TAG, "[AVERIA_TECNICOS][MERGE] existing=${tecnicosExistentes.size} incoming=${tecnicosEntrada.size} result=${tecnicosMergeados.size}")
-        val tecnicosJson = TecnicosSerializer.toJson(tecnicosMergeados)
-        val localizacion = data.localizacion?.trim()
-        val cliente = data.cliente?.trim()
-        val tipo = data.tipoAfectacion.name
-        dao.actualizarAtencion(
-            caseId = caseId,
-            causa = data.causa,
-            obs = data.observaciones,
-            horaInicio = horaInicio,
-            horaFinal = horaFinal,
-            horaLlegada = horaLlegada,
-            kmInicio = data.kilometrajeInicio,
-            kmLlegada = data.kilometrajeLlegada,
-            kmFinal = data.kilometrajeFinal,
-            atendidoPorUid = data.atendidoPorUid,
-            atendidoPorNombre = data.atendidoPorNombre,
-            vehiculo = data.vehiculo,
-            materialesResumen = resumen,
-            materialesDetalle = detalle,
-            tecnicosAtendieron = tecnicosJson,
-            cliente = cliente,
-            localizacion = localizacion,
-            tipoAfectacion = tipo,
-            numeroMedidor = data.numeroMedidor,
-            medidorCalle = data.medidorCalle,
-            medidorPueblo = data.medidorPueblo,
-            medidorMetros = data.medidorMetros,
-            medidorPoste = data.medidorPoste,
-            evidenciasJson = EvidenciasSerializer.toJson(data.evidencias),
-            lastUpdated = now,
-            nuevoEstado = "En atención"
-        )
+        guardadoMutex.withLock { guardarAtencion(caseId, data, "En atención") }
         syncSingle(caseId)
-        registrarMaterialesUsados(caseId, data)
         registrarKilometrajeFinal(data.vehiculo, data.kilometrajeFinal)
     }
 
-    suspend fun cerrar(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
+    private suspend fun guardarAtencion(
+        caseId: String,
+        data: AveriaActionData,
+        nuevoEstado: String
+    ) {
         val now = System.currentTimeMillis()
         val base = dao.getByCaseId(caseId)
         actualizarCambioMedidorSiAplica(caseId, base?.numeroMedidor, data)
@@ -960,10 +940,21 @@ class AveriasRepository(private val db: AppDatabase) {
             medidorPoste = data.medidorPoste,
             evidenciasJson = EvidenciasSerializer.toJson(data.evidencias),
             lastUpdated = now,
-            nuevoEstado = "Resuelta"
+            nuevoEstado = nuevoEstado
         )
+        aplicarConsumo(
+            caseId = caseId,
+            vehiculo = data.vehiculo,
+            previos = MaterialesSerializer.fromJson(base?.materialesDetalleJson),
+            nuevos = data.materiales,
+            tecnicoUid = data.atendidoPorUid,
+            tecnicoNombre = data.atendidoPorNombre
+        )
+    }
+
+    suspend fun cerrar(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
+        guardadoMutex.withLock { guardarAtencion(caseId, data, "Resuelta") }
         syncSingle(caseId)
-        registrarMaterialesUsados(caseId, data)
         registrarKilometrajeFinal(data.vehiculo, data.kilometrajeFinal)
     }
 
@@ -989,46 +980,20 @@ class AveriasRepository(private val db: AppDatabase) {
             return
         }
 
-        runCatching { vehiculosDatosRef.child(targetKey).updateChildren(updates).await() }
-            .onFailure {
-                Log.w(
-                    TAG,
-                    "No se pudo actualizar kilometraje remoto para placa=$placaNormalizada (key=$targetKey)",
-                    it
-                )
-            }
+        // Esta base guarda las escrituras en disco: se envía al recuperar la conexión, sin esperar.
+        vehiculosDatosRef.child(targetKey).updateChildren(updates).addOnFailureListener {
+            Log.w(TAG, "No se pudo actualizar kilometraje remoto para placa=$placaNormalizada (key=$targetKey)", it)
+        }
     }
 
+    /** Nodo del vehículo en Firebase. Compara solo claves; no descarga la flota. */
     private suspend fun resolveVehiculoNodeKey(placaNormalizada: String): String? {
-        val direct = runCatching { vehiculosDatosRef.child(placaNormalizada).get().await() }.getOrNull()
-        if (direct?.exists() == true) return placaNormalizada
-
-        val byMetaString = runCatching {
-            vehiculosDatosRef.orderByChild("meta/placa").equalTo(placaNormalizada).get().await()
-        }.getOrNull()?.children?.firstOrNull()?.key
-        if (!byMetaString.isNullOrBlank()) return byMetaString
-
-        val byRootString = runCatching {
-            vehiculosDatosRef.orderByChild("placa").equalTo(placaNormalizada).get().await()
-        }.getOrNull()?.children?.firstOrNull()?.key
-        if (!byRootString.isNullOrBlank()) return byRootString
-
-        val byMetaNumber = runCatching {
-            vehiculosDatosRef.orderByChild("meta/placa").equalTo(placaNormalizada.toDouble()).get().await()
-        }.getOrNull()?.children?.firstOrNull()?.key
-        if (!byMetaNumber.isNullOrBlank()) return byMetaNumber
-
-        val byRootNumber = runCatching {
-            vehiculosDatosRef.orderByChild("placa").equalTo(placaNormalizada.toDouble()).get().await()
-        }.getOrNull()?.children?.firstOrNull()?.key
-        if (!byRootNumber.isNullOrBlank()) return byRootNumber
-
-        val scanFallback = runCatching { vehiculosDatosRef.get().await() }.getOrNull()
-        return scanFallback?.children?.firstOrNull { node ->
-            val metaPlaca = node.child("meta").child("placa").value?.toString()?.trim()
-            val rootPlaca = node.child("placa").value?.toString()?.trim()
-            metaPlaca == placaNormalizada || rootPlaca == placaNormalizada
-        }?.key
+        val local = placaNormalizada.toLongOrNull()?.let { vehiculoDao.buscarPorPlaca(it) }
+        val candidatas = listOfNotNull(local?.vehiculoId, local?.placaRaw, placaNormalizada)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val claves = RtdbNodeResolver.claves(vehiculosDatosRef) ?: return candidatas.firstOrNull()
+        return candidatas.firstOrNull { it in claves }
     }
 
     suspend fun medidorExisteEnRoom(numero: String): Boolean =
@@ -1078,15 +1043,17 @@ class AveriasRepository(private val db: AppDatabase) {
             // Meter not in local catalog — record the change and notify supervisor, skip the swap
             runCatching {
                 firebaseRef.child(caseId).child("cambioMedidor")
-                    .setValue(CambioMedidorSerializer.toFirebaseMap(cambioData)).await()
+                    .setValue(CambioMedidorSerializer.toFirebaseMap(cambioData)).awaitRtdb(PUSH_TIMEOUT_MS)
             }.onFailure { Log.w(TAG, "No se pudo escribir cambioMedidor en Firebase para avería=$caseId", it) }
             runCatching { notificarSupervisorCambioMedidor(cambioData) }
                 .onFailure { Log.w(TAG, "No se pudo invocar notifyCambioMedidorSupervisor para avería=$caseId", it) }
             return
         }
         val medidorActualizado = medidorActual.copy(medidorNumber = nuevo)
-        medidorDao.insertAll(listOf(medidorActualizado))
-        medidorDao.eliminarPorNumero(anterior)
+        db.withTransaction {
+            medidorDao.insertAll(listOf(medidorActualizado))
+            medidorDao.eliminarPorNumero(anterior)
+        }
 
         runCatching {
             actualizarMedidorEnFirebase(medidorActual, medidorActualizado)
@@ -1097,7 +1064,7 @@ class AveriasRepository(private val db: AppDatabase) {
         // Write structured cambioMedidor node to Firebase
         runCatching {
             firebaseRef.child(caseId).child("cambioMedidor")
-                .setValue(CambioMedidorSerializer.toFirebaseMap(cambioData)).await()
+                .setValue(CambioMedidorSerializer.toFirebaseMap(cambioData)).awaitRtdb(PUSH_TIMEOUT_MS)
         }.onFailure {
             Log.w(TAG, "No se pudo escribir cambioMedidor en Firebase para avería=$caseId", it)
         }
@@ -1149,29 +1116,23 @@ class AveriasRepository(private val db: AppDatabase) {
         nuevo.localizacion?.let { payload["localizacion"] = it }
         payload["subregion"] = subregion
 
-        nodoSubregion.child(nuevo.medidorNumber).setValue(payload).await()
-        nodoSubregion.child(anterior.medidorNumber).removeValue().await()
+        // En una sola operación: un corte entre las dos dejaba ambos medidores en el catálogo.
+        nodoSubregion.updateChildren(
+            mapOf<String, Any?>(nuevo.medidorNumber to payload, anterior.medidorNumber to null)
+        ).awaitRtdb(PUSH_TIMEOUT_MS)
     }
 
-    private suspend fun resolveSubregionRef(subregion: String): DatabaseReference? {
-        val roots = listOf("Medidores", "medidores")
-        for (root in roots) {
-            val rootRef = medidoresRef.child(root)
-            val snapshot = runCatching { rootRef.get().await() }.getOrNull() ?: continue
-            if (!snapshot.exists()) continue
-            val match = snapshot.children.firstOrNull { child ->
-                child.key?.trim()?.equals(subregion, ignoreCase = true) == true
-            }
-            if (match != null) return match.ref
-        }
-        return null
-    }
+    private suspend fun resolveSubregionRef(subregion: String): DatabaseReference? =
+        (RtdbNodeResolver.subregionMedidores(medidoresRef, listOf(subregion))
+            as? RtdbNodeResolver.Subregion.Encontrada)?.ref
 
     private suspend fun syncSingle(caseId: String) {
         val entity = dao.getByCaseId(caseId) ?: return
         try {
             pushToFirebase(entity)
-            dao.marcarSincronizado(caseId)
+            dao.marcarSincronizado(caseId, entity.lastUpdated)
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Firebase push failed for $caseId", t)
         }
@@ -1182,8 +1143,10 @@ class AveriasRepository(private val db: AppDatabase) {
      * IMPORTANTE: usar updateChildren (NO setValue) para no reventar estadoClor/obsClor/causaClor.
      */
     private suspend fun pushToFirebase(entity: AveriaEntity) {
-        val payload = entity.toFirebaseAppPayload()
-        firebaseRef.child(entity.caseId).updateChildren(payload).await()
+        // La fecha la pone el servidor al recibir el cambio. Con la hora de edición, un caso cerrado
+        // sin señal y subido más tarde quedaba "en el pasado" y los demás teléfonos nunca lo veían.
+        val payload = entity.toFirebaseAppPayload() + ("lastUpdated" to ServerValue.TIMESTAMP)
+        firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS)
     }
 
 
@@ -1238,45 +1201,57 @@ class AveriasRepository(private val db: AppDatabase) {
         "isSynced" to true
     )
 
-    private suspend fun registrarMaterialesUsados(caseId: String, data: AveriaActionData) {
-        val vehiculoId = resolveVehiculoId(data.vehiculo)
-        val now = System.currentTimeMillis()
-        data.materiales.filter { it.cantidad > 0 }.forEach { uso ->
-            val ref = materialesRef.child(uso.codigo)
-            val map = mapOf(
-                "Nombre" to uso.descripcion,
-                "Cantidad" to uso.cantidad
-            )
-            ref.setValue(map).await()
-
-            if (vehiculoId != null) {
-                val movimiento = InventarioMovimientoAveriaEntity(
-                    averiaId = caseId,
-                    vehiculoId = vehiculoId,
-                    materialCodigo = uso.codigo,
-                    cantidad = uso.cantidad.toDouble(),
-                    fechaRegistro = now,
-                    tecnicoUid = data.atendidoPorUid,
-                    tecnicoNombre = data.atendidoPorNombre
+    /**
+     * Descuenta del vehículo solo la diferencia frente a lo ya descontado y la sube a Firebase.
+     *
+     * No escribe en `tecniapp-ice-materiales`: ese es el catálogo nacional, y guardar ahí la
+     * cantidad usada borraba la unidad del material y obligaba a todos los teléfonos a volver a
+     * descargarlo. El consumo ya viaja en `materialesDetalleJson` de la avería.
+     */
+    private suspend fun aplicarConsumo(
+        caseId: String,
+        vehiculo: String?,
+        previos: List<MaterialUso>,
+        nuevos: List<MaterialUso>,
+        tecnicoUid: String?,
+        tecnicoNombre: String?
+    ) {
+        val ajustes = calcularAjustes(previos, nuevos)
+        if (ajustes.isEmpty()) return
+        val vehiculoId = resolveVehiculoId(vehiculo) ?: return
+        val esPropio = vehiculoId == vehiculoDeSesion()
+        val repositorio = RoomRepository.actual() ?: return
+        ajustes.forEach { ajuste ->
+            try {
+                val existe = inventarioDao.obtenerItem(vehiculoId, ajuste.codigo) != null
+                // Sin fila local no se conoce la cantidad real: solo se crea al devolver material
+                // al vehículo propio, cuyo inventario se mantiene al día.
+                if (existe || (esPropio && ajuste.delta > 0)) {
+                    repositorio.ajustarInventario(vehiculoId, ajuste.codigo, ajuste.descripcion, ajuste.delta)
+                }
+                inventarioDao.registrarMovimientoAveria(
+                    InventarioMovimientoAveriaEntity(
+                        averiaId = caseId,
+                        vehiculoId = vehiculoId,
+                        materialCodigo = ajuste.codigo,
+                        cantidad = -ajuste.delta,
+                        fechaRegistro = System.currentTimeMillis(),
+                        tecnicoUid = tecnicoUid,
+                        tecnicoNombre = tecnicoNombre
+                    )
                 )
-                inventarioDao.registrarMovimientoAveria(movimiento)
-                ajustarInventarioLocal(vehiculoId, uso)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // El caso ya quedó guardado; un fallo de inventario no debe impedir cerrarlo.
+                Log.e(TAG, "No se pudo ajustar ${ajuste.codigo} para avería=$caseId", e)
             }
         }
     }
 
-    private suspend fun ajustarInventarioLocal(vehiculoId: Int, uso: MaterialUso) {
-        val existente = inventarioDao.obtenerItem(vehiculoId, uso.codigo) ?: return
-        val nuevaCantidad = (existente.cantidadDisponible - uso.cantidad).coerceAtLeast(0.0)
-        if (nuevaCantidad == 0.0) {
-            inventarioDao.eliminarPorId(existente.id)
-        } else {
-            inventarioDao.upsert(
-                existente.copy(
-                    cantidadDisponible = nuevaCantidad
-                )
-            )
-        }
+    private suspend fun vehiculoDeSesion(): Int? {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return null
+        return resolveVehiculoId(db.usuarioDao().getByUid(uid)?.placaVehiculo)
     }
 
     private suspend fun resolveVehiculoId(vehiculo: String?): Int? {
@@ -1293,7 +1268,9 @@ class AveriasRepository(private val db: AppDatabase) {
 
     data class PullResult(
         val newCases: List<AveriaEntity>,
-        val hadLocalData: Boolean
+        val hadLocalData: Boolean,
+        /** Presente si la descarga no se completó; el worker debe reintentar. */
+        val error: Throwable? = null
     )
 
     /**
@@ -1307,8 +1284,9 @@ class AveriasRepository(private val db: AppDatabase) {
      */
     private suspend fun fetchDeltaChildren(
         regionVariants: List<String>,
+        tagsExtra: Set<String>,
         watermark: Long
-    ): List<DataSnapshot> {
+    ): Pair<List<DataSnapshot>, List<Long>> {
         val variantSet = regionVariants.toHashSet()
         // Ventana de solape: re-trae los últimos minutos para tolerar relojes desincronizados
         // y updates fuera de orden sin perder cambios (costo despreciable, idempotente).
@@ -1318,20 +1296,23 @@ class AveriasRepository(private val db: AppDatabase) {
             .startAt(desde.toDouble())
             .get()
             .await()
+        // El delta es nacional: las agencias extra ya vienen aquí, no hace falta otra consulta.
         val delta = snap.children.filter { child ->
-            val childRegion = child.child("region").getValue(String::class.java)
-            childRegion != null && variantSet.contains(childRegion)
+            child.child("region").value?.toString() in variantSet ||
+                child.child("agenciaTag").value?.toString() in tagsExtra
         }
-        Log.i(
-            TAG,
-            "[SCOPED_DELTA] desde=$desde watermark=$watermark recibidos=${snap.childrenCount} regionMatch=${delta.size}"
-        )
-        return delta
+        Log.i(TAG, "[SCOPED_DELTA] desde=$desde recibidos=${snap.childrenCount} relevantes=${delta.size}")
+        return delta to snap.children.mapNotNull { it.child("lastUpdated").value.asLongOrNull() }
     }
 
-    suspend fun pullFromFirebaseOnce(): PullResult = withContext(Dispatchers.IO) {
-        val current = dao.all().associateBy { it.caseId }
-        val hadLocalData = current.isNotEmpty()
+    suspend fun pullFromFirebaseOnce(
+        extraAgencies: List<String> = emptyList()
+    ): PullResult = withContext(Dispatchers.IO) {
+        val hadLocalData = dao.contar() > 0
+        var regionSync: String? = null
+        var marcaAnterior = 0L
+        var marcasRecibidas: List<Long> = emptyList()
+        var tagsYaIncluidos: Set<String> = emptySet()
         try {
             Log.i(TAG, "[SCOPED_FLAG] useScopedAverias=$useScopedAverias")
             val finalChildren = if (!useScopedAverias) {
@@ -1364,9 +1345,16 @@ class AveriasRepository(private val db: AppDatabase) {
                 // los cambios desde la última sync (índice 'lastUpdated') en vez de re-bajar toda
                 // la región cada 15 min. La rama 'else' (seed) mantiene intacta la carga completa
                 // acotada por región para la primera vez (Room vacío).
-                val deltaWatermark = current.values.maxOfOrNull { it.lastUpdated } ?: 0L
-                if (deltaWatermark > 0L) {
-                    fetchDeltaChildren(regionVariants, deltaWatermark)
+                regionSync = primary.value
+                val deltaWatermark = if (!hadLocalData) null else {
+                    AveriasSyncState.watermark(primary.value) ?: marcaHeredada(regionVariants)
+                }
+                if (deltaWatermark != null) {
+                    marcaAnterior = deltaWatermark
+                    tagsYaIncluidos = AveriasSyncState.agenciasDescargadas()
+                    val (relevantes, marcas) = fetchDeltaChildren(regionVariants, tagsYaIncluidos, deltaWatermark)
+                    marcasRecibidas = marcas
+                    relevantes
                 } else {
 
                 val allPrimaryChildren = mutableListOf<DataSnapshot>()
@@ -1381,6 +1369,7 @@ class AveriasRepository(private val db: AppDatabase) {
                     }
                 }
                 val primaryChildren = allPrimaryChildren
+                marcasRecibidas = primaryChildren.mapNotNull { it.child("lastUpdated").value.asLongOrNull() }
 
                 Log.i(
                     TAG,
@@ -1390,6 +1379,17 @@ class AveriasRepository(private val db: AppDatabase) {
                 if (shouldRunFallback(primaryChildren.size)) {
                     val fallback = plan.fallback
                     val fallbackReason = if (fallback == null) "region_variants_zero" else "primary_zero"
+                    // A16.2: señal contable y fácil de filtrar para medir cuántas veces al día
+                    // la sync cae al fallback de región completa en vez de resolverse con la
+                    // consulta acotada por agenciaTag propio. Fuente de descarga adicional no
+                    // cuantificada — hay que dimensionarla antes de dar A16 por cerrado.
+                    Log.w(
+                        TAG,
+                        "[SCOPED_FALLBACK_TRIGGERED] role=${plan.role} region=${scope.region} " +
+                                "agenciaTag=${scope.agenciaTag} primary_count=${primaryChildren.size} " +
+                                "region_variants=${regionVariants.size} fallback_buildable=${plan.fallback != null} " +
+                                "reason=$fallbackReason"
+                    )
                     Log.w(
                         TAG,
                         "[SCOPED_FALLBACK] enabled=true reason=$fallbackReason role=${plan.role} " +
@@ -1440,9 +1440,141 @@ class AveriasRepository(private val db: AppDatabase) {
                 } // cierre de la rama 'else' (seed) del sync incremental
             }
 
-            val updated = mutableListOf<AveriaEntity>()
-            val newlyCreated = mutableListOf<AveriaEntity>()
-            finalChildren.forEach { child ->
+            val newlyCreated = mergeChildrenIntoRoom(finalChildren)
+
+            // A16.2 (variante B): además de la región base, refrescar las agencias
+            // EXTRA que el usuario activó en preferencias. La agencia del perfil ya
+            // viene incluida en la consulta por región, así que se excluye del extra.
+            val extraNew = pullExtraAgencies(extraAgencies, tagsYaIncluidos)
+
+            // Solo ahora que Room ya tiene los datos se da por cubierto ese tramo.
+            regionSync?.let { region ->
+                val marca = AveriasSyncState.avanzar(marcaAnterior, marcasRecibidas, System.currentTimeMillis())
+                if (marca > 0L) AveriasSyncState.guardar(region, marca)
+            }
+
+            // Nota: no eliminamos localmente si el caso no viene en Firebase.
+            // La fuente ICE puede tener averías que aún no están replicadas en Firebase
+            // y eliminarlas provoca que desaparezcan (especialmente Pendientes/Asignadas).
+            PullResult(newlyCreated + extraNew, hadLocalData)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.e(TAG, "Firebase pull failed", t)
+            PullResult(emptyList(), hadLocalData, t)
+        }
+    }
+
+    /** Instalaciones que ya tenían la región antes de existir [AveriasSyncState]. */
+    private suspend fun marcaHeredada(regionVariants: List<String>): Long? {
+        if (!AveriasSyncState.sinRegistro()) return null
+        if (dao.contarPorRegion(regionVariants) < MIN_FILAS_REGION_DESCARGADA) return null
+        val ahora = System.currentTimeMillis()
+        return dao.maxLastUpdated(ahora)?.takeIf { AveriasSyncState.deltaUtil(it, ahora) }
+    }
+
+    /**
+     * A16.2: consulta acotada por agenciaTag (una sola agencia) y hace merge a Room.
+     * Reutiliza el mismo merge que la sync por región. Solo descarga las averías de esa
+     * agencia (naturalmente escopeado), no la región completa ni el feed nacional.
+     */
+    private suspend fun fetchAgencyChildren(agenciaTag: String): List<DataSnapshot> {
+        val snap = firebaseRef.orderByChild("agenciaTag").equalTo(agenciaTag).get().await()
+        val children = snap.children.toList()
+        Log.i(TAG, "[SCOPED_AGENCY] tag=$agenciaTag count=${children.size}")
+        return children
+    }
+
+    /**
+     * A16.2: refresca en cada ciclo del worker las agencias EXTRA de preferencias.
+     * Omite la agencia base del perfil (ya la trae la región) y evita repetir tags.
+     */
+    private suspend fun pullExtraAgencies(
+        agencies: List<String>,
+        yaIncluidas: Set<String>
+    ): List<AveriaEntity> {
+        if (agencies.isEmpty()) return emptyList()
+        val baseTag = resolveSyncScope().agenciaTag
+        val result = mutableListOf<AveriaEntity>()
+        val seenTags = mutableSetOf<String>()
+        for (name in agencies) {
+            val tag = normTag(name)
+            if (tag.isBlank()) continue
+            if (!baseTag.isNullOrBlank() && tag == baseTag) continue
+            if (!seenTags.add(tag)) continue
+            // Ya descargada: sus cambios llegaron en el delta. Bajarla entera cada 15 min era el
+            // mayor gasto por teléfono de quienes siguen varias agencias.
+            if (tag in yaIncluidas) continue
+            runCatching {
+                result += mergeChildrenIntoRoom(fetchAgencyChildren(tag))
+                AveriasSyncState.marcarAgencia(tag, descargada = true)
+            }.onFailure { Log.e(TAG, "[SCOPED_AGENCY] pull extra falló tag=$tag", it) }
+        }
+        return result
+    }
+
+    /**
+     * A16.2: sync inmediata de UNA agencia recién agregada a preferencias (sin esperar el
+     * ciclo de 15 min de AveriasSyncWorker). Omite la agencia base del perfil para no
+     * duplicar la descarga que ya hace la sync por región.
+     */
+    suspend fun syncAgencyDelta(agencyName: String): PullResult = withContext(Dispatchers.IO) {
+        val tag = normTag(agencyName)
+        if (tag.isBlank()) return@withContext PullResult(emptyList(), false)
+        val baseTag = resolveSyncScope().agenciaTag
+        if (!baseTag.isNullOrBlank() && tag == baseTag) {
+            Log.i(TAG, "[SCOPED_AGENCY_ADD] skip=base_agency tag=$tag")
+            return@withContext PullResult(emptyList(), false)
+        }
+        val hadLocalData = dao.contar() > 0
+        try {
+            Log.i(TAG, "[SCOPED_AGENCY_ADD] start tag=$tag agency='$agencyName'")
+            val newlyCreated = mergeChildrenIntoRoom(fetchAgencyChildren(tag))
+            AveriasSyncState.marcarAgencia(tag, descargada = true)
+            Log.i(TAG, "[SCOPED_AGENCY_ADD] done tag=$tag nuevos=${newlyCreated.size}")
+            PullResult(newlyCreated, hadLocalData)
+        } catch (t: Throwable) {
+            Log.e(TAG, "[SCOPED_AGENCY_ADD] failed tag=$tag", t)
+            PullResult(emptyList(), hadLocalData)
+        }
+    }
+
+    /**
+     * A16.2: al desactivar una agencia EXTRA de preferencias, purga de Room sus averías
+     * (ya sincronizadas). Nunca purga la agencia base del perfil. Devuelve cuántas borró.
+     */
+    suspend fun purgeAgency(agencyName: String): Int = withContext(Dispatchers.IO) {
+        val tag = normTag(agencyName)
+        if (tag.isBlank()) return@withContext 0
+        val baseTag = resolveSyncScope().agenciaTag
+        if (!baseTag.isNullOrBlank() && tag == baseTag) {
+            Log.w(TAG, "[SCOPED_AGENCY_REMOVE] skip_purge=base_agency tag=$tag")
+            return@withContext 0
+        }
+        val deleted = dao.deleteByAgencia(tag)
+        AveriasSyncState.marcarAgencia(tag, descargada = false)
+        Log.i(TAG, "[SCOPED_AGENCY_REMOVE] tag=$tag borradas=$deleted")
+        deleted
+    }
+
+    /**
+     * Merge de una lista de snapshots de averías a Room, reutilizado por la sync por
+     * región (pullFromFirebaseOnce) y por la sync por agencia (A16.2). Devuelve las
+     * averías nuevas creadas (para notificación).
+     */
+    private suspend fun mergeChildrenIntoRoom(children: List<DataSnapshot>): List<AveriaEntity> {
+        // Por bloques y en transacción: sin ella, lo que el técnico guardara entre la lectura y la
+        // escritura se perdía. No se carga la tabla completa en memoria.
+        return children.chunked(300).flatMap { bloque -> db.withTransaction { mergeBloque(bloque) } }
+    }
+
+    private suspend fun mergeBloque(children: List<DataSnapshot>): List<AveriaEntity> {
+        val current = dao.getByCaseIds(
+            children.flatMap { listOfNotNull(it.key, it.child("caseId").value?.toString()) }.distinct()
+        ).associateBy { it.caseId }
+        val updated = mutableListOf<AveriaEntity>()
+        val newlyCreated = mutableListOf<AveriaEntity>()
+        children.forEach { child ->
                 val remote0 = child.getAveriaEntitySafe() ?: return@forEach
                 val normalizedEstado = normalizeEstadoLabel(remote0.estado)
                 val remoteBase = remote0.copy(estado = normalizedEstado, isSynced = true)
@@ -1545,17 +1677,11 @@ class AveriasRepository(private val db: AppDatabase) {
                     }
 
                 }
-            }
-            if (updated.isNotEmpty()) dao.upsertAll(updated)
-
-            // Nota: no eliminamos localmente si el caso no viene en Firebase.
-            // La fuente ICE puede tener averías que aún no están replicadas en Firebase
-            // y eliminarlas provoca que desaparezcan (especialmente Pendientes/Asignadas).
-            PullResult(newlyCreated, hadLocalData)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Firebase pull failed", t)
-            PullResult(emptyList(), hadLocalData)
         }
+        // Reescribir filas idénticas despertaba a todas las pantallas que observan averías.
+        val cambios = updated.filter { it != current[it.caseId] }
+        if (cambios.isNotEmpty()) dao.upsertAll(cambios)
+        return newlyCreated
     }
 
     private companion object {
@@ -1563,6 +1689,11 @@ class AveriasRepository(private val db: AppDatabase) {
         private const val FALLBACK_GLOBAL_LIMIT = 300
         private const val DELTA_OVERLAP_MS = 5 * 60_000L  // 5 min de solape para robustez (log.md §D1)
         private const val SYNC_SCOPE_CACHE_MS = 60_000L
+        private const val PUSH_TIMEOUT_MS = 8_000L
+        private const val MIN_FILAS_REGION_DESCARGADA = 20
+
+        /** Compartido entre instancias: un doble toque no debe descontar materiales dos veces. */
+        private val guardadoMutex = Mutex()
         private val DIACRITICS_REGEX = "\\p{InCombiningDiacriticalMarks}+".toRegex()
         private val NON_ALNUM_SPACE_REGEX = "[^a-z0-9 ]".toRegex()
         private val MULTI_SPACE_REGEX = "\\s+".toRegex()

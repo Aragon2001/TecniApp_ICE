@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
@@ -99,7 +101,10 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
     private val galeriaLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri ?: return@registerForActivityResult
-        addEvidencia(uri, "galeria")
+        val contexto = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            addEvidencia(EvidenciaStore.copiar(contexto, uri, "evidencia_${item.id}"), "galeria")
+        }
     }
 
     private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -246,10 +251,17 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         isCancelable = false
+        // Android puede cerrar la app mientras la cámara está abierta; sin esto la foto se perdía.
+        pendingCameraUri = savedInstanceState?.getString(STATE_CAMERA_URI)?.let(Uri::parse)
         if (!::item.isInitialized) {
             item = extractItem()
         }
         // TODO(Codex): Inhabilitar cancelación por gestos o back del BottomSheet de detalle
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_CAMERA_URI, pendingCameraUri?.toString())
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -387,7 +399,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         renderTecnicos()
 
         // Vehículos asociados a la agencia del usuario
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 vm.vehiculosDisponibles.collectLatest { lista ->
                     val opcionesBase = lista.mapNotNull { v ->
@@ -425,7 +437,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         setupMaterialesInventario()
 
 // Técnicos con búsqueda libre y selección precisa
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             vm.tecnicosDisponibles.collectLatest { lista ->
                 tecnicosCatalogo = lista
                 val adapterTec = tecnicosAdapter ?: TecnicoAdapter(lista).also {
@@ -469,7 +481,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
         fun actualizarInventario(placa: String?) {
             inventarioJob?.cancel()
-            inventarioJob = viewLifecycleOwner.lifecycleScope.launch {
+            inventarioJob = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 vm.observarInventarioPorPlaca(placa).collectLatest { lista: List<InventarioConVehiculo> ->
                     val items = lista.map { it.item }
                         .filter { it.cantidadDisponible > 0 }
@@ -525,7 +537,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
     private fun startKilometrajeObserver(placa: String?) {
         kilometrajeJob?.cancel()
-        kilometrajeJob = viewLifecycleOwner.lifecycleScope.launch {
+        kilometrajeJob = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             vm.observarUltimoKilometrajePorPlaca(placa).collectLatest { ultimo: Double? ->
                 ultimoKmRegistrado = ultimo
                 if (ultimo != null && b.etKmInicio.text.isNullOrBlank()) {
@@ -766,7 +778,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             val numero = it.toString().trim()
             if (numero.isBlank() || numero == lastMedidorLookup) return@doAfterTextChanged
             medidorLookupJob?.cancel()
-            medidorLookupJob = viewLifecycleOwner.lifecycleScope.launch {
+            medidorLookupJob = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 delay(600)
                 val current = b.etMedidor.text?.toString()?.trim().orEmpty()
                 if (current.isBlank() || current != numero) return@launch
@@ -778,7 +790,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             vm.medidorEstado.collectLatest { state ->
                 when (state) {
                     MedidorLookupState.Idle -> {
@@ -1155,7 +1167,7 @@ private fun configureButtonsForRules(
     if (clorResuelta) {
         b.btnExportar.isVisible = false
         b.btnExportar.setOnClickListener {
-            viewLifecycleOwner.lifecycleScope.launch { PdfGenerator.exportAveria(requireContext(), item) }
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { PdfGenerator.exportAveria(requireContext(), item) }
         }
         return
     }
@@ -1253,7 +1265,7 @@ private fun configureButtonsForRules(
             b.btnExportar.isVisible = pertenece
             b.btnExportar.isEnabled = pertenece
             b.btnExportar.setOnClickListener {
-                viewLifecycleOwner.lifecycleScope.launch { PdfGenerator.exportAveria(requireContext(), item) }
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { PdfGenerator.exportAveria(requireContext(), item) }
             }
 
             // Revertir a pendiente: solo supervisor/admin
@@ -1330,7 +1342,7 @@ private fun configureButtonsForRules(
             .setMessage(
                 getString(
                     R.string.averia_material_existencia_mensaje,
-                    formatKilometraje(existencia), solicitado))
+                    formatKilometraje(existencia), solicitado.toString()))
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
@@ -1358,7 +1370,7 @@ private fun configureButtonsForRules(
     }
 
     private fun sincronizarMedidorDesdeMaterial(metadata: MedidorInstalacion) {
-        val numeroNuevo = metadata.numero!!.trim()
+        val numeroNuevo = metadata.numero?.trim().orEmpty()
         if (numeroNuevo.isBlank()) {
             b.tilMedidor.error = getString(R.string.averia_medidor_error_requerido)
             scrollToDetalleMedidor()
@@ -1374,6 +1386,7 @@ private fun configureButtonsForRules(
 
     private fun scrollToDetalleMedidor() {
         b.root.post {
+            val b = _b ?: return@post
             b.root.smoothScrollTo(0, b.tilMedidor.top)
             b.etMedidor.requestFocus()
         }
@@ -1633,7 +1646,7 @@ private fun configureButtonsForRules(
             binding.btnGuardar.isEnabled = false
 
             // Async check: new meter must not already exist in Room catalog
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 val yaExiste = runCatching { vm.medidorExisteEnRoom(numeroNuevo) }.getOrDefault(false)
 
                 if (!isAdded || _b == null || !dialog.isShowing) {
@@ -2010,9 +2023,7 @@ private fun configureButtonsForRules(
     }
 
     private fun abrirCamara() {
-        val archivo = File(requireContext().cacheDir.resolve("camera").apply { mkdirs() }, "evidencia_${item.id}_${UUID.randomUUID()}.jpg")
-        val authority = "${requireContext().packageName}.fileprovider"
-        val uri = FileProvider.getUriForFile(requireContext(), authority, archivo)
+        val uri = EvidenciaStore.nueva(requireContext(), "evidencia_${item.id}")
         pendingCameraUri = uri
         runCatching { cameraLauncher.launch(uri) }
             .onFailure {
@@ -2156,6 +2167,8 @@ private fun configureButtonsForRules(
 
     companion object {
         private const val ARG_AVERIA = "arg_averia"
+
+        private const val STATE_CAMERA_URI = "camera_uri"
 
         fun newInstance(item: AveriaUI): AveriaDetalleBottomSheet {
             val bs = AveriaDetalleBottomSheet()

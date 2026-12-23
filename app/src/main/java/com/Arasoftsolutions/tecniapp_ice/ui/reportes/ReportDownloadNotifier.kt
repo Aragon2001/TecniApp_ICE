@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -72,7 +73,11 @@ object ReportDownloadNotifier {
                 locationPending
             )
             .build()
-        manager.notify(fileName.hashCode(), notification)
+        // Sin permiso de notificaciones el reporte ya quedó guardado; solo se omite el aviso.
+        if (manager.areNotificationsEnabled()) {
+            @SuppressLint("MissingPermission")
+            manager.notify(fileName.hashCode(), notification)
+        }
     }
 
     fun buildLocationUriForFile(context: Context, file: File): Uri? {

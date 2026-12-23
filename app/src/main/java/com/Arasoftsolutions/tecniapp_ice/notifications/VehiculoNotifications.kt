@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.notifications
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.R
 
+@SuppressLint("MissingPermission") // hasNotificationPermission() se comprueba antes de cada notify()
 object VehiculoNotifications {
     private const val CHANNEL_ID = "vehiculo_reminders"
     private const val CHANNEL_NAME = "Recordatorios de vehículo"

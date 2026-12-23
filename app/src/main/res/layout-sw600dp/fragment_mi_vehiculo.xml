@@ -68,7 +68,7 @@
                                     android:layout_height="28dp"
                                     android:layout_marginBottom="6dp"
                                     android:textColor="@color/status_in_progress"
-                                    android:textSize="10sp"
+                                    android:textSize="11sp"
                                     app:chipBackgroundColor="#1E3D9CFF"
                                     app:chipStrokeColor="#4D3D9CFF"
                                     app:chipStrokeWidth="1dp"

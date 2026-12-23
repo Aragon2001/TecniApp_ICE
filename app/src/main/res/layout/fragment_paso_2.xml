@@ -6,13 +6,23 @@
     android:layout_height="match_parent"
     android:fillViewport="true">
 
+  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login (A15.4). -->
+  <androidx.constraintlayout.widget.ConstraintLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content">
+
     <androidx.constraintlayout.widget.ConstraintLayout
-        android:layout_width="match_parent"
+        android:id="@+id/contentContainer"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:paddingStart="@dimen/padding_screen"
         android:paddingEnd="@dimen/padding_screen"
         android:paddingTop="16dp"
         android:paddingBottom="32dp"
+        app:layout_constraintWidth_max="@dimen/max_content_width"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
         tools:context=".registro.Paso2Fragment">
 
         <!-- Flecha de regreso -->
@@ -157,4 +167,5 @@
             app:layout_constraintTop_toBottomOf="@id/step2Layout" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
+  </androidx.constraintlayout.widget.ConstraintLayout>
 </ScrollView>

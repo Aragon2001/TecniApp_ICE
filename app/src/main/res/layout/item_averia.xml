@@ -62,7 +62,7 @@
                     android:layout_height="26dp"
                     android:layout_marginStart="8dp"
                     android:textAllCaps="true"
-                    android:textSize="9sp"
+                    android:textSize="11sp"
                     android:textStyle="bold"
                     app:checkedIconVisible="false"
                     app:chipMinHeight="26dp"
@@ -111,7 +111,7 @@
                     android:text="Detalles"
                     android:textAllCaps="true"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -125,7 +125,7 @@
                 android:paddingVertical="2dp"
                 android:text="CLOR"
                 android:textColor="@color/on_primary_container"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <!-- Causa CLOR | Obs CLOR -->
@@ -146,7 +146,7 @@
                         android:layout_height="wrap_content"
                         android:text="Causa"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -170,7 +170,7 @@
                         android:layout_height="wrap_content"
                         android:text="Observaciones"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -197,7 +197,7 @@
                 android:paddingVertical="2dp"
                 android:text="Técnico"
                 android:textColor="@color/on_primary_container"
-                android:textSize="10sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <!-- Causa técnico | Obs técnico -->
@@ -217,7 +217,7 @@
                         android:layout_height="wrap_content"
                         android:text="Causa"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -241,7 +241,7 @@
                         android:layout_height="wrap_content"
                         android:text="Observaciones"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -287,7 +287,7 @@
                     android:text="Asignación"
                     android:textAllCaps="true"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -309,7 +309,7 @@
                         android:layout_height="wrap_content"
                         android:text="Técnico"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -333,7 +333,7 @@
                         android:layout_height="wrap_content"
                         android:text="Agencia"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -365,7 +365,7 @@
                         android:layout_height="wrap_content"
                         android:text="NISE"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -389,7 +389,7 @@
                         android:layout_height="wrap_content"
                         android:text="Región"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -420,7 +420,7 @@
                         android:layout_height="wrap_content"
                         android:text="Atendido por"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -444,7 +444,7 @@
                         android:layout_height="wrap_content"
                         android:text="Vehículo"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -488,7 +488,7 @@
                     android:text="Cliente y ubicación"
                     android:textAllCaps="true"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -510,7 +510,7 @@
                         android:layout_height="wrap_content"
                         android:text="Cliente"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -534,7 +534,7 @@
                         android:layout_height="wrap_content"
                         android:text="Medidor"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -560,7 +560,7 @@
                     android:layout_height="wrap_content"
                     android:text="Localización"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -587,7 +587,7 @@
                     android:layout_height="wrap_content"
                     android:text="Dirección GPS"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -614,7 +614,7 @@
                     android:layout_marginBottom="4dp"
                     android:text="Kilometraje"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
@@ -633,7 +633,7 @@
                             android:layout_height="wrap_content"
                             android:text="Inicial"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -657,7 +657,7 @@
                             android:layout_height="wrap_content"
                             android:text="Llegada"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -681,7 +681,7 @@
                             android:layout_height="wrap_content"
                             android:text="Final"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -728,7 +728,7 @@
                         android:layout_marginEnd="4dp"
                         android:text="Evento"
                         android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -758,7 +758,7 @@
                             android:layout_height="wrap_content"
                             android:text="Inicio"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -782,7 +782,7 @@
                             android:layout_height="wrap_content"
                             android:text="Llegada"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -806,7 +806,7 @@
                             android:layout_height="wrap_content"
                             android:text="Fin"
                             android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="10sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView

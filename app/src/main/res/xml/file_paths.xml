@@ -2,6 +2,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-files-path name="reportes" path="TecniApp/Reportes/" />
     <external-files-path name="updates" path="updates/" />
+    <files-path name="evidencias" path="evidencias/" />
     <cache-path name="camera_cache" path="camera/" />
     <cache-path name="reportes_cache" path="reportes/" />
     <cache-path name="share_cache" path="share/" />

@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    THEME PRINCIPAL — TecniApp ICE (Material 3 DayNight)
+
+    Este archivo sirve para modo claro Y oscuro. No existe un
+    values-night/themes.xml: sería una copia idéntica, porque cada color de
+    aquí es un @color/… que DayNight resuelve solo contra values-night/colors.xml.
+    Ese archivo duplicado existía y se eliminó en A14 — era una fuente de
+    desincronización (tenía estilos que el theme claro ya no declaraba).
+-->
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- =========================================================
-         THEME PRINCIPAL (Material 3 DayNight)
-         - Toma colores desde @color/primary, surface, etc.
-         - Para que DayNight funcione, define esos mismos nombres en values-night/colors.xml
-         ========================================================= -->
     <style name="Theme.TecniAppICE" parent="Theme.Material3.DayNight.NoActionBar">
 
         <!-- ===== Colors (Material 3) ===== -->
@@ -26,6 +30,8 @@
 
         <item name="colorError">@color/error</item>
         <item name="colorOnError">@color/on_error</item>
+        <item name="colorErrorContainer">@color/error_container</item>
+        <item name="colorOnErrorContainer">@color/on_error_container</item>
 
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
@@ -42,6 +48,8 @@
 
         <!-- ===== System bars (Edge-to-edge) ===== -->
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <!-- Iconos oscuros sobre fondo claro; con el valor por defecto eran invisibles. -->
+        <item name="android:windowLightStatusBar">@bool/barra_clara</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
 
         <!-- ===== Shape system ===== -->
@@ -49,22 +57,43 @@
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Tecni.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Tecni.Large</item>
 
+        <!-- ===== Tipografía =====
+             Se usa la tipografía por defecto del sistema (Roboto/Sans del
+             dispositivo). No se declara fontFamily aquí ni en los
+             TextAppearance.Tecni.* de type.xml, así toda la app hereda la
+             fuente nativa de Material 3. -->
+
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.Tecni.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.Tecni.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.Tecni.DisplaySmall</item>
+
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Tecni.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Tecni.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.Tecni.HeadlineSmall</item>
+
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.Tecni.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.Tecni.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.Tecni.TitleSmall</item>
+
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.Tecni.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.Tecni.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.Tecni.BodySmall</item>
+
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.Tecni.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.Tecni.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.Tecni.LabelSmall</item>
+
         <!-- ===== Default component styles ===== -->
         <item name="materialCardViewStyle">@style/Tecni.Card</item>
         <item name="materialButtonStyle">@style/Tecni.Button</item>
         <item name="chipStyle">@style/Tecni.Chip</item>
         <item name="toolbarStyle">@style/Tecni.Toolbar</item>
 
-        <!-- BottomSheet overlay (tu app lo usa) -->
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Tecni.BottomSheetDialog</item>
-
-        <!-- Tipografía rápida (si luego querés, lo hacemos más completo) -->
-        <item name="textAppearanceTitleLarge">@style/TextAppearance.Tecni.TitleLarge</item>
-        <item name="textAppearanceBodyMedium">@style/TextAppearance.Tecni.BodyMedium</item>
     </style>
 
     <!-- =========================================================
-         SHAPES (redondeos estilo “TecniApp”)
+         SHAPES (redondeos estilo "TecniApp")
          ========================================================= -->
     <style name="ShapeAppearance.Tecni.Small" parent="ShapeAppearance.Material3.Corner.Small">
         <item name="cornerSize">8dp</item>
@@ -78,74 +107,51 @@
         <item name="cornerSize">28dp</item>
     </style>
 
-    <!-- =========================================================
-         TEXT APPEARANCE
-         ========================================================= -->
-    <style name="TextAppearance.Tecni.TitleLarge" parent="TextAppearance.Material3.TitleLarge" />
-    <style name="TextAppearance.Tecni.BodyMedium" parent="TextAppearance.Material3.BodyMedium" />
+    <!-- Avatar circular -->
+    <style name="ShapeAppearanceOverlay.Tecni.Corner.Full" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
 
     <!-- =========================================================
-         COMPONENT STYLES BASE
+         COMPONENT STYLES BASE (defaults del theme)
          ========================================================= -->
     <style name="Tecni.Card" parent="Widget.Material3.CardView.Elevated">
         <item name="cardElevation">2dp</item>
         <item name="cardCornerRadius">16dp</item>
-        <!-- Si querés stroke suave tipo glass, lo activamos aquí -->
-        <!-- <item name="strokeWidth">1dp</item> -->
-        <!-- <item name="strokeColor">?attr/colorOutlineVariant</item> -->
     </style>
 
+    <!-- Default de cualquier MaterialButton sin estilo explícito.
+         Tonal a propósito: es el default menos intrusivo. Para una acción
+         real usa una de las cuatro variantes de styles_overlays.xml §3. -->
     <style name="Tecni.Button" parent="Widget.Material3.Button.TonalButton">
-        <item name="android:minHeight">44dp</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Tecni.Medium</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelLarge</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
     </style>
 
     <style name="Tecni.Chip" parent="Widget.Material3.Chip.Filter">
         <item name="chipMinHeight">36dp</item>
-        <item name="chipCornerRadius">8dp</item>
-    </style>
-
-    <style name="Tecni.StatusChip" parent="Widget.Material3.Chip.Assist">
-        <item name="chipMinHeight">36dp</item>
-        <item name="chipCornerRadius">8dp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="chipCornerRadius">16dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelMedium</item>
     </style>
 
     <style name="Tecni.Toolbar" parent="Widget.Material3.Toolbar">
         <item name="android:elevation">0dp</item>
         <item name="titleTextColor">?attr/colorOnSurface</item>
         <item name="subtitleTextColor">?attr/colorOnSurfaceVariant</item>
+        <item name="titleTextAppearance">@style/TextAppearance.Tecni.TitleLarge</item>
     </style>
 
     <!-- =========================================================
-         SPECIAL CARDS (dashboard / dialogs / kpi)
+         SPECIAL CARDS
          ========================================================= -->
-    <style name="Tecni.DashboardCard" parent="Widget.Material3.CardView.Elevated">
-        <item name="cardElevation">3dp</item>
-        <item name="cardCornerRadius">28dp</item>
-        <item name="strokeWidth">0dp</item>
-    </style>
-
     <style name="Tecni.DialogCard" parent="Widget.Material3.CardView.Elevated">
         <item name="cardElevation">3dp</item>
         <item name="cardCornerRadius">16dp</item>
         <item name="strokeWidth">0dp</item>
-    </style>
-
-    <style name="Tecni.KpiCard" parent="Widget.Material3.CardView.Elevated">
-        <item name="cardElevation">2dp</item>
-        <item name="cardCornerRadius">16dp</item>
-        <item name="strokeWidth">0dp</item>
-    </style>
-
-    <!-- =========================================================
-         BOTTOM SHEET THEME OVERLAY (CORREGIDO: ahora sí existe)
-         ========================================================= -->
-
-    <!-- Shape overlay para corners completamente redondeados (avatar circular) -->
-    <style name="ShapeAppearanceOverlay.Tecni.Corner.Full" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">50%</item>
     </style>
 
 </resources>

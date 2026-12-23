@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -80,6 +81,8 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     }
 
     override fun onMapReady(map: GoogleMap) {
+        // El mapa puede quedar listo después de salir de la pantalla.
+        if (_b == null || !isAdded) return
         googleMap = map
 
         googleMap.uiSettings.apply {
@@ -134,7 +137,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
     private fun observeAverias() {
         val cutoff = System.currentTimeMillis() - twoDaysMillis
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             // Obtener agencias preferidas del usuario
             val preferredRaw = AveriaNotificationPreferences.getSelectedAgencies(requireContext())
             val preferredNorm = preferredRaw.map { normalizeAveriaText(it) }.toSet()
@@ -150,7 +153,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
             } else null
 
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                repo.observe(emptyList(), "", "", "").collectLatest { averias ->
+                repo.observeParaInicio(cutoff).collectLatest { averias ->
                     val filtered = averias.filter { av ->
                         // Respetar estadoClor RESUELTA aunque el campo estado legacy diga otra cosa
                         val est = if (av.estadoClor?.equals("RESUELTA", ignoreCase = true) == true)

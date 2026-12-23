@@ -40,7 +40,6 @@
             android:textColor="@color/white"
             android:textSize="42sp"
             android:textStyle="bold"
-            android:fontFamily="@font/montserratv"
             android:letterSpacing="0.02" />
 
         <TextView
@@ -51,7 +50,6 @@
             android:text="Gestión de campo inteligente"
             android:textColor="#CCFFFFFF"
             android:textSize="14sp"
-            android:fontFamily="@font/montserratv"
             android:letterSpacing="0.04" />
 
     </LinearLayout>
@@ -83,8 +81,7 @@
             android:layout_marginTop="10dp"
             android:text="Arasoft Solutions"
             android:textColor="#80FFFFFF"
-            android:textSize="12sp"
-            android:fontFamily="@font/montserratv" />
+            android:textSize="12sp" />
 
     </LinearLayout>
 

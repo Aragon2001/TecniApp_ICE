@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ObjectAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -154,7 +155,7 @@ class MedidorFragment : Fragment() {
     // ─────────────────────────────────────────────────────────────
 
     private fun observarEstado() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { estado ->
                     binding.btnConsultar.isEnabled = !estado.isLoading && !estado.isRegistering
@@ -258,7 +259,7 @@ class MedidorFragment : Fragment() {
                             medidor.localizacion?.toString() ?: placeholder
                         )
 
-                        viewLifecycleOwner.lifecycleScope.launch {
+                        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                             val descripcionPueblo = viewModel.obtenerDescripcionPueblo(medidor.pueblo)
                             val pueblo = descripcionPueblo ?: medidor.pueblo.orEmpty()
                             binding.chipPueblo.text = getString(

@@ -62,7 +62,7 @@
                     style="@style/Widget.Material3.Chip.Assist"
                     android:layout_width="wrap_content"
                     android:layout_height="28dp"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     app:chipMinHeight="28dp"
                     tools:text="Luminaria" />
 
@@ -129,7 +129,7 @@
                         android:gravity="center"
                         android:text="@string/descargo_unidades"
                         android:textColor="#CCffffff"
-                        android:textSize="9sp" />
+                        android:textSize="11sp" />
 
                 </LinearLayout>
 
@@ -200,7 +200,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:background="#08000000"
+                android:background="?attr/colorSurfaceVariant"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp"
                 android:textColor="@color/dark_gray"

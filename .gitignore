@@ -44,3 +44,7 @@ firebase json/
 
 # Vite
 Tecniapp web/.vite/
+
+# Compilador de Kotlin y estado local del IDE
+.kotlin/
+.idea/deploymentTargetSelector.xml

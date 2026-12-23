@@ -1,23 +1,51 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.EditText
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioItemEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
+import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetProgramacionDetalleBinding
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialAdapter
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSeleccionado
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
     private var _binding: BottomsheetProgramacionDetalleBinding? = null
     private val binding get() = requireNotNull(_binding)
+
+    // Estado de atención del técnico
+    private var vehiculoLocal: VehiculoEntity? = null
+    private var inventario: List<InventarioItemEntity> = emptyList()
+    private var unidadesPorCodigo: Map<String, String> = emptyMap()
+    private val materialesSeleccionados = linkedMapOf<String, LuminariaMaterialSeleccionado>()
+    private lateinit var materialesAdapter: LuminariaMaterialAdapter
+    private var miembrosCuadrilla: List<MiembroCuadrilla> = emptyList()
+    private val tecnicosSeleccionados = linkedMapOf<String, TecnicoParticipante>()
+    private val evidencias = mutableListOf<EvidenciaProgramacion>()
+
+    private val evidenciasPicker = ProgramacionEvidenciasPicker(this) { evidencia ->
+        if (evidencias.none { it.uri == evidencia.uri }) {
+            evidencias.add(evidencia)
+            renderEvidencias()
+        }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = BottomsheetProgramacionDetalleBinding.inflate(inflater, container, false)
@@ -29,7 +57,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         val programacionId = arguments?.getString(ARG_ID).orEmpty()
         if (programacionId.isBlank()) return
 
-        CoroutineScope(Dispatchers.Main).launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val db = AppDatabase.getInstance(requireContext())
             val repo = ProgramacionRepository(db)
             val item = db.programacionDao().getById(programacionId) ?: return@launch
@@ -42,6 +70,16 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
 
             renderHeader(item)
             configurarBotones(item, isSupervisor, isTecnicoPrincipal, tieneVehiculo, repo)
+
+            val puedeAtender = !isSupervisor && item.estado in listOf(
+                ProgramacionRepository.ESTADO_PENDIENTE,
+                ProgramacionRepository.ESTADO_EN_ATENCION,
+                ProgramacionRepository.ESTADO_REABIERTA
+            )
+            if (puedeAtender) {
+                cargarInventarioCamion(db, item)
+                cargarCuadrilla(item)
+            }
         }
     }
 
@@ -54,6 +92,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         else item.localizacion
         binding.tvDetalle.text = buildString {
             append("Localización: $locDisplay")
+            if (item.cuenta.isNotBlank()) append("\nCuenta: ${item.cuenta}")
             if (!item.descripcion.isNullOrBlank()) append("\n${item.descripcion}")
             if (!item.descripcionAtencion.isNullOrBlank()) append("\nAtención: ${item.descripcionAtencion}")
         }
@@ -101,12 +140,30 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
 
         // Mostrar sección de atención solo si el técnico puede interactuar
         val puedeAtender = !isSupervisor && esAtendible
+        binding.layoutDescripcionAtencion.isVisible = puedeAtender
         binding.checkGastoMateriales.isVisible = puedeAtender
         binding.layoutMateriales.isVisible = false
+        binding.layoutEvidenciasAtencion.isVisible = puedeAtender
+        binding.layoutTecnicos.isVisible = puedeAtender
 
         binding.checkGastoMateriales.setOnCheckedChangeListener { _, checked ->
             binding.layoutMateriales.isVisible = checked
         }
+
+        // ─── Sección de atención (materiales / técnicos / evidencias) ────────
+        materialesAdapter = LuminariaMaterialAdapter { material ->
+            materialesSeleccionados.remove(material.codigo)
+            materialesAdapter.submitList(materialesSeleccionados.values.toList())
+        }
+        binding.listMaterialesProgramacion.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = materialesAdapter
+            setHasFixedSize(false)
+            isNestedScrollingEnabled = false
+        }
+
+        binding.btnAgregarEvidenciaAtencion.setOnClickListener { evidenciasPicker.abrirSelector() }
+        binding.btnSeleccionarTecnicos.setOnClickListener { mostrarSelectorTecnicos() }
 
         // ─── Botones supervisor ───────────────────────────────────────────────
         binding.layoutBotonesSupervisor.isVisible = isSupervisor &&
@@ -117,7 +174,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         // ─── Acciones técnico ─────────────────────────────────────────────────
         binding.btnIniciar.setOnClickListener {
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-            CoroutineScope(Dispatchers.Main).launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 val db = AppDatabase.getInstance(requireContext())
                 val user = db.usuarioDao().getByUid(currentUid)
                 val nombre = listOfNotNull(user?.nombre, user?.apellidos).joinToString(" ").ifBlank { currentUid }
@@ -134,27 +191,29 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
                 return@setOnClickListener
             }
             val gastoMateriales = binding.checkGastoMateriales.isChecked
-            val materialesRaw = binding.etMateriales.text?.toString().orEmpty()
-            if (gastoMateriales && materialesRaw.isBlank()) {
-                mostrarError("Debe agregar al menos un material.")
-                return@setOnClickListener
+            val materiales = materialesSeleccionados.values.map { seleccion ->
+                MaterialGastado(
+                    codigo = seleccion.codigo,
+                    nombre = seleccion.descripcion,
+                    cantidad = seleccion.cantidad.toInt(),
+                    unidad = unidadesPorCodigo[seleccion.codigo].orEmpty().ifBlank { "UND" }
+                )
             }
-            val materiales = parsearMateriales(materialesRaw)
             if (gastoMateriales && materiales.isEmpty()) {
-                mostrarError("No se pudieron leer los materiales. Verifique el formato.")
+                mostrarError("Debe agregar al menos un material del inventario.")
                 return@setOnClickListener
             }
 
-            val fotos = binding.etFotosAtencion.text?.toString().orEmpty()
-                .split(',').map { it.trim() }.filter { it.isNotBlank() }
-            val tecnicosRaw = binding.etTecnicosParticipantes.text?.toString().orEmpty()
-            val tecnicos = tecnicosRaw.split(',').map { it.trim() }.filter { it.isNotBlank() }
-                .map { TecnicoParticipante(uid = it, nombre = it) }
+            val fotos = evidencias.map { it.uri }
+            val tecnicos = tecnicosSeleccionados.values.toList()
 
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-            CoroutineScope(Dispatchers.Main).launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 repo.finalizarAtencion(item.programacionId, currentUid, descripcion, fotos, tecnicos, gastoMateriales, materiales)
-                    .onSuccess { dismissAllowingStateLoss() }
+                    .onSuccess {
+                        descontarInventario(if (gastoMateriales) materiales else emptyList())
+                        dismissAllowingStateLoss()
+                    }
                     .onFailure { mostrarError(it.message) }
             }
         }
@@ -162,7 +221,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         binding.btnReabrir.setOnClickListener {
             val motivo = binding.etMotivoReapertura.text?.toString()
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-            CoroutineScope(Dispatchers.Main).launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 repo.reabrirOrden(item.programacionId, currentUid, motivo)
                     .onSuccess { dismissAllowingStateLoss() }
                     .onFailure { mostrarError(it.message) }
@@ -173,7 +232,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         binding.btnCancelar.setOnClickListener {
             val motivo = binding.etMotivoCancelacion.text?.toString()
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-            CoroutineScope(Dispatchers.Main).launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 repo.cancelarOrden(item.programacionId, currentUid, motivo)
                     .onSuccess { dismissAllowingStateLoss() }
                     .onFailure { mostrarError(it.message) }
@@ -183,7 +242,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         binding.btnEliminar.setOnClickListener {
             val motivo = binding.etMotivoEliminacion.text?.toString()
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-            CoroutineScope(Dispatchers.Main).launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 repo.eliminarOrden(item.programacionId, currentUid, motivo)
                     .onSuccess { dismissAllowingStateLoss() }
                     .onFailure { mostrarError(it.message) }
@@ -191,17 +250,169 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun parsearMateriales(raw: String): List<MaterialGastado> {
-        if (raw.isBlank()) return emptyList()
-        return raw.lines()
-            .mapNotNull { linea ->
-                val partes = linea.split(',').map { it.trim() }
-                if (partes.size >= 4) {
-                    val cant = partes[2].toIntOrNull() ?: return@mapNotNull null
-                    MaterialGastado(partes[0], partes[1], cant, partes[3])
-                } else null
+    // ─── Inventario del camión ────────────────────────────────────────────────
+
+    /**
+     * Resuelve el camión de la programación contra Room (mismas llaves alternas que
+     * usa el resto de la app: vehiculoId, placa numérica, placa normalizada) y carga
+     * su inventario para el selector de materiales.
+     */
+    private suspend fun cargarInventarioCamion(db: AppDatabase, item: ProgramacionEntity) {
+        val dao = db.vehiculoDao()
+        val porVehiculoId = dao.buscarPorVehiculoId(item.vehiculoId)
+        val porPlacaLong = item.placa.filter { it.isDigit() }.toLongOrNull()?.let { dao.buscarPorPlaca(it) }
+        val porPlacaNormalizada = if (porVehiculoId == null && porPlacaLong == null) {
+            val objetivo = ProgramacionCuadrilla.normalizarPlaca(item.placa.ifBlank { item.vehiculoId })
+            dao.getAll().firstOrNull { v ->
+                objetivo.isNotBlank() && (
+                    ProgramacionCuadrilla.normalizarPlaca(v.placaRaw) == objetivo ||
+                        ProgramacionCuadrilla.normalizarPlaca(v.vehiculoId) == objetivo
+                    )
             }
+        } else null
+
+        vehiculoLocal = porVehiculoId ?: porPlacaLong ?: porPlacaNormalizada
+        val vehiculo = vehiculoLocal
+        if (vehiculo == null) {
+            binding.tilMaterialProgramacion.helperText = "No se encontró el camión en el inventario local."
+            binding.actvMaterialProgramacion.isEnabled = false
+            return
+        }
+
+        inventario = db.inventarioDao().obtenerPorVehiculo(vehiculo.id)
+        unidadesPorCodigo = inventario.associate { itemInv ->
+            itemInv.codigoMaterial to
+                (db.materialDao().obtenerPorCodigo(itemInv.codigoMaterial)?.unidad.orEmpty())
+        }
+        if (inventario.isEmpty()) {
+            binding.tilMaterialProgramacion.helperText = "El camión no tiene inventario cargado."
+            binding.actvMaterialProgramacion.isEnabled = false
+            return
+        }
+
+        val labels = inventario.map { itemInv ->
+            "${itemInv.codigoMaterial} - ${itemInv.descripcionMaterial} (disp: ${formatCantidad(itemInv.cantidadDisponible)})"
+        }
+        val adapterInventario = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, labels)
+        binding.actvMaterialProgramacion.setAdapter(adapterInventario)
+        binding.actvMaterialProgramacion.setOnItemClickListener { _, _, position, _ ->
+            val seleccion = adapterInventario.getItem(position).orEmpty()
+            val codigo = seleccion.substringBefore(" - ").trim()
+            val itemInv = inventario.firstOrNull { it.codigoMaterial == codigo } ?: return@setOnItemClickListener
+            mostrarDialogoCantidad(itemInv)
+            binding.actvMaterialProgramacion.setText("", false)
+        }
     }
+
+    private fun mostrarDialogoCantidad(itemInv: InventarioItemEntity) {
+        val yaSeleccionada = materialesSeleccionados[itemInv.codigoMaterial]?.cantidad ?: 0.0
+        val disponibleRestante = itemInv.cantidadDisponible - yaSeleccionada
+        if (disponibleRestante <= 0) {
+            mostrarError("No queda disponible de ${itemInv.descripcionMaterial}.")
+            return
+        }
+        val input = EditText(requireContext()).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "Máx: ${formatCantidad(disponibleRestante)}"
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(itemInv.descripcionMaterial)
+            .setMessage("Cantidad a usar (disponible: ${formatCantidad(disponibleRestante)})")
+            .setView(input)
+            .setPositiveButton("Agregar") { _, _ ->
+                val cantidad = input.text?.toString()?.toIntOrNull() ?: 0
+                if (cantidad <= 0) {
+                    mostrarError("Cantidad inválida.")
+                    return@setPositiveButton
+                }
+                if (cantidad > disponibleRestante) {
+                    mostrarError("Solo hay ${formatCantidad(disponibleRestante)} disponible(s).")
+                    return@setPositiveButton
+                }
+                val existente = materialesSeleccionados[itemInv.codigoMaterial]
+                materialesSeleccionados[itemInv.codigoMaterial] = LuminariaMaterialSeleccionado(
+                    codigo = itemInv.codigoMaterial,
+                    descripcion = itemInv.descripcionMaterial,
+                    cantidad = (existente?.cantidad ?: 0.0) + cantidad
+                )
+                materialesAdapter.submitList(materialesSeleccionados.values.toList())
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Descuento real del inventario al finalizar, como hace registrarReparacionLuminaria. */
+    private suspend fun descontarInventario(materiales: List<MaterialGastado>) {
+        val vehiculo = vehiculoLocal ?: return
+        if (materiales.isEmpty()) return
+        val repo = RoomRepository.getInstance(requireContext().applicationContext)
+        materiales.forEach { material ->
+            repo.ajustarInventario(vehiculo.id, material.codigo, material.nombre, -material.cantidad.toDouble())
+        }
+    }
+
+    // ─── Cuadrilla ────────────────────────────────────────────────────────────
+
+    private suspend fun cargarCuadrilla(item: ProgramacionEntity) {
+        val placa = item.cuadrillaAsignada?.takeIf { it.isNotBlank() }
+            ?: item.placa.ifBlank { item.vehiculoId }
+        miembrosCuadrilla = runCatching { ProgramacionCuadrilla.obtenerMiembros(placa) }
+            .getOrElse { emptyList() }
+        if (miembrosCuadrilla.isEmpty()) {
+            binding.btnSeleccionarTecnicos.isEnabled = false
+            binding.btnSeleccionarTecnicos.text = "Cuadrilla no disponible"
+        }
+    }
+
+    private fun mostrarSelectorTecnicos() {
+        if (miembrosCuadrilla.isEmpty()) return
+        val nombres = miembrosCuadrilla.map { it.nombre }.toTypedArray()
+        val marcados = miembrosCuadrilla.map { tecnicosSeleccionados.containsKey(it.uid) }.toBooleanArray()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Técnicos de la cuadrilla")
+            .setMultiChoiceItems(nombres, marcados) { _, which, checked ->
+                val miembro = miembrosCuadrilla[which]
+                if (checked) {
+                    tecnicosSeleccionados[miembro.uid] = TecnicoParticipante(miembro.uid, miembro.nombre)
+                } else {
+                    tecnicosSeleccionados.remove(miembro.uid)
+                }
+            }
+            .setPositiveButton("Aceptar") { _, _ -> renderTecnicos() }
+            .show()
+    }
+
+    private fun renderTecnicos() {
+        binding.chipsTecnicos.removeAllViews()
+        tecnicosSeleccionados.values.forEach { tecnico ->
+            val chip = Chip(requireContext()).apply {
+                text = tecnico.nombre
+                isCloseIconVisible = true
+                setOnCloseIconClickListener {
+                    tecnicosSeleccionados.remove(tecnico.uid)
+                    renderTecnicos()
+                }
+            }
+            binding.chipsTecnicos.addView(chip)
+        }
+    }
+
+    // ─── Evidencias ───────────────────────────────────────────────────────────
+
+    private fun renderEvidencias() {
+        ProgramacionEvidenciasUi.render(
+            fragment = this,
+            container = binding.containerEvidenciasAtencion,
+            evidencias = evidencias,
+            editable = true
+        ) { evidencia ->
+            evidencias.remove(evidencia)
+            renderEvidencias()
+        }
+    }
+
+    private fun formatCantidad(valor: Double): String =
+        if (valor % 1.0 == 0.0) valor.toInt().toString() else valor.toString()
 
     private fun mostrarError(msg: String?) {
         val root = view ?: return

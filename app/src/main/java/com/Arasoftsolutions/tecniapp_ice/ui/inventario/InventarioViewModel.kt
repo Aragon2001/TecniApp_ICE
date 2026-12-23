@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.inventario
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -48,14 +49,14 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
     val uiState: StateFlow<InventarioUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             cargarPreferenciasUsuario()
         }
         cargarDatosIniciales()
     }
 
     private fun cargarDatosIniciales() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val vehiculosFlow = repository.observarVehiculosCatalogo()
             val inventarioFlow = repository.observarInventarioGeneral()
             combine(vehiculosFlow, inventarioFlow) { vehiculos, inventario ->
@@ -116,11 +117,22 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** `isProcessing` se restablece también si la operación falla. */
+    private fun procesando(bloque: suspend () -> Unit) {
+        _uiState.value = _uiState.value.copy(isProcessing = true)
+        viewModelScope.launch(ErrorReporter.handler) {
+            try {
+                bloque()
+            } finally {
+                _uiState.value = _uiState.value.copy(isProcessing = false)
+            }
+        }
+    }
+
     fun ajustarCantidad(item: InventarioConVehiculo, delta: Double) {
         val vehiculoId = item.item.vehiculoId
         if (delta == 0.0) return
-        _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        procesando {
             repository.ajustarInventario(
                 vehiculoId,
                 item.item.codigoMaterial.trim(),
@@ -133,8 +145,7 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun eliminarItem(item: InventarioConVehiculo) {
-        _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        procesando {
             repository.eliminarInventarioItem(item.item.id)
             _uiState.value = _uiState.value.copy(isProcessing = false)
             _mensajes.value = InventarioMensaje.Exito("Material eliminado del inventario")
@@ -148,13 +159,12 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
             _mensajes.value = InventarioMensaje.Error(texto)
             return
         }
-        _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        procesando {
             val pares = leerCsv(uri)
             if (pares.isEmpty()) {
                 _mensajes.value = InventarioMensaje.Error("El archivo está vacío")
                 _uiState.value = _uiState.value.copy(isProcessing = false)
-                return@launch
+                return@procesando
             }
             repository.cargarInventarioDesdeCsv(vehiculoId, pares)
             _uiState.value = _uiState.value.copy(isProcessing = false)
@@ -169,8 +179,7 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
             _mensajes.value = InventarioMensaje.Error(texto)
             return
         }
-        _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        procesando {
             try {
                 val pares = leerPdf(uri)
                 if (pares.isEmpty()) {
@@ -178,7 +187,7 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
                         getApplication<Application>().getString(R.string.inventario_pdf_error_vacio)
                     )
                     _uiState.value = _uiState.value.copy(isProcessing = false)
-                    return@launch
+                    return@procesando
                 }
                 val codigos = pares.map { it.first }.toSet()
                 val codigosExistentes = repository.obtenerCodigosMateriales(codigos)
@@ -208,10 +217,12 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
         val input = resolver.openInputStream(uri) ?: return@withContext emptyList()
         BufferedReader(InputStreamReader(input)).useLines { lines ->
             lines.mapNotNull { row ->
-                val parts = row.split(",")
+                // Excel en español separa con ";" y usa coma decimal.
+                val separador = if (';' in row) ';' else ','
+                val parts = row.removePrefix("\uFEFF").split(separador)
                 if (parts.size < 2) return@mapNotNull null
-                val codigo = parts[0].trim()
-                val cantidad = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+                val codigo = parts[0].trim().trim('"')
+                val cantidad = parts[1].trim().trim('"').replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
                 if (codigo.isEmpty()) return@mapNotNull null
                 codigo to cantidad
             }.toList()

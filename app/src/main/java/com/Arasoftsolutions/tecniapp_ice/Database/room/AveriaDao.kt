@@ -185,8 +185,25 @@ fun observe(
         lastUpdated: Long
     )
 
-    @Query("UPDATE averias SET isSynced = 1 WHERE caseId = :caseId")
-    suspend fun marcarSincronizado(caseId: String)
+    /** [lastUpdated] es la versión subida: si el caso se editó durante la subida, sigue pendiente. */
+    @Query("UPDATE averias SET isSynced = 1 WHERE caseId = :caseId AND lastUpdated = :lastUpdated")
+    suspend fun marcarSincronizado(caseId: String, lastUpdated: Long)
+
+    @Query("SELECT * FROM averias WHERE lower(estado) <> 'resuelta' OR atencionHoraFinalMillis >= :desde")
+    fun observeParaInicio(desde: Long): Flow<List<AveriaEntity>>
+
+    @Query("SELECT COUNT(*) FROM averias")
+    suspend fun contar(): Int
+
+    @Query("SELECT COUNT(*) FROM averias WHERE region IN (:regiones)")
+    suspend fun contarPorRegion(regiones: List<String>): Int
+
+    @Query("SELECT MAX(lastUpdated) FROM averias WHERE lastUpdated <= :hasta")
+    suspend fun maxLastUpdated(hasta: Long): Long?
+
+    /** Hasta 999 ids por llamada (límite de SQLite). */
+    @Query("SELECT * FROM averias WHERE caseId IN (:caseIds)")
+    suspend fun getByCaseIds(caseIds: List<String>): List<AveriaEntity>
 
     @Query("""
         UPDATE averias SET
@@ -203,17 +220,17 @@ fun observe(
     @Query("DELETE FROM averias WHERE caseId IN (:caseIds)")
     suspend fun eliminarPorCaseIds(caseIds: List<String>)
 
+    /**
+     * A16.2: purga las averías de una agencia EXTRA (de preferencias) al desactivarla.
+     * Solo borra las ya sincronizadas (isSynced = 1) para no perder trabajo local
+     * pendiente de subir. Devuelve la cantidad de filas eliminadas.
+     */
+    @Query("DELETE FROM averias WHERE agenciaTag = :agenciaTag AND isSynced = 1")
+    suspend fun deleteByAgencia(agenciaTag: String): Int
+
     @Query("SELECT COUNT(*) FROM averias WHERE lower(estado) NOT IN ('resuelta', 'anulada')")
     fun observeActivasCount(): Flow<Int>
 
-    @Query(
-        """
-        UPDATE averias SET
-          direccion = :direccion,
-          lastUpdated = :lastUpdated,
-          isSynced = 0
-        WHERE caseId = :caseId
-        """
-    )
-    suspend fun actualizarDireccion(caseId: String, direccion: String, lastUpdated: Long)
+    @Query("UPDATE averias SET direccion = :direccion WHERE caseId = :caseId")
+    suspend fun actualizarDireccion(caseId: String, direccion: String)
 }

@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.network
 
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -65,9 +67,11 @@ class NetworkHealthMonitor private constructor(context: Context) {
         }
         scope.launch {
             probe()
+            // Solo con la app a la vista: el sondeo cada 30 s seguía en segundo plano y mantenía
+            // la radio encendida. Los cambios de red llegan igual por el callback.
             while (isActive) {
-                delay(30_000L)
-                probe()
+                delay(60_000L)
+                if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) probe()
             }
         }
     }
@@ -98,8 +102,9 @@ class NetworkHealthMonitor private constructor(context: Context) {
 
         val latencyMs = measureLatency()
         _health.value = when {
-            latencyMs < 0 -> NetworkHealth.CONNECTED_NO_INTERNET
-            latencyMs > 1500 -> NetworkHealth.SLOW
+            // Android ya validó el acceso a internet. Una red corporativa que bloquea 8.8.8.8 no
+            // está "sin internet": tratarla así impedía iniciar sesión.
+            latencyMs < 0 || latencyMs > 1500 -> NetworkHealth.SLOW
             else -> NetworkHealth.STABLE
         }
     }

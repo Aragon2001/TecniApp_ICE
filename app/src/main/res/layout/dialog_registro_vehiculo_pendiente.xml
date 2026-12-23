@@ -88,7 +88,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/registro_pendiente_message"
-                android:textColor="#F5C963"
+                android:textColor="@color/text_warning"
                 android:textSize="12sp"
                 android:lineSpacingMultiplier="1.4" />
         </LinearLayout>

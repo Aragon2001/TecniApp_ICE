@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import kotlinx.coroutines.CancellationException
+import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
@@ -27,10 +29,11 @@ class VehiculoSyncService(
             try {
                 remote.pushLogs(vehiculo.vehiculoId, pending)
                 repository.markLogsSynced(pending.map { it.logId })
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                pending.firstOrNull()?.let {
-                    repository.markLogError(it.logId, e.message ?: "sync_error")
-                }
+                // Siguen pendientes. Marcarlos como error los excluía de los reintentos.
+                Log.w("VehiculoSync", "Bitácora pendiente de subir", e)
             }
         }
 

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -395,7 +396,7 @@ class ReportesFragment : Fragment() {
     }
 
     private fun observeState() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     val isProcessing = state.isGlobalLoading || state.isEmailSending || state.loading
@@ -603,7 +604,7 @@ class ReportesFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewModel.messages.collect { message ->
                 if (!isAdded) return@collect
                 Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
@@ -687,7 +688,7 @@ class ReportesFragment : Fragment() {
     }
 
     private fun autoGuardarExcel(tipo: ReportType, payload: ExportPayload) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
             val subfolder = viewModel.obtenerSubfolder(tipo)
             val nombre = viewModel.generarNombreArchivoProfesional(tipo, "xlsx", fechaDisplay)
@@ -749,7 +750,7 @@ class ReportesFragment : Fragment() {
             Snackbar.make(binding.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
             return
         }
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
             val subfolder = viewModel.obtenerSubfolder(tipo)
             val fileName = viewModel.generarNombreArchivoProfesional(tipo, "pdf", fechaDisplay)
@@ -779,7 +780,7 @@ class ReportesFragment : Fragment() {
     }
 
     private fun exportarPdfEnArchivo(file: File, payload: PdfReportExporter.ExportPayload) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 withContext(Dispatchers.IO) {
                     PdfReportExporter.export(context = requireContext(), payload = payload, outputFile = file)
@@ -819,7 +820,7 @@ class ReportesFragment : Fragment() {
             Snackbar.make(binding.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
             return
         }
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val snack = Snackbar.make(binding.root, R.string.reportes_email_preparando, Snackbar.LENGTH_INDEFINITE)
             snack.show()
             try {
@@ -903,7 +904,7 @@ class ReportesFragment : Fragment() {
 
     private fun mostrarDescargoMaterial() {
         if (childFragmentManager.findFragmentByTag("descargo") != null) return
-        DescargoMaterialBottomSheet.newInstance(viewModel)
+        DescargoMaterialBottomSheet.newInstance()
             .show(childFragmentManager, "descargo")
     }
 
@@ -919,7 +920,7 @@ class ReportesFragment : Fragment() {
             .show()
     }
 
-    private fun confirmarAbrirLuminaria(luminariaId: Int) {
+    private fun confirmarAbrirLuminaria(luminariaId: Long) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.reportes_deeplink_luminaria_titulo)
             .setMessage(R.string.reportes_deeplink_luminaria_msg)

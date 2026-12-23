@@ -33,7 +33,7 @@
                 android:layout_height="36dp"
                 android:layout_gravity="center"
                 android:src="@drawable/ic_menu_policy"
-                android:tint="@color/white"
+                app:tint="@color/white"
                 android:importantForAccessibility="no" />
         </FrameLayout>
 

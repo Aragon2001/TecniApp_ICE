@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -14,12 +15,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentProgramacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
 import com.google.firebase.auth.FirebaseAuth
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class ProgramacionFragment : Fragment() {
@@ -58,12 +61,25 @@ class ProgramacionFragment : Fragment() {
             viewModel.setEstadoFilter(estados.getOrNull(pos)?.takeUnless { it == "TODOS" })
         })
 
+        // Filtro por camión (solo supervisor/admin; el técnico ya viene filtrado a su camión)
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val vehiculos = AppDatabase.getInstance(requireContext()).vehiculoDao().getAll()
+            val labels = listOf("Todos") + vehiculos.map { it.placaRaw.ifBlank { it.placa.toString() } }
+            binding.spinnerCamion.adapter =
+                ArrayAdapter(requireContext(), android.R.layout.simple_spinner_dropdown_item, labels)
+            binding.spinnerCamion.setOnItemSelectedListener(SimpleItemSelectedListener { pos ->
+                viewModel.setVehiculoFilter(if (pos == 0) null else vehiculos.getOrNull(pos - 1)?.vehiculoId)
+            })
+        }
+
         binding.swipeRefresh.setOnRefreshListener { viewModel.sync() }
         binding.fabNueva.setOnClickListener {
             findNavController().navigate(R.id.action_nav_programacion_to_nuevaProgramacionFragment)
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        consumirDeepLink()
+
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val repo = RoomRepository.getInstance(requireContext())
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
@@ -75,11 +91,12 @@ class ProgramacionFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     binding.swipeRefresh.isRefreshing = state.loading
                     binding.fabNueva.isVisible = state.isSupervisor
+                    binding.layoutFiltroCamion.isVisible = state.isSupervisor
                     adapter.submitList(state.items)
                     binding.tvEmpty.isVisible = state.items.isEmpty() && !state.loading
                     if (state.message != null) {
@@ -87,6 +104,33 @@ class ProgramacionFragment : Fragment() {
                         viewModel.clearMessage()
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Abre el detalle de una programación llegada por notificación (ProgramacionDeepLink).
+     * Si aún no está en Room, dispara sync y reintenta unos segundos.
+     */
+    private fun consumirDeepLink() {
+        val pendingId = ProgramacionDeepLink.consume() ?: return
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val dao = AppDatabase.getInstance(requireContext()).programacionDao()
+            var item = dao.getById(pendingId)
+            if (item == null) {
+                viewModel.sync()
+                var intentos = 0
+                while (item == null && intentos < 5) {
+                    delay(1_000)
+                    item = dao.getById(pendingId)
+                    intentos++
+                }
+            }
+            if (item != null && isAdded) {
+                ProgramacionDetalleBottomSheet.newInstance(pendingId)
+                    .show(childFragmentManager, "programacionDetalle")
+            } else if (isAdded) {
+                Snackbar.make(binding.root, "La programación aún no se ha sincronizado.", Snackbar.LENGTH_LONG).show()
             }
         }
     }

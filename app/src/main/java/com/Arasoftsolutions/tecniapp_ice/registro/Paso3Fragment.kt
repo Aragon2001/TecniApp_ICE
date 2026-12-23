@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.LayoutInflater
@@ -189,7 +190,7 @@ class Paso3Fragment : BaseRegistroFragment() {
         }
 
         setLoading(true)
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val exists = usersDb.child("idcards").child(cedKey).get().await().exists()
                 if (!isFragmentAlive()) return@launch
@@ -218,6 +219,11 @@ class Paso3Fragment : BaseRegistroFragment() {
     private fun setLoading(b: Boolean) {
         if (!isFragmentAlive()) return
         btnContinueToStep4.isEnabled = !b
+        if (b) {
+            showLoading(getString(R.string.registro_loading_validando_cedula))
+        } else {
+            hideLoading()
+        }
     }
 
     private fun showFieldError(tv: TextView, msg: String) {
@@ -253,7 +259,7 @@ class Paso3Fragment : BaseRegistroFragment() {
         if (cedula == lastLookupCedula && personalData != null) return
         lastLookupCedula = cedula
         setLoading(true)
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val root = personalDb.get().await()
                 val base = if (root.hasChild("personal")) root.child("personal") else root

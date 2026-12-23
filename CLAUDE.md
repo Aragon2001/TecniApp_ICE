@@ -4,7 +4,14 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-Última sincronización de este documento con el código: 2026-07-09. Room `AppDatabase` en `SCHEMA_VERSION = 31` (este documento corrige la versión v27 que aparecía en la versión anterior de este archivo — ver `AUDITORIA.md` §Hallazgo A1). Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las 5 Cloud Functions).
+**Actualización 2026-12-23 (v1.2.0):** ver `AUDITORIA.md` §0. Reglas nuevas que hay que respetar:
+- Nunca `.await()` directo sobre una escritura de RTDB: sin red no termina. Usar `awaitRtdb()` (`Database/sync/RtdbNodeResolver.kt`).
+- Guardar primero en Room como pendiente y subir después.
+- `lastUpdated` solo cambia con ediciones reales; tocarlo hace que todos los teléfonos vuelvan a descargar.
+- Toda corrutina de UI lleva `ErrorReporter.handler`.
+- Los cambios de `functions/index.js` de esta fecha **no están desplegados**.
+
+Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 31` (este documento corrige la versión v27 que aparecía en la versión anterior de este archivo — ver `AUDITORIA.md` §Hallazgo A1). Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
 ---
 
@@ -36,7 +43,7 @@ Es un proyecto **single-module** (`:app`), Kotlin, `compileSdk 34`, `minSdk 26`,
 | Mapas/ubicación | Google Play Services Maps + Location |
 | Documentos | Apache POI (Excel), PdfBox-Android / `PdfDocument` nativo (PDF) |
 | Networking REST | Retrofit + Moshi (KSP) — para `IceApi` (endpoint externo del ICE, ver `BuildConfig.ICE_BASE_URL`) |
-| Actualizaciones OTA | Chequeo contra `update.json` en GitHub raw (`UPDATE_JSON_URL`), descarga e instalación manual del APK |
+| Actualizaciones OTA | Chequeo contra `update.json` en GitHub raw (`UPDATE_JSON_URL`); **auto-descarga en background + auto-instalación vía `PackageInstaller`** (best-effort, un solo prompt del OS — el cero-toques real solo es posible con Play Store o Device Owner) |
 
 ---
 
@@ -196,17 +203,25 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `notifications/SyncStatusNotifications.kt`, `notifications/VehiculoNotifications.kt` — notificaciones de sistema.
 - `fcm/TecniAppMessagingService.kt` — `FirebaseMessagingService`, recibe push de Cloud Functions.
 - `permissions/PermissionInitializer.kt`, `permissions/PermissionsActivity.kt`.
-- `update/` — `GithubUpdateChecker.kt` (sealed `UpdateCheckResult`), `UpdateInfo.kt`, `UpdateDialog.kt`, `UpdateDownloadManager.kt`, `UpdateWorker.kt` — chequeo/descarga/instalación de APK vía GitHub raw JSON, sin Play Store.
+- `update/` — actualización automática best-effort vía GitHub raw JSON (sin Play Store):
+  - `GithubUpdateChecker.kt` (sealed `UpdateCheckResult`) + `UpdateInfo.kt` — chequeo de versión contra `update.json`.
+  - `UpdateWorker.kt` — worker diario: si hay versión nueva, **descarga el APK en background** (`UpdateDownloader`) y **dispara la instalación** (`UpdateInstaller`) sin abrir la app.
+  - `UpdateDownloader.kt` — descarga silenciosa (OkHttp) a `getExternalFilesDir("updates")` + verificación SHA-256; no re-descarga si el APK ya está y su hash coincide.
+  - `UpdateInstaller.kt` — instalación vía `PackageInstaller` (permite instalar desde background sin `Activity`); el resultado llega a `UpdateInstallReceiver`.
+  - `UpdateInstallReceiver.kt` (registrado en manifest) — en `STATUS_PENDING_USER_ACTION` ofrece el único prompt del OS como notificación de un toque; en `STATUS_SUCCESS` limpia notif + APK.
+  - `UpdateNotifications.kt` — canal `app_updates_v1` + notificaciones "listo para instalar" / "falta permiso de instalar apps desconocidas".
+  - `UpdateDownloadManager.kt` — ruta en primer plano (apertura de app en `ActivityMain` + botón "Buscar actualizaciones" en Settings): usa el mismo motor `UpdateDownloader` + `UpdateInstaller`.
+  - **Límite del OS:** en apps sideload el sistema SIEMPRE exige un toque de confirmación en la instalación (protección no evitable). El cero-toques (estilo apps de Play Store) solo se logra publicando en Play Store o enrolando los equipos como Device Owner/MDM. El antiguo `UpdateDialog.kt` (diálogo de confirmación previo) fue **eliminado** — la descarga ahora es automática.
 
 ---
 
 ## 6. Firebase Cloud Functions (`functions/`)
 
-Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `defineSecret`). Un solo archivo `index.js` (1049 líneas) con 5 funciones exportadas:
+Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **9 funciones exportadas**: las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
 
 | Función | Trigger | Propósito |
 |---|---|---|
-| `syncAveriasYNotificar` | `onSchedule` (cada **2 min**) | Poll a la **API REST externa del ICE** (Aranda, `ICE_URL`): ingesta las averías al nodo `tecniapp-ice-averias` y dispara notificaciones FCM. **Ver `AUDITORIA.md` §A13**: NO es convertible a event-driven (el origen es externo sin webhook; esta función es la que *escribe* las averías, nadie más). El margen de detección es el intervalo del poll; se bajó de 5 a 2 min (código listo, deploy diferido al rebuild). La propagación al teléfono vía FCM sí es casi instantánea una vez disparada. |
+| `syncAveriasYNotificar` | `onSchedule` (cada **2 min**) | Poll a la **API REST externa del ICE** (Aranda, `ICE_URL`): ingesta las averías al nodo `tecniapp-ice-averias` y dispara notificaciones FCM. **Ver `AUDITORIA.md` §A13**: NO es convertible a event-driven (el origen es externo sin webhook; esta función es la que *escribe* las averías, nadie más). El margen de detección es el intervalo del poll (2 min, desplegado). La propagación al teléfono vía FCM sí es casi instantánea una vez disparada. **Fix consumo 2026-07-16 (ver §A17):** el snapshot `averias_last_snapshot` acumulaba TODOS los casos históricos (`next = {...last}`) y se leía completo cada ciclo (~1.67 MB × 720/día ≈ **36 GB/mes**, sobre la cuota de 10 GB). Ahora `next` se reconstruye SOLO con los casos del poll actual (~354) → ~147 KB/ciclo ≈ **1.1 GB/mes**. Era consumo **server-side** (independiente del número de dispositivos). |
 | `sendVerificationCode` | `onCall` | Envío de código de verificación (probablemente para registro/recuperación) vía `nodemailer` |
 | `sendReport` | `onCall` | Envío de reportes generados por correo (adjuntos) |
 | `notifyCambioMedidorSupervisor` | `onCall` | Notifica a supervisor cuando se registra un cambio de medidor |
@@ -225,6 +240,14 @@ Detalles de implementación: `admin.initializeApp()` + 2 apps secundarias (`aver
 La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos `_meta` antes de re-descargar cada catálogo — retrocompatible (si `_meta` no existe, cae a la descarga completa). Los `_meta` ya se sembraron y `/vehiculos` ya tiene `.indexOn: ["subregion","updatedAt"]` en `tecniapp-ice-datosgenerales`.
 
 > ⚠️ **DEPENDENCIA DE INFRAESTRUCTURA (no vive en este repo).** Estas 3 Cloud Functions, los nodos `_meta` sembrados y el `.indexOn` de vehículos **no se re-crean solos**. Si se reconstruyen/renombran/resetean las RTDB o sus reglas, hay que **redeploy de las CF + re-seed de `_meta` + re-aplicar el `.indexOn`**. Checklist exacto en el comentario `"//"` de `firebase.json` y en `log.md` §"Server-side" / §"Estado del plan A12".
+
+**Cloud Function de retención (§A17, desplegada 2026-07-16):**
+
+| Función | Trigger | Propósito |
+|---|---|---|
+| `limpiarAveriasAntiguas` | `onSchedule` (**diario 03:00 CR**) | Elimina de `/averias` (tecniapp-ice-averias) las averías **PENDIENTES y ANULADAS** con `lastUpdated` > `RETENTION_DAYS` (**7 días**) **y que ya NO están en el feed del ICE** (`averias_last_snapshot` = set del último poll). Esa guarda evita borrar una pendiente que el ICE aún devuelve (la CF la recrearía y re-notificaría en 2 min). Las **RESUELTAS se conservan** (historial/reportes), igual que Asignada/En atención (trabajo activo). Borra solo de Firebase; los dispositivos ya sincronizados conservan su copia local (Room no borra por ausencia remota). |
+
+> **Delta regional del dispositivo — DIFERIDO al rebuild de RTDB (decisión 2026-07-16, §A17).** El dispositivo YA baja incrementalmente (delta por `lastUpdated`, `AveriasRepository.fetchDeltaChildren`), pero ese delta trae los cambios **nacionales** y filtra por región en el cliente (RTDB no permite `orderBy region + lastUpdated` a la vez). Para acotarlo por región hace falta una **clave compuesta indexada** `regLU = normTag(canonicalRegion(region)) + "#" + pad(lastUpdated)` con `.indexOn:["regLU"]` en las reglas de averías. Se **difirió a propósito** porque: (1) el índice hay que re-aplicarlo tras el rebuild igual (vive fuera del repo); (2) depende de que el `regionTag` del perfil calce con el de la avería, hoy inconsistente (por eso existe `buildRegionVariants`); (3) obliga a reactivar el bloque `database` de `firebase.json` que está vacío a propósito. Con la retención activa, el nodo vivo queda chico y el delta nacional actual (la CF solo toca `lastUpdated` en cambios reales) es minúsculo, así que el índice compuesto es una optimización, no un bloqueante de escala.
 
 ---
 

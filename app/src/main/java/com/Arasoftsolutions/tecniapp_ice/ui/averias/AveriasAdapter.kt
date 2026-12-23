@@ -178,15 +178,18 @@ class AveriasAdapter(
             chipEstado.isCheckable = false
             chipEstado.isClickable = false
 
-            val chipColor = when (estadoParaColor) {
-                Estado.PENDIENTE -> ContextCompat.getColor(context, R.color.chip_pendiente)
-                Estado.ASIGNADA -> ContextCompat.getColor(context, R.color.chip_asignada)
-                Estado.EN_ATENCION -> ContextCompat.getColor(context, R.color.chip_en_atencion)
-                Estado.RESUELTA -> ContextCompat.getColor(context, R.color.chip_resuelta)
-                Estado.ANULADA -> ContextCompat.getColor(context, R.color.chip_anulada)
+            // El relleno y el texto van en pareja: sobre el amarillo de ASIGNADA
+            // el texto blanco solo alcanza 1.7:1. Ver values/colors.xml.
+            val (fillRes, onFillRes) = when (estadoParaColor) {
+                Estado.PENDIENTE -> R.color.state_danger to R.color.on_state_danger
+                Estado.ASIGNADA -> R.color.state_warning to R.color.on_state_warning
+                Estado.EN_ATENCION -> R.color.state_info to R.color.on_state_info
+                Estado.RESUELTA -> R.color.state_success to R.color.on_state_success
+                Estado.ANULADA -> R.color.state_neutral to R.color.on_state_neutral
             }
+            val chipColor = ContextCompat.getColor(context, fillRes)
             chipEstado.chipBackgroundColor = ColorStateList.valueOf(chipColor)
-            chipEstado.setTextColor(ContextCompat.getColor(context, android.R.color.white))
+            chipEstado.setTextColor(ContextCompat.getColor(context, onFillRes))
             viewEstadoIndicator.setBackgroundColor(chipColor)
 
             btnCompartir.setOnClickListener { shareCard(item) }

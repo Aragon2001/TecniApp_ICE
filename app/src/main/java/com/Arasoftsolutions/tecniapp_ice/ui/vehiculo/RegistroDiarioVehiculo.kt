@@ -20,7 +20,7 @@ data class RegistroDiarioVehiculo(
     val horasLaboradas: Int? = null
 ) {
     val diferencia: Double?
-        get() = valorFinal?.let { it - valorInicial!! }
+        get() = if (valorInicial != null && valorFinal != null) valorFinal - valorInicial else null
 }
 
 fun parseRegistrosDiarios(json: String?): List<RegistroDiarioVehiculo> {
@@ -31,7 +31,7 @@ fun parseRegistrosDiarios(json: String?): List<RegistroDiarioVehiculo> {
             val obj = array.optJSONObject(index) ?: return@mapNotNull null
             RegistroDiarioVehiculo(
                 fecha = obj.optString("fecha"),
-                valorInicial = obj.optDouble("valorInicial"),
+                valorInicial = obj.optDouble("valorInicial").takeIf { !it.isNaN() },
                 valorFinal = obj.optDouble("valorFinal").takeIf { !it.isNaN() },
                 cerrado = obj.optBoolean("cerrado"),
                 registradoEn = obj.optLong("registradoEn"),

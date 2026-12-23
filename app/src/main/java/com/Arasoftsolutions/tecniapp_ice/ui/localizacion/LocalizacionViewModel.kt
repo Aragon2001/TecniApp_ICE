@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.localizacion
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -70,7 +71,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         _calles.value = listOf(callePlaceholder)
         _localizacion.value = null
         _estado.value = Estado.Cargando
-        viewModelScope.launch { cargarContexto() }
+        viewModelScope.launch(ErrorReporter.handler) { cargarContexto() }
     }
 
     private suspend fun cargarContexto() {
@@ -114,7 +115,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     private fun observarPueblos(subregion: String) {
         pueblosJob?.cancel()
         intentoSyncRealizado = false
-        pueblosJob = viewModelScope.launch {
+        pueblosJob = viewModelScope.launch(ErrorReporter.handler) {
             repository.observarPueblos(subregion).collectLatest { lista ->
                 if (lista.isEmpty()) {
                     if (!intentoSyncRealizado) {
@@ -149,7 +150,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _estado.value = Estado.Cargando
             puebloSeleccionadoActual = pueblo
             _localizacion.value = null
@@ -185,7 +186,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cargarLocalizacionParaCalle(calle: Int, codigoPueblo: Int, direccion: String?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _estado.value = Estado.Cargando
             var entidad = withContext(Dispatchers.IO) {
                 repository.buscarLocalizacion(codigoPueblo, calle, direccion)

@@ -2,6 +2,92 @@
 
 **TecniApp** — desarrollado por **Arasoft Solutions** para el **Instituto Costarricense de Electricidad (ICE)**.
 
+## 0. Re-auditoría completa y plan de estabilización — 2026-12-23 (v1.2.0)
+
+Recorrido por pantallas, sincronización, base local, Cloud Functions, manifiesto y publicación. Los hallazgos salen de leer el código; el estado indica si la corrección está en v1.2.0. Las secciones siguientes son el historial anterior.
+
+### 0.1 Cierres inesperados
+
+| Hallazgo | Estado |
+|---|---|
+| 213 corrutinas sin manejador: un fallo de red o de datos cerraba la app | ✅ `diagnostics/ErrorReporter` registra el error y avisa en pantalla |
+| Mapa de averías, selector de coordenadas, Localización, Inicio y Averías usaban la vista después de cerrarse | ✅ |
+| Localización fallaba con poca memoria o al guardar estado si estaba en la pila de navegación | ✅ |
+| "Descargo de material" se cerraba cuando Android recreaba la pantalla | ✅ |
+| Lecturas ETM ausentes (`!!`, `NaN`) | ✅ |
+| Filas o nodos con un tipo de dato inesperado detenían la sincronización de Programación | ✅ se omite el nodo y se registra |
+
+### 0.2 Pérdida o corrupción de datos
+
+| Hallazgo | Estado |
+|---|---|
+| **Programación:** iniciar, finalizar, reabrir o cancelar se escribía en una ruta que nadie lee; el siguiente sync revertía el avance | ✅ ruta correcta, guardado local primero y reintento |
+| **Programación:** crear sin señal informaba error con el envío en cola; al reintentar se duplicaba la orden | ✅ mismo id en cada intento |
+| **ETM:** sin señal, el diálogo esperaba para siempre y bloqueaba Averías | ✅ |
+| **ETM:** cerrar el registro de ayer lo anotaba en hoy; registrar un mantenimiento reabría el día | ✅ |
+| **Perfil:** guardar reemplazaba el nodo completo y borraba el token de notificaciones | ✅ actualiza solo sus campos |
+| **Materiales:** volver a guardar una avería descontaba el material otra vez | ✅ solo la diferencia |
+| **Materiales:** el consumo escribía en el catálogo nacional | ✅ eliminado |
+| **Averías:** un push previo a la primera descarga impedía bajar la región completa | ✅ marca de sincronización propia |
+| **Administración:** el id "máximo + 1" podía sobrescribir localizaciones de otra subregión | ✅ |
+| **Vehículo:** las horas de maquinaria se guardaban como kilómetros; un km local menor podía pisar el remoto | ✅ |
+| **Evidencias:** fotos en caché, que Android puede borrar | ✅ almacenamiento propio |
+| **Evidencias:** solo existen en el teléfono que las tomó; supervisor y cuadrilla no las ven entre sí | ⏳ requiere Storage y reglas |
+
+### 0.3 Consumo de Firebase
+
+| Hallazgo | Estado |
+|---|---|
+| Resolver el nombre de un nodo descargaba el nodo entero (medidores: catálogo nacional) | ✅ consulta `shallow` con caché de 7 días |
+| Cada dirección calculada en un teléfono se subía con fecha nueva: todos volvían a bajar la avería | ✅ solo local |
+| Cada consumo de material invalidaba el catálogo en todos los teléfonos | ✅ |
+| Cada kilometraje hacía descargar la flota completa | ✅ solo vehículos modificados |
+| Averías observaba y convertía toda la tabla en el hilo principal | ✅ segundo plano; Inicio y mapa usan consultas acotadas |
+| Sondeo de red continuo también en segundo plano | ✅ cada 60 s y solo en primer plano |
+| `syncAveriasYNotificar` leía y reescribía el snapshot 720 veces al día aunque no hubiera cambios | 🟡 corregido en código, **sin desplegar** |
+| Una avería pendiente sin destinatarios hacía descargar todos los perfiles cada 2 min | 🟡 igual |
+| Una respuesta vacía del ICE borraba el snapshot y re-notificaba todo | 🟡 igual |
+
+La función se comprobó con una simulación local (RTDB, FCM y API falsos): con datos iguales pasa de reescribir el snapshot y leer perfiles a una lectura de ~60 bytes y ninguna escritura. No se ha medido el consumo real en producción.
+
+### 0.4 Seguridad y plataforma
+
+| Hallazgo | Estado |
+|---|---|
+| Permisos sin uso real: todos los archivos y ubicación en segundo plano | ✅ retirados |
+| Login, Registro y pantalla principal abiertas a otras apps; copia de seguridad en la nube con datos de clientes | ✅ |
+| `sendReport` y el aviso a supervisores aceptaban llamadas sin sesión; códigos con generador no criptográfico y sin espera | 🟡 corregido, **sin desplegar** |
+| Reglas de las bases RTDB (ver A4) | 🔴 pendiente, prioridad 1 |
+| Claves de Google en el repositorio | 🔴 restringir en la consola por paquete y firma |
+| Datos y logs antiguos en el historial de Git | ⏳ requiere reescribir el historial |
+
+### 0.5 Deuda que sigue abierta
+
+- Planillas/PM sin conectar (A2, A3).
+- Clases muy grandes: `AveriaDetalleBottomSheet`, `FirebaseSyncManager`, `RoomRepository`, `ReportesViewModel`.
+- `fallbackToDestructiveMigrationFrom` no cubre esquemas anteriores al 23.
+- Sin minificar: Apache POI exige reglas R8 y pruebas propias.
+- `targetSdk 34`: subirlo requiere revisar los márgenes de borde a borde en cada pantalla.
+- El cambio de medidor hecho sin señal puede no llegar al catálogo si Android cierra la app antes de reconectar.
+
+### 0.6 Plan por fases
+
+| Fase | Objetivo | Criterio de salida |
+|---|---|---|
+| **1. Contener** | Publicar v1.2.0; desplegar las funciones corregidas; reglas RTDB por instancia, con lectura y escritura solo para sesiones válidas | Ninguna base responde sin sesión; ciclo sin cambios < 1 KB |
+| **2. Medir** | Crashlytics o recepción de los informes de `ErrorReporter`; alerta de presupuesto en Firebase | Sesiones sin cierres ≥ 99,5 % durante 14 días |
+| **3. Completar** | Evidencias en Storage; índice por región para el delta de averías; decidir si Planillas se conecta o se retira | Una foto tomada en un teléfono se ve en otro |
+| **4. Asegurar** | Pruebas de `AveriasRepository`, migraciones de Room y Programación; CI en cada cambio | Ningún merge sin compilación, lint y pruebas |
+| **5. Simplificar** | Dividir las clases gigantes por dominio; activar R8; `targetSdk 35+` | Ningún archivo nuevo sobre 600 líneas; APK bajo 25 MB |
+
+### 0.7 Verificación
+
+- Compilación debug y release, 10 pruebas unitarias y lint sin errores.
+- `PantallasTest` (emulador API 36): los 17 destinos de navegación abren, se recrean y se cierran sin fallos ni `FATAL EXCEPTION` en Logcat. Bienvenida, Login y Registro, además, con rotación y modo oscuro.
+- **Sin probar:** flujos con sesión iniciada y datos reales, escrituras contra Firebase, notificaciones, actualización desde v1.1.0 y equipos físicos.
+
+---
+
 Fecha: 2026-07-08. Metodología: lectura directa de los archivos de arquitectura crítica (Room, sync, Firebase, Cloud Functions, reglas de seguridad), análisis estático dirigido (grep de patrones de riesgo: `TODO`, `runBlocking`, `!!`, `GlobalScope`, credenciales, listeners sin liberar) y verificación cruzada contra el proyecto `Tecniapp web` para hallazgos de integración. Todos los hallazgos listados aquí fueron **verificados leyendo el código real**, no son suposiciones genéricas.
 
 Convención de severidad: 🔴 Crítico (rompe funcionalidad, seguridad o integridad de datos) · 🟠 Alto (bug real o riesgo serio) · 🟡 Medio (deuda técnica que hay que planear) · ⚪ Bajo (limpieza/estilo).
@@ -483,6 +569,447 @@ función es la llamada `axios.get` saliente, que Blaze cubre de sobra a este vol
 diferido** al rebuild junto al resto de Cloud Functions, para no tocar `functions/index.js` en
 producción dos veces. El único lever adicional sería bajar aún más el intervalo (ej. 1 min), a
 cambio de más invocaciones/mes.
+
+---
+
+## 1.6 Hallazgo nuevo — 🟠 A14 — Auditoría de diseño UI/UX (sistema de diseño fragmentado)
+
+**Fecha de inventario: 2026-07-10.** Origen: `PROMPT_AUDITORIA_DISENO.md`. Todo lo de abajo está
+verificado leyendo el código y contando usos reales con `grep` (tanto en `res/` como en `java/`),
+no son sospechas. El proyecto es 100% Views + XML: **no hay Compose** (verificado: 0 coincidencias
+de `compose` en `app/build.gradle.kts`), así que todo el trabajo de estilos vive en XML.
+
+**Diagnóstico de una línea:** no hay "un" sistema de diseño roto — hay **tres sistemas superpuestos**
+(Material 3 plano, "pill/compact", y "glassmorphism"), y el 40% de los estilos declarados **no los usa
+nadie**. El problema principal no es estético, es que no existe un único lugar donde cambiar algo.
+
+### A14.1 — 🔴 Bug objetivo: tres botones distintos con el mismo ícono en Configuración → Almacenamiento
+`res/layout/fragment_settings.xml`:
+- L525 `btnSincronizarAhora` → `@drawable/ic_refresh`
+- L611 `btnClearCache` → `@drawable/ic_refresh` — pero su texto es "Borrar caché y recargar" (`values/strings.xml:634`)
+- L622 `btnActualizarMedidores` → `@drawable/ic_refresh`
+
+El patrón correcto ya existe en el mismo archivo: la fila "Restablecer datos locales" (L550-595) usa
+`ic_delete_sweep` sobre `bg_settings_icon_error` con `?attr/colorError`. Existen ya en `res/drawable/`
+los íconos correctos y sin usar: `ic_cloud_sync` (0 usos), `ic_cloud_download` (1 uso), `ic_delete_sweep`
+(1 uso). Es un fix objetivo, no una decisión de diseño.
+
+### A14.2 — 🟠 10 estilos de botón, 3 alturas y 2 filosofías de esquina
+`values/styles_overlays.xml` + `values/themes.xml:98`. Conteo de usos reales (grep exacto sobre `@style/…"`):
+
+| Estilo | Línea | Altura | Esquina | Usos |
+|---|---|---|---|---|
+| `Tecni.Button` (default global vía theme) | `themes.xml:98` | 44dp | Medium (16dp) | default |
+| `Tecni.Button.Primary` | `styles_overlays.xml:157` | 32dp | Full (píldora) | **16** |
+| `Tecni.Button.Outlined` | :177 | 32dp | Full | 7 |
+| `Tecni.Button.Outlined.Danger` | :198 | 32dp | Full | 6 |
+| `Tecni.Button.Text` | :217 | 32dp | Full | 5 |
+| `Tecni.Button.Outlined.Compact` | :141 | 40dp | theme | 3 |
+| `Tecni.Button.Elevated` | :234 | 36dp | Full | 2 |
+| `Tecni.Button.Text.Compact` | :150 | 40dp | theme | 1 |
+| `Tecni.Button.Primary.Original` (legacy) | :247 | 40dp | Large (28dp) | 1 (`fragment_user.xml`) |
+| `Tecni.Button.Secondary.Original` (legacy) | :259 | 40dp | Large | **0 — muerto** |
+
+**Accesibilidad:** los cuatro estilos de 32dp quedan por debajo del target táctil mínimo de 48dp de
+Material/WCAG, y son los cuatro más usados (34 usos combinados).
+
+### A14.3 — 🟠 Colores literales dentro de estilos, rompiendo el tema día/noche
+`values-night/colors.xml` existe y está bien hecho a nivel de tokens M3. El problema es que varios
+estilos saltan el token y escriben el color:
+- `styles_overlays.xml:164,173` — `Tecni.Button.Primary` fija `android:textColor=@android:color/white` e `iconTint=@color/white` en vez de `?attr/colorOnPrimary`.
+- `:210-213` — `Tecni.Button.Outlined.Danger` usa `@color/error_500` en vez de `?attr/colorError`.
+- `:242-243` — `Tecni.Button.Elevated` fija blanco sobre `?attr/colorPrimary`.
+- `:252-254` — `Tecni.Button.Primary.Original` usa `@color/ice_blue` + ripple `@color/ice_yellow`.
+- `:440,443` — `Tecni.IconButton.Glass` usa `@color/ice_blue` + `@color/ice_cyan`.
+- `:458-459` — `Tecni.Glass.Fab` idem.
+- `:470` — `Tecni.Text.Title` colorea todo título con `@color/ice_blue`.
+- `:39-41,45-47` — `ThemeOverlay.Tecni.Search[.Dark]` obliga a elegir la variante a mano en el layout en vez de dejar que DayNight resuelva.
+
+**Tokens sin contraparte en `values-night/colors.xml`** (se ven mal en modo oscuro; verificado uno por uno):
+`chip_bg_luminaria` (#FFF3E0), `chip_bg_averia` (#FFEBEE), `chip_bg_programacion` (#E3F2FD),
+`lum_icon_bg_pending` (#FFEBEE), `lum_icon_bg_done` (#E8F5E9), `glass_stroke` (#22000000 — negro casi
+invisible sobre fondo oscuro), `glass_stroke_dark`, `primary_container_light`.
+
+Además, `glass_light` en `values/colors.xml:120` vale `#FFFFFF` — **opaco, sin canal alfa**: el "glass"
+en modo día no es translúcido en absoluto.
+
+### A14.4 — 🟠 Dos lenguajes de "card" y 4 estilos de card sin usar
+- Material plano: `Tecni.Card` (`themes.xml:90`, default global), `Tecni.SectionCard` (7 usos), `Tecni.DialogCard` (1), `Tecni.BottomActionBar` (1).
+- Glass: `Tecni.Glass.Card` (`styles_overlays.xml:387`) — **solo 3 usos**: `bottomsheet_averia_detalle.xml`, `fragment_inventario.xml`, `fragment_reportes.xml`.
+- **Muertos (0 usos):** `Tecni.DashboardCard` (`themes.xml:123`), `Tecni.KpiCard` (`themes.xml:135`), `Tecni.PlaceholderCard` (`styles_overlays.xml:369`).
+
+O sea: la familia glass está aplicada en 3 pantallas de ~20, lo que produce exactamente la
+inconsistencia que se percibe entre secciones.
+
+### A14.5 — ✅ Resuelto en el inventario: los DOS sistemas de chip de estado son código muerto
+Contraintuitivo pero verificado: **ninguno de los dos está en uso.**
+- `Tecni.Chip.Pendiente/Asignada/EnAtencion/Resuelta/Anulada` (`styles_overlays.xml:329-352`) → **0 usos cada uno.**
+- `Tecni.StatusChip.Pending/InProgress/Assigned/Done` (`:414-432`) → **0 usos cada uno.**
+- `Tecni.StatusChip` (`themes.xml:108`) → **0 usos.**
+- `Tecni.Chip.Compact` (`:273`) → **0 usos.**
+
+El color de estado se aplica **programáticamente** desde Kotlin con `ContextCompat.getColor(R.color.chip_*)`:
+`AveriasAdapter.kt:182-186`, `AveriasMapFragment.kt:242-246`, `AveriasFragment.kt:227-231`,
+`LuminariaReparacionAdapter.kt:122`, `HomeFragment.kt:353,415` (estos dos usan la paleta `status_*`).
+
+**Conclusión:** no hay que "elegir un sistema y migrar el otro" — hay que **borrar los 10 estilos**
+y decidir si los colores `chip_*` (español, 5 estados de avería) y `status_*` (inglés, 4 estados) se
+unifican en una sola paleta semántica. Los que se usan son los *colores*, no los *estilos*.
+
+### A14.6 — 🟡 Tipografía: la premisa del prompt era incorrecta, hay que corregirla
+El `PROMPT_AUDITORIA_DISENO.md` afirma que las dos fuentes están huérfanas. **Falso, verificado:**
+- `montserratv.ttf` **sí se usa**: `activity_splash.xml:43,54,87` y `login.xml:50` (`android:fontFamily="@font/montserratv"`).
+- `montserrati.ttf` → **0 referencias en todo `res/` y `java/`. Ese sí es huérfano.**
+
+Lo real: la marca ya usa Montserrat, pero **solo en las dos pantallas de entrada**, hardcodeado por
+layout en vez de por theme. El resto de la app usa Roboto/`sans-serif-medium` a mano
+(`fragment_home.xml:44,229,301,383,456`, `fragment_reportes.xml:62`). Y la escala tipográfica custom
+está a medias: `themes.xml:61-63` solo sobreescribe `textAppearanceTitleLarge` y `textAppearanceBodyMedium`
+— con un comentario en el código admitiéndolo ("si luego querés, lo hacemos más completo").
+
+### A14.7 — 🟡 Sin componente reusable de "fila de ajustes"; espaciado inconsistente
+`fragment_settings.xml`: contenedor de ícono 48dp/26dp para el avatar de "Cuenta" vs. 40dp/22dp en todas
+las demás filas. Separadores con `marginStart="70dp"` en la mayoría de secciones vs. `"16dp"` en
+Almacenamiento (L544). Cada fila es un `LinearLayout` anidado a mano — no hay `<include>` ni estilo
+compartido, así que la inconsistencia se reproduce cada vez que se agrega una fila.
+
+### A14.8 — 🟡 15 estilos declarados con 0 usos (código muerto de recursos)
+`Tecni.Button.Secondary.Original`, `Tecni.Chip.Compact`, `Tecni.Chip.Pendiente`, `Tecni.Chip.Asignada`,
+`Tecni.Chip.EnAtencion`, `Tecni.Chip.Resuelta`, `Tecni.Chip.Anulada`, `Tecni.StatusChip`,
+`Tecni.StatusChip.Pending`, `Tecni.StatusChip.InProgress`, `Tecni.StatusChip.Assigned`,
+`Tecni.StatusChip.Done`, `Tecni.DashboardCard`, `Tecni.KpiCard`, `Tecni.PlaceholderCard`,
+`Tecni.Text.Title`, `Tecni.Glass.Chip`, `Tecni.Glass.Fab`, `Tecni.Glass.EmptyState`,
+`Tecni.IconButton.Glass`, `ThemeOverlay.Tecni.Toolbar`, `ThemeOverlay.Tecni.Search`,
+`ThemeOverlay.Tecni.Search.Dark`.
+
+### A14.9 — ⚪ Íconos duplicados / huérfanos en `res/drawable/`
+86 drawables `ic_*`. Duplicados semánticos y huérfanos confirmados (usos en `res/` + `R.drawable.` en `java/`):
+- `ic_round_filter_list_24` → **0 usos** (duplicado de `ic_filter_list`, 3 usos).
+- `ic_round_search_24` (3 usos) vs `ic_search` (1) vs `ic_search_inline` (1) — tres íconos de búsqueda.
+- `ic_eye` (1) vs `ic_visibility` (1) + `ic_visibility_off` (2) — `ic_eye` es redundante.
+- `ic_time` (1) vs `ic_clock_outline` (1) — duplicado semántico.
+- `ic_cloud_sync` → 0 usos (debería usarse en A14.1).
+
+### Decisiones que requieren al usuario (Fase 1) — pendientes al 2026-07-10
+1. **Glass vs. Material 3 plano** como identidad visual.
+2. **Montserrat** como tipografía de marca vía theme, o retirarla y quedarse en Roboto.
+3. **Paleta** — si se unifican `chip_*` / `status_*` en una sola paleta semántica.
+
+---
+
+## 1.7 Hallazgo nuevo — 🔴 A15 — Auditoría de Login/Registro: falta de feedback de carga y entrega de correos institucionales
+
+**Fecha de inventario: 2026-07-10.** Alcance: `LoginActivity.kt`, `RegistroActivity.kt`,
+`registro/Paso1..4Fragment.kt`, `registro/BaseRegistroFragment.kt`, `login.xml`,
+`fragment_paso_1..4.xml`, `dialog_progress.xml`, `dialog_sync_progress.xml`, `functions/index.js`
+(`sendVerificationCode`). Origen: reporte directo del usuario ("al enviar el código de verificación
+la pantalla se queda pegada sin avisar que algo está pasando" + "los correos al ICE tardan mucho o
+nunca llegan"), verificado leyendo el código real, no es una sospecha.
+
+### A15.1 — 🔴 El wizard de registro no muestra ningún indicador de carga durante sus llamadas de red
+Confirmado en las 4 pantallas del registro:
+- **Paso1Fragment** (`validateInputsAndGo`, L201-263): al pulsar "CONTINUAR" llama a `setLoading(true)`,
+  que **solo hace `btnContinue.isEnabled = !loading`** (L267-270) — ningún texto, spinner ni overlay.
+  Mientras tanto se ejecuta: 2 lecturas a RTDB (`emails/{key}`, `phones/{key}`) + la Cloud Function
+  `sendVerificationCode` (que a su vez escribe en RTDB y envía el correo por SMTP — la operación más
+  lenta de las 4 pantallas). El usuario solo ve el botón "apagarse" sin ningún mensaje.
+- **Paso2Fragment** (`verifyCode`, L114-180): igual — solo `btnVerifyCode.isEnabled = false` (L122) +
+  un `Toast` fugaz "Verificando..." (L123) que desaparece en ~2s aunque la operación siga corriendo.
+  Es el único de los 4 pasos con *algo* de feedback, pero es un toast, no un estado persistente.
+- **Paso3Fragment** (`onContinue`/`lookupPersonalData`, L171-292): mismo patrón, `setLoading` solo
+  deshabilita `btnContinueToStep4` (L218-221). Cubre 2 operaciones asíncronas (lookup de cédula contra
+  `tecniapp-ice-personal` + chequeo de cédula duplicada).
+- **Paso4Fragment**: **no tiene ningún concepto de `setLoading` en absoluto.** `loadRegions()`,
+  `loadSubregions()`, `loadAgencies()`, `loadVehicles()` (L244-385, todos con
+  `addListenerForSingleValueEvent`) y `finalizeRegistration()` (creación de cuenta + escritura de
+  perfil, L408-513) corren sin ningún indicador visual — ni siquiera deshabilitan los spinners mientras
+  cargan. Es el paso con menos feedback de los 4, y es el que crea la cuenta real.
+
+**El progress bar que sí existe en las 4 pantallas (`R.id.progressBar`, animado 25/50/75/100% en
+`onResume()` vía `BaseRegistroFragment.animateProgress()`) es un indicador de "en qué paso del wizard
+estás", no un indicador de carga de red.** Comparte nombre de ID con un widget de propósito
+completamente distinto usado en otras partes de la app — mismo nombre, dos significados.
+
+### A15.2 — 🟡 La app ya tiene dos patrones de "indicador de carga" distintos y en registro no se usa ninguno
+Verificado que ya existen dos componentes reutilizables en el proyecto, pensados para exactamente este
+problema, pero registro no usa ninguno:
+- `dialog_sync_progress.xml` — usado por `SyncDialogFragment` en el login post-autenticación
+  (`LoginActivity.signIn()`, L224-227): header + mensaje + **`LinearProgressIndicator` (barra)** +
+  contador/porcentaje + bytes descargados. Este es el patrón "barra" que el usuario pidió.
+- `dialog_progress.xml` — usado en otras partes (p. ej. sincronización desde Configuración):
+  **`CircularProgressIndicator` (círculo)** + un solo mensaje estático. Este es el "círculo al final"
+  que el usuario dice que no pidió.
+
+Es decir, el propio proyecto ya tiene el componente correcto (`dialog_sync_progress.xml`, con barra)
+funcionando en el login — el problema no es que falte inventarlo, es que el wizard de registro no lo
+reutiliza y en su lugar no muestra nada.
+
+**Fix recomendado (objetivo, no requiere decisión de diseño):** reutilizar el patrón de
+`dialog_sync_progress.xml` (barra + mensaje, simplificado sin contador de bytes ya que registro no
+descarga catálogos) en las 4 pantallas del wizard, con mensaje específico por operación:
+"Enviando código…" (Paso1), "Verificando código…" (Paso2, reemplazando el toast fugaz),
+"Validando cédula…" (Paso3), "Creando tu cuenta…" (Paso4). Además, unificar `dialog_progress.xml`
+(círculo) hacia el mismo componente de barra en el resto de la app para no mantener dos widgets con el
+mismo propósito (cross-ref A14 — mismo tipo de fragmentación de sistema de diseño).
+
+### A15.3 — 🟡 Validación de contraseña inconsistente entre Paso1 y Paso4
+`Paso1Fragment.isPasswordValid()` (L166) exige **8+ caracteres** al momento de capturarla. Pero
+`Paso4Fragment.finalizeRegistration()` (L432) vuelve a validar con un umbral distinto:
+`password.length < 6`. Hoy no es explotable (Paso1 ya bloqueó antes), pero son dos reglas de "contraseña
+válida" distintas en el mismo flujo — si alguna vez se relaja la regla de Paso1 sin acordarse de Paso4,
+quedaría aceptando contraseñas de 6-7 caracteres sin que nadie lo haya decidido explícitamente.
+Unificar en una sola constante/función compartida.
+
+### A15.4 — 🟠 Adaptabilidad a tablets/pantallas grandes: no implementada en la práctica
+El propio comentario de `fragment_paso_1.xml` (L1-9) dice: *"ConstraintLayout interior con maxWidth via
+guideline para centrar en tablet"*. Falso — verificado:
+- Se declaran `guideStart`/`guideEnd` (L28-40) en **0% y 100%** (es decir, en los bordes exactos del
+  padre — equivalen a no tener guideline).
+- **Ningún elemento del archivo referencia `guideStart` ni `guideEnd`** — todo usa
+  `layout_constraintStart/EndOf="parent"` directo. El mecanismo de centrado que el comentario describe
+  no existe en el XML real.
+- `fragment_paso_2.xml`, `fragment_paso_3.xml`, `fragment_paso_4.xml` y `login.xml` **no tienen ningún
+  intento de limitar el ancho** en pantallas grandes (ni guideline rota ni de otro tipo) — en un
+  tablet en horizontal, el formulario de login y los 4 pasos de registro se estiran de borde a borde,
+  con inputs y botones anormalmente anchos.
+
+**Fix recomendado:** un solo mecanismo de "ancho máximo de contenido" (guideline real al 8-10% en
+pantallas anchas, o un `ConstraintLayout` con `app:layout_constraintWidth_max` fijo, p. ej. 480-560dp)
+aplicado consistentemente a las 5 pantallas (login + 4 pasos), no reinventado por archivo.
+
+### A15.5 — 🔴 Entrega de correos institucionales: el mecanismo de envío no es adecuado para correo `@ice.go.cr`
+`functions/index.js`, `getTransporter()` (L76-91) y `sendVerificationCode` (L768-810):
+- El correo se envía con `nodemailer.createTransport({ service: "gmail", auth: { user, pass } })` —
+  es decir, **relay SMTP a través de una cuenta de Gmail estándar** (usuario/clave en los secrets
+  `MAIL_USER`/`MAIL_PASS`), no un proveedor transaccional con dominio propio verificado.
+- **Hay que confirmar si `MAIL_USER` es una cuenta @gmail.com personal o una cuenta de Google Workspace
+  con dominio propio** — no es visible en el código (vive en Secret Manager), pero el síntoma reportado
+  (tarda mucho o nunca llega a `@ice.go.cr`) es exactamente el patrón esperado si es una cuenta Gmail
+  normal: filtros de seguridad institucionales/gubernamentales suelen tratar con más severidad el correo
+  automatizado que llega desde relays de webmail gratuito (Gmail/Outlook/Yahoo) que desde un dominio
+  propio con SPF/DKIM/DMARC alineados — precisamente porque ese patrón (dominio del remitente no
+  coincide con la marca "TecniApp ICE" del `from`) es indistinguible, para un filtro automatizado, de
+  un intento de phishing.
+- Una cuenta Gmail normal (no Workspace) tiene un **límite de ~500 envíos/día**; si se alcanza, los
+  envíos fallan o se retrasan silenciosamente sin que la app se entere.
+- **El código nunca verifica entrega real, solo aceptación SMTP:** `sendMailWithRetry` (L96-120)
+  considera éxito en cuanto Gmail acepta el mensaje para relay (`transporter.sendMail` resuelve), y
+  `Paso1Fragment`/`Paso2Fragment` muestran inmediatamente "Te enviamos un código a…" en ese momento
+  (L244, L203). Si el servidor de correo del ICE luego descarta el mensaje silenciosamente (muy común
+  en filtros institucionales estrictos, sin generar rebote), **la app le informa éxito al usuario de
+  todos modos** — coincide exactamente con "he notado que nunca llega" pero sin ningún error visible.
+- No hay reintento a otro canal, ni registro de si el ICE efectivamente aceptó/rechazó el mensaje en su
+  propio gateway (eso solo lo sabría un proveedor con webhooks de entrega/rebote).
+
+**Opciones de fix (requieren decisión, no es un fix mecánico):**
+1. **Migrar a un proveedor transaccional** (SendGrid, Amazon SES, Mailgun, Postmark) con un dominio
+   propio verificado (SPF + DKIM + DMARC) — mejora sustancial de reputación de entrega frente a
+   filtros institucionales, y da visibilidad real de rebotes/entregas vía webhook.
+2. **Quedarse en Google pero con Google Workspace** (dominio propio, no Gmail gratuito) — mejor que hoy,
+   pero sigue sin visibilidad de entrega y sigue dependiendo de la reputación general de Google.
+3. **Independientemente de 1 o 2: coordinar con el equipo de TI/seguridad del ICE** para que
+   permitan explícitamente (allowlist) el remitente/dominio en su gateway de correo institucional —
+   el usuario ya sospechaba esto ("existen políticas de seguridad que impiden que lleguen") y es
+   probable que ningún cambio puramente técnico lo evite del todo sin este paso administrativo.
+4. **Canal alterno/de respaldo:** ya se captura el número celular en Paso1 — evaluar SMS como canal
+   de verificación alterno o principal, evitando por completo el problema de filtros de correo
+   institucional (implica costo por SMS; decisión de producto, no técnica).
+
+Estas 4 opciones son una decisión del usuario, no una implementación unilateral — igual que las
+decisiones de diseño pendientes de A14.
+
+---
+
+## 1.8 Hallazgo nuevo — 🔴🔴 A16 (CRÍTICO, COSTO REAL EN PRODUCCIÓN) — `syncAveriasYNotificar` descarga `/averias` completo cada 2 minutos
+
+**Fecha: 2026-07-15.** Origen: el usuario reportó factura real de **$25.18** en Firebase Console, con
+**3.2 GB de descarga de Realtime Database en un solo día** (cuota gratis: 360 MB/día) y 36.9 GB
+acumulados en el período de facturación. Verificado leyendo `functions/index.js` línea por línea — no
+es una sospecha, es la causa confirmada.
+
+### El bug
+
+`functions/index.js:599`, dentro de `syncAveriasYNotificar`:
+```js
+const allExistingSnap = await dbA.ref("averias").get();   // descarga TODO /averias
+```
+
+Esta línea descarga el nodo `/averias` **completo** — todas las averías que han existido alguna vez,
+resueltas o no, nunca purgadas — en **cada ejecución** de la función. La función corre con
+`schedule: "every 2 minutes"` (línea 577), es decir, **720 veces al día**. El nodo `/averias` pesaba
+**8.8 MB** en el export más reciente (`firebase json/tecniapp-ice-averias-export.json`) y solo crece
+con el tiempo (nunca se eliminan casos viejos). Cuenta simple: 720 × 8.8 MB ≈ **6+ GB/día solo de esta
+línea** — coincide con el volumen real reportado.
+
+### Por qué coincide exactamente con la fecha del pico
+
+Esta función corría cada **5 minutos** (288 ejecuciones/día) antes del 2026-07-09. Ese día se desplegó
+el fix de A13 (bajar el intervalo a 2 minutos para reducir la latencia de detección de averías nuevas)
+— eso multiplicó por **2.5x** la frecuencia de esta lectura completa, que ya era cara antes. El bug no
+lo creó A13, **pero A13 lo hizo 2.5 veces más caro sin que nadie se diera cuenta**, porque el enfoque
+del análisis en ese momento fue la latencia de notificación, no el costo de esta lectura específica. El
+gráfico de facturación del usuario muestra el pico empezando exactamente el 9 de julio.
+
+### Por qué el código lee todo el árbol
+
+Para cada avería que llega de la API externa del ICE en un ciclo, la función necesita comparar contra
+el estado actual en Firebase (`existing = allExisting[caseId]`, `existingIsNew`,
+`existingHasBeenNotified`, la lógica de `bloquearPromocionAClorResuelta`, y `hasMeaningfulChanges`) para
+decidir si escribe una actualización o la salta. En vez de pedir **solo los `caseId` que vienen en el
+batch de esa ejecución** (que la API del ICE devuelve, presumiblemente muchísimo más chico que el
+archivo histórico completo), el código baja la colección entera para tener "todo a mano" antes de
+iterar.
+
+### Fix recomendado (revisado 2026-07-15 — mejor que la propuesta inicial)
+
+La primera versión de este fix proponía reemplazar la lectura completa por lecturas puntuales
+(`dbA.ref("averias").child(caseId).get()` por cada caso). Es mejor, pero sigue tocando `/averias` en
+cada ciclo. **Hay una opción superior usando algo que ya existe en el código:** la función ya mantiene
+`averias_last_snapshot` (línea 594) — un nodo hermano mucho más liviano que guarda, por `caseId`, solo
+`{ estado, agenciaTag, regionTag, ts }`. `hasMeaningfulChanges()` (línea 222), en cambio, compara 12
+campos (`estadoClor`, `observacionesClor`, `causaClor`, `agencia`, `nombreAgencia`, `region`, `nise`,
+`clientesAfectados`, `lat`, `lng`, `fechaInicioMillis`, `estado`) — campos pequeños (texto/números, no
+fotos), que hoy solo se pueden comparar leyendo el registro completo de `/averias`.
+
+**Fix correcto: ampliar `averias_last_snapshot` para que guarde esos 12 campos también** (sigue siendo
+un nodo chico, nada de fotos ni descripciones largas). Con eso, la función deja de necesitar leer
+`/averias` **en absoluto** durante la comparación — compara contra el snapshot ya cargado (una sola
+lectura chica por ciclo, no una por caso ni el árbol completo) y **solo escribe** en `/averias/{caseId}`
+cuando `hasMeaningfulChanges` detecta una diferencia real. Esto es más barato que la propuesta de
+lecturas puntuales por caso, porque elimina toda lectura de `/averias` para comparar, no solo la reduce
+de "árbol completo" a "una por caso".
+
+**Sobre acotar por región:** ya está resuelto, y no en este archivo — `AveriasRepository.kt` (cliente
+Android) ya sincroniza cada teléfono solo por región/agencia del usuario vía
+`orderByChild(...).equalTo(...)` (logs `[SCOPED_DELTA]`/`[SCOPED_GUARD]`, confirmado en código). Esta
+Cloud Function, en cambio, no pertenece a ningún usuario ni región — es la única vía de ingesta desde
+la API externa del ICE/Aranda (`ICE_URL`, endpoint fijo sin parámetro de región) hacia Firebase, y por
+diseño tiene que procesar el feed nacional completo para que el resto del sistema (incluida la sync
+por región de cada teléfono) tenga de dónde servirse. No aplica acotar esta función por región.
+
+### Confirmación con datos reales (2026-07-15) — desglose por instancia de Firebase Console
+
+El usuario compartió el desglose real de consumo por base de datos para el período jul 15-16:
+`tecniapp-ice-averias` = **3.38 GB**; el resto de las 9 instancias combinadas (`tecniapp-ice` 1.31 MB,
+`datosgenerales` 422.89 KB, `default-rtdb` 35.71 MB, `inventario` 301.24 KB, `luminarias` 319.95 KB,
+`materiales` 343.37 KB, `personal` 66.14 KB, `planilla` 1.4 KB, `programacion` 13.01 KB, `user` 2.31 MB)
+suman menos de 40 MB. **`tecniapp-ice-averias` es ~99% del consumo total del día.** Esto confirma sin
+ambigüedad que el diagnóstico de A16 es la causa dominante — el bug de Medidores (`ANALISIS-BD.md`,
+dentro de `default-rtdb`) sigue siendo real y vale la pena corregirlo, pero es ruido de fondo
+comparado con Averías (35.71 MB vs. 3.38 GB). **Prioridad absoluta: aplicar el fix del snapshot en
+`syncAveriasYNotificar` (arriba) antes que cualquier otra cosa de este documento.**
+
+### A16.2 — 🟠 Nueva petición del usuario (2026-07-15): que el sync del teléfono siga las "agencias de preferencia", no la agencia fija del perfil
+
+Verificado: hoy son dos mecanismos completamente desconectados.
+- **Qué se descarga/sincroniza** (`AveriasRepository.resolveSyncScope()`): se basa en la
+  agencia/región **del perfil del usuario** (`localUser.region`/`localUser.agencia`), fija, no
+  configurable por el usuario. La consulta primaria filtra por `agenciaTag` propio; **solo si esa
+  consulta no encuentra nada** cae a un fallback que trae la región completa
+  (`[SCOPED_GUARD] reason=fallback_not_buildable` / stage=fallback en el código, línea ~1405-1425).
+  Este fallback silencioso es un riesgo de costo no cuantificado todavía: si el `agenciaTag` no calza
+  seguido (el mismo tipo de inconsistencia de claves que aparece en el resto del proyecto), el teléfono
+  podría estar cayendo a "traer la región completa" más seguido de lo esperado, sin que nadie lo note.
+- **"Agencias de preferencia"** (`AveriaNotificationPreferences`, campo `notificationAgencies` en
+  `/usuarios/{uid}`): hoy **no afecta qué se descarga en absoluto** — solo se usa server-side en
+  `userWantsThisAveria()` (`functions/index.js`) para decidir a quién enviarle el push. Agregar o
+  quitar una agencia de esta lista hoy no dispara ni detiene ninguna sincronización.
+
+**Lo que pide el usuario:** que el sync real (no solo las notificaciones) siga esta lista de
+preferencias — agregar una agencia dispara su descarga/actualización, desactivarla detiene el sync y
+purga lo local de esa agencia. Es un cambio de diseño legítimo (conecta algo que ya existe, no inventa
+un mecanismo nuevo), pero **cambia comportamiento visible**: hoy un técnico ve en su lista de Averías
+las de su agencia asignada sin importar sus preferencias de notificación; con este cambio, desactivar
+una agencia también la haría desaparecer de la lista, no solo de las notificaciones. Confirmar con el
+usuario cuál de estas dos variantes quiere antes de implementar:
+- **(A) Reemplazo total:** el sync sigue 100% la lista de preferencias, ya no hay "agencia fija del
+  perfil" como respaldo automático.
+- **(B) Base + extras:** la agencia del perfil siempre se sincroniza (comportamiento actual, sin
+  cambios), y la lista de preferencias permite sumar agencias **adicionales** a sincronizar/notificar
+  encima de esa base.
+
+**Decisión (2026-07-15, tomada por el usuario): variante B.** Motivo: la variante A arriesga que un
+técnico que nunca configuró preferencias se quede sin ver ninguna avería (rompe el flujo principal de
+trabajo); B garantiza que la agencia propia siempre funcione sin configuración, y limita el costo
+exactamente a lo que el usuario pidió — las agencias *extra* (no la propia) solo se sincronizan si están
+activas en preferencias, y se detienen/purgan al desactivarlas.
+
+**Pendiente de implementar** (cualquiera de las dos variantes): hacer que `resolveSyncScope()` (o un
+mecanismo nuevo en paralelo) reaccione a `AveriaNotificationPreferences.selectedAgenciesFlow()`:
+al agregar una agencia, disparar de inmediato una sync delta acotada a esa agencia (no esperar el
+próximo ciclo de `AveriasSyncWorker`, cada 15 min); al quitarla, detener su sync futuro y borrar de
+Room (`dao.deleteByAgencia(...)` o equivalente) las averías locales de esa agencia para no seguir
+ocupando espacio ni volver a sincronizarlas por error.
+
+**Nota secundaria (mismo archivo, mismo patrón, menor impacto):** línea 714,
+`const usersSnap = await dbU.ref("usuarios").get()` — también lee el nodo completo de usuarios, pero
+solo se ejecuta cuando `toNotify.length > 0` (hay algo que notificar), no en cada ciclo, y
+`tecniapp-ice-user-export.json` pesa apenas ~5.8 KB — impacto insignificante comparado con el de
+`/averias`, no es prioridad.
+
+**No confundir con el Hallazgo del análisis de Medidores** (`ANALISIS-BD.md`): ese es un bug distinto
+(`obtenerReferenciaSubregion` en el cliente Android, disparado por búsquedas de técnicos en campo) que
+también contribuye al consumo, pero es independiente de este. Ambos están activos hoy; este (A16) es
+casi con certeza el de mayor impacto porque corre 24/7 sin importar si alguien usa la app.
+
+### Acción inmediata recomendada (antes de cualquier otra cosa de este documento)
+
+1. Configurar la alerta de presupuesto en Google Cloud Billing (pendiente desde A12 Fase 5, nunca se
+   hizo) — no frena el gasto pero avisa.
+2. Aplicar el fix de esta línea y desplegar `syncAveriasYNotificar` cuanto antes — es un cambio de
+   código puro, no depende del rebuild de las 12 RTDB.
+3. Revisar en Firebase Console → Realtime Database el desglose por instancia para confirmar que
+   `tecniapp-ice-averias` concentra la mayoría del consumo, antes de asumir que está 100% resuelto tras
+   el fix.
+
+---
+
+## 1.9 Hallazgo nuevo — 🔴🔴 A17 (COSTO REAL, continuación de A16) — el fix de A16 dejó el snapshot creciendo sin fin y se seguía leyendo entero cada 2 min
+
+**Estado: ✅ desplegado y verificado en producción (2026-07-16). Detalle de ejecución en `log.md` §A17.**
+
+### El bug (efecto colateral de la solución de A16)
+
+La solución de A16 hizo dos cosas: (1) dejó de leer `/averias` completo y (2) **amplió**
+`averias_last_snapshot` para guardar ~15 campos por caso. Pero conservó `const next = { ...last }`,
+que **acumula todos los casos históricos para siempre**. Resultado medido el 2026-07-16:
+
+- `averias_last_snapshot` = **1.67 MB / 13.170 casos** (la API del ICE solo devuelve ~354 por poll).
+- La CF lo lee entero con `snapRef.get()` **cada 2 min → 1.67 MB × 720/día ≈ 36 GB/mes**, contra la
+  cuota gratis de descarga RTDB de 10 GB/mes. La descarga se factura también cuando la hace la CF.
+- Es **server-side**: independiente del nº de dispositivos (por eso ocurría "con un solo dispositivo").
+
+**Fix:** `const next = {}` — reconstruir el snapshot solo con los casos del poll actual (preservando
+`lastNotifiedAt`). Verificado: **1.67 MB/13.170 → 147 KB/357** en el primer ciclo (~36 GB/mes → ~1.1).
+
+### A17.2 — Retención de `/averias` (crecía sin fin: 13.170 casos / 6.26 MB)
+
+Nueva CF `limpiarAveriasAntiguas` (diaria 03:00 CR): borra **solo de Firebase** las **pendientes y
+anuladas con >7 días que ya NO están en el feed del ICE** (guarda anti-recreación/re-notificación vía
+`averias_last_snapshot`). Las **resueltas se conservan**. Acota el nodo vivo y el "seed" del dispositivo.
+
+### A17.3 — Notificaciones de resueltas silenciadas
+
+`AveriaNotificationDispatcher` usaba el canal con sonido para todo; el canal silencioso
+`averias_resuelta_v1` existía sin usarse. Fix: `RESOLVED` → canal silencioso + `setSilent`.
+
+### A17.4 — Bug "Resuelta (CLOR)" → "Resuelta" (cierra la "regresión a vigilar" de A16)
+
+`AveriasRepository.upsertFromPush` promovía `estado→Resuelta` en casos existentes pero **no persistía
+`estadoClor`** → el chip perdía "(CLOR)" permanentemente. Datos en Firebase sanos (7.632 con
+`estadoClor="RESUELTA"`). Fix: persistir `estadoClor/causaClor/observacionesClor` con el mismo bloqueo
+anti-override del pull. Es el root-cause de la regresión anticipada en A16 (`log.md` líneas 999-1006).
+
+### A17.5 — Rediseño empresarial de notificaciones
+
+Sin emojis, tono corporativo. **Colapsada:** `agencia · dirección · caso · estado · hora de reporte`.
+**Expandida:** N.° de caso, Estado, Agencia, Dirección, Localización (siempre, aunque vacía → "—"),
+NISE, Descripción, Hora de reporte. Campos vacíos muestran "—". Detalle en `log.md` §A17.5.
+
+### Pendiente de confirmación
+
+- Igual que A16: confirmar en Firebase Console la baja real de consumo 24-48 h post-deploy antes de
+  dar A16/A17 por 100% cerrados.
 
 ---
 

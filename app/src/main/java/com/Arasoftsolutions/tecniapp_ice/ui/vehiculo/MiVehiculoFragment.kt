@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -84,7 +85,7 @@ class MiVehiculoFragment : Fragment() {
     }
 
     private fun observarEstado() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.uiState.collect { state ->

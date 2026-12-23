@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import androidx.fragment.app.viewModels
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -31,14 +33,13 @@ class DescargoMaterialBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var adapter: DescargoMaterialAdapter
     private var todosLosItems: List<DescargoMaterialItem> = emptyList()
-    private lateinit var viewModel: ReportesViewModel
+    // Del fragmento padre: asignarlo a mano fallaba cuando Android recreaba el diálogo.
+    private val viewModel: ReportesViewModel by viewModels({ requireParentFragment() })
 
     companion object {
         private const val TAG = "DescargoBottomSheet"
 
-        fun newInstance(viewModel: ReportesViewModel): DescargoMaterialBottomSheet {
-            return DescargoMaterialBottomSheet().also { it.viewModel = viewModel }
-        }
+        fun newInstance() = DescargoMaterialBottomSheet()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -83,7 +84,7 @@ class DescargoMaterialBottomSheet : BottomSheetDialogFragment() {
         }
         b.tvDescargoSubtitulo.text = subtitulo
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val items = withContext(Dispatchers.IO) {
                     viewModel.generarDescargoDeMaterial(state.fechaInicio, state.fechaFin)
@@ -133,7 +134,7 @@ class DescargoMaterialBottomSheet : BottomSheetDialogFragment() {
             Snackbar.make(b.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
             return
         }
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val state = viewModel.uiState.value
             val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
             val placa = state.placaVehiculo ?: "vehiculo"

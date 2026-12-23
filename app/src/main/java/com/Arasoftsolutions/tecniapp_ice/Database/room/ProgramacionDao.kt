@@ -262,6 +262,10 @@ interface ProgramacionDao {
     @Query("SELECT * FROM programaciones WHERE syncState = 'PENDING' ORDER BY updatedAt ASC")
     suspend fun getPendingSync(): List<ProgramacionEntity>
 
+    /** Si la orden cambió mientras se subía, sigue pendiente. */
+    @Query("UPDATE programaciones SET syncState = 'SYNCED' WHERE programacionId = :id AND updatedAt = :updatedAt")
+    suspend fun marcarSubida(id: String, updatedAt: Long)
+
     @Query("UPDATE programaciones SET syncState = :state WHERE programacionId = :id")
     suspend fun updateSyncState(id: String, state: String)
 }

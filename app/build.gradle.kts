@@ -101,6 +101,8 @@ android {
     // y la recomendación de limpiarlo agregando los fallbacks reales en values/colors.xml.
     lint {
         disable += "MissingDefaultResource"
+        // Este detector de androidx.fragment falla con Kotlin 2.2 y detiene todo el análisis.
+        disable += setOf("FragmentAddMenuProvider", "FragmentBackPressedCallback", "FragmentLiveDataObserve")
     }
 
     // Java/Kotlin 17 (alineado con Room / coroutines modernos)
@@ -165,13 +167,11 @@ dependencies {
 
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-database-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
 
     // Messaging / FCM (usa -ktx, no el artifact sin KTX)
     implementation("com.google.firebase:firebase-messaging-ktx")
 
-    // Remote Config / Storage / Functions (Callable)
-    implementation("com.google.firebase:firebase-config-ktx")
+    // Storage / Functions (Callable)
     implementation("com.google.firebase:firebase-storage-ktx")
     implementation("com.google.firebase:firebase-functions-ktx")
 
@@ -197,7 +197,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
-    implementation("com.google.guava:guava:31.1-android")
 
     /* =========================================================
        Networking: Retrofit + Moshi (codegen)
@@ -209,25 +208,7 @@ dependencies {
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     ksp("com.squareup.moshi:moshi-kotlin-codegen:1.15.1")
-
-    /* =========================================================
-       Email (JavaMail Android)
-       ---------------------------------------------------------
-       Nota: aunque migres el envío a Cloud Functions, esto lo dejo
-       porque puede estar usado aún por clases existentes.
-       Cuando confirmes que ya no hay ninguna referencia a MailSender,
-       lo podemos remover con seguridad.
-       ========================================================= */
-    implementation("com.sun.mail:android-mail:1.6.7")
-    implementation("com.sun.mail:android-activation:1.6.7")
-
-    /* =========================================================
-       Serialization + Converter
-       ========================================================= */
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-    implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
 
     /* =========================================================
        Imágenes
@@ -254,6 +235,8 @@ dependencies {
        Testing
        ========================================================= */
     testImplementation(libs.junit)
+    // android.jar solo trae un JSONObject vacío para las pruebas locales.
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }

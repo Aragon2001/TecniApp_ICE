@@ -42,6 +42,10 @@ interface MedidorDao {
     @Query("DELETE FROM medidores WHERE subregion = :subregionId COLLATE NOCASE")
     suspend fun eliminarPorSubregion(subregionId: String)
 
-    @Query("DELETE FROM medidores WHERE medidorNumber NOT IN (:ids)")
-    suspend fun eliminarFueraDeIds(ids: List<String>)
+    @Query("SELECT medidorNumber FROM medidores WHERE subregion = :subregionId COLLATE NOCASE")
+    suspend fun obtenerNumerosPorSubregion(subregionId: String): List<String>
+
+    /** SQLite admite como máximo 999 parámetros: llamar por bloques. */
+    @Query("DELETE FROM medidores WHERE medidorNumber IN (:numeros)")
+    suspend fun eliminarPorNumeros(numeros: List<String>)
 }

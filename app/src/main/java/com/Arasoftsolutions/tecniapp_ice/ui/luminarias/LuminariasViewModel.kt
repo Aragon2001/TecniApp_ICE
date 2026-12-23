@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -107,7 +108,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         // al flow de Room. Así el primer emit del combine ya tiene el contexto
         // correcto del usuario (agencia, rol, vehículo).
         // ─────────────────────────────────────────────────────────────────────
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             // 1. Esperar a que las preferencias del usuario estén listas
             cargarPreferenciasUsuario()
 
@@ -334,7 +335,8 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
+            try {
             repository.registrarReparacionLuminaria(
                 vehiculoId = vehiculoId,
                 localizacion = localizacion,
@@ -358,11 +360,15 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                 estadoSeleccionado = LuminariaEstado.REPARADA
             )
             _mensaje.value = LuminariaMensaje.Exito("Reparación registrada")
+            } finally {
+                // También si falla: el botón quedaba deshabilitado hasta reabrir la pantalla.
+                _uiState.update { it.copy(isProcessing = false) }
+            }
         }
     }
 
     fun eliminarReparacion(id: Long) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val reparacion = repository.obtenerReparacionLuminaria(id)
             if (reparacion != null &&
                 LuminariaEstado.fromRaw(reparacion.estado) == LuminariaEstado.REPARADA
@@ -393,7 +399,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             _mensaje.value = LuminariaMensaje.Error("Completa la localización")
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (vehiculoIdSeleccionado != null) {
                 val reparacion = repository.obtenerReparacionLuminaria(id)
                 if (reparacion != null && reparacion.vehiculoId != vehiculoIdSeleccionado &&
@@ -418,7 +424,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reasignarVehiculo(id: Long, nuevoVehiculoId: Int) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val reparacion = repository.obtenerReparacionLuminaria(id)
             if (reparacion == null) {
                 _mensaje.value = LuminariaMensaje.Error("No se encontró la luminaria")
@@ -526,7 +532,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 val resultado = leerXlsxLuminarias(uri, vehiculos)
                 if (resultado.registrosPorVehiculo.isEmpty()) {

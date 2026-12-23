@@ -159,7 +159,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="10sp"
+                                android:textSize="11sp"
                                 android:textAllCaps="true"
                                 android:letterSpacing="0.05"
                                 tools:text="kilometraje " />
@@ -190,7 +190,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/mi_vehiculo_kpi_km_hoy"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="10sp"
+                                android:textSize="11sp"
                                 android:textAllCaps="true"
                                 android:letterSpacing="0.05" />
 
@@ -219,7 +219,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/mi_vehiculo_label_mantenimiento"
                                 android:textColor="@color/on_surface_variant"
-                                android:textSize="10sp"
+                                android:textSize="11sp"
                                 android:textAllCaps="true"
                                 android:letterSpacing="0.05" />
 
@@ -283,7 +283,7 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/mi_vehiculo_kpi_km_hoy"
                         android:textColor="@color/on_surface_variant"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- mantenimientos KPI -->
@@ -333,7 +333,7 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/mi_vehiculo_kpi_mantenimientos"
                             android:textColor="@color/on_surface_variant"
-                            android:textSize="10sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -383,7 +383,7 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/mi_vehiculo_kpi_alertas"
                             android:textColor="@color/on_surface_variant"
-                            android:textSize="10sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

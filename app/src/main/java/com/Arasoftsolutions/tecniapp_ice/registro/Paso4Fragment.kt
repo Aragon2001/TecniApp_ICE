@@ -1,5 +1,10 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -241,10 +246,16 @@ class Paso4Fragment : BaseRegistroFragment() {
         _btnFinishRegistration?.isEnabled = false
     }
 
+    /** Mensaje único para las 4 cargas de catálogo de este paso. */
+    private fun showCatalogLoading() = showLoading(getString(R.string.registro_loading_cargando_catalogos))
+
     private fun loadRegions() {
+        // El diálogo se mantiene abierto hasta que termine loadSubregions(),
+        // que se encadena dentro del onDataChange de regiones.
+        showCatalogLoading()
         regionsDatabase.addListenerForSingleValueEvent(object : ValueEventListener {
             override fun onDataChange(ds: DataSnapshot) {
-                if (!isFragmentAlive()) return
+                if (!isFragmentAlive()) { hideLoading(); return }
                 regionItems = ds.children.mapNotNull { snap ->
                     val id = snap.child("id").getValue(String::class.java)?.trim() ?: snap.key?.trim()
                     val nombre = snap.child("nombre").getValue(String::class.java)?.trim()
@@ -256,6 +267,7 @@ class Paso4Fragment : BaseRegistroFragment() {
             }
 
             override fun onCancelled(error: DatabaseError) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 showToast("Error al cargar regiones: ${error.message}")
             }
@@ -265,6 +277,7 @@ class Paso4Fragment : BaseRegistroFragment() {
     private fun loadSubregions() {
         subregionsDatabase.addListenerForSingleValueEvent(object : ValueEventListener {
             override fun onDataChange(ds: DataSnapshot) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 subregionItems = ds.children.mapNotNull { snap ->
                     val id = snap.child("id").getValue(String::class.java)?.trim() ?: snap.key?.trim()
@@ -279,6 +292,7 @@ class Paso4Fragment : BaseRegistroFragment() {
             }
 
             override fun onCancelled(error: DatabaseError) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 showToast("Error al cargar subregiones: ${error.message}")
             }
@@ -288,8 +302,10 @@ class Paso4Fragment : BaseRegistroFragment() {
     private fun loadAgencies(subregion: SubregionItem?) {
         if (subregion == null) { updateAgencySpinner(emptyList()); return }
 
+        showCatalogLoading()
         agenciesDatabase.addListenerForSingleValueEvent(object : ValueEventListener {
             override fun onDataChange(ds: DataSnapshot) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 val agencies = ds.children.mapNotNull { snap ->
                     val nombre = snap.child("nombre").getValue(String::class.java)?.trim()
@@ -319,6 +335,7 @@ class Paso4Fragment : BaseRegistroFragment() {
             }
 
             override fun onCancelled(error: DatabaseError) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 showToast("Error al cargar agencias: ${error.message}")
             }
@@ -328,8 +345,10 @@ class Paso4Fragment : BaseRegistroFragment() {
     private fun loadVehicles(agency: AgencyItem?) {
         if (agency == null) { resetVehiclesSpinner(); return }
 
+        showCatalogLoading()
         vehiclesDatabase.addListenerForSingleValueEvent(object : ValueEventListener {
             override fun onDataChange(ds: DataSnapshot) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 vehicles = mutableListOf("Seleccione un Vehículo")
                 for (snap in ds.children) {
@@ -378,6 +397,7 @@ class Paso4Fragment : BaseRegistroFragment() {
             }
 
             override fun onCancelled(error: DatabaseError) {
+                hideLoading()
                 if (!isFragmentAlive()) return
                 showToast("Error al cargar vehículos: ${error.message}")
             }
@@ -429,16 +449,19 @@ class Paso4Fragment : BaseRegistroFragment() {
         val telefono = viewModel.getTelefono().orEmpty()
         val cedula = viewModel.getCedula().orEmpty()
 
-        if (email.isBlank() || password.length < 6 || nombre.isBlank() ||
+        if (email.isBlank() || !PasswordPolicy.isValid(password) || nombre.isBlank() ||
             primerApellido.isBlank() || segundoApellido.isBlank() ||
             telefono.isBlank() || cedula.isBlank()) {
-            showToast("Verifica correo/clave (6+), nombre, apellidos, teléfono y cédula.")
+            showToast(
+                "Verifica correo/clave (${PasswordPolicy.MIN_LENGTH}+), nombre, apellidos, teléfono y cédula."
+            )
             return
         }
 
         btnFinishRegistration.isEnabled = false
+        showLoading(getString(R.string.registro_loading_creando_cuenta))
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val auth = FirebaseAuth.getInstance()
             val dbUsers = FirebaseDatabase
                 .getInstance("https://tecniapp-ice-user.firebaseio.com")
@@ -483,13 +506,14 @@ class Paso4Fragment : BaseRegistroFragment() {
                     updates["/phones/$pKey"] = mapOf("uid" to uid)
                 }
 
-                dbUsers.updateChildren(updates).await()
+                dbUsers.updateChildren(updates).awaitRtdb()
 
                 runCatching {
-                    dbUsers.child("verificationCodes").child(eKey).removeValue().await()
+                    dbUsers.child("verificationCodes").child(eKey).removeValue()
                 }
                 auth.signOut()
 
+                hideLoading()
                 if (!isFragmentAlive()) return@launch
                 showToast("Registro completado con éxito.")
                 val intent = Intent(requireContext(), LoginActivity::class.java).apply {
@@ -500,7 +524,13 @@ class Paso4Fragment : BaseRegistroFragment() {
 
             } catch (t: Throwable) {
                 Log.e("Paso4Fragment", "finalizeRegistration error: ${t.message}", t)
-                runCatching { FirebaseAuth.getInstance().currentUser?.delete()?.await() }
+                // NonCancellable: si se cerró la pantalla, dejar la cuenta sin perfil impediría
+                // volver a registrarse con ese correo.
+                withContext(NonCancellable) {
+                    runCatching { FirebaseAuth.getInstance().currentUser?.delete()?.await() }
+                }
+                if (t is CancellationException) throw t
+                hideLoading()
                 if (!isFragmentAlive()) return@launch
                 if (t is FirebaseAuthUserCollisionException) {
                     showToast("Ese correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.")

@@ -1,12 +1,12 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.home
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
-import com.Arasoftsolutions.tecniapp_ice.Database.entities.MedidorEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
@@ -68,14 +68,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val networkHealth: StateFlow<NetworkHealth> = networkMonitor.health
         .stateIn(viewModelScope, sharing, NetworkHealth.OFFLINE)
 
-    val medidores: StateFlow<List<MedidorEntity>> =
-        _subregion
-            .flatMapLatest { id ->
-                if (id.isNullOrEmpty()) flowOf(emptyList())
-                else repo.observarMedidores(id)
-            }
-            .stateIn(viewModelScope, sharing, emptyList())
-
     private val agenciasSeleccionadas: StateFlow<List<String>> =
         AveriaNotificationPreferences.selectedAgenciesFlow(app)
             .stateIn(viewModelScope, sharing, emptyList())
@@ -99,7 +91,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, sharing, emptyList())
 
     private val averias: StateFlow<List<AveriaEntity>> =
-        averiasRepository.observe(emptyList(), "", "", "")
+        // Solo las abiertas y las de hoy: observar la tabla completa cargaba en memoria todo el
+        // historial, con sus evidencias, en cada cambio.
+        averiasRepository.observeParaInicio(
+            LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        )
             .stateIn(viewModelScope, sharing, emptyList())
 
     private val usuarioUid: StateFlow<String?> =
@@ -270,7 +266,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (usuarioObserverStarted) return
         val uid = auth.currentUser?.uid ?: return
         usuarioObserverStarted = true
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             launch {
                 repo.observarUsuario(uid).collect { user ->
                     _usuario.value = user
@@ -283,7 +279,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun triggerManualSync() {
         AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = true)
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             dataStore.markManualSyncNow()
         }
     }

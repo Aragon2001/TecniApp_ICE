@@ -10,6 +10,7 @@ require("firebase-admin/database");
 const admin = require("firebase-admin");
 const axios = require("axios");
 const nodemailer = require("nodemailer");
+const crypto = require("crypto");
 
 const MAIL_USER = defineSecret("MAIL_USER");
 const MAIL_PASS = defineSecret("MAIL_PASS");
@@ -199,6 +200,19 @@ function envelopePayload(respData) {
   );
 }
 
+/** Huella del contenido usado, sin depender del orden en que lo devuelva el origen. */
+function hashFeed(averias) {
+  const filas = averias
+    .map((a) =>
+      JSON.stringify([
+        a.noCaso, a.estado, a.agencia, a.nombreAgencia, a.region, a.nise, a.clientesAfectados,
+        a.latitud, a.longitud, a.fechaInicio, a.observaciones, a.causa,
+      ])
+    )
+    .sort();
+  return crypto.createHash("sha1").update(filas.join("\n")).digest("base64");
+}
+
 function normalizeEstado(estado) {
   if (!estado) return "";
   const e = estado.toString().trim().toUpperCase();
@@ -284,7 +298,7 @@ function shouldNotify(prevEstado, newEstado, existingIsNew, existingHasBeenNotif
 }
 
 function generateCode() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 }
 
 function extractEmail(data) {
@@ -591,22 +605,51 @@ exports.syncAveriasYNotificar = onSchedule(
       const averias = envelopePayload(resp.data);
       console.log("Averías recibidas:", averias.length);
 
+      // A16: averias_last_snapshot ahora guarda, por caseId, todos los campos que
+      // compara hasMeaningfulChanges (no solo estado/agenciaTag/regionTag/ts). Eso
+      // permite decidir si /averias/{caseId} cambió SIN leer el árbol completo de
+      // /averias en cada ciclo (antes: dbA.ref("averias").get(), ~8.8 MB × 720/día).
       const snapRef = dbA.ref("averias_last_snapshot");
+
+      // Respuesta vacía = fallo del origen. Guardarla borraría el snapshot y, al volver los
+      // datos, todas las averías se verían nuevas y se notificarían de golpe.
+      if (!Array.isArray(averias) || !averias.length) {
+        console.warn("El origen no devolvió averías; se conserva el snapshot.");
+        return;
+      }
+
+      // La mayoría de los ciclos traen lo mismo: comparar ~40 bytes evita leer y reescribir el
+      // snapshot completo 720 veces al día. Vencida la hora se procesa igual, como reparación.
+      const hashRef = dbA.ref("averias_last_feed");
+      const feedHash = hashFeed(averias);
+      const previo = (await hashRef.get()).val() || {};
+      if (previo.hash === feedHash && Date.now() - (previo.ts || 0) < 60 * 60 * 1000) {
+        totalCasesSkipped = averias.length;
+        return;
+      }
+
       const snap = await snapRef.get();
       const last = snap.exists() ? snap.val() : {};
-      const next = { ...last };
-
-      const allExistingSnap = await dbA.ref("averias").get();
-      const allExisting = allExistingSnap.val() || {};
+      // A13-consumo: `next` se RECONSTRUYE solo con los casos del poll actual (~354),
+      // NO se arrastra `{ ...last }` (que acumulaba TODOS los casos históricos para
+      // siempre: 13.170 casos ≈ 1.67 MB leídos cada 2 min = ~36 GB/mes, muy por
+      // encima de la cuota gratis de 10 GB/mes de descarga RTDB). Cada avería del
+      // poll vuelve a insertar su entrada en `next` dentro del loop preservando su
+      // `lastNotifiedAt` desde `last`, así que las activas se conservan intactas y
+      // solo se podan las que la API del ICE ya no devuelve (resueltas/cerradas).
+      // Efecto: el snapshot queda acotado al set activo (~50 KB) → ~1.1 GB/mes.
+      const next = {};
 
       const toNotify = [];
+      const cambios = {};
       const now = Date.now();
 
       for (const a of averias) {
         totalCasesRead += 1;
 
         const caseId = String(a.noCaso || "").trim();
-        if (!caseId) continue;
+        // Un id con caracteres no admitidos por RTDB haría fallar la escritura conjunta.
+        if (!caseId || /[.#$\[\]\/]/.test(caseId)) continue;
 
         const estadoRaw = String(a.estado || "").trim();
         const estado = normalizeEstado(estadoRaw) || "PENDIENTE";
@@ -618,11 +661,12 @@ exports.syncAveriasYNotificar = onSchedule(
         const agenciaTag = normTag(nombreAgencia || agencia);
         const regionTag = normTag(region);
 
-        const prev = last[caseId];
-        const prevEstado = prev ? prev.estado : "";
+        // A16: la comparación de estado se hace contra el snapshot ampliado
+        // (last[caseId]), no contra el registro completo de /averias.
+        const existing = last[caseId] || {};
+        const prevEstado = existing.estado ? existing.estado : "";
 
-        const existing = allExisting[caseId] || {};
-        const existingIsNew = !allExisting[caseId];
+        const existingIsNew = !last[caseId];
         const existingHasBeenNotified = Boolean(existing.lastNotifiedAt);
 
         const bloquearPromocionAClorResuelta =
@@ -633,13 +677,6 @@ exports.syncAveriasYNotificar = onSchedule(
         const estadoClorEfectivo = bloquearPromocionAClorResuelta
           ? normalizeEstado(existing.estadoClor) || "PENDIENTE"
           : estado;
-
-        next[caseId] = {
-          estado: estadoClorEfectivo,
-          agenciaTag,
-          regionTag,
-          ts: now,
-        };
 
         const payload = {
           caseId,
@@ -671,11 +708,36 @@ exports.syncAveriasYNotificar = onSchedule(
         }
 
         if (hasMeaningfulChanges(existing, payload)) {
-          await dbA.ref("averias").child(caseId).update(payload);
+          for (const [campo, valor] of Object.entries(payload)) {
+            cambios[`averias/${caseId}/${campo}`] = valor;
+          }
           totalCasesUpdated += 1;
         } else {
           totalCasesSkipped += 1;
         }
+
+        // A16: el snapshot refleja exactamente lo que quedó en /averias/{caseId}
+        // (los mismos campos que compara hasMeaningfulChanges), para no volver a
+        // leer el árbol completo en el próximo ciclo. Se preserva lastNotifiedAt
+        // (la señal real se actualiza más abajo, junto con la escritura a /averias).
+        next[caseId] = {
+          estado: payload.estado ?? estadoClorEfectivo,
+          estadoClor: payload.estadoClor,
+          observacionesClor: payload.observacionesClor,
+          causaClor: payload.causaClor,
+          agencia: payload.agencia,
+          nombreAgencia: payload.nombreAgencia,
+          region: payload.region,
+          nise: payload.nise,
+          clientesAfectados: payload.clientesAfectados,
+          lat: payload.lat,
+          lng: payload.lng,
+          fechaInicioMillis: payload.fechaInicioMillis,
+          agenciaTag,
+          regionTag,
+          ts: now,
+          lastNotifiedAt: existing.lastNotifiedAt ?? null,
+        };
 
         if (!shouldNotify(prevEstado, estadoClorEfectivo, existingIsNew, existingHasBeenNotified)) {
           continue;
@@ -704,9 +766,11 @@ exports.syncAveriasYNotificar = onSchedule(
         toNotify.push({ caseId, agenciaTag, regionTag, data });
       }
 
-      await snapRef.set(next);
+      // Averías y snapshot en una sola escritura: si falla, no queda uno sin el otro.
+      await dbA.ref().update({ ...cambios, averias_last_snapshot: next });
 
       if (!toNotify.length) {
+        await hashRef.set({ hash: feedHash, ts: now });
         console.log("Sin averías nuevas/cambio a resuelta para notificar");
         return;
       }
@@ -732,6 +796,9 @@ exports.syncAveriasYNotificar = onSchedule(
 
         if (!recipients.length) {
           console.log(`Sin tokens para caseId=${item.caseId}`);
+          // Ya se evaluó. Sin esta marca, una agencia sin usuarios hacía descargar todos los
+          // perfiles cada 2 minutos mientras la avería siguiera pendiente.
+          await snapRef.child(item.caseId).update({ lastNotifiedAt: now });
           continue;
         }
 
@@ -744,7 +811,16 @@ exports.syncAveriasYNotificar = onSchedule(
         await dbA.ref("averias").child(item.caseId).update({
           lastNotifiedAt: now,
         });
+
+        // A16: replicar la señal en el snapshot para que existingHasBeenNotified
+        // sea correcto en el próximo ciclo (el snapshot se persiste con set() antes
+        // de este punto, cuando aún no se había notificado). Escritura chica, solo
+        // ocurre para casos efectivamente notificados.
+        await snapRef.child(item.caseId).update({ lastNotifiedAt: now });
       }
+
+      // Al final: si algo falló antes, el próximo ciclo vuelve a procesar.
+      await hashRef.set({ hash: feedHash, ts: now });
     } catch (e) {
       console.error("syncAveriasYNotificar ERROR:", e);
     } finally {
@@ -753,6 +829,107 @@ exports.syncAveriasYNotificar = onSchedule(
         totalCasesUpdated,
         totalCasesSkipped,
         executionDurationMs: Date.now() - executionStartedAt,
+      });
+    }
+  }
+);
+
+/* =========================================================
+   RETENCIÓN: PODA DE AVERÍAS PENDIENTES/ANULADAS ANTIGUAS EN /averias
+   ---------------------------------------------------------
+   Regla (definida por el usuario 2026-07-16): borrar de Firebase (SOLO de
+   /averias, nunca del Room local del dispositivo) las averías PENDIENTES y
+   ANULADAS con lastUpdated de más de RETENTION_DAYS (1 semana). Las RESUELTAS
+   se CONSERVAN (historial/reportes). Las Asignada/En atención tampoco se tocan
+   (trabajo activo del técnico).
+
+   ⚠️ Guarda anti-recreación/anti-re-notificación: una PENDIENTE que el ICE
+   TODAVÍA devuelve en su feed no debe borrarse, porque `syncAveriasYNotificar`
+   la recrearía en el siguiente ciclo (2 min) y volvería a notificar. Por eso
+   solo se borran los casos que YA NO están en `averias_last_snapshot` (que tras
+   el fix de consumo = exactamente el set del último poll del ICE). Es decir:
+   pendiente/anulada + vieja (>1 semana) + fuera del feed actual = huérfana → se
+   borra. La lectura es 1×/día (query acotada por índice lastUpdated) → trivial.
+   ========================================================= */
+const RETENTION_DAYS = 7;
+
+exports.limpiarAveriasAntiguas = onSchedule(
+  {
+    schedule: "every day 03:00",
+    timeZone: "America/Costa_Rica",
+  },
+  async () => {
+    const startedAt = Date.now();
+    let scanned = 0;
+    let deleted = 0;
+    try {
+      const dbA = dbAverias;
+      const cutoff = Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+      // Set de casos actualmente en el feed del ICE (último poll). No se borra
+      // nada que siga aquí para no recrear/re-notificar.
+      const snapNode = await dbA.ref("averias_last_snapshot").get();
+      const enFeed = snapNode.exists() ? snapNode.val() : {};
+
+      // ⚡ Escaneo acotado por el índice 'estado' (ya existe en las reglas):
+      // endAt("Pendiente") trae SOLO los casos NO resueltos — ordenación
+      // lexicográfica: null (sin campo estado) < "Anulada" < "Asignada" <
+      // "En atención" < "Pendiente" < "Resuelta". Así se EXCLUYE "Resuelta"
+      // (que se conserva y crecería sin límite) y se incluyen los casos sin
+      // campo estado (pendientes creados por la CF). Antes se escaneaba por
+      // 'lastUpdated' <= cutoff, que re-bajaba TODAS las resueltas viejas cada
+      // día (~3 MB y creciendo) para no borrar ninguna — puro desperdicio.
+      const candSnap = await dbA
+        .ref("averias")
+        .orderByChild("estado")
+        .endAt("Pendiente")
+        .get();
+
+      const updates = {};
+      const snapUpdates = {};
+      candSnap.forEach((child) => {
+        scanned += 1;
+        const caseId = child.key;
+        if (enFeed[caseId]) return; // sigue en el feed del ICE → no tocar
+
+        const v = child.val() || {};
+        const lu = Number(v.lastUpdated) || 0;
+        if (lu > cutoff) return; // solo con más de RETENTION_DAYS
+
+        const esResuelta =
+          normalizeEstado(v.estado) === "RESUELTA" ||
+          normalizeEstado(v.estadoClor) === "RESUELTA" ||
+          isEstadoAppResuelta(v.estado);
+        if (esResuelta) return; // seguridad: p.ej. estado="Pendiente" ya cerrado por CLOR
+
+        const esAnulada =
+          norm(v.estado).includes("ANUL") || norm(v.estadoClor).includes("ANUL");
+        const esAsignadaOEnAtencion =
+          norm(v.estado).includes("ASIGN") ||
+          norm(v.estado).includes("ATEN") ||
+          norm(v.estado).includes("DESPLAZ");
+        // Pendiente = todo lo no-resuelto, no-anulado, no-en-proceso-por-técnico.
+        const esPendiente = !esAnulada && !esAsignadaOEnAtencion;
+
+        if (esPendiente || esAnulada) {
+          updates[caseId] = null; // borra /averias/{caseId}
+          snapUpdates[caseId] = null;
+          deleted += 1;
+        }
+      });
+
+      if (deleted > 0) {
+        await dbA.ref("averias").update(updates);
+        await dbA.ref("averias_last_snapshot").update(snapUpdates);
+      }
+    } catch (e) {
+      console.error("limpiarAveriasAntiguas ERROR:", e);
+    } finally {
+      console.log({
+        retentionDays: RETENTION_DAYS,
+        scanned,
+        deleted,
+        executionDurationMs: Date.now() - startedAt,
       });
     }
   }
@@ -777,8 +954,14 @@ exports.sendVerificationCode = onCall(
 
       if (!email) throw new HttpsError("invalid-argument", "Email requerido");
 
-      const code = generateCode();
       const now = Date.now();
+      // Es pública (aún no hay cuenta): sin espera, cualquiera podría enviar correos en masa.
+      const previo = (await dbUsers.ref("verificationCodes").child(emailKey(email)).get()).val();
+      if (previo?.createdAt && now - previo.createdAt < 30 * 1000) {
+        throw new HttpsError("resource-exhausted", "Espera 30 segundos antes de pedir otro código.");
+      }
+
+      const code = generateCode();
       const expiresAt = now + 5 * 60 * 1000;
       const key = emailKey(email);
 
@@ -820,6 +1003,7 @@ exports.sendReport = onCall(
   },
   async (request) => {
     try {
+      if (!request.auth) throw new HttpsError("unauthenticated", "Inicia sesión para continuar.");
       const data = request.data;
       const email = String(extractEmail(data)).trim();
       const reportName = String(data?.reportName || "Reporte").trim();
@@ -917,6 +1101,7 @@ exports.notifyCambioMedidorSupervisor = onCall(
   },
   async (request) => {
     try {
+      if (!request.auth) throw new HttpsError("unauthenticated", "Inicia sesión para continuar.");
       const data = request.data || {};
       const caseId = String(data.caseId || "").trim();
       if (!caseId) throw new HttpsError("invalid-argument", "caseId requerido");
@@ -1020,6 +1205,18 @@ exports.notifyCambioMedidorSupervisor = onCall(
    TRIGGER: NOTIFICAR PROGRAMACIÓN ASIGNADA
    ========================================================= */
 
+// Notifica a TODA la cuadrilla del camión (no solo a un tecnicoId): la cuadrilla son
+// los usuarios cuyo `placaVehiculo` coincide con la placa de la programación — mismo
+// criterio que usa la app para asignar averías a cuadrilla. Envío data-only con
+// sendFcmChunked (igual que syncAveriasYNotificar); la app construye la notificación
+// local en TecniAppMessagingService → ProgramacionNotifications.
+function normalizarPlacaCuadrilla(v) {
+  return String(v || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .replace(/^0+/, "");
+}
+
 exports.notifyProgramacionAssigned = onValueCreated(
   {
     region: "us-central1",
@@ -1030,55 +1227,58 @@ exports.notifyProgramacionAssigned = onValueCreated(
     const data = event.data?.val();
     if (!data) return;
 
-    const tecnicoId = String(data.tecnicoId || "").trim();
-    if (!tecnicoId) return;
-
-    const userSnap = await dbUsers.ref("usuarios").child(tecnicoId).get();
-    const user = userSnap.val() || {};
-    const tokens = extractUserTokens(user);
-    if (!tokens.length) return;
-
+    const programacionId = String(data.programacionId || event.params.programacionId || "");
     const actividad = String(data.actividad || "Nueva tarea");
-    const placa = String(data.placa || data.vehiculoId || "");
-
-    const msg = {
-      notification: {
-        title: "Nueva tarea asignada",
-        body: `Actividad: ${actividad} · Vehículo: ${placa}`,
-      },
-      data: {
-        type: "PROGRAMACION_ASSIGNED",
-        destination: "nav_programacion",
-        programacionId: String(data.programacionId || event.params.programacionId || ""),
-      },
-      tokens,
-    };
+    const placaLabel = String(data.placa || data.cuadrillaAsignada || data.vehiculoId || "");
+    const placaCuadrilla = normalizarPlacaCuadrilla(
+      data.cuadrillaAsignada || data.placa || data.vehiculoId || event.params.vehiculoId
+    );
 
     try {
-      const r = await admin.messaging().sendEachForMulticast(msg);
-      console.log("notifyProgramacionAssigned sent", r.successCount, "of", tokens.length);
+      const recipients = [];
 
-      const badTokens = [];
-      r.responses.forEach((resp, idx) => {
-        if (!resp.success) {
-          const code = resp.error?.code || "";
-          if (
-            code === "messaging/registration-token-not-registered" ||
-            code === "messaging/invalid-registration-token"
-          ) badTokens.push(tokens[idx]);
+      if (placaCuadrilla) {
+        const usersSnap = await dbUsers.ref("usuarios").get();
+        const users = usersSnap.exists() ? usersSnap.val() : {};
+        for (const uid of Object.keys(users)) {
+          const u = users[uid];
+          if (!u) continue;
+          if (normalizarPlacaCuadrilla(u.placaVehiculo) !== placaCuadrilla) continue;
+          extractUserTokens(u).forEach((token) => recipients.push({ uid, token }));
         }
-      });
-
-      for (const badToken of badTokens) {
-        const key = badToken
-          .replace(/\./g, "_").replace(/#/g, "_").replace(/\$/g, "_")
-          .replace(/\[/g, "_").replace(/\]/g, "_").replace(/\//g, "_");
-        await dbUsers.ref("usuarios").child(tecnicoId).update({
-          fcmToken: null,
-          "fcm/currentToken": null,
-          [`fcm/tokens/${key}`]: null,
-        });
       }
+
+      // Fallback legacy: si nadie tiene esa placa, intenta el tecnicoId singular
+      if (!recipients.length) {
+        const tecnicoId = String(data.tecnicoId || "").trim();
+        if (tecnicoId) {
+          const userSnap = await dbUsers.ref("usuarios").child(tecnicoId).get();
+          extractUserTokens(userSnap.val() || {}).forEach((token) =>
+            recipients.push({ uid: tecnicoId, token })
+          );
+        }
+      }
+
+      if (!recipients.length) {
+        console.log(`notifyProgramacionAssigned: sin destinatarios placa=${placaCuadrilla} id=${programacionId}`);
+        return;
+      }
+
+      const tokens = [...new Set(recipients.map((r) => r.token))];
+      const tokenToUid = new Map(recipients.map((r) => [r.token, r.uid]));
+
+      const payload = {
+        type: "PROGRAMACION_ASSIGNED",
+        destination: "nav_programacion",
+        programacionId,
+        actividad,
+        placa: placaLabel,
+      };
+
+      const { totalOk, totalFail } = await sendFcmChunked(tokens, payload, tokenToUid, dbUsers);
+      console.log(
+        `notifyProgramacionAssigned id=${programacionId} placa=${placaCuadrilla} ok=${totalOk} fail=${totalFail} destinatarios=${recipients.length}`
+      );
     } catch (e) {
       console.error("notifyProgramacionAssigned error", e);
     }

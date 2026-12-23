@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import android.view.ViewGroup
@@ -66,7 +67,7 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
         syncModoCierreUI(checked)
     }
 
-    viewLifecycleOwner.lifecycleScope.launch {
+    viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
         val repo = RoomRepository.getInstance(requireContext())
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
@@ -110,7 +111,7 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
 
         if (hayPendienteFirebase && registroPendienteCierre == null) {
             registroPendienteCierre = RegistroDiarioVehiculo(
-                fecha        = fechaEtmFirebase!!,
+                fecha        = fechaEtmFirebase,
                 valorInicial = kmInicioFirebase,
                 cerrado      = false
             )
@@ -161,7 +162,8 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
         }
     }
 
-    dialogView.findViewById<MaterialButton>(R.id.btnRegistroDialogRegistrar).setOnClickListener {
+    val btnRegistrar = dialogView.findViewById<MaterialButton>(R.id.btnRegistroDialogRegistrar)
+    btnRegistrar.setOnClickListener {
         val valorTexto = tilValor.editText?.text?.toString()?.trim().orEmpty()
         val valor = valorTexto.replace(",", ".").toDoubleOrNull()
         if (valor == null || valor < 1) {
@@ -215,7 +217,8 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
             tilLugar.error = null
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        btnRegistrar.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val repo = RoomRepository.getInstance(requireContext())
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
@@ -315,8 +318,9 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
                         )
                     )
 
-                    // FIX 1: Escribir cierre/apertura en Firebase (datosgenerales tiene persistencia
-                    // offline → await() resuelve inmediatamente aunque no haya red, y sube al volver).
+                    // Sin await: esta base guarda las escrituras en disco y las envía al volver la señal,
+                    // pero su Task solo termina con la confirmación del servidor. Esperarla dejaba el
+                    // diálogo bloqueado y, sin señal, no se podía entrar a Averías.
                     val etmDb = FirebaseDatabase
                         .getInstance("https://tecniapp-ice-datosgenerales.firebaseio.com")
                         .reference
@@ -324,6 +328,8 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
                     if (cerrarRegistro) {
                         val closingUpdates = hashMapOf<String, Any?>(
                             "vehiculo_etm/$placa/$fechaRegistro/apertura/cerrado"        to true,
+                            "vehiculo_etm/$placa/$fechaRegistro/cierre/cerrado"          to true,
+                            "vehiculo_etm/$placa/$fechaRegistro/cierre/kmFinal"          to kmFinal,
                             "vehiculo_etm/$placa/$fechaRegistro/apertura/kmFinal"        to kmFinal,
                             "vehiculo_etm/$placa/$fechaRegistro/apertura/combustible"    to combustible,
                             "vehiculo_etm/$placa/$fechaRegistro/apertura/horasLaboradas" to horasLaboradas,
@@ -336,40 +342,31 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
                             "vehiculos/$placa/kmActual"                                  to (kmFinal ?: valor),
                             "vehiculos/$placa/updatedAt"                                 to ServerValue.TIMESTAMP
                         )
-                        try {
-                            etmDb.updateChildren(closingUpdates).await()
-                        } catch (e: Exception) {
-                            Log.e("ETM", "Error escribiendo cierre en Firebase: ${e.message}", e)
-                        }
+                        etmDb.updateChildren(closingUpdates)
+                            .addOnFailureListener { Log.e("ETM", "Firebase rechazó el registro ETM", it) }
                     } else {
-                        try {
-                            etmDb.child("vehiculo_etm/$placa/$fechaHoy/apertura")
-                                .updateChildren(mapOf(
-                                    "cerrado"  to false,
-                                    "creadoEn" to ServerValue.TIMESTAMP,
-                                    "kmInicio" to valor,
-                                    "km"       to valor,
-                                    "tecnico"  to (usuario?.nombre ?: "")
-                                )).await()
-                        } catch (e: Exception) {
-                            Log.e("ETM", "Error escribiendo apertura en Firebase: ${e.message}", e)
-                        }
+                        etmDb.child("vehiculo_etm/$placa/$fechaHoy/apertura")
+                            .updateChildren(mapOf(
+                                "cerrado"  to false,
+                                "creadoEn" to ServerValue.TIMESTAMP,
+                                "kmInicio" to valor,
+                                "km"       to valor,
+                                "tecnico"  to (usuario?.nombre ?: "")
+                            ))
+                            .addOnFailureListener { Log.e("ETM", "Firebase rechazó el registro ETM", it) }
                     }
 
                     // FIX 4: Si se cierra un día previo, escribir también apertura del día nuevo en Firebase
                     if (shouldOpenNewDay) {
-                        try {
-                            etmDb.child("vehiculo_etm/$placa/$fechaHoy/apertura")
-                                .updateChildren(mapOf(
-                                    "cerrado"  to false,
-                                    "creadoEn" to ServerValue.TIMESTAMP,
-                                    "kmInicio" to kmFinal,
-                                    "km"       to kmFinal,
-                                    "tecnico"  to (usuario?.nombre ?: "")
-                                )).await()
-                        } catch (e: Exception) {
-                            Log.e("ETM", "Error creando apertura nuevo día en Firebase: ${e.message}", e)
-                        }
+                        etmDb.child("vehiculo_etm/$placa/$fechaHoy/apertura")
+                            .updateChildren(mapOf(
+                                "cerrado"  to false,
+                                "creadoEn" to ServerValue.TIMESTAMP,
+                                "kmInicio" to kmFinal,
+                                "km"       to kmFinal,
+                                "tecnico"  to (usuario?.nombre ?: "")
+                            ))
+                            .addOnFailureListener { Log.e("ETM", "Firebase rechazó el registro ETM", it) }
                     }
                 } else if (!placa.isBlank()) {
                     // Vehículo no encontrado en Room aunque el usuario tiene placa asignada.
@@ -384,9 +381,7 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
                 dialog.dismiss()
                 onRegistroGuardado()
             } catch (e: Exception) {
-                // Excepción inesperada (JSON inválido, Room error, etc.) — no dejar el dialog
-                // congelado: mostrar mensaje, cerrar y dejar pasar (los datos se guardan cuando
-                // sea posible, ya que datosgenerales tiene persistencia offline).
+                // No se guardó: el diálogo sigue abierto con lo escrito para poder reintentar.
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e("ETM", "Error inesperado al guardar registro ETM", e)
                 if (isAdded) {
@@ -395,9 +390,9 @@ fun Fragment.showRegistroVehiculoPendienteDialog(
                         "Error al guardar el registro: ${e.localizedMessage ?: "error inesperado"}.",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
-                    dialog.dismiss()
-                    onRegistroGuardado()
                 }
+            } finally {
+                btnRegistrar.isEnabled = true
             }
         }
     }

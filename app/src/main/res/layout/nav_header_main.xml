@@ -67,7 +67,7 @@
         android:paddingEnd="10dp"
         android:paddingBottom="3dp"
         android:textColor="#B3E8FF"
-        android:textSize="10sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         app:layout_constraintStart_toStartOf="@id/textViewFullName"
         app:layout_constraintTop_toBottomOf="@id/textViewFullName"

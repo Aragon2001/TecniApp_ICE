@@ -700,6 +700,13 @@ Cliente: %4$s</string>
     <string name="update_install_permission_required">Permite instalar apps desconocidas para continuar.</string>
     <string name="update_install_failed">No se pudo abrir el instalador.</string>
     <string name="update_checksum_mismatch">El APK descargado no coincide con la firma esperada.</string>
+    <string name="update_channel_name">Actualizaciones de la app</string>
+    <string name="update_channel_description">Avisa cuando hay una nueva versión lista para instalar.</string>
+    <string name="update_notification_ready_title">Actualización lista para instalar</string>
+    <string name="update_notification_ready_text">La versión %1$s se descargó. Toca para instalar.</string>
+    <string name="update_notification_ready_text_generic">La nueva versión se descargó. Toca para instalar.</string>
+    <string name="update_notification_permission_title">Permite instalar la actualización</string>
+    <string name="update_notification_permission_text">Toca para activar la instalación de la actualización de TecniApp.</string>
     <string name="averia_pdf_table_label_street">Calle del medidor</string>
     <string name="averia_pdf_table_label_town">Pueblo del medidor</string>
     <string name="averia_pdf_table_label_meters">Metros</string>
@@ -743,6 +750,7 @@ Cliente: %4$s</string>
     <string name="profile_subregion_label">Subregión</string>
     <string name="profile_agency_label">Agencia</string>
     <string name="profile_vehicle_label">Vehículo asignado</string>
+    <string name="profile_role_label">Rol</string>
     <string name="profile_phone_hint">Teléfono</string>
     <string name="profile_password_hint">Nueva contraseña</string>
     <string name="profile_confirm_password_hint">Confirmar contraseña</string>
@@ -932,6 +940,7 @@ Cliente: %4$s</string>
     <string name="localizacion_map_layer_satellite">Capa satélite</string>
     <string name="localizacion_map_layer_hybrid">Capa híbrida</string>
     <string name="localizacion_street_view_unavailable_toast">Street View no está disponible en esta ubicación.</string>
+    <string name="localizacion_street_view_target_pin_desc">Dirección aproximada de la localización seleccionada</string>
     <string name="localizacion_calles_show">Cargar calles</string>
     <string name="localizacion_calles_hide">Desmarcar calles</string>
     <string name="localizacion_calles_toast_sin_pueblo">Selecciona un pueblo antes de cargar las calles.</string>
@@ -1596,6 +1605,16 @@ Cliente: %4$s</string>
     <string name="registro_paso3_hint_nombre_manual">Ingresa tu nombre</string>
     <string name="registro_paso3_hint_apellido1_manual">Ingresa tu primer apellido</string>
     <string name="registro_paso3_hint_apellido2_manual">Ingresa tu segundo apellido</string>
+
+    <!-- Mensajes del diálogo de carga (A15.1) -->
+    <string name="loading_generic">Cargando…</string>
+    <string name="registro_loading_enviando_codigo">Enviando código…</string>
+    <string name="registro_loading_verificando_codigo">Verificando código…</string>
+    <string name="registro_loading_reenviando_codigo">Reenviando código…</string>
+    <string name="registro_loading_validando_cedula">Validando cédula…</string>
+    <string name="registro_loading_cargando_catalogos">Cargando catálogos…</string>
+    <string name="registro_loading_creando_cuenta">Creando tu cuenta…</string>
+
     <string name="averia_evidencia_agregar">Agregar evidencia fotográfica</string>
     <string name="averia_evidencia_titulo_seccion">Evidencias fotográficas</string>
     <string name="averia_evidencia_opciones_titulo">Opciones de evidencia</string>
@@ -1651,4 +1670,5 @@ Cliente: %4$s</string>
     <string name="dia_sab">Sáb</string>
     <string name="dia_dom">Dom</string>
 
+    <string name="error_operacion_fallida">No se pudo completar la operación. Revisa la conexión e inténtalo de nuevo.</string>
 </resources>

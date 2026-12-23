@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Context
 import android.os.Bundle
 import android.text.TextUtils
@@ -163,7 +164,7 @@ class Paso1Fragment : BaseRegistroFragment() {
         !TextUtils.isEmpty(email) &&
                 android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() &&
                 email.lowercase(Locale.ROOT).endsWith("@ice.go.cr")
-    private fun isPasswordValid(password: String): Boolean = password.length >= 8
+    private fun isPasswordValid(password: String): Boolean = PasswordPolicy.isValid(password)
 
     private fun validateInputsAndGo() {
         clearErrorMessages()
@@ -186,7 +187,7 @@ class Paso1Fragment : BaseRegistroFragment() {
             ok = false
         }
         if (!isPasswordValid(password)) {
-            tvPasswordError.text = "La contraseña debe tener al menos 8 caracteres."
+            tvPasswordError.text = PasswordPolicy.requirementMessage()
             tvPasswordError.visibility = View.VISIBLE
             ok = false
         }
@@ -200,7 +201,7 @@ class Paso1Fragment : BaseRegistroFragment() {
 
         setLoading(true)
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val normalizedEmail = email.trim()
                 if (normalizedEmail.isBlank()) {
@@ -208,6 +209,7 @@ class Paso1Fragment : BaseRegistroFragment() {
                     Toast.makeText(requireContext(), "El correo electrónico no está disponible.", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
+
 
                 val eKey = emailKey(normalizedEmail)
                 val pKey = phoneKey(phoneRaw)
@@ -235,30 +237,30 @@ class Paso1Fragment : BaseRegistroFragment() {
 
                 Log.d("Paso1Fragment", "Solicitando código para: '$normalizedEmail'")
 
-                functions
-                    .getHttpsCallable("sendVerificationCode")
-                    .call(normalizedEmail)
-                    .addOnSuccessListener {
-                        // FIX: guarda de ciclo de vida antes de tocar la UI
-                        if (!isFragmentAlive()) return@addOnSuccessListener
-                        Toast.makeText(requireContext(), "Te enviamos un código a $normalizedEmail", Toast.LENGTH_SHORT).show()
-                        (activity as? RegistroActivity)?.goToNextStep(1)
-                    }
-                    .addOnFailureListener { e ->
-                        Log.e("Paso1Fragment", "Error enviando código", e)
-                        // FIX: guarda de ciclo de vida antes de tocar la UI
-                        if (!isFragmentAlive()) return@addOnFailureListener
-                        setLoading(false)
-                        Toast.makeText(requireContext(), "No se pudo enviar el código. Intenta de nuevo.", Toast.LENGTH_LONG).show()
-                    }
+                // Se espera la Cloud Function dentro de la corrutina: con los
+                // listeners de la Task, el finally apagaba el indicador antes de
+                // que el envío del correo terminara.
+                try {
+                    functions
+                        .getHttpsCallable("sendVerificationCode")
+                        .call(normalizedEmail)
+                        .await()
+                } catch (e: Throwable) {
+                    Log.e("Paso1Fragment", "Error enviando código", e)
+                    if (!isFragmentAlive()) return@launch
+                    Toast.makeText(requireContext(), "No se pudo enviar el código. Intenta de nuevo.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+
+                if (!isFragmentAlive()) return@launch
+                Toast.makeText(requireContext(), "Te enviamos un código a $normalizedEmail", Toast.LENGTH_SHORT).show()
+                (activity as? RegistroActivity)?.goToNextStep(1)
 
             } catch (t: Throwable) {
                 Log.e("Paso1Fragment", "Validación falló: ${t.message}", t)
                 if (!isFragmentAlive()) return@launch
                 Toast.makeText(requireContext(), "No se pudo validar. Intenta de nuevo.", Toast.LENGTH_LONG).show()
             } finally {
-                // Solo apagar loading si el fragmento sigue activo y no hubo
-                // éxito (en éxito ya navegamos al paso 2).
                 if (isFragmentAlive()) setLoading(false)
             }
         }
@@ -267,5 +269,10 @@ class Paso1Fragment : BaseRegistroFragment() {
     private fun setLoading(loading: Boolean) {
         if (!isFragmentAlive()) return
         btnContinue.isEnabled = !loading
+        if (loading) {
+            showLoading(getString(R.string.registro_loading_enviando_codigo))
+        } else {
+            hideLoading()
+        }
     }
 }

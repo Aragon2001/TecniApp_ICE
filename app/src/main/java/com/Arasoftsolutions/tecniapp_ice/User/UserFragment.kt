@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.User
 
+import kotlinx.coroutines.CancellationException
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -213,7 +216,7 @@ class UserFragment : Fragment() {
     }
 
     private fun collectViewModel() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 launch {
                     viewModel.loading.collect { loading ->
@@ -494,7 +497,7 @@ class UserFragment : Fragment() {
         )
 
         setSaving(true)
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 if (newPassword.isNotEmpty()) {
                     auth.currentUser?.updatePassword(newPassword)?.await()
@@ -510,6 +513,8 @@ class UserFragment : Fragment() {
                 updateSummary()
                 Toast.makeText(requireContext(), R.string.profile_save_success, Toast.LENGTH_SHORT).show()
                 (activity as? ActivityMain)?.refreshNavHeader()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val errorDetail = e.localizedMessage?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
                 Toast.makeText(
@@ -518,17 +523,29 @@ class UserFragment : Fragment() {
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
-                setSaving(false)
+                if (_binding != null) setSaving(false)
             }
         }
     }
 
     private suspend fun persistUserRemote(user: UserEntity) = withContext(Dispatchers.IO) {
         require(user.uid.isNotBlank()) { "UID vacío" }
-        // Nunca escribir la contraseña en texto plano al RTDB (ver AUDITORIA.md §A5).
-        @Suppress("DEPRECATION")
-        val sanitized = user.copy(password = null)
-        usersRef.child(user.uid).setValue(sanitized).await()
+        // updateChildren y no setValue: reemplazar el nodo borraba el token FCM y los filtros de
+        // notificación, y la persona dejaba de recibir averías. El rol no se envía: lo asigna
+        // administración.
+        val campos = mapOf<String, Any?>(
+            "telefono" to user.telefono,
+            "region" to user.region,
+            "region_nombre" to user.regionNombre,
+            "subregion" to user.subregion,
+            "subregion_nombre" to user.subregionNombre,
+            "agencia" to user.agencia,
+            "agencia_id" to user.agenciaId,
+            "placaVehiculo" to user.placaVehiculo,
+            "fotoUrl" to user.fotoUrl,
+            "password" to null
+        )
+        usersRef.child(user.uid).updateChildren(campos).awaitRtdb()
     }
 
     private fun uploadProfilePhoto(uri: Uri) {
@@ -537,7 +554,7 @@ class UserFragment : Fragment() {
             return
         }
         setPhotoUploading(true)
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val photoRef = storageRef.child("${user.uid}.jpg")
                 photoRef.putFile(uri).await()
@@ -554,6 +571,8 @@ class UserFragment : Fragment() {
                 applyUserSelections()
                 Toast.makeText(requireContext(), R.string.profile_photo_updated, Toast.LENGTH_SHORT).show()
                 (activity as? ActivityMain)?.refreshNavHeader()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val errorDetail = e.localizedMessage?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
                 Toast.makeText(
@@ -562,7 +581,7 @@ class UserFragment : Fragment() {
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
-                setPhotoUploading(false)
+                if (_binding != null) setPhotoUploading(false)
             }
         }
     }

@@ -9,16 +9,16 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreference
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasForegroundTracker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class TecniAppMessagingService : FirebaseMessagingService() {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val repo by lazy {
         AveriasRepository(AppDatabase.getInstance(applicationContext))
@@ -56,6 +56,23 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             return
         }
 
+        // Programación asignada a la cuadrilla (Cloud Function notifyProgramacionAssigned)
+        if (data["type"]?.trim()?.uppercase() == "PROGRAMACION_ASSIGNED") {
+            val programacionId = data["programacionId"]?.trim().orEmpty()
+            if (programacionId.isBlank()) {
+                Log.w(TAG, "PROGRAMACION_ASSIGNED sin programacionId — ignorado")
+                return
+            }
+            Log.d(TAG, "FCM programación asignada id=$programacionId")
+            ProgramacionNotifications.notifyAsignada(
+                this,
+                programacionId = programacionId,
+                actividad = data["actividad"],
+                placa = data["placa"]
+            )
+            return
+        }
+
         val caseId = data["caseId"]
         if (caseId.isNullOrBlank()) {
             Log.w(TAG, "Mensaje ignorado: caseId faltante")
@@ -77,13 +94,12 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         val averia = buildAveriaFromMessage(caseId, data, estadoRaw, estadoClor)
 
         // Insertar/Actualizar en Room
-        scope.launch {
-            try {
-                repo.upsertFromPush(averia)
-                Log.d(TAG, "Avería insertada/actualizada en Room caseId=$caseId")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error insertando en Room caseId=$caseId", e)
-            }
+        // Síncrono a propósito: Android puede destruir el servicio en cuanto este método termina, y
+        // una corrutina suelta se cancelaba con la avería sin guardar. Corre en un hilo de FCM.
+        try {
+            runBlocking { withTimeout(8_000L) { repo.upsertFromPush(averia) } }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error insertando en Room caseId=$caseId", e)
         }
 
         // FIX 1: Log explícito del estado del tracker ANTES de la guarda, para
@@ -206,11 +222,6 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             .edit()
             .remove(KEY_PENDING_TOKEN)
             .apply()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        scope.cancel()
     }
 
     companion object {

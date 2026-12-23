@@ -1,5 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice
 
+import kotlinx.coroutines.CancellationException
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
 import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -11,6 +15,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotifications
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.ui.common.NetworkAlertManager
+import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.worker.VehiculoReminderWorker
 import com.google.firebase.auth.FirebaseAuth
@@ -25,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class TecniApp : Application() {
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + ErrorReporter.handler)
     private val networkAlertManager by lazy { NetworkAlertManager(this) }
     private val roomRepository by lazy { RoomRepository.getInstance(this) }
 
@@ -41,8 +46,12 @@ class TecniApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorReporter.install(this)
+        RtdbNodeResolver.init(this)
+        AveriasSyncState.init(this)
         android.util.Log.d("TecniApp", "Application onCreate() ejecutado ✅")
         AveriaNotifications.ensureChannel(this)
+        UpdateNotifications.ensureChannel(this)
         networkAlertManager.start()
         NetworkHealthMonitor.getInstance(this)
         enableFirebasePersistence()
@@ -58,15 +67,21 @@ class TecniApp : Application() {
                 AppCompatDelegate.setDefaultNightMode(mode)
             }
         }
-        applicationScope.launch {
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
-            if (!uid.isNullOrBlank()) {
+        // Se dispara al arrancar y tras iniciar sesión; antes, quien entraba por primera vez se
+        // quedaba sin sincronización periódica ni tiempo real hasta reiniciar la app.
+        FirebaseAuth.getInstance().addAuthStateListener { auth ->
+            if (auth.currentUser == null) {
+                detenerTiempoReal(espera = 0L)
+                return@addAuthStateListener
+            }
+            applicationScope.launch {
                 AveriasSyncWorker.schedule(this@TecniApp)
                 VehiculoReminderWorker.scheduleDaily(this@TecniApp)
             }
         }
 
         UpdateWorker.schedule(this)
+        UpdateWorker.triggerNow(this)
         registerRealtimeSyncObserver()
     }
 
@@ -75,11 +90,14 @@ class TecniApp : Application() {
             "https://tecniapp-ice-user.firebaseio.com",
             "https://tecniapp-ice-datosgenerales.firebaseio.com",
             "https://tecniapp-ice-personal.firebaseio.com/",
-            "https://tecniapp-ice-materiales.firebaseio.com/"
+            "https://tecniapp-ice-materiales.firebaseio.com/",
+            "https://tecniapp-ice-inventario.firebaseio.com/",
+            "https://tecniapp-ice-luminarias.firebaseio.com/"
         )
 
-        // ⚠️ Evitamos persistencia local en nodos de alto volumen (medidores/localizaciones,
-        // inventario/averías/luminarias) para prevenir OOM al rehidratar caché SQLite de Firebase.
+        // Inventario y luminarias se consultan acotados (un vehículo, una agencia) y la
+        // persistencia guarda en disco lo registrado sin señal hasta poder enviarlo.
+        // ⚠️ Se evita en medidores/localizaciones/averías, de alto volumen, para prevenir OOM al rehidratar caché SQLite de Firebase.
 
         urls.forEach { url ->
             runCatching {
@@ -92,33 +110,42 @@ class TecniApp : Application() {
 
     private fun registerRealtimeSyncObserver() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) {
-                // Cancela cualquier desconexión pendiente: si volvimos rápido a foreground, los
-                // listeners aún están adjuntos y no hay que hacer nada (evita el re-fetch completo).
-                realtimeStopJob?.cancel()
-                realtimeStopJob = null
-                if (realtimeActive) return
+            override fun onStart(owner: LifecycleOwner) = iniciarTiempoReal()
 
-                val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-                realtimeActive = true
-                applicationScope.launch(Dispatchers.IO) {
-                    val scope = roomRepository.buildUserScope(uid)
-                    roomRepository.startRealtimeSyncForScope(scope)
-                }
-            }
-
-            override fun onStop(owner: LifecycleOwner) {
-                // No desconectar de inmediato: esperar por si el técnico reabre la app en breve
-                // (recibir una llamada, revisar el mapa, cambiar de app). Solo tras el margen se
-                // sueltan los listeners de verdad.
-                realtimeStopJob?.cancel()
-                realtimeStopJob = applicationScope.launch {
-                    delay(REALTIME_KEEPALIVE_MS)
-                    roomRepository.stopRealtimeSync()
-                    realtimeActive = false
-                }
-            }
+            // No desconectar de inmediato: el técnico suele volver enseguida (una llamada, el mapa).
+            override fun onStop(owner: LifecycleOwner) = detenerTiempoReal(REALTIME_KEEPALIVE_MS)
         })
+    }
+
+    /** También lo llama la pantalla principal: tras iniciar sesión el proceso ya estaba visible. */
+    fun iniciarTiempoReal() {
+        realtimeStopJob?.cancel()
+        realtimeStopJob = null
+        if (realtimeActive) return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        realtimeActive = true
+        applicationScope.launch(Dispatchers.IO) {
+            try {
+                realtimeActive = roomRepository.startRealtimeSyncForScope(roomRepository.buildUserScope(uid))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Sin tiempo real la app funciona con la sincronización normal; se reintenta al
+                // volver a abrirla.
+                realtimeActive = false
+                ErrorReporter.registrar("tiempo real", e)
+            }
+        }
+    }
+
+    private fun detenerTiempoReal(espera: Long) {
+        realtimeStopJob?.cancel()
+        if (!realtimeActive) return
+        realtimeStopJob = applicationScope.launch {
+            delay(espera)
+            roomRepository.stopRealtimeSync()
+            realtimeActive = false
+        }
     }
 
     companion object {

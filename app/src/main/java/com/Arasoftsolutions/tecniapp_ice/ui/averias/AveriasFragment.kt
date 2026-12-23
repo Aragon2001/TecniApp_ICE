@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -139,7 +140,7 @@ class AveriasFragment : Fragment() {
             showFiltrosAvanzadosSheet()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val repo = RoomRepository.getInstance(requireContext())
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
@@ -172,7 +173,7 @@ class AveriasFragment : Fragment() {
         }
 
         // Usuario actual — actualiza adapter y visibilidad de filtros por rol
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.usuarioActual.collectLatest { user ->
                     adapter.currentUserUid = user?.uid
@@ -183,7 +184,7 @@ class AveriasFragment : Fragment() {
         }
 
         // Chips de agencia rápida (preferidas si existen, si no subregión del usuario)
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.agenciasRapidas.collectLatest { agencias ->
                     buildAgenciaChips(agencias)
@@ -192,7 +193,7 @@ class AveriasFragment : Fragment() {
         }
 
         // Sincronizar chip seleccionado con el estado del ViewModel
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.agenciaSeleccionada.collectLatest { agencia ->
                     syncAgenciaChipSelection(agencia.id)
@@ -200,7 +201,7 @@ class AveriasFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.notificationsEnabled.collectLatest { enabled ->
                     updateNotificationIcon(enabled)
@@ -209,7 +210,7 @@ class AveriasFragment : Fragment() {
         }
         // TODO(Codex): Escuchar cambios de preferencias de notificaciones para actualizar la UI
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.fechaFiltroState.collectLatest { _ -> refreshFiltroResumenUI() }
             }
@@ -267,7 +268,7 @@ class AveriasFragment : Fragment() {
         arguments?.remove(ARG_INITIAL_ESTADO)
 
         // Dropdown Regiones
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.regiones.collectLatest { regiones ->
                     val nombres = regiones.map { it.nombreVisible }
@@ -278,7 +279,7 @@ class AveriasFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.regionSeleccionada.collectLatest { region ->
                     if (b.actvRegion.text?.toString() != region.nombreVisible) {
@@ -293,7 +294,7 @@ class AveriasFragment : Fragment() {
         }
 
         // Dropdown Agencias
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.agencias.collectLatest { agencias ->
                     val nombres = agencias.map { it.nombreVisible }
@@ -304,7 +305,7 @@ class AveriasFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.agenciaSeleccionada.collectLatest { agencia ->
                     if (b.actvAgencia.text?.toString() != agencia.nombreVisible) {
@@ -321,7 +322,7 @@ class AveriasFragment : Fragment() {
 
 
         // Observa estado UI y mensajes
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     vm.uiState.collectLatest { state ->
@@ -335,7 +336,7 @@ class AveriasFragment : Fragment() {
                             val index = state.items.indexOfFirst { it.id == pendingId }
                             if (index >= 0) {
                                 b.recyclerViewAverias.scrollToPosition(index)
-                                b.root.post { showDetalle(state.items[index]) }
+                                b.root.post { if (_b != null && !childFragmentManager.isStateSaved) showDetalle(state.items[index]) }
                             }
                         }
                     }
@@ -411,7 +412,7 @@ class AveriasFragment : Fragment() {
     private fun handleResolver(item: AveriaUI) {
         when (Estado.fromLabel(item.estado)) {
             EN_ATENCION -> showDetalle(item)
-            RESUELTA -> viewLifecycleOwner.lifecycleScope.launch {
+            RESUELTA -> viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 PdfGenerator.exportAveria(requireContext(), item)
             }
             else -> showDetalle(item)

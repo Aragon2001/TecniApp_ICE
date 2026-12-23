@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.modal
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ValueAnimator
 import android.app.Dialog
 import android.os.Bundle
@@ -74,7 +75,7 @@ class SyncDialogFragment : BottomSheetDialogFragment() {
         startRainAnimation(drops)
 
         // Contador de tiempo transcurrido
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             while (true) {
                 delay(1000L)
                 val elapsed = (System.currentTimeMillis() - startTimeMs) / 1000L
@@ -145,7 +146,12 @@ class SyncDialogFragment : BottomSheetDialogFragment() {
             val safeDone  = done.coerceAtLeast(0).coerceAtMost(safeTotal)
             val percent   = (safeDone.toDouble() / safeTotal.toDouble()) * 100.0
             progressBar?.setProgressCompat((percent * 100.0).toInt().coerceIn(0, 10000), true)
-            tvCounter?.text = String.format(Locale.getDefault(), "Paso %d de %d", safeDone, safeTotal)
+            // `done`/`total` vienen en unidades de 100 por paso (para una barra suave).
+            // El texto de pasos debe mostrar el número de paso real: "Paso 1 de 7",
+            // no "Paso 100 de 700".
+            val totalPasos = (safeTotal / 100).coerceAtLeast(1)
+            val pasoActual = ((safeDone + 99) / 100).coerceIn(0, totalPasos)
+            tvCounter?.text = String.format(Locale.getDefault(), "Paso %d de %d", pasoActual, totalPasos)
             tvPercent?.text = String.format(Locale.getDefault(), "%.1f%%", percent)
         }
         val mb = downloadedBytes.coerceAtLeast(0L).toDouble() / (1024.0 * 1024.0)

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import com.google.firebase.database.FirebaseDatabase
@@ -29,18 +30,19 @@ class FirebaseVehicleDataSource {
             "subregion"       to vehiculo.subregion,
             "tipo"            to vehiculo.tipo,
             "agencia"         to vehiculo.agencia,
-            "kmActual"        to vehiculo.kmActual,
+            // Sin kmActual: lo sube reconcileKmPull tras comparar; aquí pisaba una lectura mayor
+            // registrada desde otro teléfono.
             "registroCerrado" to vehiculo.registroCerrado,
             "updatedAt"       to vehiculo.updatedAt
         )
-        vehiculosRef.child(vehiculo.vehiculoId).updateChildren(payload).await()
+        vehiculosRef.child(vehiculo.vehiculoId).updateChildren(payload).awaitRtdb()
     }
 
     suspend fun updateVehiculoFields(vehiculoId: String, fields: Map<String, Any?>) {
         if (fields.isEmpty()) return
         val payload = fields.toMutableMap()
         payload["updatedAt"] = System.currentTimeMillis()
-        vehiculosRef.child(vehiculoId).updateChildren(payload).await()
+        vehiculosRef.child(vehiculoId).updateChildren(payload).awaitRtdb()
     }
 
     // Sube el km garantizando que nunca baje — el llamador ya debería pasar
@@ -70,7 +72,10 @@ class FirebaseVehicleDataSource {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
 
         logs.forEach { log ->
-            val fechaIso       = fmt.format(java.util.Date(log.timestamp))
+            // La fecha del registro, no la de hoy: cerrar el ETM de ayer lo anotaba en el día de hoy.
+            val fechaIso       = extractString(log.payloadJson, "fecha")
+                ?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                ?: fmt.format(java.util.Date(log.timestamp))
             val tecnico        = extractString(log.payloadJson, "registradoPor")
             val observacion    = extractString(log.payloadJson, "observaciones")
             val tipoMant       = extractString(log.payloadJson, "tipoMantenimiento")
@@ -102,12 +107,16 @@ class FirebaseVehicleDataSource {
                         observacion?.let    { cierrePayload["observacion"]    = it }
                         tecnico?.let        { cierrePayload["tecnico"]        = it }
                         etmRef.child(vehiculoId).child(fechaIso).child("cierre")
-                            .updateChildren(cierrePayload).await()
+                            .updateChildren(cierrePayload).awaitRtdb()
+
+                        // El diálogo de ETM decide si hay un cierre pendiente leyendo `apertura`.
+                        etmRef.child(vehiculoId).child(fechaIso).child("apertura")
+                            .updateChildren(mapOf<String, Any>("cerrado" to true)).awaitRtdb()
 
                         // Actualizar registroCerrado en nodo padre para consultas rápidas
                         vehiculosRef.child(vehiculoId).updateChildren(
                             mapOf("registroCerrado" to true, "updatedAt" to log.timestamp)
-                        ).await()
+                        ).awaitRtdb()
 
                     } else {
                         val aperturaPayload = mutableMapOf<String, Any>(
@@ -120,7 +129,7 @@ class FirebaseVehicleDataSource {
                         combustible?.let { aperturaPayload["combustible"] = it }
                         log.km?.let      { aperturaPayload["km"]          = it }
                         etmRef.child(vehiculoId).child(fechaIso).child("apertura")
-                            .updateChildren(aperturaPayload).await()
+                            .updateChildren(aperturaPayload).awaitRtdb()
                     }
                 }
 
@@ -148,12 +157,12 @@ class FirebaseVehicleDataSource {
                         .child(vehiculoId)
                         .child(fechaIso)
                         .child(tipoKey)
-                        .updateChildren(mantPayload).await()
+                        .updateChildren(mantPayload).awaitRtdb()
 
                     // Solo actualizamos updatedAt en vehiculos/ para que otros
                     // dispositivos sepan que hay cambios y sincronicen
                     vehiculosRef.child(vehiculoId)
-                        .updateChildren(mapOf("updatedAt" to log.timestamp)).await()
+                        .updateChildren(mapOf("updatedAt" to log.timestamp)).awaitRtdb()
                 }
             }
         }
@@ -243,7 +252,9 @@ class FirebaseVehicleDataSource {
                 kmInicio       = aperturaSnap.child("kmInicio").getValue(Double::class.java)
                     ?: aperturaSnap.child("km").getValue(Double::class.java) ?: 0.0
                 kmFinal        = cierreSnap.child("kmFinal").getValue(Double::class.java)
-                cerrado        = cierreSnap.child("cerrado").getValue(Boolean::class.java) ?: false
+                    ?: aperturaSnap.child("kmFinal").getValue(Double::class.java)
+                cerrado        = cierreSnap.child("cerrado").getValue(Boolean::class.java)
+                    ?: aperturaSnap.child("cerrado").getValue(Boolean::class.java) ?: false
                 creadoEn       = aperturaSnap.child("creadoEn").getValue(Long::class.java) ?: 0L
                 tecnico        = aperturaSnap.child("tecnico").getValue(String::class.java)
                 observacion    = cierreSnap.child("observacion").getValue(String::class.java)

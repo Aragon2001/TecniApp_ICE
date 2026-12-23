@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.R
@@ -113,15 +114,17 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
 
     // ─── CARGA INICIAL ────────────────────────────────────────────────────────
     private fun cargarDashboard() {
-        viewModelScope.launch {
-            val uid      = auth.currentUser?.uid ?: return@launch
-            val usuario  = repository.obtenerUsuario(uid) ?: return@launch
-            val placaStr = usuario.placaVehiculo?.trim().orEmpty()
+        viewModelScope.launch(ErrorReporter.handler) {
+            val usuario  = auth.currentUser?.uid?.let { repository.obtenerUsuario(it) }
+            val placaStr = usuario?.placaVehiculo?.trim().orEmpty()
             if (placaStr.isBlank()) {
                 _uiState.value = MiVehiculoUiState(isLoading = false)
                 return@launch
             }
-            val placaLong = VehiculoPlacaUtils.parsePlacaLong(placaStr) ?: return@launch
+            val placaLong = VehiculoPlacaUtils.parsePlacaLong(placaStr) ?: run {
+                _uiState.value = MiVehiculoUiState(isLoading = false)
+                return@launch
+            }
 
             // Sync inicial desde Firebase — recupera historial ETM + mantenimientos.
             // runCatching: si no hay red, el dashboard carga con datos locales.
@@ -228,7 +231,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
     // ─── ACCIONES DEL USUARIO ─────────────────────────────────────────────────
 
     fun crearVehiculo(placaRaw: String, subregion: String?, tipo: String, agencia: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val vehiculoId = placaRaw.trim().uppercase(Locale.ROOT)
             val vehiculo   = VehiculoEntity(
                 vehiculoId = vehiculoId,
@@ -248,7 +251,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
      * FIX-5: logId con UUID para evitar colisiones entre dispositivos.
      */
     fun registrarKm(km: Double) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val state   = _uiState.value
             val vehiculo = state.vehiculo ?: return@launch
             val actual  = state.valorActual ?: 0.0
@@ -288,7 +291,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
         horasLaboradas: Int? = null,
         combustible: String? = null
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val state    = _uiState.value
             val vehiculo = state.vehiculo ?: return@launch
             val actual   = state.valorActual ?: 0.0
@@ -354,7 +357,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
      * por insertarRegistroDiario / insertarRegistroMantenimiento.
      */
     fun registrarMantenimiento(valor: Double, tipoMantenimiento: String, observaciones: String?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val state    = _uiState.value
             val vehiculo = state.vehiculo ?: return@launch
             if (valor < 0) { _eventos.emit("Ingresa un valor válido para continuar."); return@launch }
@@ -367,15 +370,6 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
             val intervalo = obtenerIntervaloMantenimiento(tipoMantenimiento, state.tipoVehiculo.usaKilometraje)
             val proximo  = valor + intervalo
 
-            val registroDiario = RegistroDiarioEntity(
-                vehiculoId    = vehiculo.id,
-                fecha         = fechaHoy(),
-                valor         = valor,
-                unidad        = unidad,
-                registradoEn  = System.currentTimeMillis(),
-                registradoPor = auth.currentUser?.displayName,
-                syncStatus    = SyncStatus.PENDING
-            )
             val registroMantenimiento = RegistroMantenimientoEntity(
                 vehiculoId           = vehiculo.id,
                 tipoMantenimiento    = tipoMantenimiento,
@@ -387,7 +381,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
                 syncStatus           = SyncStatus.PENDING
             )
 
-            repository.insertarRegistroDiario(registroDiario)
+            // No se crea un registro diario: quedaba "sin cerrar" y reabría el ETM del día.
             repository.insertarRegistroMantenimiento(registroMantenimiento)
             repository.actualizarMantenimiento(
                 vehiculoId           = vehiculo.id,
@@ -402,7 +396,7 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
 
     // ─── SYNC ─────────────────────────────────────────────────────────────────
     fun syncAhora() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _uiState.value.vehiculo?.let { vehiculoSyncService.syncVehiculo(it) }
         }
     }
@@ -468,12 +462,12 @@ class MiVehiculoViewModel(app: Application) : AndroidViewModel(app) {
             val year  = cal.get(Calendar.YEAR)
             val registrosMes = registros.filter { registro ->
                 val parsed = runCatching { formatoFecha.parse(registro.fecha) }.getOrNull()
-                val regCal = Calendar.getInstance().apply { if (parsed != null) time = parsed }
+                    ?: return@filter false
+                val regCal = Calendar.getInstance().apply { time = parsed }
                 regCal.get(Calendar.MONTH) == month && regCal.get(Calendar.YEAR) == year
             }.sortedBy { it.fecha }
             val total = when {
                 registrosMes.size >= 2 -> registrosMes.zipWithNext { a, b -> (b.valor - a.valor).coerceAtLeast(0.0) }.sum()
-                registrosMes.size == 1 -> registrosMes.first().valor.coerceAtLeast(0.0)
                 else                   -> 0.0
             }
             val porcentaje = ((total / 1000.0) * 100).coerceIn(0.0, 100.0).toInt()

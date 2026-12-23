@@ -8,8 +8,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:targetApi="30" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
 
@@ -21,7 +19,7 @@
 
     <application
         android:name=".TecniApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -33,13 +31,6 @@
         android:hardwareAccelerated="true"
         android:glEsVersion="0x00020000"
         android:enableOnBackInvokedCallback="true">
-
-        <!-- Servicio SystemJobService con 'tools:replace' para resolver conflicto de 'android:exported' -->
-        <service
-            android:name="androidx.work.impl.background.systemjob.SystemJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="false"
-            tools:replace="android:exported" />
 
         <!-- Clave de API de Google Maps -->
         <meta-data
@@ -66,19 +57,19 @@
         <!-- Login Activity -->
         <activity
             android:name=".LoginActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />
 
         <!-- Main Activity -->
         <activity
             android:name=".ActivityMain"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />
 
         <!-- Registro Activity -->
         <activity
             android:name=".RegistroActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />
 
         <!-- Permissions Onboarding Activity -->
@@ -104,6 +95,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Resultado de la sesión de PackageInstaller (actualización automática) -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
 
     </application>
 </manifest>

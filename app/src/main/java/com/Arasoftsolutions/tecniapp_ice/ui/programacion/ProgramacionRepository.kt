@@ -1,5 +1,12 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import androidx.room.withTransaction
+import android.util.Log
+import org.json.JSONObject
+import org.json.JSONArray
+import kotlinx.coroutines.CancellationException
+import com.google.firebase.database.DatabaseReference
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionFotoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
@@ -16,6 +23,15 @@ class ProgramacionRepository(private val db: AppDatabase) {
         .getInstance("https://tecniapp-ice-programacion.firebaseio.com/")
         .reference
         .child("programaciones")
+
+    /**
+     * Las claves de RTDB no pueden contener '.', '#', '$', '[', ']' ni '/'; las
+     * subregiones reales sí ("S.GUAPILES"). Sanea todo segmento de ruta derivado de
+     * datos (mismo reemplazo que usa TecniAppMessagingService para tokens FCM).
+     * Solo afecta la ruta remota: Room y el payload conservan el valor original.
+     */
+    private fun clavePath(raw: String): String =
+        raw.trim().replace(Regex("[.#$\\[\\]/]"), "_")
 
     // ─── Consultas ────────────────────────────────────────────────────────────
 
@@ -42,37 +58,74 @@ class ProgramacionRepository(private val db: AppDatabase) {
 
     // ─── Crear orden (supervisor) ─────────────────────────────────────────────
 
-    suspend fun crearOrden(input: ProgramacionEntity, fotosAsignacion: List<String>): Result<Unit> =
-        runCatching {
-            dao.upsert(input)
-            if (fotosAsignacion.isNotEmpty()) {
-                dao.upsertFotos(fotosAsignacion.map {
-                    ProgramacionFotoEntity(UUID.randomUUID().toString(), input.programacionId, it, FOTO_TIPO_ASIGNACION)
-                })
-            }
-            val payload = input.toFirebaseMap() + mapOf(
-                "fotosAsignacion" to fotosAsignacion,
-                "fotosCierre" to emptyList<String>()
-            )
-            firebaseRef.child(input.subregion).child(input.vehiculoId).child(input.programacionId)
-                .setValue(payload).await()
+    /**
+     * Se guarda aquí y se sube con el mismo id tantas veces como haga falta. Antes, sin señal, se
+     * informaba un error aunque el envío seguía en cola: al reintentar la orden quedaba duplicada.
+     */
+    suspend fun crearOrden(input: ProgramacionEntity, fotosAsignacion: List<String>): Result<Unit> = try {
+        val orden = input.copy(syncState = "PENDING")
+        dao.upsert(orden)
+        if (fotosAsignacion.isNotEmpty()) {
+            dao.upsertFotos(fotosAsignacion.map {
+                ProgramacionFotoEntity(UUID.randomUUID().toString(), input.programacionId, it, FOTO_TIPO_ASIGNACION)
+            })
         }
+        subir(orden)
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
     // Método heredado — compatibilidad
     suspend fun crearProgramacion(input: ProgramacionEntity, fotosAsignacion: List<String>) {
         crearOrden(input, fotosAsignacion).getOrThrow()
     }
 
-    // ─── Acciones técnico ─────────────────────────────────────────────────────
+    // ─── Cambios de estado ────────────────────────────────────────────────────
 
-    suspend fun iniciarAtencion(id: String, uid: String, nombre: String): Result<Unit> = runCatching {
-        val now = System.currentTimeMillis()
-        dao.iniciarAtencion(id, uid, nombre, now)
-        firebaseRef.child(id).updateChildren(
-            mapOf("estado" to ESTADO_EN_ATENCION, "tecnicoPrincipalUid" to uid,
-                "tecnicoPrincipalNombre" to nombre, "fechaInicioAtencion" to now, "updatedAt" to now)
-        ).await()
+    /** Las órdenes viven en `programaciones/{subregión}/{vehículo}/{id}`. */
+    private fun ordenRef(orden: ProgramacionEntity): DatabaseReference =
+        firebaseRef.child(clavePath(orden.subregion)).child(clavePath(orden.vehiculoId)).child(orden.programacionId)
+
+    /**
+     * Aplica un cambio en Room (queda `PENDING`) e intenta subirlo. Sin conexión el cambio se
+     * conserva y lo sube [subirPendientes]; no es un error para quien usa la app.
+     */
+    private suspend fun cambiar(id: String, aplicar: suspend (ahora: Long) -> Unit): Result<Unit> = try {
+        val antes = dao.getById(id) ?: error("No se encontró la orden.")
+        val ahora = maxOf(System.currentTimeMillis(), antes.updatedAt + 1)
+        aplicar(ahora)
+        val orden = dao.getById(id)
+        // Las consultas exigen un estado previo válido; si no se cumple no modifican nada.
+        if (orden == null || orden.updatedAt != ahora) error("La orden ya cambió. Actualiza la lista e inténtalo de nuevo.")
+        subir(orden)
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
+
+    private suspend fun subir(orden: ProgramacionEntity): Boolean = try {
+        ordenRef(orden).updateChildren(orden.camposParaSubir()).awaitRtdb(8_000L)
+        dao.marcarSubida(orden.programacionId, orden.updatedAt)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Orden ${orden.programacionId} pendiente de subir: ${e.message}")
+        false
+    }
+
+    /** Sube los cambios hechos sin conexión. Se detiene al primer fallo. */
+    suspend fun subirPendientes() {
+        for (orden in dao.getPendingSync()) if (!subir(orden)) return
+    }
+
+    suspend fun iniciarAtencion(id: String, uid: String, nombre: String): Result<Unit> =
+        cambiar(id) { dao.iniciarAtencion(id, uid, nombre, it) }
 
     suspend fun finalizarAtencion(
         id: String,
@@ -82,78 +135,49 @@ class ProgramacionRepository(private val db: AppDatabase) {
         tecnicosParticipantes: List<TecnicoParticipante>,
         gastoMateriales: Boolean,
         materiales: List<MaterialGastado>
-    ): Result<Unit> = runCatching {
-        if (descripcion.isBlank()) error("La descripción de atención es obligatoria.")
-        if (gastoMateriales && materiales.isEmpty()) error("Debe agregar al menos un material.")
-
-        val now = System.currentTimeMillis()
-        val fotosJson = if (fotosAtencion.isNotEmpty()) fotosAtencion.joinToString(",", "[", "]") { "\"$it\"" } else null
-        val tecnicosJson = if (tecnicosParticipantes.isNotEmpty())
-            tecnicosParticipantes.joinToString(",", "[", "]") { "{\"uid\":\"${it.uid}\",\"nombre\":\"${it.nombre}\"}" }
-        else null
-        val materialesJson = if (gastoMateriales && materiales.isNotEmpty())
-            materiales.joinToString(",", "[", "]") {
-                "{\"codigo\":\"${it.codigo}\",\"nombre\":\"${it.nombre}\",\"cantidad\":${it.cantidad},\"unidad\":\"${it.unidad}\"}"
-            }
-        else null
-
-        dao.finalizarAtencion(id, uid, descripcion, fotosJson, tecnicosJson, gastoMateriales, materialesJson, now)
-
-        val remoteUpdates = mutableMapOf<String, Any>(
-            "estado" to ESTADO_ATENDIDA,
-            "descripcionAtencion" to descripcion,
-            "gastoMateriales" to gastoMateriales,
-            "fechaFinalizacion" to now,
-            "updatedAt" to now
-        )
-        fotosJson?.let { remoteUpdates["fotosAtencionJson"] = it }
-        tecnicosJson?.let { remoteUpdates["tecnicosAtendieronJson"] = it }
-        materialesJson?.let { remoteUpdates["materialesJson"] = it }
-        firebaseRef.child(id).updateChildren(remoteUpdates).await()
+    ): Result<Unit> {
+        if (descripcion.isBlank()) return Result.failure(IllegalArgumentException("La descripción de atención es obligatoria."))
+        if (gastoMateriales && materiales.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Debe agregar al menos un material."))
+        }
+        // JSONObject escapa comillas y saltos de línea; armarlo a mano producía JSON inválido con
+        // materiales como `Tubo 1/2"`.
+        val fotosJson = fotosAtencion.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() }
+        val tecnicosJson = tecnicosParticipantes.takeIf { it.isNotEmpty() }?.let { lista ->
+            JSONArray(lista.map { JSONObject().put("uid", it.uid).put("nombre", it.nombre) }).toString()
+        }
+        val materialesJson = materiales.takeIf { gastoMateriales }?.let { lista ->
+            JSONArray(
+                lista.map {
+                    JSONObject().put("codigo", it.codigo).put("nombre", it.nombre)
+                        .put("cantidad", it.cantidad).put("unidad", it.unidad)
+                }
+            ).toString()
+        }
+        return cambiar(id) {
+            dao.finalizarAtencion(id, uid, descripcion, fotosJson, tecnicosJson, gastoMateriales, materialesJson, it)
+        }
     }
 
-    suspend fun reabrirOrden(id: String, uid: String, motivo: String?): Result<Unit> = runCatching {
-        val now = System.currentTimeMillis()
-        dao.reabrirOrden(id, uid, motivo, now)
-        firebaseRef.child(id).updateChildren(
-            mapOf("estado" to ESTADO_REABIERTA, "reabierta" to true, "reabiertaPorUid" to uid,
-                "motivoReapertura" to (motivo ?: ""), "fechaReapertura" to now, "updatedAt" to now)
-        ).await()
-    }
+    suspend fun reabrirOrden(id: String, uid: String, motivo: String?): Result<Unit> =
+        cambiar(id) { dao.reabrirOrden(id, uid, motivo, it) }
 
-    // ─── Acciones supervisor ──────────────────────────────────────────────────
+    suspend fun cancelarOrden(id: String, uid: String, motivo: String?): Result<Unit> =
+        cambiar(id) { dao.cancelarOrden(id, uid, motivo, it) }
 
-    suspend fun cancelarOrden(id: String, uid: String, motivo: String?): Result<Unit> = runCatching {
-        val now = System.currentTimeMillis()
-        dao.cancelarOrden(id, uid, motivo, now)
-        firebaseRef.child(id).updateChildren(
-            mapOf("estado" to ESTADO_CANCELADA, "canceladaPorUid" to uid,
-                "motivoCancelacion" to (motivo ?: ""), "fechaCancelacion" to now, "updatedAt" to now)
-        ).await()
-    }
+    suspend fun eliminarOrden(id: String, uid: String, motivo: String?): Result<Unit> =
+        cambiar(id) { dao.eliminarLogico(id, uid, motivo, it) }
 
-    suspend fun eliminarOrden(id: String, uid: String, motivo: String?): Result<Unit> = runCatching {
-        val now = System.currentTimeMillis()
-        dao.eliminarLogico(id, uid, motivo, now)
-        firebaseRef.child(id).updateChildren(
-            mapOf("estado" to ESTADO_ELIMINADA, "eliminada" to true, "eliminadaPorUid" to uid,
-                "motivoEliminacion" to (motivo ?: ""), "fechaEliminacion" to now, "updatedAt" to now)
-        ).await()
-    }
-
-    suspend fun restaurarOrden(id: String): Result<Unit> = runCatching {
-        val now = System.currentTimeMillis()
-        dao.restaurarOrden(id, now)
-        firebaseRef.child(id).updateChildren(
-            mapOf("estado" to ESTADO_PENDIENTE, "eliminada" to false, "updatedAt" to now)
-        ).await()
-    }
+    suspend fun restaurarOrden(id: String): Result<Unit> =
+        cambiar(id) { dao.restaurarOrden(id, it) }
 
     // ─── Sync ─────────────────────────────────────────────────────────────────
 
     suspend fun syncScoped(subregion: String, vehiculoId: String?) {
-        val root = if (vehiculoId.isNullOrBlank()) firebaseRef.child(subregion)
-        else firebaseRef.child(subregion).child(vehiculoId)
+        if (subregion.isBlank()) return
+        subirPendientes()
+        val root = if (vehiculoId.isNullOrBlank()) firebaseRef.child(clavePath(subregion))
+        else firebaseRef.child(clavePath(subregion)).child(clavePath(vehiculoId))
 
         val snap = root.get().await()
         val items = mutableListOf<ProgramacionEntity>()
@@ -162,7 +186,9 @@ class ProgramacionRepository(private val db: AppDatabase) {
         val vehiculoNodes = if (vehiculoId.isNullOrBlank()) snap.children else listOf(snap)
         vehiculoNodes.forEach { vehiculoNode ->
             vehiculoNode.children.forEach { node ->
-                val parsed = node.toProgramacionEntity(subregion)
+                val parsed = runCatching { node.toProgramacionEntity(subregion) }
+                    .onFailure { Log.w(TAG, "Orden ${node.key} con formato inválido, se omite", it) }
+                    .getOrNull()
                 if (parsed != null) {
                     items += parsed
                     val fotosAsignacion = node.child("fotosAsignacion").children.mapNotNull { it.getValue(String::class.java) }
@@ -177,10 +203,12 @@ class ProgramacionRepository(private val db: AppDatabase) {
             }
         }
 
-        if (items.isNotEmpty()) dao.upsertProgramaciones(items)
-        if (fotos.isNotEmpty()) {
-            items.forEach { dao.deleteFotosByProgramacion(it.programacionId) }
-            dao.upsertFotos(fotos)
+        db.withTransaction {
+            // Lo editado aquí y aún sin subir es más reciente que lo descargado.
+            val pendientes = dao.getPendingSync().mapTo(HashSet()) { it.programacionId }
+            val aplicables = items.filter { it.programacionId !in pendientes }
+            if (aplicables.isNotEmpty()) dao.upsertProgramaciones(aplicables)
+            fotos.groupBy { it.programacionId }.forEach { (id, lista) -> dao.replaceFotos(id, lista) }
         }
     }
 
@@ -211,12 +239,12 @@ class ProgramacionRepository(private val db: AppDatabase) {
                 ProgramacionFotoEntity(UUID.randomUUID().toString(), programacionId, it, FOTO_TIPO_CIERRE)
             })
         }
-        val remote = firebaseRef.child(subregion).child(vehiculoId).child(programacionId)
+        val remote = firebaseRef.child(clavePath(subregion)).child(clavePath(vehiculoId)).child(programacionId)
         val fbUpdates = mutableMapOf<String, Any>("estado" to nuevoEstado, "updatedAt" to now)
         updated.observaciones?.let { fbUpdates["observaciones"] = it }
         updated.fechaEjecucion?.let { fbUpdates["fechaEjecucion"] = it }
-        remote.updateChildren(fbUpdates).await()
-        if (fotosCierre.isNotEmpty()) remote.child("fotosCierre").setValue(fotosCierre).await()
+        remote.updateChildren(fbUpdates).awaitRtdb()
+        if (fotosCierre.isNotEmpty()) remote.child("fotosCierre").setValue(fotosCierre).awaitRtdb()
         return Result.success(Unit)
     }
 
@@ -229,6 +257,7 @@ class ProgramacionRepository(private val db: AppDatabase) {
     }
 
     companion object {
+        private const val TAG = "ProgramacionRepo"
         const val ESTADO_PENDIENTE = "PENDIENTE"
         const val ESTADO_EN_ATENCION = "EN_ATENCION"
         const val ESTADO_ATENDIDA = "ATENDIDA"
@@ -311,31 +340,51 @@ private fun com.google.firebase.database.DataSnapshot.toProgramacionEntity(subre
     )
 }
 
-private fun ProgramacionEntity.toFirebaseMap(): Map<String, Any?> = mapOf(
-    "programacionId" to programacionId,
-    "vehiculoId" to vehiculoId,
-    "placa" to placa,
-    "localizacion" to localizacion,
-    "localizacionOriginal" to localizacionOriginal,
-    "localizacionNormalizada" to localizacionNormalizada,
-    "circuito" to circuito,
-    "cuenta" to cuenta,
-    "actividad" to actividad,
-    "descripcion" to descripcion,
-    "lat" to lat,
-    "lng" to lng,
-    "estado" to estado,
-    "observaciones" to observaciones,
-    "fechaAsignacion" to fechaAsignacion,
-    "fechaEjecucion" to fechaEjecucion,
-    "supervisorId" to supervisorId,
-    "supervisorNombre" to supervisorNombre,
-    "tecnicoId" to tecnicoId,
-    "subregion" to subregion,
-    "agenciaTag" to agenciaTag,
-    "cuadrillaAsignada" to cuadrillaAsignada,
-    "fotosSupervisorJson" to fotosSupervisorJson,
-    "gastoMateriales" to gastoMateriales,
-    "eliminada" to eliminada,
-    "updatedAt" to updatedAt
-)
+/** Solo valores presentes: un `null` en `updateChildren` borraría el dato de otra persona. */
+private fun ProgramacionEntity.camposParaSubir(): Map<String, Any> = buildMap {
+    put("programacionId", programacionId)
+    put("vehiculoId", vehiculoId)
+    put("placa", placa)
+    put("localizacion", localizacion)
+    put("localizacionNormalizada", localizacionNormalizada)
+    put("circuito", circuito)
+    put("cuenta", cuenta)
+    put("actividad", actividad)
+    put("fechaAsignacion", fechaAsignacion)
+    put("supervisorId", supervisorId)
+    put("tecnicoId", tecnicoId)
+    put("subregion", subregion)
+    put("agenciaTag", agenciaTag)
+    put("estado", estado)
+    put("eliminada", eliminada)
+    put("reabierta", reabierta)
+    put("gastoMateriales", gastoMateriales)
+    put("updatedAt", updatedAt)
+    fun opcional(clave: String, valor: Any?) { if (valor != null) put(clave, valor) }
+    opcional("localizacionOriginal", localizacionOriginal)
+    opcional("descripcion", descripcion)
+    opcional("lat", lat)
+    opcional("lng", lng)
+    opcional("observaciones", observaciones)
+    opcional("fechaEjecucion", fechaEjecucion)
+    opcional("supervisorNombre", supervisorNombre)
+    opcional("cuadrillaAsignada", cuadrillaAsignada)
+    opcional("fotosSupervisorJson", fotosSupervisorJson)
+    opcional("tecnicoPrincipalUid", tecnicoPrincipalUid)
+    opcional("tecnicoPrincipalNombre", tecnicoPrincipalNombre)
+    opcional("fechaInicioAtencion", fechaInicioAtencion)
+    opcional("descripcionAtencion", descripcionAtencion)
+    opcional("fotosAtencionJson", fotosAtencionJson)
+    opcional("tecnicosAtendieronJson", tecnicosAtendieronJson)
+    opcional("materialesJson", materialesJson)
+    opcional("fechaFinalizacion", fechaFinalizacion)
+    opcional("reabiertaPorUid", reabiertaPorUid)
+    opcional("motivoReapertura", motivoReapertura)
+    opcional("fechaReapertura", fechaReapertura)
+    opcional("canceladaPorUid", canceladaPorUid)
+    opcional("motivoCancelacion", motivoCancelacion)
+    opcional("fechaCancelacion", fechaCancelacion)
+    opcional("eliminadaPorUid", eliminadaPorUid)
+    opcional("motivoEliminacion", motivoEliminacion)
+    opcional("fechaEliminacion", fechaEliminacion)
+}

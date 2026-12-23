@@ -129,6 +129,15 @@ class DataStoreManager private constructor(private val appContext: Context) {
         dataStore.edit { prefs -> prefs[longPreferencesKey(Keys.SYNC_META_PREFIX + name)] = value }
     }
 
+    /** Olvida qué catálogos están al día; imprescindible si se vacía la base local. */
+    suspend fun clearSyncMeta() {
+        dataStore.edit { prefs ->
+            prefs.asMap().keys
+                .filter { it.name.startsWith(Keys.SYNC_META_PREFIX) }
+                .forEach { prefs.remove(it) }
+        }
+    }
+
     private fun booleanFlow(key: Preferences.Key<Boolean>, default: Boolean): Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[key] ?: default }
 

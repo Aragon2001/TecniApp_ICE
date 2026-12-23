@@ -1,3 +1,4 @@
+
 # LOG DE CORRECCIONES — TecniApp ICE
 
 Registro cronológico de cada cambio ejecutado sobre el proyecto a partir de la
@@ -806,9 +807,438 @@ leyendo `functions/index.js:571` y `fcm/TecniAppMessagingService.kt:50`:
   así que se actualiza sola en segundos una vez que el push sale — no espera al worker de 15 min.
 - **Conclusión:** ni instantáneo puro ni "cada 15 min" — es "hasta 5 min de detección + segundos de
   propagación". Documentado en `AUDITORIA.md §1.5 Hallazgo A13`.
-- **Mejora propuesta, no aplicada:** migrar `syncAveriasYNotificar` de `onSchedule` a
-  `onValueWritten`/`onValueCreated` (mismo patrón que `notifyProgramacionAssigned`), eliminando el
-  margen de 5 min por completo. Se agrupa con el deploy de las Cloud Functions de A12 (Fases 2/3)
-  para tocar `functions/index.js` en producción una sola vez, no dos. Pendiente de implementar el
-  código de la Cloud Function (aún no escrito) y de desplegar junto con el resto en el rebuild.
+- **Nota de limpieza (2026-07-10):** el párrafo anterior en esta misma entrada quedó desactualizado —
+  ver la corrección real más arriba en este log ("El usuario preguntó si las averías aparecen
+  instantáneas…"): `syncAveriasYNotificar` **no** puede volverse `onValueWritten` (es un poll a la
+  API externa Aranda del ICE, no un reactor a Firebase). El fix real aplicado fue bajar el `schedule`
+  de 5 a 2 minutos. Documentado correctamente en `AUDITORIA.md §1.5 Hallazgo A13`.
 
+---
+
+## Sesión 2026-07-10 — Auditoría de Login/Registro (A15): feedback de carga y entrega de correos
+
+El usuario pidió una auditoría dedicada al inicio de sesión y registro de usuarios: reportó que al
+enviar el código de verificación la pantalla "se queda pegada" sin avisar que algo está pasando, y
+que los correos de verificación a direcciones `@ice.go.cr` tardan mucho o nunca llegan. Se verificó
+leyendo `LoginActivity.kt`, `RegistroActivity.kt`, `registro/Paso1..4Fragment.kt`,
+`registro/BaseRegistroFragment.kt`, los layouts `login.xml`/`fragment_paso_1..4.xml`,
+`dialog_progress.xml`, `dialog_sync_progress.xml` y `functions/index.js` (`sendVerificationCode`).
+Todo documentado en `AUDITORIA.md §1.7 Hallazgo A15`. Resumen:
+
+- **A15.1** — confirmado: ninguna de las 4 pantallas del wizard de registro muestra un indicador de
+  carga real durante sus llamadas de red (`setLoading` solo deshabilita el botón en Paso1/2/3; Paso4
+  no tiene ni siquiera ese concepto). El `progressBar` visible en las 4 pantallas es el indicador de
+  "paso del wizard" (25/50/75/100%), no un indicador de carga — mismo `R.id.progressBar`, propósito
+  distinto al de `dialog_sync_progress.xml`.
+- **A15.2** — la app ya tiene dos componentes de "cargando" reutilizables (`dialog_sync_progress.xml`
+  con `LinearProgressIndicator` = barra, usado en el login post-auth; `dialog_progress.xml` con
+  `CircularProgressIndicator` = círculo, usado en Configuración) y registro no reutiliza ninguno.
+  Recomendado: extender el patrón de barra (el que el usuario pidió) a las 4 pantallas del wizard con
+  mensaje por paso, y unificar `dialog_progress.xml` hacia el mismo patrón en el resto de la app.
+- **A15.3** — inconsistencia menor: `Paso1Fragment` exige contraseña de 8+ caracteres, pero
+  `Paso4Fragment.finalizeRegistration` revalida con un umbral de 6+ distinto. No explotable hoy, pero
+  son dos reglas de "válido" distintas en el mismo flujo.
+- **A15.4** — el comentario de `fragment_paso_1.xml` afirma centrado para tablets vía `Guideline`,
+  pero las guidelines están declaradas en 0%/100% (equivalen a nada) y ningún elemento las referencia
+  — el mecanismo descrito no existe. `login.xml` y `fragment_paso_2/3/4.xml` no tienen ningún intento
+  de limitar el ancho en pantallas grandes.
+- **A15.5 (la más importante)** — `sendVerificationCode` envía el correo vía
+  `nodemailer.createTransport({ service: "gmail", ... })`, es decir, relay SMTP de una cuenta Gmail
+  estándar, sin dominio propio con SPF/DKIM/DMARC verificados. Coincide con el síntoma reportado:
+  filtros institucionales/gubernamentales suelen tratar con más severidad el correo automatizado desde
+  webmail gratuito. Además el código considera "éxito" en cuanto Gmail acepta el mensaje para relay
+  (no cuando el ICE efectivamente lo entrega) — si el gateway del ICE lo descarta silenciosamente, la
+  app le informa éxito al usuario igual. Se documentaron 4 opciones (proveedor transaccional con
+  dominio verificado; Google Workspace; coordinar allowlist con TI del ICE; SMS como canal
+  alterno) — son decisión del usuario, no se aplicó ningún cambio de código todavía.
+
+**Nada de código fue modificado en esta sesión** — es un hallazgo documentado (A15), igual que A14,
+pendiente de que el usuario decida sobre A15.5 antes de implementar.
+
+
+---
+
+## Sesión 2026-07-14/15 — Módulo Programación: de placeholder a flujo completo (Fases 1–4)
+
+El modelo de datos (`ProgramacionEntity`) ya era maduro (cuenta, actividad, lat/lng,
+`cuadrillaAsignada`, `materialesJson`, fotos, máquina de estados completa), pero la UI no lo usaba:
+campos de texto para URLs de fotos y coordenadas a mano, materiales escritos línea por línea,
+técnicos como UIDs separados por coma, `cuadrillaAsignada` jamás asignada, y notificación solo a un
+`tecnicoId` singular. Se ejecutó el plan en 4 fases **reutilizando mecanismos ya existentes en el
+proyecto** (no se inventó infraestructura nueva). La máquina de estados
+iniciar/finalizar/reabrir/cancelar/eliminar NO se tocó (ya funcionaba).
+
+### Fase 1 — Creación del supervisor (`NuevaProgramacionFragment` + `ProgramacionViewModel`)
+- Campos nuevos en el formulario: **cuenta** (texto) y **tipo de labor** como
+  `MaterialAutoCompleteTextView` con catálogo simple (`ProgramacionCatalogo.TIPOS_LABOR`, texto libre
+  permitido). `NuevaOrdenInput` ganó `cuenta` y `actividad`.
+- **Selector de mapa real**: se reusó `MapCoordinatePickerBottomSheet` (ui/admin) vía
+  FragmentResult; reemplaza los `etLat`/`etLng` manuales (botón "Elegir en mapa" + label + quitar).
+- **Evidencias reales**: nuevo `ProgramacionEvidenciasPicker` (cámara vía FileProvider + galería +
+  `OpenDocument` con `image/*` y `application/pdf`), mismo patrón que las evidencias de
+  `AveriaDetalleBottomSheet`; render de miniaturas en `ProgramacionEvidenciasUi` (PDF muestra
+  `ic_pdf`). Reemplaza el campo de "URLs separadas por coma".
+- **`cuadrillaAsignada` por fin se asigna**: `crearOrdenInterna` la setea con la placa del camión
+  seleccionado. La cuadrilla se deriva de los usuarios con esa `placaVehiculo` (registro Paso 4) —
+  NO se creó entidad "Cuadrilla" (`ProgramacionCuadrilla.obtenerMiembros`).
+- Campos legacy ocultos del layout (etCircuito/etActividad/etDescripcion/spinnerTecnico, etc.) se
+  eliminaron — grep confirmó cero usos en código.
+
+### Fase 2 — Carga masiva (`ProgramacionViewModel.importarMasivo`)
+- Import XLSX (POI, mismo patrón que `LuminariasViewModel.leerXlsxLuminarias`) **y CSV**
+  (detección por firma "PK" del ZIP; delimitador `,`/`;` autodetectado).
+- Columnas flexibles (encabezados sin acentos, case-insensitive): `localizacion` (requerida),
+  `cuenta`, `actividad`/`labor`, `detalle`/`descripcion`, `lat`, `lng`, `camion`/`placa`/`vehiculo`.
+  Si la fila no trae camión, usa el seleccionado en el spinner. Cada fila pasa por la MISMA ruta
+  `crearOrdenInterna` que la orden individual (validación de localización incluida). Resumen final:
+  "N creadas, M con error (+primeros errores)".
+
+### Fase 3 — Push a toda la cuadrilla + deep link
+- **`functions/index.js` → `notifyProgramacionAssigned` reescrita**: ya no envía a un `tecnicoId`
+  singular; lee `usuarios` y hace fan-out a TODOS los que tengan `placaVehiculo` coincidente con
+  `cuadrillaAsignada`/`placa` (normalización A-Z0-9 sin ceros a la izquierda — los formatos varían:
+  "829-227" vs "829227"). Fallback legacy a `tecnicoId` si nadie calza. Envío **data-only** vía el
+  `sendFcmChunked` existente (mismo mecanismo y limpieza de tokens muertos que
+  `syncAveriasYNotificar`). ⚠️ **Requiere deploy** (`firebase deploy --only functions`) — pendiente
+  igual que el resto de cambios de CF diferidos al rebuild de RTDB.
+- **`ProgramacionDeepLink`** (mirror de `AveriaDeepLink`/`LuminariaDeepLink`) +
+  **`ProgramacionNotifications`** (canal propio `programacion_channel`, notificación local con
+  BigText) + rama `PROGRAMACION_ASSIGNED` en `TecniAppMessagingService` (antes del guard de
+  `caseId`, que se tragaba estos mensajes) + routing en `ActivityMain.handleIntentNavigation` +
+  consumo en `ProgramacionFragment` (si el item aún no está en Room: sync + reintentos 5×1s y abre
+  el detalle).
+
+### Fase 4 — Resolución del técnico (`ProgramacionDetalleBottomSheet`)
+- **Materiales desde inventario real**: dropdown alimentado por `InventarioDao.obtenerPorVehiculo`
+  del camión de la orden (resolución de camión con las mismas llaves alternas del resto de la app:
+  vehiculoId → placa numérica → placa normalizada), diálogo de cantidad que **valida contra el stock
+  disponible**, lista con el `LuminariaMaterialAdapter` reutilizado, y **descuento real** al
+  finalizar vía `RoomRepository.ajustarInventario` (mismo mecanismo que
+  `registrarReparacionLuminaria`). La `unidad` sale del catálogo de materiales
+  (`MaterialDao.obtenerPorCodigo`).
+- **Técnicos participantes**: multi-select (`setMultiChoiceItems`) de los miembros reales de la
+  cuadrilla (usuarios con la misma `placaVehiculo`) mostrados como chips removibles. Reemplaza el
+  campo de UIDs separados por coma.
+- **Evidencias de atención**: mismo picker foto/PDF de la Fase 1. Reemplaza el campo de URLs.
+
+### Notas / deuda conocida (para futuras sesiones)
+- **Las evidencias siguen siendo URIs locales** (`content://`/`file://`): el proyecto no tiene
+  Firebase Storage cableado en ningún módulo (ver A2, `FakePlanillaStorageUploader`). Las fotos NO
+  viajan entre dispositivos — igual que averías hoy. Subida real a Storage = tarea aparte.
+- **Bug preexistente NO tocado** (declarado funcional por el usuario): las acciones del técnico en
+  `ProgramacionRepository` (`iniciarAtencion`/`finalizarAtencion`/`reabrir`/`cancelar`/`eliminar`)
+  escriben a Firebase en `programaciones/{id}` plano, mientras crear/sync usan
+  `programaciones/{subregion}/{vehiculoId}/{id}`. Verificar en el rebuild de RTDB.
+- **Reabrir no re-acredita inventario**: si el técnico reabre una orden finalizada con materiales,
+  el descuento no se revierte (luminarias sí lo hace en `marcarReparacionLuminariaPendiente`).
+  Decidir si aplica el mismo patrón.
+- Al rediseñar reglas RTDB (rebuild pendiente): considerar `.indexOn: "placaVehiculo"` en
+  `tecniapp-ice-user/usuarios` — tanto la CF como `ProgramacionCuadrilla.obtenerMiembros` hoy leen
+  el nodo completo y filtran en cliente (aceptable con pocos usuarios, indexable después).
+- **Fase 5 (diseño A14) pendiente** a propósito: los layouts de programación quedan funcionales pero
+  sin el sistema de diseño — esperando las decisiones de A14 (glass vs. Material 3).
+
+---
+
+## 🔴 Sesión 2026-07-15 — Incidente de costo real: Hallazgo A16 (`/averias` completo cada 2 min)
+
+El usuario reportó factura real de Firebase de **$25.18**, con 3.2 GB/día de descarga de RTDB (cuota
+gratis: 360 MB/día) — el gráfico de Firebase Console muestra el pico empezando el **9 de julio**, el
+mismo día que se desplegó el fix de A13. Se leyó `functions/index.js` completo y se confirmó la causa:
+`syncAveriasYNotificar` (línea 599) hace `dbA.ref("averias").get()` — descarga el nodo `/averias`
+**completo** (8.8 MB en el export más reciente, y solo crece, nunca se purga) en **cada ejecución**.
+La función corre cada 2 minutos desde el 9 de julio (antes cada 5 min) — 720 ejecuciones/día ×
+~8.8 MB ≈ 6+ GB/día solo de esta línea. El fix de A13 (bajar el intervalo para detectar averías más
+rápido) no creó el bug, pero lo hizo 2.5x más caro sin que se detectara en su momento porque el
+análisis de A13 se enfocó en la latencia, no en el costo de esta lectura específica.
+
+Documentado en detalle en `AUDITORIA.md §1.8 Hallazgo A16`. **Fix recomendado, no aplicado todavía:**
+reemplazar la lectura completa por lecturas puntuales por `caseId` (los que vienen en el batch de la
+API del ICE de ese ciclo), no el árbol completo. Se le indicó al usuario configurar la alerta de
+presupuesto en Google Cloud Billing de inmediato (pendiente desde A12 Fase 5, nunca se hizo) mientras
+se aplica el fix. Nota: este bug es independiente del de `obtenerReferenciaSubregion` en Medidores
+documentado en `ANALISIS-BD.md` — ambos están activos hoy, pero A16 corre 24/7 sin depender de uso
+real de la app, probablemente con más impacto en el total facturado.
+
+### Adenda 2026-07-15 — Crash en dispositivo + deploy de la CF
+
+- **Crash arreglado** (detectado al probar en dispositivo con subregión "S.GUAPILES"):
+  `ProgramacionRepository` usaba la subregión cruda como clave de ruta RTDB y Firebase prohíbe
+  `.#$[]` en claves → `DatabaseException` fatal en `syncScoped` (y habría reventado igual en
+  `crearOrden`). Bug **preexistente** del módulo, destapado por el pull-to-refresh. Fix: helper
+  `clavePath()` que reemplaza `.#$[]/` por `_` en los segmentos de ruta derivados de datos
+  (subregión, vehiculoId), aplicado en `crearOrden`/`syncScoped`/`actualizarEstado`. Room y el
+  payload conservan el valor original. Sin datos huérfanos: las subregiones con punto nunca
+  pudieron escribirse (el write lanzaba la misma excepción). Además `ProgramacionViewModel.sync()`
+  ahora captura excepciones (Snackbar) en vez de tumbar el proceso. Compilado OK.
+- **`notifyProgramacionAssigned` desplegada en producción** (2026-07-15, `us-central1`): el push a
+  toda la cuadrilla ya está activo. ⚠️ Nota del deploy: la CLI avisa que `firebase-functions` en
+  `package.json` está desactualizado (`npm install --save firebase-functions@latest`) — hacerlo
+  junto con el próximo trabajo de CF, no urgente.
+- Recordatorio: esta CF es parte de la **dependencia de infra** que no vive en el repo (ver
+  `firebase.json` y §A12) — si se reconstruyen las RTDB hay que redeployarla.
+
+### Fix aplicado 2026-07-15 — A16 (CF) + A16.2 (sync por preferencias) — código ✅, deploy/verificación pendientes
+
+**Paso 1 — `functions/index.js` / `syncAveriasYNotificar` (causa principal, ~6+ GB/día):**
+- **Eliminada** la línea `const allExistingSnap = await dbA.ref("averias").get()` (y todo uso de
+  `allExisting[caseId]`). Ya no se lee el árbol `/averias` completo en ningún ciclo.
+- **Ampliado** `averias_last_snapshot` (`next[caseId]`): antes guardaba solo
+  `{estado, agenciaTag, regionTag, ts}`; ahora guarda además los 12 campos que compara
+  `hasMeaningfulChanges` (`estadoClor, observacionesClor, causaClor, agencia, nombreAgencia, region,
+  nise, clientesAfectados, lat, lng, fechaInicioMillis, estado`) + `lastNotifiedAt`. Se persiste con
+  exactamente los valores que quedaron en `/averias` (los del `payload`), para que la comparación del
+  próximo ciclo sea estable y **solo escriba** cuando hay un cambio real.
+- `existing`/`existingIsNew`/`bloquearPromocionAClorResuelta`/`hasMeaningfulChanges` ahora leen del
+  snapshot ampliado (`last[caseId]`), no del registro completo de `/averias`.
+- **`lastNotifiedAt`:** el snapshot se persiste con `set()` antes de enviar los push, así que se
+  añadió `snapRef.child(caseId).update({lastNotifiedAt: now})` junto a la escritura equivalente en
+  `/averias`, para que `existingHasBeenNotified` sea correcto el próximo ciclo y **no** se re-notifique
+  cada 2 min a los casos Pendientes ya notificados.
+- Verificado con `node --check functions/index.js` → OK.
+- ⚠️ **Regresión conocida a vigilar (semántica, no de costo):** `bloquearPromocionAClorResuelta`
+  dependía de `existing.estado` del registro `/averias`, que la **app** escribe cuando un técnico
+  resuelve (`AveriasRepository.pushToFirebase` → `updateChildren(estado=...)`). El snapshot NO captura
+  escrituras de la app, así que esa compuerta queda prácticamente inerte con el enfoque snapshot-only
+  (decisión ya tomada en AUDITORIA §A16: "compara contra el snapshot ya cargado"). Impacto: la CF
+  podría promover a `estadoClor=RESUELTA` un caso que el técnico marcó resuelto pero CLOR aún no. Si en
+  producción se observan casos "des-resueltos" o mal promovidos, reevaluar (una opción barata: lectura
+  puntual de solo `estado` por `caseId` **cuando el feed trae RESUELTA**, sin volver al árbol completo).
+- ⚠️ **Primer ciclo tras el deploy:** los snapshots viejos solo tienen 4 campos → `hasMeaningfulChanges`
+  verá los 12 nuevos como "cambiados" y reescribirá una vez los casos activos del feed (acotado al
+  tamaño del feed, no al histórico). Se auto-corrige al segundo ciclo. Esperado, no es un bug.
+
+**Paso 2 — instrumentación del fallback silencioso de región (`AveriasRepository.kt`):**
+- Nuevo log `Log.w` con tag **`[SCOPED_FALLBACK_TRIGGERED]`** al entrar a la rama de fallback
+  (`shouldRunFallback(primaryChildren.size)` == la query por región devolvió 0), con role/region/
+  agenciaTag/primary_count/reason. Sirve para **contar** cuántas veces/día se dispara antes de dar A16
+  por cerrado (fuente de descarga adicional no cuantificada).
+
+**Paso 3 — sync real siguiendo "agencias de preferencia" (variante B):**
+- La agencia base del perfil **no cambia** (sigue viniendo por la sync de región).
+- `AveriaDao.deleteByAgencia(agenciaTag)`: borra las averías de una agencia **solo si `isSynced=1`**
+  (protege trabajo local pendiente de subir). Devuelve nº de filas.
+- `AveriasRepository`: refactor — el merge de snapshots→Room se extrajo a `mergeChildrenIntoRoom(...)`
+  (reutilizado por región y por agencia). Nuevos métodos:
+  - `syncAgencyDelta(agency)` — sync inmediata acotada por `agenciaTag` (una sola agencia), omite la
+    base. Se dispara al AGREGAR sin esperar los 15 min del worker.
+  - `purgeAgency(agency)` — purga Room al QUITAR; nunca purga la base.
+  - `pullExtraAgencies(...)` — el worker refresca cada ciclo las agencias extra (omite la base y tags
+    repetidos). `pullFromFirebaseOnce(extraAgencies)` ahora recibe la lista.
+- `AveriaExtraAgencySyncCoordinator` (nuevo) — engancha en el **único embudo** de cambios,
+  `AveriaNotificationPreferences.setSelectedAgencies` (por él pasan addAgency/removeAgency/set del
+  ViewModel y el diálogo de Ajustes): diffea added/removed y dispara sync/purga. Cubre todas las
+  pantallas sin tocar cada UI.
+- `AveriasSyncWorker` pasa `AveriaNotificationPreferences.getSelectedAgencies(...)` a
+  `pullFromFirebaseOnce`.
+- ⚠️ **Índice RTDB:** la query por agencia usa `orderByChild("agenciaTag").equalTo(...)`. Para que sea
+  eficiente, agregar `"agenciaTag"` al `.indexOn` del nodo `/averias` en las reglas del rebuild (hoy
+  funciona con warning). También: el `agenciaTag` del feed (raw, escrito por la CF) puede no calzar
+  exacto con `normTag(nombreCanonico)` de preferencias → si `[SCOPED_AGENCY_ADD] count=0`, es ese
+  desajuste de claves (diagnosticable por log, mismo patrón que el resto del proyecto).
+- Compilado: `./gradlew :app:compileDebugKotlin` → **BUILD SUCCESSFUL**.
+
+**Paso 4 — deploy + verificación:**
+- ✅ **Deploy** de `functions:syncAveriasYNotificar` a producción (2026-07-15, `us-central1`,
+  Node.js 22 2nd Gen, "Successful update operation"). El fix de costo ya está activo.
+- ✅ **Convergencia verificada en logs de producción** (confirma que la comparación contra el
+  snapshot ampliado funciona y que se eliminó el churn de escrituras):
+  - 23:01 (1er ciclo post-deploy): read=570, updated=570, skipped=0, 11969 ms — esperado, los
+    snapshots viejos solo tenían 4 campos.
+  - 23:03: read=570, updated=339, skipped=231, 4652 ms — convergiendo.
+  - 23:05: read=570, **updated=0, skipped=570**, 2449 ms — **convergido**: 0 escrituras cuando el
+    feed no cambia y ya no se lee `/averias`. La duración cayó 12 s → 2.4 s.
+  - No hubo re-notificación en cascada (el manejo de `lastNotifiedAt` en el snapshot funcionó).
+
+- ✅ **Prueba en dispositivo** (2026-07-15, `R5GL33FA16D`): APK debug instalado, verificado en logcat:
+  - Agregar "Cariari" → `[SCOPED_AGENCY_ADD] tag=CARIARI count=213 nuevos=2` (sync inmediata OK).
+  - Agregar "Batán" → `count=144 nuevos=5`.
+  - Quitar ambas → `[SCOPED_AGENCY_REMOVE] tag=BATAN borradas=138` / `tag=CARIARI borradas=208`.
+  - El `agenciaTag` calzó (count>0) → sin desajuste de claves para estas agencias. El guard
+    `isSynced=1` explica el delta fetched vs borradas (protege trabajo local).
+
+**Pendiente:**
+- ⚠️ **Usuario:** configurar **alerta de presupuesto** en Google Cloud Billing (pendiente desde A12
+  Fase 5) — red de seguridad mientras se verifica.
+- ⚠️ **Usuario:** revisar en Firebase Console 24–48 h después del deploy que el consumo diario de
+  `tecniapp-ice-averias` baje respecto a los ~3.2 GB/día. **A16/A16.2 NO se marcan resueltos en
+  AUDITORIA hasta confirmar esa baja real.**
+
+---
+
+## 🔴 Sesión 2026-07-16 — Hallazgo A17: el consumo seguía sobre cuota + retención + notificaciones
+
+**Contexto:** el usuario reportó que el consumo de descarga de `tecniapp-ice-averias` seguía
+disparado y a punto de superar la cuota gratis, "con un solo dispositivo". La pista clave —
+independiente del nº de dispositivos → el driver es **server-side (la CF)**, no la app.
+
+### [A17.1] `syncAveriasYNotificar` — el snapshot se leía completo cada 2 min — ✅ DEPLOY + VERIFICADO
+
+**Causa raíz (efecto colateral del fix A16):** al ampliar `averias_last_snapshot` a ~15 campos por
+caso (A16, Paso 1) **y** mantener `const next = { ...last }` (que acumula TODOS los casos históricos
+para siempre), el snapshot creció a **1.67 MB / 13.170 casos**. La CF lo lee entero con `snapRef.get()`
+**cada 2 min → 1.67 MB × 720/día ≈ 36 GB/mes** (cuota gratis de descarga RTDB = 10 GB/mes). La lectura
+de RTDB se factura también cuando la hace la Cloud Function. La API del ICE solo devuelve ~354 averías
+por poll (`totalCasesRead: 354`), así que el snapshot cargaba 37× de más.
+
+- **Fix (`functions/index.js`):** `const next = {}` en vez de `{ ...last }`. Cada avería del poll
+  vuelve a insertar su entrada preservando `lastNotifiedAt` desde `last`, así que las activas quedan
+  intactas y solo se podan las que el ICE ya no devuelve.
+- ✅ **Deploy** (2026-07-16, `us-central1`, Node 22 2nd Gen).
+- ✅ **Verificado en vivo:** el snapshot cayó de **1.67 MB (13.170 casos) → 147 KB (357 casos)** en el
+  primer ciclo tras el deploy. Consumo estimado: **36 GB/mes → ~1.1 GB/mes**.
+
+### [A17.2] Retención de `/averias` — nueva CF `limpiarAveriasAntiguas` — ✅ DEPLOY
+
+`/averias` nunca podaba casos → 13.170 acumulados / 6.26 MB, creciendo sin fin (infla storage y el
+"seed" inicial del dispositivo). Regla definida por el usuario: borrar **solo de Firebase** las
+**PENDIENTES y ANULADAS con >7 días**; las **RESUELTAS se conservan** (historial/reportes).
+
+- Nueva CF `limpiarAveriasAntiguas` (`onSchedule` diario 03:00 CR). Query acotada por el índice
+  `lastUpdated` (`endAt(now-7d)`), 1×/día.
+- ⚠️ **Guarda anti-recreación:** solo borra los casos que YA NO están en `averias_last_snapshot`
+  (= set del último poll del ICE). Si se borrara una pendiente que el ICE aún devuelve, la CF la
+  recrearía y **re-notificaría** en 2 min. No toca Asignada/En atención (trabajo activo del técnico).
+- Los dispositivos ya sincronizados conservan su copia local (Room no borra por ausencia remota).
+- ✅ **Deploy** (2026-07-16). Se borró la primera versión efímera `limpiarAveriasResueltasAntiguas`
+  (regla equivocada) con `firebase functions:delete`.
+
+### [A17.3] Notificaciones de resueltas: silenciar sonido — ✅ (compila)
+
+`AveriaNotificationDispatcher.buildNotification` construía **todas** las notificaciones con
+`AveriaNotifications.CHANNEL_ID` (= `CHANNEL_ID_NUEVA`, canal con sonido), aunque el canal silencioso
+`CHANNEL_ID_RESUELTA` (`averias_resuelta_v1`, `setSound(null,null)`) ya existía pero nunca se usaba.
+Resultado: las resueltas sonaban.
+
+- **Fix:** el tipo `RESOLVED` ahora usa `CHANNEL_ID_RESUELTA` + `setSilent(true)` + `PRIORITY_LOW`.
+  El FCM de la CF es **data-only** (`sendEachForMulticast({tokens, data})`, sin bloque `notification`),
+  así que el control de sonido es 100% del cliente.
+
+### [A17.4] Bug label "Resuelta (CLOR)" → "Resuelta" — ✅ (compila) — cierra la "regresión a vigilar" de A16
+
+El chip mostraba "Resuelta" pelón en vez de "Resuelta (CLOR)" (adapter y bottom sheet:
+`bloqueadaPorClor = item.estadoClor == "RESUELTA"`). **No era ni la data ni el label:** Firebase tiene
+`estadoClor="RESUELTA"` en 7.632 casos. **Causa raíz:** `AveriasRepository.upsertFromPush` (ruta FCM),
+en el `existing.copy(...)` para casos ya existentes, promovía `estado→"Resuelta"` (vía
+`pickEstadoPreferAdvanced`) pero **no copiaba el campo `estadoClor`** → quedaba en PENDIENTE/null de
+forma permanente (el delta de sync no lo sana porque el `lastUpdated` del caso queda bajo el watermark
+móvil de `fetchDeltaChildren`).
+
+- **Fix:** se añadió `estadoClor`/`causaClor`/`observacionesClor` al `existing.copy(...)` de
+  `upsertFromPush`, con el mismo `bloquearPromocionAClorResuelta` que ya usa `mergeChildrenIntoRoom`
+  (no dejar que un CLOR-RESUELTA pise una resolución hecha por el técnico antes de que CLOR cerrara).
+- Relación con A16: esta es la "regresión conocida a vigilar" (líneas 999-1006) ahora **root-causeada**;
+  el punto real de pérdida no era la compuerta inerte del snapshot, sino el push que no persistía el
+  campo.
+- ⚠️ Los casos ya corruptos en el Room local de un dispositivo se sanan al re-sincronizarse; los datos
+  en Firebase están sanos (re-seed los arregla).
+
+### [A17.5] Rediseño empresarial de notificaciones — ✅ (compila)
+
+Pedido del usuario (iterado): tono corporativo, sin emojis, con campos específicos. Layout final
+(`AveriaNotificationDispatcher`):
+- Títulos sin emoji: "Nueva avería reportada" / "Avería asignada a su cuadrilla" / "Avería resuelta".
+- **Colapsada** (contentText): `agencia · dirección · Caso {id} · estado · hora de reporte`
+  (los vacíos agencia/dirección/hora se omiten para no saturar).
+- **Expandida** (BigText), etiquetas limpias en este orden: N.° de caso, Estado, Agencia, Dirección,
+  **Localización (SIEMPRE, aunque vacía → "—")**, NISE, Descripción, Hora de reporte. Los campos
+  vacíos muestran "—" (layout predecible).
+- "Hora de reporte" = `fechaInicioMillis` formateado (`dd/MM/yyyy HH:mm`).
+- Se removieron todos los emojis (⚡🔔✅🚨📋🏢📌🔢📍🗺📝🕐👆🎉). `buildBody` ya no recibe `type`.
+- Nota: el primer rediseño omitía la agencia; el usuario luego pidió reincorporarla y añadir
+  localización-siempre + hora de reporte en ambos formatos.
+
+**Verificación:** `functions/index.js` → `node --check` OK; app → `./gradlew compileDebugKotlin` →
+BUILD SUCCESSFUL (exit 0).
+
+**Pendiente (usuario):**
+- ⚠️ Instalar APK debug para ver A17.3/A17.4/A17.5 (son de app; las CF ya están en prod).
+- ⚠️ Confirmar en Firebase Console 24-48 h la baja real del consumo de `tecniapp-ice-averias`.
+
+### [A17.6] Optimización de la retención + reset manual de la instancia (2026-07-17)
+
+**Diagnóstico de "¿algún cambio volvió a disparar el consumo?":** el consumo RECURRENTE quedó sano
+(snapshot 140 KB/ciclo, `totalCasesUpdated: 0`, 741 ms, 0 "FCM enviado"). El "pico" en la Console de
+esas fechas fue de eventos **one-time**: (a) descargas de diagnóstico con `firebase database:get` del
+nodo completo, (b) la 1ª corrida de la retención (escaneó 11.130, borró 4.282), (c) convergencia
+post-deploy. PERO se detectó un costo recurrente **que crecía**: la retención re-escaneaba por
+`lastUpdated <= cutoff` → ~3.15 MB/día de casos viejos, de los cuales 6.844 eran RESUELTAS que nunca
+borra (y ese nº crece sin fin).
+
+- **Fix (`limpiarAveriasAntiguas`):** el escaneo pasó de `orderByChild("lastUpdated").endAt(cutoff)`
+  a `orderByChild("estado").endAt("Pendiente")` (el índice `estado` ya existe). Por orden
+  lexicográfico `null < "Anulada" < "Asignada" < "En atención" < "Pendiente" < "Resuelta"`, eso trae
+  SOLO las no-resueltas (incluye las que no tienen campo `estado` = pendientes creadas por la CF) y
+  EXCLUYE "Resuelta". El filtro de edad (`lastUpdated <= cutoff`) se movió a código.
+- **Validado con el CLI** antes de confiar: la query devuelve 1.086 candidatos (0.52 MB) vs 11.130
+  (3.15 MB), incluye los 706 sin campo `estado`, 0 resueltas. El escaneo ahora está acotado por las
+  no-resueltas (se mantiene chico) y **no crece** con el histórico de resueltas.
+- ✅ **Deploy** (2026-07-17).
+
+**Reset manual de la instancia (a pedido del usuario, 2026-07-17):** se vació **toda** la instancia
+`tecniapp-ice-averias` (`firebase database:remove "/" --instance tecniapp-ice-averias`) → raíz = `null`.
+Se eliminó el histórico acumulado (~9.128 casos, ~8.045 resueltas). La CF NO se pausó (decisión del
+usuario "solo vaciar ahora"), así que en el siguiente ciclo (≤2 min) `syncAveriasYNotificar` re-llena
+`/averias` solo con las averías activas del feed del ICE y reconstruye el snapshot; como el snapshot
+también quedó vacío, ese primer ciclo pudo re-notificar a los usuarios (efecto aceptado).
+
+---
+
+## Sesión 2026-07-17 — Actualización automática
+
+### [AU1] Auto-descarga + auto-instalación de OTA — ✅ (compila)
+
+**Pedido del usuario:** que la actualización se descargue e instale sola en segundo plano, sin
+intervención ("como las apps de Meta que se actualizan solas").
+
+**Aclaración de límite del OS (importante, dada al usuario):** el cero-toques real de las apps de
+Play Store (Facebook/Instagram/WhatsApp) proviene de que la Play Store es una **app de sistema
+privilegiada**. Una app distribuida por APK (sideload, como TecniApp desde GitHub) **no puede**
+instalarse en total silencio: el OS **siempre** exige una confirmación final. El cero-toques solo se
+logra (a) publicando en Play Store, o (b) enrolando los equipos como **Device Owner/MDM**. Decisión
+del usuario: ruta **best-effort** (auto-descarga silenciosa + 1 solo toque en la instalación).
+
+**Antes:** `UpdateWorker` (diario) solo guardaba un flag `pendingUpdateInfo`; al abrir la app,
+`ActivityMain` mostraba un `UpdateDialog` (toque 1) y, al confirmar, `UpdateDownloadManager`
+descargaba con `DownloadManager` y lanzaba el instalador con `ACTION_VIEW` (toque 2). → **2 toques.**
+
+**Ahora:** descarga 100% automática en background + **1 solo toque** (el prompt del OS, inevitable),
+ofrecido como notificación de alta prioridad.
+
+- **Nuevos** (`app/.../update/`):
+  - `UpdateDownloader.kt` — descarga silenciosa (OkHttp) a `getExternalFilesDir("updates")` +
+    verificación SHA-256; idempotente (no re-descarga si el APK ya está y el hash coincide).
+  - `UpdateInstaller.kt` — instala vía **`PackageInstaller`** (permite instalar desde background sin
+    `Activity`, a diferencia de `ACTION_VIEW`). Abandona sesiones previas de la app para no
+    acumular sesiones colgadas si el worker corre varias veces sin confirmación. PendingIntent de
+    estado **MUTABLE** (el sistema rellena `EXTRA_STATUS`).
+  - `UpdateInstallReceiver.kt` (registrado en `AndroidManifest.xml`, `exported=false`) — recibe el
+    resultado de la sesión: `STATUS_PENDING_USER_ACTION` → ofrece el prompt como notificación de un
+    toque; `STATUS_SUCCESS` → limpia notificación + borra el APK; fallo → log (conserva APK para
+    reintentar).
+  - `UpdateNotifications.kt` — canal `app_updates_v1` (IMPORTANCE_HIGH) + notificaciones "listo para
+    instalar" / "falta permiso de instalar apps desconocidas".
+- **Modificados:**
+  - `UpdateWorker.kt` — al detectar versión nueva ahora **descarga e instala** (`handleAutoUpdate`);
+    si falta el permiso de "instalar apps desconocidas", notifica. Añadido `triggerNow()` (one-time,
+    `ExistingWorkPolicy.KEEP`) para chequeo inmediato.
+  - `TecniApp.kt` — crea el canal (`UpdateNotifications.ensureChannel`) y dispara `triggerNow()` al
+    arranque, para no esperar hasta el ciclo diario ante un APK recién publicado.
+  - `ActivityMain.kt` / `SettingsFragment.kt` — eliminado el `UpdateDialog`; ambas rutas usan el
+    motor común (`UpdateDownloadManager.downloadAndInstall`). En foreground, si falta el permiso,
+    abre directo la pantalla de ajustes (hay `Activity`).
+  - `UpdateDownloadManager.kt` — reescrito: sin `DownloadManager`/`ACTION_VIEW`; usa
+    `UpdateDownloader` + `UpdateInstaller`.
+- **Eliminado:** `UpdateDialog.kt` (código muerto tras quitar la confirmación previa).
+- `strings.xml`: nuevos `update_channel_*`, `update_notification_ready_*`,
+  `update_notification_permission_*`.
+
+**Verificación:** `./gradlew :app:compileDebugKotlin` → BUILD SUCCESSFUL (exit 0). No probado
+end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real en un dispositivo).
+
+**Pendiente (usuario):**
+- ⚠️ Probar en dispositivo: subir versión nueva a GitHub, abrir la app → debe bajar el APK sola y
+  aparecer la notificación de instalación (la 1.ª vez pide activar "instalar apps desconocidas").
+- ⚠️ Requiere `POST_NOTIFICATIONS` concedido; si el usuario lo negó, la notificación de instalación
+  no aparece (limitación inherente al no poder lanzar `Activity` desde background).
+- 💡 Cero-toques real → evaluar Play Store (Managed Google Play) o Device Owner/MDM para la flota.

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Context
 import android.os.CountDownTimer
 import android.text.TextUtils
@@ -119,10 +120,9 @@ class Paso2Fragment : BaseRegistroFragment() {
             .reference.child("verificationCodes")
             .child(emailKey(email))
 
-        btnVerifyCode.isEnabled = false
-        showToast("Verificando...")
+        setVerifying(true)
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val snap = ref.get().await()
 
@@ -174,8 +174,18 @@ class Paso2Fragment : BaseRegistroFragment() {
                 showToast("Error al verificar el código. Intente nuevamente.")
                 tvVerificationError.visibility = View.GONE
             } finally {
-                if (isFragmentAlive()) btnVerifyCode.isEnabled = true
+                if (isFragmentAlive()) setVerifying(false)
             }
+        }
+    }
+
+    private fun setVerifying(verifying: Boolean) {
+        if (!isFragmentAlive()) return
+        btnVerifyCode.isEnabled = !verifying
+        if (verifying) {
+            showLoading(getString(R.string.registro_loading_verificando_codigo))
+        } else {
+            hideLoading()
         }
     }
 
@@ -194,19 +204,23 @@ class Paso2Fragment : BaseRegistroFragment() {
 
         startResendCooldown()
 
-        functions
-            .getHttpsCallable("sendVerificationCode")
-            .call(email)
-            .addOnSuccessListener {
-                // FIX: guarda de ciclo de vida
-                if (!isFragmentAlive()) return@addOnSuccessListener
+        showLoading(getString(R.string.registro_loading_reenviando_codigo))
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            try {
+                functions
+                    .getHttpsCallable("sendVerificationCode")
+                    .call(email)
+                    .await()
+                if (!isFragmentAlive()) return@launch
                 Toast.makeText(requireContext(), "Reenviamos un código a $email", Toast.LENGTH_SHORT).show()
-            }
-            .addOnFailureListener { e ->
+            } catch (e: Throwable) {
                 Log.e("Paso2Fragment", "Error reenviando código", e)
-                if (!isFragmentAlive()) return@addOnFailureListener
+                if (!isFragmentAlive()) return@launch
                 Toast.makeText(requireContext(), "No se pudo reenviar el código.", Toast.LENGTH_LONG).show()
+            } finally {
+                hideLoading()
             }
+        }
     }
 
     private fun startResendCooldown() {

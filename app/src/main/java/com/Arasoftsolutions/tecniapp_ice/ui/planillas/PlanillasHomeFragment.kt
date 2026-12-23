@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -90,7 +91,7 @@ class PlanillasHomeFragment : Fragment() {
             picker.show(parentFragmentManager, "planillasDatePicker")
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
                     binding.swipeRefresh.isRefreshing = state.isLoading

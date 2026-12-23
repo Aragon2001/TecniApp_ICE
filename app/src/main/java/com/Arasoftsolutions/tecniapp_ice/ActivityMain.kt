@@ -5,6 +5,8 @@
  */
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.google.android.material.snackbar.Snackbar
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -36,15 +38,16 @@ import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.permissions.PermissionInitializer
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionDeepLink
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.StructuredTextFormatter
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.StructuredTextParser
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.renderStructuredContent
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateDialog
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateInfo
 import com.bumptech.glide.Glide
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -90,8 +93,15 @@ class ActivityMain : AppCompatActivity() {
         repository = RoomRepository.getInstance(applicationContext)
         permissionInitializer = PermissionInitializer(this, dataStore)
 
-        lifecycleScope.launch { loadUserDataFromDatabase() }
+        lifecycleScope.launch(ErrorReporter.handler) { loadUserDataFromDatabase() }
         observeUserUpdates()
+        lifecycleScope.launch(ErrorReporter.handler) {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ErrorReporter.errores.collect {
+                    Snackbar.make(binding.root, R.string.error_operacion_fallida, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
 
         val currentUser = auth.currentUser
         if (currentUser != null) {
@@ -101,6 +111,8 @@ class ActivityMain : AppCompatActivity() {
         permissionInitializer.initializeIfNeeded()
 
         val drawerLayout: DrawerLayout = binding.drawerLayout
+        // Mismo fondo que la app: los iconos de la barra de estado dependen de él.
+        drawerLayout.setStatusBarBackground(R.color.background)
         navView = binding.navView
         val navController = findNavController(R.id.nav_host_fragment_content_main)
 
@@ -153,7 +165,7 @@ class ActivityMain : AppCompatActivity() {
 
         setupAdaptiveLayout(drawerLayout)
 
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             dataStore.adminPrivilegesEnabled.collect { enabled ->
                 adminPrivilegesEnabled = enabled
                 applyAdminMenuVisibility()
@@ -212,6 +224,22 @@ class ActivityMain : AppCompatActivity() {
     private fun handleIntentNavigation(intent: Intent?) {
         if (intent == null) return
 
+        // Acción "Abrir mapa" de la notificación: muestra el mismo diálogo de apps de
+        // mapa que el detalle (Field Maps / Google Maps / Waze / Navegar).
+        if (intent.getBooleanExtra("openMapOptions", false)) {
+            val lat = intent.getDoubleExtra("mapLat", 0.0)
+            val lng = intent.getDoubleExtra("mapLng", 0.0)
+            val label = intent.getStringExtra("mapLabel")
+            intent.removeExtra("openMapOptions")
+            intent.removeExtra("mapLat")
+            intent.removeExtra("mapLng")
+            intent.removeExtra("mapLabel")
+            if (lat != 0.0 || lng != 0.0) {
+                window.decorView.post { AveriaMapLauncher.show(this, lat, lng, label) }
+            }
+            return
+        }
+
         val caseId = intent.getStringExtra("open_averia") ?: intent.getStringExtra("caseId")
         if (!caseId.isNullOrBlank() && intent.getBooleanExtra("openAveriaDetail", false)) {
             intent.removeExtra("open_averia")
@@ -222,6 +250,27 @@ class ActivityMain : AppCompatActivity() {
             if (navController.currentDestination?.id != R.id.nav_averias) {
                 navController.navigate(
                     R.id.nav_averias,
+                    null,
+                    buildDrawerNavOptions(navController.graph.startDestinationId)
+                )
+            }
+            return
+        }
+
+        // Programación asignada: desde la notificación local (extra open_programacion) o
+        // desde el tap de un push en bandeja (data keys programacionId/destination).
+        val programacionId = intent.getStringExtra(ProgramacionNotifications.EXTRA_OPEN_PROGRAMACION)
+            ?: intent.getStringExtra("programacionId")
+                ?.takeIf { intent.getStringExtra("destination") == "nav_programacion" }
+        if (!programacionId.isNullOrBlank()) {
+            intent.removeExtra(ProgramacionNotifications.EXTRA_OPEN_PROGRAMACION)
+            intent.removeExtra("programacionId")
+            intent.removeExtra("destination")
+            ProgramacionDeepLink.pendingProgramacionId = programacionId
+            val navController = findNavController(R.id.nav_host_fragment_content_main)
+            if (navController.currentDestination?.id != R.id.nav_programacion) {
+                navController.navigate(
+                    R.id.nav_programacion,
                     null,
                     buildDrawerNavOptions(navController.graph.startDestinationId)
                 )
@@ -260,7 +309,7 @@ class ActivityMain : AppCompatActivity() {
     }
 
     private fun requireEtmOrShowDialog(continuar: () -> Unit) {
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             val uid = auth.currentUser?.uid ?: return@launch
             val estadoEtm = repository.obtenerEstadoEtmVehiculo(uid)
             val hayPendiente = estadoEtm.registroPendienteCierre != null
@@ -281,7 +330,7 @@ class ActivityMain : AppCompatActivity() {
 
     private fun triggerInitialAveriasSyncIfIdle() {
         val workManager = WorkManager.getInstance(applicationContext)
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             val infos = workManager
                 .getWorkInfosForUniqueWorkFlow(AveriasSyncWorker.UNIQUE_MANUAL_WORK)
                 .first()
@@ -297,28 +346,18 @@ class ActivityMain : AppCompatActivity() {
     }
 
     private fun checkPendingUpdate() {
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             val info = dataStore.pendingUpdateInfo.first()
             if (info == null) return@launch
             if (!info.isNewerThan(BuildConfig.VERSION_CODE)) {
                 dataStore.setPendingUpdateInfo(null)
                 return@launch
             }
-            showUpdateDialog(info)
+            // Actualización automática: descarga en segundo plano e inicia la instalación sin
+            // pedirle nada al usuario más allá del prompt final del sistema (obligatorio en apps
+            // sideload). Si el APK ya lo bajó el worker, esto solo dispara la instalación.
+            updateDownloadManager.downloadAndInstall(info, this@ActivityMain)
         }
-    }
-
-    private fun showUpdateDialog(info: UpdateInfo) {
-        if (supportFragmentManager.findFragmentByTag(UPDATE_DIALOG_TAG) != null) return
-        if (supportFragmentManager.isStateSaved) return
-        val dialog = UpdateDialog.newInstance(info).apply {
-            onConfirmUpdate = { updateDownloadManager.startDownload(this@ActivityMain, it) }
-        }
-        dialog.show(supportFragmentManager, UPDATE_DIALOG_TAG)
-    }
-
-    companion object {
-        private const val UPDATE_DIALOG_TAG = "update_dialog"
     }
 
     private suspend fun loadUserDataFromDatabase() {
@@ -433,11 +472,12 @@ class ActivityMain : AppCompatActivity() {
             navigateToLogin()
             return
         }
-        lifecycleScope.launch { loadUserDataFromDatabase() }
+        lifecycleScope.launch(ErrorReporter.handler) { loadUserDataFromDatabase() }
     }
 
     override fun onStart() {
         super.onStart()
+        (application as TecniApp).iniciarTiempoReal()
         auth.addAuthStateListener(authStateListener)
     }
 
@@ -448,7 +488,7 @@ class ActivityMain : AppCompatActivity() {
 
     private fun observeUserUpdates() {
         val uid = auth.currentUser?.uid ?: return
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             repository.observarUsuario(uid).collect { usuario ->
                 if (usuario != null) {
                     updateNavHeader(usuario)
@@ -467,7 +507,7 @@ class ActivityMain : AppCompatActivity() {
     }
 
     fun refreshNavHeader() {
-        lifecycleScope.launch { loadUserDataFromDatabase() }
+        lifecycleScope.launch(ErrorReporter.handler) { loadUserDataFromDatabase() }
     }
 
     private fun ensureTermsAccepted() {

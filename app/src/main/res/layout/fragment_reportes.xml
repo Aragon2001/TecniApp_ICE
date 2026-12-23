@@ -63,7 +63,7 @@
                         android:letterSpacing="0.12"
                         android:text="ANALÍTICA DE CAMPO"
                         android:textColor="#99FFFFFF"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tvResumenTitulo"
@@ -381,7 +381,7 @@
                                             android:id="@+id/tvAveriasAtendidas"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="10sp"
+                                            android:textSize="11sp"
                                             android:textColor="#4CAF50"
                                             tools:text="5 Atendidas" />
 
@@ -391,13 +391,13 @@
                                             android:layout_marginStart="6dp"
                                             android:layout_marginEnd="6dp"
                                             android:text="·"
-                                            android:textSize="10sp" />
+                                            android:textSize="11sp" />
 
                                         <TextView
                                             android:id="@+id/tvAveriasPendientes"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="10sp"
+                                            android:textSize="11sp"
                                             android:textColor="#F44336"
                                             tools:text="2 Pendientes" />
                                     </LinearLayout>
@@ -437,7 +437,7 @@
                                             android:id="@+id/tvLuminariasReparadas"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="10sp"
+                                            android:textSize="11sp"
                                             android:textColor="#4CAF50"
                                             tools:text="3 Reparadas" />
 
@@ -447,13 +447,13 @@
                                             android:layout_marginStart="6dp"
                                             android:layout_marginEnd="6dp"
                                             android:text="·"
-                                            android:textSize="10sp" />
+                                            android:textSize="11sp" />
 
                                         <TextView
                                             android:id="@+id/tvLuminariasPendientes"
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:textSize="10sp"
+                                            android:textSize="11sp"
                                             android:textColor="#FF9800"
                                             tools:text="1 Pendiente" />
                                     </LinearLayout>
@@ -482,7 +482,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
-                                    android:textSize="10sp"
+                                    android:textSize="11sp"
                                     android:textColor="@color/dark_gray"
                                     tools:text="Semana: lun 1 jun – dom 7 jun 2026" />
 
@@ -527,7 +527,7 @@
                                         android:id="@+id/tvOrdenesAsignadas"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:textSize="10sp"
+                                        android:textSize="11sp"
                                         android:textColor="#FF9800"
                                         tools:text="4 Asignadas" />
 
@@ -537,13 +537,13 @@
                                         android:layout_marginStart="6dp"
                                         android:layout_marginEnd="6dp"
                                         android:text="·"
-                                        android:textSize="10sp" />
+                                        android:textSize="11sp" />
 
                                     <TextView
                                         android:id="@+id/tvOrdenesEjecutadas"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:textSize="10sp"
+                                        android:textSize="11sp"
                                         android:textColor="#4CAF50"
                                         tools:text="7 Ejecutadas" />
                                 </LinearLayout>
@@ -951,7 +951,7 @@
                             android:layout_height="1dp"
                             android:layout_marginTop="16dp"
                             android:layout_marginBottom="4dp"
-                            android:background="#15000000" />
+                            android:background="?attr/colorOutlineVariant" />
 
                         <!-- Botón Generar descargo de material -->
                         <com.google.android.material.button.MaterialButton

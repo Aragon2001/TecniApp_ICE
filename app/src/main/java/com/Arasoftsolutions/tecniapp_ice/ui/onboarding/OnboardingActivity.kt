@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.onboarding
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -122,7 +123,7 @@ class OnboardingActivity : AppCompatActivity() {
         binding.buttonNext.isEnabled = false
         binding.buttonSkip.isEnabled = false
 
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             dataStore.setOnboardingCompleted(true)
 
             if (returnToCaller) {

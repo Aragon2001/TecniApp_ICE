@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.content.Intent
@@ -30,8 +31,8 @@ class SplashActivity : AppCompatActivity() {
 
         playEntranceAnimation(centerGroup, bottomGroup)
 
-        lifecycleScope.launch {
-            delay(2200)
+        lifecycleScope.launch(ErrorReporter.handler) {
+            delay(900)
             routeFromSplash()
         }
     }
@@ -57,7 +58,7 @@ class SplashActivity : AppCompatActivity() {
         // Grupo inferior: fade in retardado
         val bottomFade = ObjectAnimator.ofFloat(bottomGroup, View.ALPHA, 0f, 1f).apply {
             duration = 500
-            startDelay = 700
+            startDelay = 300
         }
 
         AnimatorSet().apply {

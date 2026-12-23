@@ -1,25 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    ═══════════════════════════════════════════════════════════════════════
+    TecniApp ICE — Sistema de diseño (estilos reutilizables, Material 3)
+    Reescrito en la Fase 2 del Hallazgo A14 (auditoría de diseño, 2026-07-10).
+    ═══════════════════════════════════════════════════════════════════════
+
+    REGLAS DEL SISTEMA. Leer antes de agregar un estilo nuevo.
+
+    1) COLOR — Nunca escribas un color literal ni un @color/ice_* dentro de un
+       estilo. Usa siempre atributos del theme (?attr/colorPrimary,
+       ?attr/colorOnSurface, ?attr/colorError…) o la paleta semántica de estado
+       (@color/state_*, @color/accent_*, @color/text_*, ver values/colors.xml).
+       Un color literal no se adapta a día/noche y rompe el tema.
+       Excepción documentada: RemoteViews de notificación, que no resuelven ?attr.
+
+    2) BOTONES — Existen CUATRO variantes y ninguna más:
+         Tecni.Button.Primary     Acción principal de la pantalla. Una por pantalla.
+         Tecni.Button.Secondary   Acción alternativa. Outlined.
+         Tecni.Button.Text        Acción terciaria / cancelar. Sin contenedor.
+         Tecni.Button.Danger      Acción destructiva. Outlined en colorError.
+       Todas comparten altura (48dp) y forma (píldora). 48dp no es negociable:
+       la app se usa en campo, con guantes y a pleno sol.
+
+    3) FORMA — Los botones y chips son píldoras (Corner.Full). Los contenedores
+       (cards, sheets, diálogos) usan la escala de esquinas del theme
+       (Small 8dp / Medium 16dp / Large 28dp). No mezclar las dos filosofías.
+
+    4) GLASS — Ver la sección 6. Regla estricta, decidida por el usuario.
+    ═══════════════════════════════════════════════════════════════════════
+-->
 <resources>
 
-    <!-- ===================================================================== -->
-    <!--  TecniApp ICE - Styles reutilizables (Overlays + Widgets Material 3)   -->
-    <!--  Objetivo: estilos consistentes, compactos, modernos y fáciles de      -->
-    <!--  mantener. Mantener cada sección documentada para mantenimiento.       -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         1) THEME OVERLAYS
+         ═══════════════════════════════════════════════════════════════════ -->
 
-
-    <!-- ===================================================================== -->
-    <!--  1) THEME OVERLAYS                                                     -->
-    <!--  Overlays para Toolbar, BottomSheet, Search (glass)                    -->
-    <!-- ===================================================================== -->
-
-    <!-- Toolbar overlay (Surface) -->
-    <style name="ThemeOverlay.Tecni.Toolbar" parent="ThemeOverlay.Material3.Toolbar.Surface">
-        <item name="colorSurface">?attr/colorSurface</item>
-        <item name="colorOnSurface">?attr/colorOnSurface</item>
-    </style>
-
-    <!-- BottomSheet dialog overlay -->
     <style name="ThemeOverlay.Tecni.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/on_surface</item>
@@ -28,34 +43,17 @@
         <item name="bottomSheetStyle">@style/Widget.Tecni.BottomSheet</item>
     </style>
 
-    <!-- BottomSheet widget base -->
     <style name="Widget.Tecni.BottomSheet" parent="Widget.Material3.BottomSheet">
         <item name="shapeAppearance">@style/ShapeAppearance.Tecni.Large</item>
     </style>
 
-    <!-- SearchBar/SearchView look & feel (glass) -->
-    <!-- Nota: Estos overlays usan @color/glass_* y @color/on_* legacy -->
-    <style name="ThemeOverlay.Tecni.Search" parent="ThemeOverlay.Material3">
-        <item name="colorSurface">@color/glass_light</item>
-        <item name="colorOnSurface">@color/on_light</item>
-        <item name="colorSurfaceVariant">@color/surface_variant_light</item>
-    </style>
 
-    <style name="ThemeOverlay.Tecni.Search.Dark" parent="ThemeOverlay.Material3">
-        <item name="colorSurface">@color/glass_dark</item>
-        <item name="colorOnSurface">@color/on_dark</item>
-        <item name="colorSurfaceVariant">@color/surface_variant_dark</item>
-    </style>
-
-
-    <!-- ===================================================================== -->
-    <!--  2) TEXT INPUTS / SEARCH / DROPDOWNS                                   -->
-    <!--  TextInputLayout densos, pills y dropdowns                              -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         2) TEXT INPUTS / SEARCH / DROPDOWNS
+         ═══════════════════════════════════════════════════════════════════ -->
 
     <!-- Search pill (ovalado) -->
     <style name="Tecni.Search.Pill" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <!-- Si querés que en night se adapte mejor, podrías usar ?attr/colorSurface -->
         <item name="boxBackgroundColor">@color/transparent</item>
 
         <item name="boxStrokeWidth">1dp</item>
@@ -72,7 +70,6 @@
 
     <!-- Dropdown pill (ovalado + compacto) -->
     <style name="Tecni.Dropdown.Pill" parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
-        <!-- Igual que el search pill: transparente por diseño -->
         <item name="boxBackgroundColor">@color/transparent</item>
 
         <item name="boxStrokeWidth">1dp</item>
@@ -83,17 +80,15 @@
         <item name="boxCornerRadiusBottomStart">22dp</item>
         <item name="boxCornerRadiusBottomEnd">22dp</item>
 
-        <item name="android:minHeight">46dp</item>
+        <item name="android:minHeight">48dp</item>
     </style>
 
-    <!-- TextInputLayout Outlined base -->
     <style name="Tecni.TextInput.Outlined" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxStrokeColor">?attr/colorPrimary</item>
         <item name="hintTextColor">?attr/colorOnSurfaceVariant</item>
         <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
     </style>
 
-    <!-- TextInputLayout Outlined Dense -->
     <style name="Tecni.TextInput.Outlined.Dense" parent="Tecni.TextInput.Outlined">
         <item name="android:paddingTop">0dp</item>
         <item name="android:paddingBottom">0dp</item>
@@ -101,21 +96,16 @@
         <item name="android:paddingEnd">12dp</item>
     </style>
 
-    <!-- Outlined Dropdown (Exposed menu) -->
     <style name="Tecni.TextInput.Outlined.Dropdown" parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
         <item name="boxStrokeColor">?attr/colorPrimary</item>
         <item name="hintTextColor">?attr/colorOnSurfaceVariant</item>
         <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
 
-        <!-- Icono inline (búsqueda) -->
         <item name="startIconDrawable">@drawable/ic_search_inline</item>
         <item name="startIconTint">?attr/colorOnSurfaceVariant</item>
         <item name="startIconCheckable">false</item>
 
-        <!-- Compact spacing -->
         <item name="boxCollapsedPaddingTop">6dp</item>
-
-        <!-- Si querés bordes redondos en dropdown, quitá Corner.None -->
         <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.None</item>
     </style>
 
@@ -124,7 +114,6 @@
         <item name="android:paddingEnd">12dp</item>
     </style>
 
-    <!-- Filled -->
     <style name="Tecni.TextInput.Filled" parent="Widget.Material3.TextInputLayout.FilledBox">
         <item name="boxStrokeColor">?attr/colorPrimary</item>
         <item name="hintTextColor">?attr/colorOnSurfaceVariant</item>
@@ -132,151 +121,127 @@
     </style>
 
 
-    <!-- ===================================================================== -->
-    <!--  3) BUTTONS (COMPACTOS)                                                -->
-    <!--  Compact: Outlined, Text, Primary, Elevated, Danger                    -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         3) BOTONES — cuatro variantes, una altura, una forma
+         ═══════════════════════════════════════════════════════════════════
+         Antes de A14 había 10 estilos, 3 alturas (44/40/32-36dp) y 2
+         filosofías de esquina, sin regla de cuál usar dónde. Los cuatro de
+         abajo los reemplazan a todos.
 
-    <!-- Botón compacto outlined -->
-    <style name="Tecni.Button.Outlined.Compact" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">40dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-    </style>
+         Altura: 48dp de área táctil (mínimo de Material y de WCAG 2.5.5).
+         Los estilos viejos de 32dp la incumplían y eran los más usados.
+         ═══════════════════════════════════════════════════════════════════ -->
 
-    <!-- Botón compacto text -->
-    <style name="Tecni.Button.Text.Compact" parent="Widget.Material3.Button.TextButton">
-        <item name="android:minHeight">40dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-    </style>
-
-    <!-- Primary pill button (nuevo diseño) -->
-    <style name="Tecni.Button.Primary" parent="Widget.Material3.Button">
-        <item name="android:minHeight">32dp</item>
+    <!-- Base común. No usar directamente; usar una de las cuatro variantes. -->
+    <style name="Tecni.Button.Base" parent="Widget.Material3.Button">
+        <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
 
-        <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelLarge</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
 
+        <item name="iconPadding">8dp</item>
+        <item name="iconSize">18dp</item>
+    </style>
+
+    <!-- Acción principal. Una sola por pantalla. -->
+    <style name="Tecni.Button.Primary" parent="Tecni.Button.Base">
         <item name="backgroundTint">?attr/colorPrimary</item>
-        <item name="rippleColor">?attr/colorSecondaryContainer</item>
-
-        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
-
-        <item name="iconPadding">0dp</item>
-        <item name="iconSize">16dp</item>
-        <item name="iconTint">@color/white</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="iconTint">?attr/colorOnPrimary</item>
+        <item name="rippleColor">?attr/colorOnPrimary</item>
     </style>
 
-    <!-- Outlined pill button -->
-    <style name="Tecni.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">32dp</item>
+    <!-- Acción alternativa. -->
+    <style name="Tecni.Button.Secondary" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
 
-        <item name="android:textSize">12sp</item>
-
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelLarge</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
 
-        <item name="iconPadding">0dp</item>
-        <item name="iconSize">16dp</item>
+        <item name="iconPadding">8dp</item>
+        <item name="iconSize">18dp</item>
 
         <item name="strokeColor">?attr/colorOutline</item>
         <item name="strokeWidth">1dp</item>
-
         <item name="android:textColor">?attr/colorPrimary</item>
         <item name="iconTint">?attr/colorPrimary</item>
     </style>
 
-    <!-- Outlined danger pill -->
-    <style name="Tecni.Button.Outlined.Danger" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">32dp</item>
-        <item name="android:minWidth">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-
-        <item name="android:textSize">12sp</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
-
-        <item name="iconPadding">0dp</item>
-        <item name="iconSize">16dp</item>
-
-        <item name="strokeColor">@color/error_500</item>
-        <item name="strokeWidth">1dp</item>
-        <item name="android:textColor">@color/error_500</item>
-        <item name="iconTint">@color/error_500</item>
-    </style>
-
-    <!-- Text pill button -->
+    <!-- Acción terciaria / cancelar. -->
     <style name="Tecni.Button.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="android:minHeight">32dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-
-        <item name="android:textSize">12sp</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
-
-        <item name="iconPadding">0dp</item>
-        <item name="iconSize">16dp</item>
-
-        <item name="android:textColor">?attr/colorPrimary</item>
-        <item name="iconTint">?attr/colorPrimary</item>
-    </style>
-
-    <!-- Elevated pill button -->
-    <style name="Tecni.Button.Elevated" parent="Widget.Material3.Button.ElevatedButton">
-        <item name="android:minHeight">36dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
         <item name="android:paddingStart">16dp</item>
         <item name="android:paddingEnd">16dp</item>
 
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelLarge</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
 
-        <item name="backgroundTint">?attr/colorPrimary</item>
-        <item name="android:textColor">@android:color/white</item>
-        <item name="iconTint">@color/white</item>
+        <item name="iconPadding">8dp</item>
+        <item name="iconSize">18dp</item>
+
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="iconTint">?attr/colorPrimary</item>
     </style>
 
-    <!-- Botones originales (legacy) -->
-    <style name="Tecni.Button.Primary.Original" parent="Widget.Material3.Button.TonalButton">
-        <item name="android:minHeight">40dp</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:paddingHorizontal">16dp</item>
+    <!-- Acción destructiva (borrar, restablecer, anular). -->
+    <style name="Tecni.Button.Danger" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
 
-        <item name="backgroundTint">@color/ice_blue</item>
-        <item name="android:textColor">@android:color/white</item>
-        <item name="rippleColor">@color/ice_yellow</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelLarge</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
 
-        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Large</item>
+        <item name="iconPadding">8dp</item>
+        <item name="iconSize">18dp</item>
+
+        <item name="strokeColor">?attr/colorError</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">?attr/colorError</item>
+        <item name="iconTint">?attr/colorError</item>
+        <item name="rippleColor">?attr/colorError</item>
     </style>
 
-    <style name="Tecni.Button.Secondary.Original" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">40dp</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:paddingHorizontal">16dp</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Large</item>
-    </style>
+    <!-- ── Alias deprecados ────────────────────────────────────────────────
+         Mantienen compilables los layouts todavía sin migrar. Cada uno apunta
+         ya a su variante nueva, así que el aspecto es el del sistema nuevo.
+         Se borran en la Fase 4 de A14, cuando ningún layout los referencie.
+         ──────────────────────────────────────────────────────────────────── -->
+    <style name="Tecni.Button.Outlined" parent="Tecni.Button.Secondary" />
+    <style name="Tecni.Button.Outlined.Compact" parent="Tecni.Button.Secondary" />
+    <style name="Tecni.Button.Outlined.Danger" parent="Tecni.Button.Danger" />
+    <style name="Tecni.Button.Text.Compact" parent="Tecni.Button.Text" />
+    <style name="Tecni.Button.Elevated" parent="Tecni.Button.Primary" />
+    <style name="Tecni.Button.Primary.Original" parent="Tecni.Button.Primary" />
 
 
-    <!-- ===================================================================== -->
-    <!--  4) CHIPS                                                              -->
-    <!--  Base chips, compact chips, chips por estado y chips glass             -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         4) CHIPS
+         ═══════════════════════════════════════════════════════════════════
+         Los chips de ESTADO se colorean desde Kotlin con la paleta semántica
+         (@color/state_* + @color/on_state_*), no con un estilo por estado.
+         Ver AveriasAdapter.kt. Los 10 estilos "Tecni.Chip.<Estado>" y
+         "Tecni.StatusChip.<State>" que existían aquí no los usaba nadie y
+         fueron eliminados en A14.
+         ═══════════════════════════════════════════════════════════════════ -->
 
-    <!-- Chip compacto base (para filtros) -->
-    <style name="Tecni.Chip.Compact" parent="Widget.Material3.Chip.Filter">
-        <item name="chipMinHeight">30dp</item>
-        <item name="android:textSize">12sp</item>
-        <item name="chipCornerRadius">18dp</item>
-    </style>
-
-    <!-- Chips base (filtro) - evita multilínea -->
+    <!-- Chip de filtro (seleccionable) -->
     <style name="Tecni.Chip.Base" parent="Widget.Material3.Chip.Filter">
         <item name="android:minHeight">32dp</item>
         <item name="android:minWidth">0dp</item>
@@ -288,29 +253,26 @@
         <item name="chipCornerRadius">16dp</item>
         <item name="chipStrokeWidth">0dp</item>
 
-        <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelMedium</item>
         <item name="android:textAllCaps">true</item>
-
-        <!-- Reduce touch target para chips compactos (ojo accesibilidad) -->
-        <item name="chipMinTouchTargetSize">0dp</item>
     </style>
 
-    <!-- Chip tipo “estado” (Assist) -->
+    <!-- Chip informativo (no seleccionable), p. ej. el estado de una avería -->
     <style name="Tecni.Chip.Status" parent="Widget.Material3.Chip.Assist">
         <item name="android:minHeight">32dp</item>
         <item name="chipCornerRadius">16dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="chipStrokeWidth">0dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelMedium</item>
     </style>
 
-    <!-- Chip para medidores -->
+    <!-- Chip de medidor -->
     <style name="Tecni.Chip.Medidor" parent="Widget.Material3.Chip.Assist">
         <item name="android:minHeight">34dp</item>
         <item name="android:minWidth">0dp</item>
 
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">12sp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelMedium</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
 
         <item name="android:ellipsize">end</item>
@@ -321,43 +283,13 @@
 
         <item name="chipStartPadding">12dp</item>
         <item name="chipEndPadding">12dp</item>
-
-        <item name="chipMinTouchTargetSize">0dp</item>
-    </style>
-
-    <!-- Chips por estado (Averías) -->
-    <style name="Tecni.Chip.Pendiente" parent="Tecni.Chip.Base">
-        <item name="chipBackgroundColor">@color/chip_pendiente</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.Chip.Asignada" parent="Tecni.Chip.Base">
-        <item name="chipBackgroundColor">@color/chip_asignada</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.Chip.EnAtencion" parent="Tecni.Chip.Base">
-        <item name="chipBackgroundColor">@color/chip_en_atencion</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.Chip.Resuelta" parent="Tecni.Chip.Base">
-        <item name="chipBackgroundColor">@color/chip_resuelta</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.Chip.Anulada" parent="Tecni.Chip.Base">
-        <item name="chipBackgroundColor">@color/chip_anulada</item>
-        <item name="android:textColor">@android:color/white</item>
     </style>
 
 
-    <!-- ===================================================================== -->
-    <!--  5) CARDS / SECTION CONTAINERS                                         -->
-    <!--  Cards para secciones, placeholders y barras inferiores                -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         5) CARDS / CONTENEDORES
+         ═══════════════════════════════════════════════════════════════════ -->
 
-    <!-- Tarjeta de sección (dialogs / bottom sheets) -->
     <style name="Tecni.SectionCard" parent="Widget.Material3.CardView.Elevated">
         <item name="cardCornerRadius">20dp</item>
         <item name="cardElevation">2dp</item>
@@ -366,12 +298,6 @@
         <item name="cardBackgroundColor">?attr/colorSurface</item>
     </style>
 
-    <style name="Tecni.PlaceholderCard" parent="Tecni.SectionCard">
-        <item name="cardBackgroundColor">?attr/colorSurfaceVariant</item>
-        <item name="strokeColor">?attr/colorOutline</item>
-    </style>
-
-    <!-- Barra inferior de acciones -->
     <style name="Tecni.BottomActionBar" parent="Widget.Material3.CardView.Filled">
         <item name="cardCornerRadius">24dp</item>
         <item name="cardElevation">6dp</item>
@@ -379,112 +305,119 @@
     </style>
 
 
-    <!-- ===================================================================== -->
-    <!--  6) GLASSMORPHISM                                                      -->
-    <!--  Cards, Chips, FAB, Icon buttons                                       -->
-    <!-- ===================================================================== -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         6) GLASS — regla estricta, decidida por el usuario (2026-07-10)
+         ═══════════════════════════════════════════════════════════════════
+         CONTEXTO. Lo que este proyecto llamaba "glassmorphism" no lo era: los
+         colores glass_* no tenían canal alfa (glass_light era literalmente
+         #FFFFFF) y no había blur en ninguna parte. Era una card normal con
+         otro nombre, usada en 23 layouts.
 
-    <style name="Tecni.Glass.Card" parent="Widget.Material3.CardView.Elevated">
+         DECISIÓN. Material 3 sólido en todo lo funcional. Glass SOLO como
+         acento decorativo. La razón es técnica, no estética:
+         RenderEffect.createBlurEffect es API 31+ y el minSdk es 26, así que
+         por debajo de 31 el efecto degrada a un overlay translúcido sin blur.
+         Sobre datos, eso baja la legibilidad — y esta app se usa a pleno sol.
+
+         DÓNDE SÍ (superficies decorativas, sin datos críticos):
+             · Header del Dashboard / Home
+             · Onboarding
+             · FAB
+         DÓNDE NO (todo lo demás, sin excepción):
+             · Formularios, listas y celdas de lista
+             · Detalle de avería, medidores, inventario, luminarias
+             · Programación, planillas, reportes
+             · Cualquier chip, badge o card que muestre un dato
+
+         Al aplicar Tecni.Glass.Surface hay que garantizar que detrás haya un
+         gradiente o una imagen. Sobre un fondo plano no se lee como glass;
+         se lee como una card sucia.
+         ═══════════════════════════════════════════════════════════════════ -->
+
+    <style name="Tecni.Glass.Surface" parent="Widget.Material3.CardView.Filled">
         <item name="cardCornerRadius">@dimen/glass_corner_radius</item>
-        <item name="cardElevation">1dp</item>
-
+        <item name="cardElevation">0dp</item>
         <item name="strokeWidth">@dimen/glass_stroke_width</item>
         <item name="strokeColor">@color/glass_outline</item>
-
-        <item name="cardBackgroundColor">@color/glass_light</item>
+        <item name="cardBackgroundColor">@color/glass_surface</item>
     </style>
 
-    <style name="Tecni.Glass.Chip" parent="Widget.Material3.Chip.Filter">
-        <item name="android:minHeight">@dimen/glass_chip_height</item>
-        <item name="chipCornerRadius">16dp</item>
+    <!-- Deprecado: los 3 usos restantes (bottomsheet_averia_detalle,
+         fragment_inventario, fragment_reportes) muestran datos y violan la
+         regla de arriba. Migran a Tecni.SectionCard en la Fase 3. -->
+    <style name="Tecni.Glass.Card" parent="Tecni.SectionCard" />
 
-        <item name="chipStrokeWidth">1dp</item>
-        <item name="chipStrokeColor">@color/glass_outline</item>
 
-        <item name="chipBackgroundColor">@color/glass_chip_surface</item>
+    <!-- ═══════════════════════════════════════════════════════════════════
+         7) FILA DE AJUSTES (A14.7)
+         ═══════════════════════════════════════════════════════════════════
+         Antes, cada fila de Settings era un LinearLayout anidado a mano, y por
+         eso el contenedor de ícono medía 48dp en una fila y 40dp en las demás,
+         y los separadores tenían marginStart 70dp o 16dp según la sección.
+         Usar SIEMPRE estos estilos + @layout/item_settings_row.
+         ═══════════════════════════════════════════════════════════════════ -->
 
-        <item name="android:textColor">@color/on_surface</item>
-        <item name="android:textStyle">bold</item>
-
-        <item name="chipMinTouchTargetSize">0dp</item>
-        <item name="iconSize">@dimen/glass_icon_action</item>
+    <style name="Tecni.Settings.Row" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
     </style>
 
-    <!-- Status chips (glass) -->
-    <style name="Tecni.StatusChip.Pending" parent="Tecni.Glass.Chip">
-        <item name="chipBackgroundColor">@color/status_pending</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.StatusChip.InProgress" parent="Tecni.Glass.Chip">
-        <item name="chipBackgroundColor">@color/status_in_progress</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.StatusChip.Assigned" parent="Tecni.Glass.Chip">
-        <item name="chipBackgroundColor">@color/status_assigned</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <style name="Tecni.StatusChip.Done" parent="Tecni.Glass.Chip">
-        <item name="chipBackgroundColor">@color/status_done</item>
-        <item name="android:textColor">@android:color/white</item>
-    </style>
-
-    <!-- IconButton glass -->
-    <style name="Tecni.IconButton.Glass" parent="Widget.Material3.Button.IconButton">
-        <item name="android:minWidth">48dp</item>
-        <item name="android:minHeight">48dp</item>
-
-        <item name="iconSize">@dimen/glass_icon_action</item>
-        <item name="iconTint">@color/ice_blue</item>
-
-        <item name="backgroundTint">@color/glass_surface</item>
-        <item name="rippleColor">@color/ice_cyan</item>
-    </style>
-
-    <!-- Empty state text (ojo: background en TextAppearance depende del widget) -->
-    <style name="Tecni.Glass.EmptyState" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:background">@drawable/bg_glass</item>
-        <item name="android:drawableTop">@drawable/ic_report_placeholder</item>
-        <item name="android:drawablePadding">12dp</item>
+    <style name="Tecni.Settings.IconContainer" parent="">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/bg_settings_icon</item>
+    </style>
+
+    <style name="Tecni.Settings.Icon" parent="">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+    </style>
+
+    <style name="Tecni.Settings.Title" parent="TextAppearance.Tecni.BodyLarge">
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
-    <!-- Glass FAB -->
-    <style name="Tecni.Glass.Fab" parent="Widget.Material3.ExtendedFloatingActionButton.Primary">
-        <item name="backgroundTint">@color/glass_surface</item>
-        <item name="iconTint">@color/ice_blue</item>
-        <item name="android:textColor">@color/ice_blue</item>
-        <item name="elevation">2dp</item>
-    </style>
-
-
-    <!-- ===================================================================== -->
-    <!--  7) TYPOGRAPHY                                                         -->
-    <!--  Text appearances de uso común                                         -->
-    <!-- ===================================================================== -->
-
-    <style name="Tecni.Text.Title" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textColor">@color/ice_blue</item>
-    </style>
-
-
-    <style name="Tecni.Text.ChipEstado" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:textStyle">bold</item>
-        <item name="android:textAllCaps">false</item>
-    </style>
-    <style name="Tecni.Text.Subtitle" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:textColor">?attr/colorOnSurface</item>
-        <item name="android:alpha">0.85</item>
-    </style>
-
-    <style name="Tecni.Text.Meta" parent="TextAppearance.Material3.LabelSmall">
+    <style name="Tecni.Settings.Summary" parent="TextAppearance.Tecni.BodySmall">
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
+    <!-- Separador entre filas. Alineado con el texto, no con el ícono:
+         16dp (padding) + 40dp (ícono) + 14dp (gap) = 70dp. -->
+    <style name="Tecni.Settings.Divider" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginStart">70dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:background">?attr/colorOutlineVariant</item>
+    </style>
 
 
+    <!-- ═══════════════════════════════════════════════════════════════════
+         8) TIPOGRAFÍA DE APOYO
+         La escala completa vive en values/type.xml.
+         ═══════════════════════════════════════════════════════════════════ -->
+
+    <style name="Tecni.Text.ChipEstado" parent="TextAppearance.Tecni.LabelLarge">
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Tecni.Text.Subtitle" parent="TextAppearance.Tecni.BodySmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <style name="Tecni.Text.Meta" parent="TextAppearance.Tecni.LabelSmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
 
 </resources>

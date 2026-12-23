@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.permissions
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,7 +9,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -48,10 +48,6 @@ class PermissionsActivity : AppCompatActivity() {
 
     private val runtimeLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { refreshStatuses(); advanceOrNotify() }
-
-    private val backgroundLocLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
     ) { refreshStatuses(); advanceOrNotify() }
 
     private val settingsLauncher = registerForActivityResult(
@@ -103,24 +99,6 @@ class PermissionsActivity : AppCompatActivity() {
             title = getString(R.string.perm_title_location),
             reason = getString(R.string.perm_reason_location)
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            items += PermissionItem(
-                id = "background_location",
-                iconRes = R.drawable.ic_menu_localizacion,
-                iconTintColorRes = R.color.warning_yellow,
-                title = getString(R.string.perm_title_background_location),
-                reason = getString(R.string.perm_reason_background_location)
-            )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            items += PermissionItem(
-                id = "storage",
-                iconRes = R.drawable.ic_save,
-                iconTintColorRes = R.color.chip_asignada,
-                title = getString(R.string.perm_title_storage),
-                reason = getString(R.string.perm_reason_storage)
-            )
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             items += PermissionItem(
                 id = "install_packages",
@@ -141,12 +119,6 @@ class PermissionsActivity : AppCompatActivity() {
         "location" ->
             hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) ||
                 hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
-        "background_location" ->
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                hasPerm(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        "storage" ->
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
-                Environment.isExternalStorageManager()
         "install_packages" ->
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                 packageManager.canRequestPackageInstalls()
@@ -172,7 +144,9 @@ class PermissionsActivity : AppCompatActivity() {
             markAndFinish()
             return
         }
-        val next = items.firstOrNull { it.status != PermissionItem.Status.GRANTED } ?: return
+        val next = items.firstOrNull { it.status == PermissionItem.Status.PENDING }
+            ?: items.firstOrNull { it.status == PermissionItem.Status.DENIED }
+            ?: return
         requestedIds += next.id
         when (next.id) {
             "notifications" ->
@@ -183,14 +157,6 @@ class PermissionsActivity : AppCompatActivity() {
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION
                     )
-                )
-            "background_location" ->
-                backgroundLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            "storage" ->
-                settingsLauncher.launch(
-                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                        data = Uri.fromParts("package", packageName, null)
-                    }
                 )
             "install_packages" ->
                 settingsLauncher.launch(
@@ -208,7 +174,7 @@ class PermissionsActivity : AppCompatActivity() {
     }
 
     private fun markAndFinish() {
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             dataStore.setPermissionsValidated(true)
             finish()
         }

@@ -47,7 +47,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:fontFamily="@font/montserratv"
                     android:text="TecniApp ICE"
                     android:textColor="@color/white"
                     android:textSize="28sp"
@@ -63,14 +62,28 @@
 
             </LinearLayout>
 
-            <!-- ── Tarjeta del formulario ── -->
+            <!-- ── Tarjeta del formulario ──
+                 Envuelta en un ConstraintLayout para limitar su ancho a
+                 @dimen/max_content_width (sin límite en teléfonos, 520dp desde
+                 w600dp) y centrarla: mismo mecanismo que los 4 pasos del
+                 registro (A15.4). Sin esto la tarjeta se estira de borde a
+                 borde en tablet/horizontal. -->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_view"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="8dp"
-                app:cardBackgroundColor="?attr/colorSurface">
+                app:cardBackgroundColor="?attr/colorSurface"
+                app:layout_constraintWidth_max="@dimen/max_content_width"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent">
 
                 <!-- Padding para compensar las esquinas redondeadas superiores -->
                 <androidx.constraintlayout.widget.ConstraintLayout
@@ -169,6 +182,7 @@
                         android:focusable="true"
                         android:padding="8dp"
                         android:src="@drawable/password_icon"
+                        app:tint="?attr/colorOnSurfaceVariant"
                         app:layout_constraintBottom_toBottomOf="@id/til_password"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintTop_toTopOf="@id/til_password" />
@@ -223,6 +237,8 @@
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
             </com.google.android.material.card.MaterialCardView>
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
 
         </LinearLayout>
 

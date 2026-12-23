@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -109,7 +110,7 @@ class LuminariasFragment : Fragment() {
             viewModel.actualizarVehiculoFiltro(vehiculoId)
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val repo = RoomRepository.getInstance(requireContext())
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
@@ -171,7 +172,7 @@ class LuminariasFragment : Fragment() {
     // ─── Observadores ─────────────────────────────────────────────────────────
 
     private fun observarEstado() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     binding.progressLuminaria.isVisible = state.isProcessing
@@ -220,7 +221,7 @@ class LuminariasFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.mensaje.collect { mensaje ->
                     mensaje?.let {
@@ -241,7 +242,7 @@ class LuminariasFragment : Fragment() {
         val luminariaId = LuminariaDeepLink.consume() ?: return
         val state = viewModel.uiState.value
         val reparacion = (state.reparacionesPendientes + state.reparacionesReparadas)
-            .firstOrNull { it.id.toInt() == luminariaId } ?: return
+            .firstOrNull { it.id == luminariaId } ?: return
         if (state.reparacionesPendientes.contains(reparacion)) {
             mostrarDetallePendiente(reparacion)
         } else {
@@ -654,24 +655,25 @@ class LuminariasFragment : Fragment() {
                 onDone()
             } else {
                 // Actualización de existente
+                val reparacionActual = reparacion ?: return@setOnClickListener
                 val ejecutorNombre = if (!esGestor) {
                     binding.actEjecutorLuminaria.text?.toString().orEmpty()
                 } else {
                     // Gestor no toca ejecutor — preservar el existente
-                    reparacion!!.ejecutorNombre
+                    reparacionActual.ejecutorNombre
                 }
                 val ejecutorCedula = if (!esGestor) {
                     tecnicosCatalogo.firstOrNull {
                         it.nombre.equals(ejecutorNombre, ignoreCase = true)
                     }?.cedula ?: reparacion?.ejecutorCedula
                 } else {
-                    reparacion!!.ejecutorCedula
+                    reparacionActual.ejecutorCedula
                 }
                 val materialesFinales = if (!esGestor) {
                     materialesSeleccionados.toList()
                 } else {
                     // Gestor no toca materiales — preservar los existentes
-                    reparacion!!.let { r ->
+                    reparacionActual.let { r ->
                         LuminariaMaterialSerializer.fromJson(r.materialesJson)
                             .map { m -> LuminariaMaterialSeleccionado(m.codigo, m.descripcion, m.cantidad, m.selloNumero) }
                     }
@@ -684,7 +686,7 @@ class LuminariasFragment : Fragment() {
                 val contactoFinal = if (esGestor) binding.etContacto.text?.toString()?.trim() else null
                 val observacionesFinal = binding.etObservacionesLuminaria.text?.toString()?.trim()
                 viewModel.actualizarReparacion(
-                    reparacion!!.id,
+                    reparacionActual.id,
                     localizacionNormalizada,
                     materialesFinales,
                     estadoSeleccionado,
@@ -840,7 +842,7 @@ class LuminariasFragment : Fragment() {
         sheetBinding: BottomSheetLuminariaReparacionBinding,
         reparacion: LuminariaReparacionEntity
     ) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val medidor = viewModel.buscarMedidorPorLocalizacion(reparacion.localizacion)
             val cliente = reparacion.cliente?.trim().orEmpty().ifBlank {
                 medidor?.cliente?.trim().orEmpty()
@@ -1061,7 +1063,7 @@ class LuminariasFragment : Fragment() {
         uri: Uri,
         vehiculos: List<com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity>
     ) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val resolver = requireContext().contentResolver
             try {
                 val workbook = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -1080,7 +1082,7 @@ class LuminariasFragment : Fragment() {
     private fun exportarMachoteParaCorreo(
         vehiculos: List<com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity>
     ) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val context = requireContext()
             try {
                 val workbook = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -1114,7 +1116,7 @@ class LuminariasFragment : Fragment() {
     // ─── Reportes generales ────────────────────────────────────────────────────
 
     private fun exportarReporteGeneralExcel() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val context = requireContext()
                 val reporteDir = crearDirectorioReportes(context)
@@ -1169,7 +1171,7 @@ class LuminariasFragment : Fragment() {
     }
 
     private fun exportarReporteGeneralPdf() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val context = requireContext()
                 val reporteDir = crearDirectorioReportes(context)

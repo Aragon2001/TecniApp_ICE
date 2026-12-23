@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.inventario
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -89,7 +90,7 @@ class InventarioFragment : Fragment() {
     }
 
     private fun observarEstado() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
                     binding.progressInventario.isVisible = state.isProcessing
@@ -123,7 +124,7 @@ class InventarioFragment : Fragment() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.mensajes.collect { mensaje ->
                     mensaje?.let {

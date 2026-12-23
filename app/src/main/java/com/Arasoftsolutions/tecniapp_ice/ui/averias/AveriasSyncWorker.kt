@@ -1,6 +1,8 @@
 // ui/averias/AveriasSyncWorker.kt
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionRepository
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -14,7 +16,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import androidx.work.WorkInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -32,7 +33,14 @@ import com.Arasoftsolutions.tecniapp_ice.notifications.SyncStatusNotifications
 
 class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result {
+        val resultado = sincronizar()
+        // Sin tope, un fallo permanente (permiso denegado, dato corrupto) reintentaba sin fin y
+        // gastaba batería y datos. El ciclo periódico vuelve a intentarlo de todos modos.
+        return if (resultado == Result.retry() && runAttemptCount >= MAX_REINTENTOS) Result.failure() else resultado
+    }
+
+    private suspend fun sincronizar(): Result = withContext(Dispatchers.IO) {
         // Validación extra: rechaza redes sin internet validado (portales cautivos, etc.)
         if (!hasValidatedInternet()) return@withContext Result.retry()
 
@@ -54,9 +62,14 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 val repo = AveriasRepository(db)
                 // 1. Sube los pendientes a Firebase
                 repo.syncPendientesConFirebase()
+                ProgramacionRepository(db).subirPendientes()
 
-                // 2. Refresca Room desde Firebase cuando aplique
-                val pullResult = repo.pullFromFirebaseOnce()
+                // 2. Refresca Room desde Firebase cuando aplique.
+                //    A16.2 (variante B): además de la región/agencia del perfil, refresca las
+                //    agencias EXTRA que el usuario activó en preferencias de notificación.
+                val extraAgencies = AveriaNotificationPreferences.getSelectedAgencies(applicationContext)
+                val pullResult = repo.pullFromFirebaseOnce(extraAgencies)
+                pullResult.error?.let { throw it }
 
                 if (pullResult.newCases.isNotEmpty() && !AveriasForegroundTracker.isAveriasVisible &&
                     AveriaNotificationPreferences.areNotificationsEnabled(applicationContext)
@@ -74,7 +87,10 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                     RoomRepository.getInstance(applicationContext).upsertUserFromFirebase(uid)
                 }
             }
-        }.onFailure { return@withContext Result.retry() }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            return@withContext Result.retry()
+        }
         if (shouldNotifySync) {
             SyncStatusNotifications.notifySynced(applicationContext)
         }
@@ -92,6 +108,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         const val UNIQUE_PERIODIC_WORK = "averias_sync"
         const val UNIQUE_MANUAL_WORK = "averias_sync_now"
+        private const val MAX_REINTENTOS = 4
         private const val KEY_NOTIFY_SYNC = "notify_sync"
 
         fun schedule(ctx: Context) {
@@ -111,13 +128,6 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
 
         fun triggerNow(ctx: Context, showSyncNotification: Boolean = false) {
             val manager = WorkManager.getInstance(ctx)
-            val runningOrEnqueued = runCatching {
-                manager.getWorkInfosForUniqueWork(UNIQUE_MANUAL_WORK).get().any { info ->
-                    info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
-                }
-            }.getOrDefault(false)
-            if (runningOrEnqueued) return
-
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()

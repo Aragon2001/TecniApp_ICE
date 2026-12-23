@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.channels.Channel
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
 import android.location.Geocoder
@@ -150,6 +153,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     val medidorEstado: StateFlow<MedidorLookupState> = _medidorEstado.asStateFlow()
     private val _addresses = MutableStateFlow<Map<String, String>>(emptyMap())
     private val pendingAddressLookups = mutableSetOf<String>()
+    private val addressQueue = Channel<Triple<String, Double, Double>>(Channel.UNLIMITED)
     private var cachedRegiones: List<RegionEntity> = emptyList()
     private var cachedSubregiones: List<SubregionesEntity> = emptyList()
     private var cachedAgencias: List<AgenciaEntity> = emptyList()
@@ -222,15 +226,18 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             }
             AveriasUiState(loading = loading, items = items)
         }
+            // Filtrar y ordenar cientos de averías en el hilo principal congelaba la lista.
+            .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AveriasUiState())
 
     init {
         AveriaNotifications.ensureChannel(app)
         observeCatalogos()
         observeUsuarioActual()
-        viewModelScope.launch { loadUsuarioActual() }
-        viewModelScope.launch { syncCatalogosGenerales() }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO + ErrorReporter.handler) { procesarDirecciones() }
+        viewModelScope.launch(ErrorReporter.handler) { loadUsuarioActual() }
+        viewModelScope.launch(ErrorReporter.handler) { syncCatalogosGenerales() }
+        viewModelScope.launch(ErrorReporter.handler) {
             dataStore.notificationsEnabled.collectLatest { enabled ->
                 if (_notificationsEnabled.value != enabled) {
                     _notificationsEnabled.value = enabled
@@ -240,7 +247,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             usuarioActual
                 .filterNotNull()
                 .flatMapLatest { user ->
@@ -265,12 +272,12 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                     _vehiculos.value = lista
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             roomRepo.observarMateriales().collectLatest { catalogo ->
                 _materiales.value = catalogo
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             roomRepo.observarTecnicos().collectLatest { lista ->
                 if (lista.isEmpty()) {
                     if (!tecnicosSyncAttempted) {
@@ -290,7 +297,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         if (usuarioObserverStarted) return
         val uid = auth.currentUser?.uid ?: return
         usuarioObserverStarted = true
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             roomRepo.observarUsuario(uid).collectLatest { user ->
                 _usuario.value = user
                 if (user != null) {
@@ -306,8 +313,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setQuery(value: String) = viewModelScope.launch { q.emit(value) }
-    fun setEstado(value: Estado?) = viewModelScope.launch { estado.emit(value) }
+    fun setQuery(value: String) = viewModelScope.launch(ErrorReporter.handler) { q.emit(value) }
+    fun setEstado(value: Estado?) = viewModelScope.launch(ErrorReporter.handler) { estado.emit(value) }
 
     fun setFechaFiltro(inicioMillis: Long, finMillis: Long) {
         val startDate = pickerUtcToLocalDate(inicioMillis)
@@ -392,7 +399,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         _notificationsEnabled.value = enabled
         AveriaNotificationPreferences.setNotificationsEnabled(getApplication(), enabled)
         AveriaNotifications.notifyPreferenceToggle(getApplication(), enabled)
-        viewModelScope.launch { dataStore.setNotificationsEnabled(enabled) }
+        viewModelScope.launch(ErrorReporter.handler) { dataStore.setNotificationsEnabled(enabled) }
         // TODO(Codex): Emitir notificación local al activar/desactivar alertas
     }
 
@@ -435,7 +442,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setRegionIndex(idx: Int) = viewModelScope.launch {
+    fun setRegionIndex(idx: Int) = viewModelScope.launch(ErrorReporter.handler) {
         filtersTouchedByUser = true
         val regiones = _regiones.value
         val selected = regiones.getOrNull(idx) ?: regiones.first()
@@ -461,7 +468,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         clearPendingAgencySelection()
     }
 
-    fun setAgenciaIndex(idx: Int) = viewModelScope.launch {
+    fun setAgenciaIndex(idx: Int) = viewModelScope.launch(ErrorReporter.handler) {
         filtersTouchedByUser = true
         val agencias = _agencias.value
         val selected = agencias.getOrNull(idx) ?: agencias.first()
@@ -472,7 +479,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Selecciona una agencia directamente (para chips rápidos cuya agencia puede no estar
      *  en la lista del dropdown filtrado, ej. agencias de notificación de otra subregión). */
-    fun setAgencia(agencia: AgenciaUI) = viewModelScope.launch {
+    fun setAgencia(agencia: AgenciaUI) = viewModelScope.launch(ErrorReporter.handler) {
         filtersTouchedByUser = true
         _agenciaSeleccionada.emit(agencia)
         savePreferredAgency(agencia)
@@ -489,7 +496,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             _medidorEstado.value = MedidorLookupState.Idle
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _medidorEstado.value = MedidorLookupState.Loading
             try {
                 val user = requireUsuario() ?: run {
@@ -796,26 +803,31 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * Direcciones de una en una y publicadas por bloques. Antes se lanzaba una consulta por avería
+     * a la vez, cada resultado reconstruía la lista entera y las fallidas se repetían sin fin.
+     */
     private fun queueAddressLookup(entity: AveriaEntity) {
         val lat = entity.lat ?: return
         val lng = entity.lng ?: return
         if (lat == 0.0 && lng == 0.0) return
-        val caseId = entity.caseId
-        synchronized(pendingAddressLookups) {
-            if (_addresses.value.containsKey(caseId) || pendingAddressLookups.contains(caseId)) {
-                return
+        // `add` falla si ya se pidió en esta sesión, haya salido bien o no.
+        val nueva = synchronized(pendingAddressLookups) { pendingAddressLookups.add(entity.caseId) }
+        if (nueva) addressQueue.trySend(Triple(entity.caseId, lat, lng))
+    }
+
+    private suspend fun procesarDirecciones() {
+        while (true) {
+            val lote = mutableMapOf<String, String>()
+            var siguiente: Triple<String, Double, Double>? = addressQueue.receive()
+            while (siguiente != null) {
+                val (caseId, lat, lng) = siguiente
+                resolveAddress(lat, lng)?.takeIf { it.isNotBlank() }?.let { lote[caseId] = sanitizeAddress(it) ?: it }
+                siguiente = if (lote.size < 25) addressQueue.tryReceive().getOrNull() else null
             }
-            pendingAddressLookups.add(caseId)
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val address = resolveAddress(lat, lng)
-            synchronized(pendingAddressLookups) {
-                pendingAddressLookups.remove(caseId)
-            }
-            if (!address.isNullOrBlank()) {
-                val cleaned = sanitizeAddress(address) ?: address
-                _addresses.update { it + (caseId to cleaned) }
-                runCatching { repo.persistDireccion(caseId, cleaned) }
+            if (lote.isNotEmpty()) {
+                _addresses.update { it + lote }
+                runCatching { repo.persistDirecciones(lote) }
             }
         }
     }
@@ -989,7 +1001,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun assignToVehiculo(ui: AveriaUI, vehiculo: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.PENDIENTE) return@launch
             val user = requireUsuario() ?: return@launch
@@ -1006,12 +1018,14 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun syncNow() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             isLoading.emit(true)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     repo.syncPendientesConFirebase()
-                    repo.pullFromFirebaseOnce()
+                    repo.pullFromFirebaseOnce(
+                        AveriaNotificationPreferences.getSelectedAgencies(getApplication())
+                    ).error?.let { throw it }
                 }
                 roomRepo.refreshUsuarioActual()
             }
@@ -1027,7 +1041,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onToggleAsignacion(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             when (Estado.fromLabel(ui.estado)) {
                 Estado.PENDIENTE -> {
@@ -1048,7 +1062,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onAutoAsignarPendiente(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.PENDIENTE) return@launch
             if (!ui.tecnicoUid.isNullOrBlank()) return@launch
@@ -1061,7 +1075,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onAtender(ui: AveriaUI, data: AveriaActionData) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             val estado = Estado.fromLabel(ui.estado)
             if (estado != Estado.ASIGNADA && estado != Estado.PENDIENTE) return@launch
@@ -1084,7 +1098,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onCancelarAtencion(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.EN_ATENCION) return@launch
             ensurePropietario(ui) ?: return@launch
@@ -1095,7 +1109,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onRevertirAnulada(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.ANULADA) return@launch
             val ownerUid = ui.ownerUidFor(Estado.ANULADA)
@@ -1108,7 +1122,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onRevertirResuelta(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.RESUELTA) return@launch
             val user = requireUsuario() ?: return@launch
@@ -1128,7 +1142,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             _messages.tryEmit(getApplication<Application>().getString(R.string.averia_error_causa_requerida))
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             val estadoActual = Estado.fromLabel(ui.estado)
             if (estadoActual != Estado.EN_ATENCION && estadoActual != Estado.RESUELTA) return@launch
@@ -1151,7 +1165,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onEliminarResuelta(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.RESUELTA) return@launch
             ensurePropietario(ui) ?: return@launch
@@ -1168,7 +1182,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onAnularPendiente(ui: AveriaUI) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (!ensureSubregionAllowed(ui)) return@launch
             if (Estado.fromLabel(ui.estado) != Estado.PENDIENTE) return@launch
             ensurePropietario(ui) ?: return@launch
@@ -1255,7 +1269,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun observeCatalogos() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             roomRepo.observarCatalogosGenerales().collectLatest { (regiones, subregiones, agencias) ->
                 cachedRegiones = regiones
                 cachedSubregiones = subregiones

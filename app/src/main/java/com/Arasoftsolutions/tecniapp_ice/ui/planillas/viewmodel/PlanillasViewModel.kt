@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas.viewmodel
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.model.PlanillaModeFilter
@@ -58,7 +59,7 @@ class PlanillasViewModel : ViewModel() {
     }
 
     private fun refresh() {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             // TODO: cargar desde Room + combinar estado de sync
             _state.update { it.copy(isLoading = false) }
@@ -66,13 +67,13 @@ class PlanillasViewModel : ViewModel() {
     }
 
     private fun generatePdf(mode: PlanillaModeUi) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             // TODO: disparar generación de PDF en repositorio offline-first
         }
     }
 
     private fun retrySync(entityId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             // TODO: encolar reintento de sync
         }
     }

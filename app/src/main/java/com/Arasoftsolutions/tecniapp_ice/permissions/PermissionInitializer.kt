@@ -1,10 +1,10 @@
 package com.Arasoftsolutions.tecniapp_ice.permissions
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -23,7 +23,7 @@ class PermissionInitializer(
 ) {
 
     fun initializeIfNeeded() {
-        activity.lifecycleScope.launch {
+        activity.lifecycleScope.launch(ErrorReporter.handler) {
             val alreadyValidated = dataStoreManager.permissionsValidated.first()
             if (alreadyValidated) return@launch
 
@@ -43,22 +43,12 @@ class PermissionInitializer(
 
         val locationOk = hasAnyLocationPermission()
 
-        val backgroundLocationOk =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                hasBackgroundLocationPermission()
-
-        val manageStorageOk =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
-                Environment.isExternalStorageManager()
-
         val installPackagesOk =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                 activity.packageManager.canRequestPackageInstalls()
 
         return notificationsOk &&
             locationOk &&
-            backgroundLocationOk &&
-            manageStorageOk &&
             installPackagesOk
     }
 
@@ -68,7 +58,4 @@ class PermissionInitializer(
     private fun hasAnyLocationPermission(): Boolean =
         hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
             hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-
-    private fun hasBackgroundLocationPermission(): Boolean =
-        hasPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 }

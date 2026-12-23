@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.admin
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
@@ -134,7 +135,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
     }
 
     private fun verificarAccesoAdmin() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@launch
             val usuario = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 RoomRepository.getInstance(requireContext()).obtenerUsuario(uid)
@@ -290,7 +291,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
     }
 
     private fun observeViewModel() {
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.medidores.collect { actualizarMedidores(it) } }
                 launch { viewModel.vehiculos.collect { actualizarVehiculos(it) } }
@@ -391,7 +392,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
 
     private fun actualizarMedidores(lista: List<MedidorEntity>) {
         medidoresCatalogo = lista
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val (disponibles, datos) = withContext(Dispatchers.Default) {
                 val disponibles = filtrarPorSubregionUsuario(medidoresCatalogo) { it.subregion }
                 val datos = disponibles.map { it.medidorNumber }.sorted()
@@ -422,7 +423,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
 
     private fun actualizarPueblos(lista: List<PueblosEntity>) {
         pueblosCatalogo = lista
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val disponibles = withContext(Dispatchers.Default) {
                 filtrarPorSubregionUsuario(pueblosCatalogo) { it.subregion_id_normalizado }
             }
@@ -435,7 +436,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
 
     private fun actualizarSubregiones(lista: List<SubregionesEntity>) {
         subregionesCatalogo = lista
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val (disponibles, datos) = withContext(Dispatchers.Default) {
                 val disponibles = filtrarSubregionesUsuario(subregionesCatalogo)
                 val datos = disponibles
@@ -467,7 +468,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
         val subregionNombre = resolveSubregionNombre(binding.actvAdminMedidorSubregion.text?.toString())
             ?: subregionUsuario?.nombre
         val pueblos = pueblosDisponibles
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val datos = withContext(Dispatchers.Default) {
                 pueblos
                     .filter {
@@ -493,7 +494,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
         val subregionNombre = resolveSubregionNombre(binding.actvAdminLocalizacionSubregion.text?.toString())
             ?: subregionUsuario?.nombre
         val pueblos = pueblosDisponibles
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val datos = withContext(Dispatchers.Default) {
                 pueblos
                     .filter {
@@ -524,7 +525,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
             return
         }
         val localizaciones = localizacionesDisponibles
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val datos = withContext(Dispatchers.Default) {
                 localizaciones
                     .filter { it.pueblo == puebloId }
@@ -580,7 +581,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
 
     val vehiculos = vehiculosCatalogo
 
-    viewLifecycleOwner.lifecycleScope.launch {
+    viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
         val (disponibles, datosDisplay) = withContext(Dispatchers.Default) {
 
             val disponibles = filtrarPorSubregionUsuario(vehiculos) { it.subregion }
@@ -728,7 +729,7 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
     }
 
     private fun matchesSubregionFiltro(value: String?, subregionId: String?, subregionNombre: String?): Boolean {
-        val candidate = value?.trim().takeIf { it!!.isNotEmpty() } ?: return false
+        val candidate = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         val candidateCanonical = SubregionNormalizer.canonicalIdOrSelf(candidate)
         val subregionCanonical = SubregionNormalizer.canonicalIdOrSelf(subregionId)
             ?: SubregionNormalizer.canonicalIdOrSelf(subregionNombre)

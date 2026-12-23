@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.room
 
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.inferirTipoVehiculo
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.FirebaseSyncManager
@@ -10,11 +13,12 @@ import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.firebase.auth.FirebaseAuth
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroDiarioEntity
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroMantenimientoEntity
-import com.google.firebase.database.ValueEventListener
+import kotlin.random.Random
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -50,8 +54,10 @@ class   RoomRepository(context: Context) {
     private val luminariaReparacionDao = db.luminariaReparacionDao()
 
     private val realtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var inventarioRealtimeListener: ValueEventListener? = null
-    private var luminariasRealtimeListener: ValueEventListener? = null
+    private var inventarioRealtimeListener: FirebaseSyncManager.RealtimeHandle? = null
+    private var luminariasRealtimeListener: FirebaseSyncManager.RealtimeHandle? = null
+    private val realtimeMutex = Mutex()
+    private val inventarioMutex = Mutex()
 
     companion object {
         private const val TAG = "RoomRepositorySync"
@@ -64,8 +70,29 @@ class   RoomRepository(context: Context) {
          */
         const val SUBREGION_SYNC_STEPS = 5
 
+        /**
+         * Pueblos y localizaciones no tienen `_meta` ni fecha por registro, así que no se puede
+         * saber si cambiaron sin bajarlos. Cambian muy poco: se refrescan como máximo cada 12 h.
+         * "Limpiar caché" los vuelve a bajar siempre.
+         */
+        private const val GEO_TTL_MS = 12 * 60 * 60_000L
+
+        /** Margen para no borrar luminarias recién creadas que aún no llegaron al servidor. */
+        private const val LUMINARIA_GRACIA_MS = 24 * 60 * 60_000L
+
+        /**
+         * Id único entre teléfonos: es también la clave en Firebase. Con el autoincremental de
+         * Room, dos teléfonos creaban la luminaria "1" y se sobrescribían. Cabe en 2^53, el
+         * límite de enteros exactos de RTDB y JavaScript.
+         */
+        internal fun nuevoIdLuminaria(ahora: Long = System.currentTimeMillis()): Long =
+            ahora * 1000L + Random.nextInt(1000)
+
         @Volatile
         private var INSTANCE: RoomRepository? = null
+
+        /** Instancia ya creada por la aplicación, para capas sin acceso a un `Context`. */
+        internal fun actual(): RoomRepository? = INSTANCE
 
         fun getInstance(context: Context): RoomRepository {
             return INSTANCE ?: synchronized(this) {
@@ -240,9 +267,15 @@ class   RoomRepository(context: Context) {
             if (log.km != null) {
                 val vehiculo = vehiculoDao.buscarPorVehiculoId(log.vehiculoId)
                 if (vehiculo != null) {
-                    val actual = vehiculo.kmActual.takeIf { it > 0.0 } ?: (vehiculo.kmActual ?: 0.0)
-                    val nuevoKm = maxOf(actual, log.km)
-                    vehiculoDao.upsertVehiculo(vehiculo.copy(kmActual = nuevoKm, updatedAt = System.currentTimeMillis()))
+                    val ahora = System.currentTimeMillis()
+                    // La maquinaria se mide en horas: guardarlas como kilómetros dejaba el orímetro sin avanzar.
+                    vehiculoDao.upsertVehiculo(
+                        if (inferirTipoVehiculo(vehiculo.tipo).usaKilometraje || log.tipo == "SYNC_PULL") {
+                            vehiculo.copy(kmActual = maxOf(vehiculo.kmActual, log.km), updatedAt = ahora)
+                        } else {
+                            vehiculo.copy(orimetroActual = maxOf(vehiculo.orimetroActual ?: 0.0, log.km), updatedAt = ahora)
+                        }
+                    )
                 }
             }
         }
@@ -594,7 +627,16 @@ class   RoomRepository(context: Context) {
     }
 
     suspend fun eliminarVehiculo(id: Int) = withContext(Dispatchers.IO) {
-        firebase.eliminarVehiculo(id)
+        // `id` es un hash local de la placa; en Firebase el nodo se llama como la placa.
+        val vehiculo = db.vehiculoDao().buscarPorId(id)
+        firebase.eliminarVehiculo(
+            listOfNotNull(
+                vehiculo?.vehiculoId,
+                vehiculo?.placaRaw,
+                vehiculo?.placa?.takeIf { it != 0L }?.toString(),
+                id.toString()
+            )
+        )
         db.vehiculoDao().eliminarPorId(id)
     }
 
@@ -614,23 +656,49 @@ class   RoomRepository(context: Context) {
         descripcion: String,
         delta: Double
     ) = withContext(Dispatchers.IO) {
-        if (codigo.isBlank() || delta == 0.0) return@withContext
+        val codigoLimpio = codigo.trim()
+        if (codigoLimpio.isEmpty() || delta == 0.0) return@withContext
         val vehiculoKey = resolveVehiculoKey(vehiculoId)
-        val existente = inventarioDao.obtenerItem(vehiculoId, codigo)
-        val nuevaCantidad = (existente?.cantidadDisponible ?: 0.0) + delta
-        if (nuevaCantidad <= 0) {
-            existente?.let { inventarioDao.eliminarPorId(it.id) }
-            firebase.eliminarInventarioItem(vehiculoKey, codigo)
-        } else {
-            val item = InventarioItemEntity(
-                id = existente?.id ?: 0L,
-                vehiculoId = vehiculoId,
-                codigoMaterial = codigo.trim(),
-                descripcionMaterial = descripcion.ifBlank { existente?.descripcionMaterial ?: codigo },
-                cantidadDisponible = nuevaCantidad
-            )
-            inventarioDao.upsert(item)
-            firebase.guardarInventarioItem(vehiculoKey, item)
+        // Leer-modificar-escribir: sin exclusión, dos ajustes simultáneos perdían uno.
+        inventarioMutex.withLock {
+            val existente = inventarioDao.obtenerItem(vehiculoId, codigoLimpio)
+            val nuevaCantidad = (existente?.cantidadDisponible ?: 0.0) + delta
+            if (nuevaCantidad <= 0) {
+                existente?.let { inventarioDao.eliminarPorId(it.id) }
+                firebase.eliminarInventarioItem(vehiculoKey, codigoLimpio)
+            } else {
+                val item = InventarioItemEntity(
+                    id = existente?.id ?: 0L,
+                    vehiculoId = vehiculoId,
+                    codigoMaterial = codigoLimpio,
+                    descripcionMaterial = descripcion.ifBlank { existente?.descripcionMaterial ?: codigoLimpio },
+                    cantidadDisponible = nuevaCantidad
+                )
+                inventarioDao.upsert(item)
+                firebase.guardarInventarioItem(vehiculoKey, item)
+            }
+        }
+    }
+
+    /**
+     * Deja el inventario local de un vehículo igual al remoto. El `id` remoto es el autoincremental
+     * de otro teléfono: insertarlo tal cual reemplazaba en Room un material distinto.
+     */
+    private suspend fun aplicarInventarioRemoto(vehiculoId: Int, remotos: List<InventarioItemEntity>) {
+        inventarioMutex.withLock {
+            db.withTransaction {
+                val locales = inventarioDao.obtenerPorVehiculo(vehiculoId).associateBy { it.codigoMaterial }
+                val codigosRemotos = remotos.mapTo(HashSet()) { it.codigoMaterial.trim() }
+                locales.values.filter { it.codigoMaterial.trim() !in codigosRemotos }
+                    .forEach { inventarioDao.eliminarPorId(it.id) }
+                val cambios = remotos.map { remoto ->
+                    remoto.copy(
+                        id = locales[remoto.codigoMaterial]?.id ?: 0L,
+                        vehiculoId = vehiculoId
+                    )
+                }.filter { it != locales[it.codigoMaterial] }
+                if (cambios.isNotEmpty()) inventarioDao.insertAll(cambios)
+            }
         }
     }
 
@@ -652,20 +720,26 @@ class   RoomRepository(context: Context) {
         items: List<Pair<String, Double>>
     ) = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext
-        inventarioDao.eliminarPorVehiculo(vehiculoId)
-        items
-            .filter { it.second > 0 }
-            .forEach { (codigo, cantidad) ->
-                val descripcion = db.materialDao().obtenerPorCodigo(codigo)?.descripcion ?: codigo
-                val item = InventarioItemEntity(
-                    vehiculoId = vehiculoId,
-                    codigoMaterial = codigo.trim(),
-                    descripcionMaterial = descripcion,
-                    cantidadDisponible = cantidad
-                )
-                inventarioDao.upsert(item)
+        // Todo o nada: un fallo a mitad de la carga dejaba el camión con el inventario incompleto.
+        val inventarioActualizado = inventarioMutex.withLock {
+            db.withTransaction {
+                inventarioDao.eliminarPorVehiculo(vehiculoId)
+                items
+                    .filter { it.second > 0 && it.first.isNotBlank() }
+                    .forEach { (codigo, cantidad) ->
+                        val descripcion = db.materialDao().obtenerPorCodigo(codigo)?.descripcion ?: codigo
+                        inventarioDao.upsert(
+                            InventarioItemEntity(
+                                vehiculoId = vehiculoId,
+                                codigoMaterial = codigo.trim(),
+                                descripcionMaterial = descripcion,
+                                cantidadDisponible = cantidad
+                            )
+                        )
+                    }
+                inventarioDao.obtenerPorVehiculo(vehiculoId)
             }
-        val inventarioActualizado = inventarioDao.obtenerPorVehiculo(vehiculoId)
+        }
         firebase.guardarInventarioVehiculo(resolveVehiculoKey(vehiculoId), vehiculoId, inventarioActualizado)
     }
 
@@ -692,6 +766,7 @@ class   RoomRepository(context: Context) {
             null
         }
         val reparacion = LuminariaReparacionEntity(
+            id = nuevoIdLuminaria(ahora),
             vehiculoId = vehiculoId,
             localizacion = localizacion,
             cliente = cliente?.trim()?.ifBlank { null },
@@ -706,9 +781,9 @@ class   RoomRepository(context: Context) {
             fechaCarga = ahora,
             fechaReparacion = fechaReparacion
         )
-        val reparacionId = luminariaReparacionDao.insertar(reparacion)
+        luminariaReparacionDao.insertar(reparacion)
         val agencia = db.vehiculoDao().buscarPorId(vehiculoId)?.agencia
-        firebase.guardarReparacionLuminaria(reparacion.copy(id = reparacionId), agencia)
+        firebase.guardarReparacionLuminaria(reparacion, agencia)
         materiales.forEach { material ->
             ajustarInventario(vehiculoId, material.codigo, material.descripcion, -material.cantidad)
         }
@@ -747,6 +822,7 @@ class   RoomRepository(context: Context) {
                 }
                 val ahora = System.currentTimeMillis()
                 val reparacion = LuminariaReparacionEntity(
+                    id = nuevoIdLuminaria(ahora),
                     vehiculoId = vehiculoId,
                     localizacion = registro.localizacion,
                     cliente = cliente,
@@ -760,8 +836,8 @@ class   RoomRepository(context: Context) {
                     fechaRegistro = ahora,
                     fechaCarga = ahora
                 )
-                val reparacionId = luminariaReparacionDao.insertar(reparacion)
-                firebase.guardarReparacionLuminaria(reparacion.copy(id = reparacionId), agencia)
+                luminariaReparacionDao.insertar(reparacion)
+                firebase.guardarReparacionLuminaria(reparacion, agencia)
             }
     }
 
@@ -900,6 +976,18 @@ class   RoomRepository(context: Context) {
      * - Room sin datos locales → primera instalación: descarga siempre (seed).
      * - `remoteTs <= aplicado local` → el catálogo no cambió: se omite la descarga completa.
      */
+    /** Baja solo los cambios si ya hubo una descarga completa; si no, ejecuta [completa]. */
+    private suspend fun descargarVehiculos(
+        metaKey: String,
+        hayLocales: Boolean,
+        completa: suspend () -> List<VehiculosEntity>
+    ): List<VehiculosEntity> {
+        val ultimo = dataStore.getSyncMeta(metaKey)
+        // `updatedAt` mezcla hora del servidor y de teléfonos: se solapa un día.
+        return if (hayLocales && ultimo > 0L) firebase.obtenerVehiculosDesde(ultimo - 24 * 60 * 60_000L)
+        else completa()
+    }
+
     private suspend fun debeDescargarCatalogo(
         metaName: String,
         remoteTs: Long?,
@@ -956,39 +1044,9 @@ class   RoomRepository(context: Context) {
     }
 
 
-    suspend fun syncInventario(): Long = withContext(Dispatchers.IO) {
-        val inventario = firebase.obtenerInventario()
-        val bytes = estimateBytes(inventario)
-        if (inventario.isEmpty()) return@withContext bytes
-
-        val locales = inventario.groupBy { it.vehiculoId }
-            .flatMap { (vehiculoId, _) -> inventarioDao.obtenerPorVehiculo(vehiculoId) }
-            .associateBy { "${it.vehiculoId}:${it.codigoMaterial}" }
-        val cambios = inventario.filter { remoto ->
-            val key = "${remoto.vehiculoId}:${remoto.codigoMaterial}"
-            val local = locales[key]
-            local == null ||
-                    local.descripcionMaterial != remoto.descripcionMaterial ||
-                    local.cantidadDisponible != remoto.cantidadDisponible
-        }
-        if (cambios.isNotEmpty()) {
-            inventarioDao.insertAll(cambios)
-        }
-        bytes
-    }
-
-
-    suspend fun syncLuminarias(agencia: String? = null): Long = withContext(Dispatchers.IO) {
-        val reparaciones = firebase.obtenerLuminarias(agencia)
-        val bytes = estimateBytes(reparaciones)
-        if (reparaciones.isNotEmpty()) {
-            luminariaReparacionDao.insertarTodas(reparaciones)
-        }
-        bytes
-    }
-
-
     suspend fun syncInventarioVehiculo(vehiculoId: Int, vehiculoKey: String): Long = withContext(Dispatchers.IO) {
+        // Con la suscripción activa los datos ya están al día: no volver a bajarlos.
+        if (inventarioRealtimeListener != null) return@withContext 0L
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         val scope = uid?.let { buildUserScope(it) } ?: UserScope(
             regionId = null,
@@ -1025,17 +1083,7 @@ class   RoomRepository(context: Context) {
         SyncLog.i(TAG, "[INV_DIAG][SYNC_INVENTARIO] fetch_success vehiculoIdLocal=$vehiculoIdLocal selectedKey=${selectedKey ?: "none"} remoteItems=${inventario.size}")
         val bytes = estimateBytes(inventario)
 
-        val inventarioMapped = inventario.map { it.copy(vehiculoId = vehiculoIdLocal) }
-        val locales = inventarioDao.obtenerPorVehiculo(vehiculoIdLocal).associateBy { it.codigoMaterial }
-        val cambios = inventarioMapped.filter { remoto ->
-            val local = locales[remoto.codigoMaterial]
-            local == null ||
-                    local.descripcionMaterial != remoto.descripcionMaterial ||
-                    local.cantidadDisponible != remoto.cantidadDisponible
-        }
-        if (cambios.isNotEmpty()) {
-            inventarioDao.insertAll(cambios)
-        }
+        aplicarInventarioRemoto(vehiculoIdLocal, inventario)
         bytes
     }
 
@@ -1076,6 +1124,7 @@ class   RoomRepository(context: Context) {
             SyncLog.w(TAG, "[LUM_ROOM][SKIP_REASON] reason=agencia_blank")
             return@withContext 0L
         }
+        if (luminariasRealtimeListener != null) return@withContext 0L
         SyncLog.i(TAG, "[LUM_ROOM][FETCH_START] agencia=$agenciaValue")
         val reparaciones = firebase.obtenerLuminariasPorAgencia(agenciaValue)
         SyncLog.i(TAG, "[LUM_ROOM][FETCH_RESULT] agencia=$agenciaValue reparaciones=${reparaciones.size}")
@@ -1091,7 +1140,7 @@ class   RoomRepository(context: Context) {
         val bytes = estimateBytes(reparaciones)
         // Swap atómico: eliminar registros locales de la agencia e insertar los remotos en una sola transacción.
         db.withTransaction {
-            luminariaReparacionDao.eliminarPorAgencia(agenciaValue)
+            luminariaReparacionDao.eliminarPorAgencia(agenciaValue, System.currentTimeMillis() - LUMINARIA_GRACIA_MS)
             luminariaReparacionDao.insertarTodas(reparaciones)
         }
         SyncLog.i(TAG, "[LUM_ROOM][SYNC_ATOMIC] agencia=$agenciaValue synced=${reparaciones.size}")
@@ -1206,9 +1255,15 @@ class   RoomRepository(context: Context) {
         progress(done, total, "Descargando agencias…", downloadedBytes)
         SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=datos_generales/agencias count=${agencias.size} bytes=$downloadedBytes")
 
-        val pueblosRemotos = firebase.obtenerPueblosPorSubregion(canonicalSubregion)
+        val geoMetaKey = "geo_$canonicalSubregion"
+        val hayGeoLocal = db.puebloDao().obtenerIdsPorSubregion(canonicalSubregion)
+            .any { db.localizacionDao().obtenerPorPueblo(it).isNotEmpty() }
+        val descargarGeo = !hayGeoLocal ||
+            System.currentTimeMillis() - dataStore.getSyncMeta(geoMetaKey) !in 0..GEO_TTL_MS
+
+        val pueblosRemotos = if (descargarGeo) firebase.obtenerPueblosPorSubregion(canonicalSubregion) else emptyList()
         downloadedBytes += estimateBytes(pueblosRemotos)
-        val pueblosASincronizar = if (pueblosRemotos.isNotEmpty()) {
+        val pueblosASincronizar = if (pueblosRemotos.isNotEmpty() || !descargarGeo) {
             pueblosRemotos
         } else {
             SyncLog.w(
@@ -1240,7 +1295,9 @@ class   RoomRepository(context: Context) {
         val idsPueblos = (idsPueblosDescargados + idsPueblosLocales).distinct()
         SyncLog.i(TAG, "[SYNC_SUBREGION] idsPueblos total=${idsPueblos.size} (descargados=${idsPueblosDescargados.size} locales=${idsPueblosLocales.size})")
 
-        val localizacionesFiltradas = if (idsPueblos.isNotEmpty()) {
+        val localizacionesFiltradas = if (!descargarGeo) {
+            emptyList()
+        } else if (idsPueblos.isNotEmpty()) {
             firebase.obtenerLocalizacionesPorPueblos(idsPueblos, canonicalSubregion)
         } else {
             SyncLog.w(TAG, "[SYNC_SUBREGION] sin idsPueblos — se omite descarga de localizaciones")
@@ -1256,6 +1313,7 @@ class   RoomRepository(context: Context) {
             if (nuevasOCambiadas.isNotEmpty()) {
                 db.localizacionDao().insertAll(nuevasOCambiadas)
             }
+            dataStore.setSyncMeta(geoMetaKey, System.currentTimeMillis())
         }
         done += 100
         progress(done, total, "Descargando localizaciones…", downloadedBytes)
@@ -1268,7 +1326,9 @@ class   RoomRepository(context: Context) {
         val vehiculosRemoteTs = firebase.obtenerVehiculosMaxUpdatedAt()
         val hayVehiculosLocales = db.vehiculoDao().getAll().isNotEmpty()
         if (debeDescargarCatalogo(vehiculoMetaKey, vehiculosRemoteTs, hayVehiculosLocales)) {
-            val vehiculosRemotos = firebase.obtenerVehiculosPorSubregion(canonicalSubregion)
+            val vehiculosRemotos = descargarVehiculos(vehiculoMetaKey, hayVehiculosLocales) {
+                firebase.obtenerVehiculosPorSubregion(canonicalSubregion)
+            }
             val vehiculos = deduplicarVehiculos(vehiculosRemotos)
             downloadedBytes += estimateBytes(vehiculos)
             val vehiculosCombinados = combinarVehiculosConLocales(vehiculos)
@@ -1328,19 +1388,20 @@ class   RoomRepository(context: Context) {
     ): Pair<Long, Int> {
         var medidoresTotal = 0
         var medidoresLotes = 0
-        var totalMedidoresObjetivo = firebase.contarMedidoresSubregion(canonicalSubregion)
         val medidoresSyncStartedAt = System.currentTimeMillis()
-        if (totalMedidoresObjetivo <= 0) {
-            totalMedidoresObjetivo = db.medidorDao().contarPorSubregion(canonicalSubregion)
-        }
+        // Contar en remoto baja todas las claves; solo hace falta la primera vez.
+        var totalMedidoresObjetivo = db.medidorDao().contarPorSubregion(canonicalSubregion)
+            .takeIf { it > 0 }
+            ?: firebase.contarMedidoresSubregion(canonicalSubregion)
         var bytes = bytesPrevios
-        db.medidorDao().eliminarPorSubregion(canonicalSubregion)
+        val descargados = HashSet<String>()
         firebase.obtenerMedidoresPorLotes(
             subregionId = canonicalSubregion,
             batchSize = 1000
         ) { medidoresBatch ->
             if (medidoresBatch.isEmpty()) return@obtenerMedidoresPorLotes
             db.medidorDao().insertAll(medidoresBatch)
+            medidoresBatch.mapTo(descargados) { it.medidorNumber }
             bytes += estimateMedidoresBatchBytes(medidoresBatch.size)
             medidoresTotal += medidoresBatch.size
             medidoresLotes += 1
@@ -1353,6 +1414,15 @@ class   RoomRepository(context: Context) {
                 "[MEDIDORES] lote=$medidoresLotes loteSize=${medidoresBatch.size} total=$medidoresTotal objetivo=$totalMedidoresObjetivo elapsed=$elapsed bytes=$bytes"
             )
             onBatchProgress(medidoresTotal, totalMedidoresObjetivo, elapsed, bytes)
+        }
+        // Lo que ya no existe en el servidor se quita solo tras una descarga completa. Antes se
+        // borraba todo primero y un corte de red dejaba al técnico con el catálogo a medias.
+        if (descargados.isNotEmpty()) {
+            val sobrantes = db.medidorDao().obtenerNumerosPorSubregion(canonicalSubregion)
+                .filterNot { it in descargados }
+            if (sobrantes.isNotEmpty()) {
+                db.withTransaction { sobrantes.chunked(500).forEach { db.medidorDao().eliminarPorNumeros(it) } }
+            }
         }
         return bytes to medidoresTotal
     }
@@ -1371,6 +1441,8 @@ class   RoomRepository(context: Context) {
         val canonicalSubregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
             ?: throw IllegalArgumentException("Subregión inválida: $subregionId")
         SyncLog.i(TAG, "[MEDIDORES_MANUAL] start subregion=$canonicalSubregion")
+        // Se lee antes de descargar: un cambio ocurrido durante la descarga se verá en la próxima.
+        val metaAntes = firebase.obtenerMetaMedidores(canonicalSubregion)
         val (bytes, medidoresTotal) = descargarMedidoresSubregion(
             canonicalSubregion,
             0L
@@ -1382,7 +1454,7 @@ class   RoomRepository(context: Context) {
                 b
             )
         }
-        firebase.obtenerMetaMedidores(canonicalSubregion)?.let {
+        metaAntes?.let {
             dataStore.setSyncMeta("medidores_$canonicalSubregion", it)
         }
         progress(100, 100, "Medidores actualizados ($medidoresTotal)", bytes)
@@ -1444,7 +1516,7 @@ class   RoomRepository(context: Context) {
         val vehiculosRemoteTs = firebase.obtenerVehiculosMaxUpdatedAt()
         val hayVehiculosLocales = db.vehiculoDao().getAll().isNotEmpty()
         if (debeDescargarCatalogo("vehiculos_all", vehiculosRemoteTs, hayVehiculosLocales)) {
-            val vehiculosRemotos = firebase.obtenerVehiculos()
+            val vehiculosRemotos = descargarVehiculos("vehiculos_all", hayVehiculosLocales) { firebase.obtenerVehiculos() }
             val vehiculos = deduplicarVehiculos(vehiculosRemotos)
             downloadedBytes += estimateBytes(vehiculos)
             if (vehiculos.isNotEmpty()) {
@@ -1574,37 +1646,38 @@ class   RoomRepository(context: Context) {
         )
     }
 
+    /**
+     * Vacía la base local. Las averías editadas que no se hayan podido subir se conservan: antes
+     * "Limpiar caché" sin señal borraba el trabajo del técnico.
+     */
     suspend fun limpiarBaseLocal() = withContext(Dispatchers.IO) {
+        AveriasRepository(db).syncPendientesConFirebase()
+        val sinSubir = db.averiaDao().pendingSync()
         db.clearAllTables()
+        dataStore.clearSyncMeta()
+        AveriasSyncState.reiniciar()
+        if (sinSubir.isNotEmpty()) db.averiaDao().upsertAll(sinSubir)
     }
 
-    suspend fun startRealtimeSyncForScope(scope: UserScope) {
-        stopRealtimeSync()
+    /** Devuelve `false` si aún falta el vehículo local (antes de la primera sincronización). */
+    suspend fun startRealtimeSyncForScope(scope: UserScope): Boolean = realtimeMutex.withLock {
+        detenerRealtime()
 
         val vehiculoLocal = resolveVehiculoLocal(scope)
-        val vehiculoKey = scope.vehiculoKey?.trim().orEmpty()
-        if (vehiculoKey.isNotBlank() && vehiculoLocal != null) {
-            SyncLog.i(TAG, "[INV_DIAG][REALTIME_SETUP] vehiculoKey=$vehiculoKey vehiculoIdLocal=${vehiculoLocal.id}")
+        if (vehiculoLocal != null) {
+            // Misma clave con la que se escribe; con la del perfil se podía escuchar otro nodo.
             inventarioRealtimeListener = firebase.startInventarioRealtimeForVehiculo(
-                vehiculoKey = vehiculoKey,
+                vehiculoKey = resolveVehiculoKey(vehiculoLocal.id),
                 vehiculoIdLocal = vehiculoLocal.id,
                 scope = realtimeScope,
-                onItemUpsert = { item ->
-                    inventarioDao.upsert(item)
-                },
-                onItemRemove = { vehiculoId, codigo ->
-                    inventarioDao.eliminarPorVehiculoYCodigo(vehiculoId, codigo)
-                },
+                onEstado = { items -> aplicarInventarioRemoto(vehiculoLocal.id, items) },
                 onError = { err ->
-                    SyncLog.e("RoomRepository", "Inventario realtime cancelado", err.toException())
+                    inventarioRealtimeListener = null
+                    SyncLog.e(TAG, "Inventario en vivo cancelado", err.toException())
                 }
             )
         } else {
-            val reason = when {
-                vehiculoKey.isBlank() -> "vehiculoKey_blank"
-                else -> "vehiculo_local_not_resolved"
-            }
-            SyncLog.w(TAG, "[INV_DIAG][REALTIME_SKIP] reason=$reason")
+            SyncLog.w(TAG, "[INV_DIAG][REALTIME_SKIP] reason=vehiculo_local_not_resolved")
         }
 
         val agenciaTag = scope.agenciaTag?.trim().orEmpty()
@@ -1612,27 +1685,41 @@ class   RoomRepository(context: Context) {
             luminariasRealtimeListener = firebase.startLuminariasRealtimeForAgencia(
                 agenciaKey = agenciaTag,
                 scope = realtimeScope,
-                onUpsert = { rep ->
-                    luminariaReparacionDao.upsert(rep)
-                },
-                onRemove = { id ->
-                    luminariaReparacionDao.eliminar(id)
-                },
+                onCambios = ::aplicarCambiosLuminarias,
                 onError = { err ->
-                    SyncLog.e("RoomRepository", "Luminarias realtime cancelado", err.toException())
+                    luminariasRealtimeListener = null
+                    SyncLog.e(TAG, "Luminarias en vivo canceladas", err.toException())
                 }
             )
         }
+        vehiculoLocal != null || scope.vehiculoKey.isNullOrBlank()
     }
 
-    fun stopRealtimeSync() {
-        inventarioRealtimeListener?.let { firebase.stopInventarioRealtime(it) }
-        luminariasRealtimeListener?.let { firebase.stopLuminariasRealtime(it) }
+    private suspend fun aplicarCambiosLuminarias(cambios: List<FirebaseSyncManager.CambioLuminaria>) {
+        db.withTransaction {
+            cambios.forEach { cambio ->
+                when (cambio) {
+                    is FirebaseSyncManager.CambioLuminaria.Guardada -> luminariaReparacionDao.upsert(cambio.entidad)
+                    is FirebaseSyncManager.CambioLuminaria.Quitada -> {
+                        // Al pasar de pendiente a reparada se borra del nodo de origen: solo es un
+                        // borrado real si aquí sigue en el estado de ese nodo.
+                        val local = luminariaReparacionDao.obtenerPorId(cambio.id)
+                        if (local != null && LuminariaEstado.fromRaw(local.estado) == cambio.estado) {
+                            luminariaReparacionDao.eliminar(cambio.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
+    suspend fun stopRealtimeSync() = realtimeMutex.withLock { detenerRealtime() }
+
+    private fun detenerRealtime() {
+        inventarioRealtimeListener?.detach()
+        luminariasRealtimeListener?.detach()
         inventarioRealtimeListener = null
         luminariasRealtimeListener = null
-
-        realtimeScope.coroutineContext.cancelChildren()
     }
 
 }

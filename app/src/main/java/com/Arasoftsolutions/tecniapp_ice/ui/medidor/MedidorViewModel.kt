@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -47,7 +48,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingRegistroSubregionSelection: String? = null
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             repository.observarSubregiones().collect { subregiones ->
                 val opciones = subregiones
                     .map { SubregionOption(it.id, it.nombre) }
@@ -63,7 +64,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
     fun initialize() {
         if (initialized) return
         initialized = true
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val context = getApplication<Application>()
             _uiState.update {
                 it.copy(
@@ -190,7 +191,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
 
         val displayName = subregionNombre ?: subregionId
 
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val context = getApplication<Application>()
             _uiState.update {
                 it.copy(
@@ -374,7 +375,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 isPueblosLoading = true
             )
         }
-        pueblosRegistroJob = viewModelScope.launch {
+        pueblosRegistroJob = viewModelScope.launch(ErrorReporter.handler) {
             repository.observarPueblos(canonical).collect { pueblos ->
                 val opcionesPueblo = pueblos
                     .map { PuebloOption(it.id, it.nombre) }
@@ -481,7 +482,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _uiState.update { it.copy(isRegistering = true, showNotFoundDialog = false) }
             try {
                 val existenteLocal = withContext(Dispatchers.IO) {

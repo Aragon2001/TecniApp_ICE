@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -94,7 +96,8 @@ class LoginActivity : AppCompatActivity() {
         val isLoggedInLegacy = sharedPreferences.getBoolean(LEGACY_KEY_LOGGED_IN, false)
         val isLoggedInSync = getSharedPreferences(SYNC_PREFS, MODE_PRIVATE)
             .getBoolean(SYNC_KEY_LOGGED_IN, false)
-        if (isLoggedInLegacy || isLoggedInSync) {
+        // Las marcas locales sobreviven a una sesión revocada; sin usuario real, Main devolvería aquí.
+        if (auth.currentUser != null && (isLoggedInLegacy || isLoggedInSync)) {
             startActivity(Intent(this, ActivityMain::class.java))
             finish()
             return
@@ -159,7 +162,7 @@ class LoginActivity : AppCompatActivity() {
                     "password" to "",
                     "rol" to ""
                 )
-                userRef.setValue(userMap).await()
+                userRef.setValue(userMap).awaitRtdb()
                 Log.i(TAG, "Perfil de usuario creado exitosamente en RTDB.")
             }
         } catch (e: Exception) {
@@ -226,7 +229,7 @@ class LoginActivity : AppCompatActivity() {
             update(0, 0, "Preparando…")
         }
 
-        lifecycleScope.launch {
+        lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val bootstrap = withContext(Dispatchers.IO) {
                     executePostLoginBootstrap(uid = uid, email = email)

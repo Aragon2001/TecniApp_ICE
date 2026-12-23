@@ -197,6 +197,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
     }
 
     override fun onMapReady(map: GoogleMap) {
+        if (_binding == null) return
         googleMap = map
         map.uiSettings.apply {
             isZoomControlsEnabled = true
@@ -236,6 +237,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
     }
 
     private fun updateCoordinateLabels() {
+        val binding = _binding ?: return
         binding.latitudeValue.text = getString(R.string.map_picker_latitude, selectedLatLng.latitude)
         binding.longitudeValue.text = getString(R.string.map_picker_longitude, selectedLatLng.longitude)
     }
@@ -262,6 +264,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
     }
 
     private fun showLocationLoading(isLoading: Boolean) {
+        val binding = _binding ?: return
         binding.toolbar.subtitle = if (isLoading) {
             getString(R.string.map_picker_loading_location)
         } else {
@@ -311,6 +314,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
 
     @SuppressLint("MissingPermission")
     private fun requestCurrentLocation() {
+        if (_binding == null) return
         fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
             .addOnSuccessListener { location ->
                 if (location != null) {
@@ -356,7 +360,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
         val mapViewBundle = outState.getBundle(MAP_VIEW_BUNDLE_KEY) ?: Bundle().also {
             outState.putBundle(MAP_VIEW_BUNDLE_KEY, it)
         }
-        binding.mapView.onSaveInstanceState(mapViewBundle)
+        _binding?.mapView?.onSaveInstanceState(mapViewBundle)
         outState.putDouble(STATE_SELECTED_LATITUDE, selectedLatLng.latitude)
         outState.putDouble(STATE_SELECTED_LONGITUDE, selectedLatLng.longitude)
         outState.putInt(STATE_MAP_TYPE_INDEX, currentMapTypeIndex)
@@ -391,7 +395,7 @@ class MapCoordinatePickerBottomSheet : BottomSheetDialogFragment(), OnMapReadyCa
 
     override fun onLowMemory() {
         super.onLowMemory()
-        binding.mapView.onLowMemory()
+        _binding?.mapView?.onLowMemory()
     }
 
     companion object {

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Familia tipográfica de marca — TecniApp ICE (A14.6).
+
+    Instancias ESTÁTICAS generadas desde el Montserrat variable original.
+    Motivo: `android:fontVariationSettings` dentro de un recurso <font> solo
+    existe desde API 28, y el minSdk del proyecto es 26. Con la fuente variable
+    el sistema usaba su instancia por defecto — que en este archivo era
+    wght=100 (Thin) — así que Splash y Login venían renderizando Montserrat
+    Thin. Con instancias estáticas el peso queda fijado en todas las APIs.
+
+    Se declaran ambos namespaces: `android:` para el framework y `app:` para
+    androidx.core, que es quien resuelve la familia en API < 26.
+-->
+<font-family
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <font
+        android:font="@font/montserrat_regular"
+        android:fontStyle="normal"
+        android:fontWeight="400"
+        app:font="@font/montserrat_regular"
+        app:fontStyle="normal"
+        app:fontWeight="400" />
+
+    <font
+        android:font="@font/montserrat_medium"
+        android:fontStyle="normal"
+        android:fontWeight="500"
+        app:font="@font/montserrat_medium"
+        app:fontStyle="normal"
+        app:fontWeight="500" />
+
+    <font
+        android:font="@font/montserrat_semibold"
+        android:fontStyle="normal"
+        android:fontWeight="600"
+        app:font="@font/montserrat_semibold"
+        app:fontStyle="normal"
+        app:fontWeight="600" />
+
+    <font
+        android:font="@font/montserrat_bold"
+        android:fontStyle="normal"
+        android:fontWeight="700"
+        app:font="@font/montserrat_bold"
+        app:fontStyle="normal"
+        app:fontWeight="700" />
+
+</font-family>

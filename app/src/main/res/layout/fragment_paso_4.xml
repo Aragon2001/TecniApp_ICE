@@ -3,9 +3,20 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:padding="16dp"
-    tools:context=".registro.Paso4Fragment">
+    android:layout_height="match_parent">
+
+  <!-- contentContainer: mismo mecanismo de ancho máximo que los otros pasos y el login (A15.4). -->
+  <androidx.constraintlayout.widget.ConstraintLayout
+      android:id="@+id/contentContainer"
+      android:layout_width="0dp"
+      android:layout_height="0dp"
+      android:padding="16dp"
+      app:layout_constraintWidth_max="@dimen/max_content_width"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      app:layout_constraintBottom_toBottomOf="parent"
+      tools:context=".registro.Paso4Fragment">
 
     <!-- Icono de regreso -->
     <LinearLayout
@@ -38,18 +49,18 @@
         app:layout_constraintTop_toBottomOf="@id/countryLayout" />
 
     <!-- Barra de progreso para mostrar el paso actual -->
-    <ProgressBar
-        android:id="@+id/progressBar"
-        style="attr/progressBarStyleHorizontal"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:max="100"
-        android:progress="100"
-        android:progressDrawable="@drawable/progress_bar"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvTitle" />
+      <ProgressBar
+          android:id="@+id/progressBar"
+          style="?android:attr/progressBarStyleHorizontal"
+          android:layout_width="0dp"
+          android:layout_height="8dp"
+          android:layout_marginTop="12dp"
+          android:max="100"
+          android:progress="0"
+          android:progressDrawable="@drawable/progress_bar"
+          app:layout_constraintEnd_toEndOf="parent"
+          app:layout_constraintStart_toStartOf="parent"
+          app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
     <!-- Texto indicando el paso actual -->
     <TextView
@@ -168,4 +179,5 @@
         app:cornerRadius="32dp"
         app:layout_constraintBottom_toBottomOf="parent" />
 
+  </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

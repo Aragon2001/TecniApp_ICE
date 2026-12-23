@@ -175,7 +175,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Street"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp"
                     android:padding="1dp"/>
@@ -211,7 +211,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Centrar"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -246,7 +246,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Copiar"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -281,7 +281,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Navegar"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -316,7 +316,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Compartir"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -353,7 +353,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Capa"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -388,7 +388,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Calles"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textColor="?attr/colorOnSurface"
                     android:layout_marginTop="2dp" />
             </LinearLayout>
@@ -575,7 +575,7 @@
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="3dp"
                     android:textColor="@color/white"
-                    android:textSize="9sp"
+                    android:textSize="11sp"
                     android:fontFamily="monospace"
                     android:text=""
                     android:visibility="gone" />

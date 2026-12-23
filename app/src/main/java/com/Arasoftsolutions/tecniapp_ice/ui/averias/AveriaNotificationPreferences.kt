@@ -82,6 +82,9 @@ object AveriaNotificationPreferences {
     }
 
     fun setSelectedAgencies(context: Context, agencies: Collection<String>) {
+        // A16.2: capturamos el estado previo ANTES de escribir para poder diferenciar
+        // qué agencias se agregaron vs. se quitaron y disparar sync/purga en consecuencia.
+        val previous = getSelectedAgencies(context)
         val cleaned = agencies.map { it.trim() }
             .filter { it.isNotEmpty() }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
@@ -90,6 +93,8 @@ object AveriaNotificationPreferences {
             putBoolean(KEY_HAS_EXPLICIT_DATA, true)
         }
         pushFiltersToFirebase(context)
+        // A16.2: sync inmediata de las agencias EXTRA agregadas / purga de las quitadas.
+        AveriaExtraAgencySyncCoordinator.onSelectionChanged(context, previous, cleaned)
     }
 
     fun selectedAgenciesFlow(context: Context): Flow<List<String>> = callbackFlow {

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.home
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Typeface
@@ -197,7 +198,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         vm.loadUsuarioActual()
 
         // ── Observadores de estado ─────────────────────────────────────────
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
 
                 launch {
@@ -529,7 +530,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             text = getString(R.string.home_sync_status_running)
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val subregion = usuarioActual?.subregion?.trim()
                     ?.takeIf { it.isNotEmpty() }
@@ -541,12 +542,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     synchronizer.syncSubregion(
                         subregion,
                         onSyncStart = { message ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (isAdded) dialog.setHeader(message)
                             }
                         },
                         onSyncProgress = { done, total, msg, downloadedBytes ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (isAdded) {
                                     dialog.update(done, total, msg ?: "", downloadedBytes)
                                     updateSyncProgress(done, total, msg)
@@ -555,11 +556,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             }
                         },
                         onSyncSuccess = {
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (!isAdded) return@launch
                                 SyncStatusNotifications.dismissProgress(requireContext())
                                 syncStatusText?.text = getString(R.string.home_sync_status_success)
-                                viewLifecycleOwner.lifecycleScope.launch {
+                                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                                     dataStore.markManualSyncNow()
                                 }
                                 lastSyncValue?.text = formatRelativeSync(System.currentTimeMillis())
@@ -568,7 +569,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             }
                         },
                         onSyncError = { error ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (!isAdded) return@launch
                                 SyncStatusNotifications.dismissProgress(requireContext())
                                 syncStatusText?.text = getString(
@@ -635,6 +636,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun renderNetworkStatus(statusText: TextView, connected: Boolean) {
+        if (!isAdded) return // llega desde un post() posterior a cerrar la pantalla
         if (connected) {
             statusText.text = getString(R.string.home_status_online)
             statusIndicator?.setBackgroundResource(R.drawable.bg_home_status_online)

@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.withLock
 object AppSyncCoordinator {
     private val defaultMutex = Mutex()
     private val syncMutexByKey = mutableMapOf<String, Mutex>()
-    private val lastSyncAtByKey = mutableMapOf<String, Long>()
+    private val lastSyncAtByKey = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private const val MIN_INTERVAL_MS = 20_000L
 

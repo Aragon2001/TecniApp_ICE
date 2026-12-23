@@ -3,14 +3,16 @@
 
     <!-- =========================================================
          Material 3 Color Tokens (LIGHT)
-         Nota: para modo oscuro real con DayNight, ver values-night/colors.xml
+         Contraparte obligatoria en values-night/colors.xml
          ========================================================= -->
 
     <!-- Brand -->
     <color name="md_theme_light_primary">#005DAA</color>
     <color name="md_theme_light_on_primary">#FFFFFF</color>
-    <color name="md_theme_light_primary_container">#D4E3FF</color>
-    <color name="md_theme_light_on_primary_container">#001C39</color>
+    <!-- Antes #D4E3FF (celeste): pintaba los recuadros de íconos (bg_settings_icon),
+         el FAB, la selección de menú y los chips activos. Ahora gris neutro. -->
+    <color name="md_theme_light_primary_container">#E4E4E6</color>
+    <color name="md_theme_light_on_primary_container">#1B1B1D</color>
 
     <!-- Secondary (warning/acciones secundarias institucionales) -->
     <color name="md_theme_light_secondary">#705D00</color>
@@ -30,21 +32,21 @@
     <color name="md_theme_light_error_container">#FFDAD6</color>
     <color name="md_theme_light_on_error_container">#410002</color>
 
-    <!-- Surfaces -->
-    <color name="md_theme_light_background">#F8F9FF</color>
-    <color name="md_theme_light_on_background">#1A1B21</color>
-    <color name="md_theme_light_surface">#F8F9FF</color>
-    <color name="md_theme_light_on_surface">#1A1B21</color>
-    <color name="md_theme_light_surface_variant">#DFE2EB</color>
-    <color name="md_theme_light_on_surface_variant">#434750</color>
+    <!-- Surfaces — grises neutros (sin tinte azul). Antes eran #F8F9FF /
+         #DFE2EB, azulados: esa era la fuente del "celeste" de fondo. -->
+    <color name="md_theme_light_background">#F4F4F5</color>
+    <color name="md_theme_light_on_background">#1B1B1D</color>
+    <color name="md_theme_light_surface">#FFFFFF</color>
+    <color name="md_theme_light_on_surface">#1B1B1D</color>
+    <color name="md_theme_light_surface_variant">#E6E6E7</color>
+    <color name="md_theme_light_on_surface_variant">#454547</color>
 
     <!-- Outlines -->
-    <color name="md_theme_light_outline">#737780</color>
-    <color name="md_theme_light_outline_variant">#C3C6CF</color>
+    <color name="md_theme_light_outline">#78787B</color>
+    <color name="md_theme_light_outline_variant">#CACACC</color>
 
     <!-- =========================================================
          Material 3 Semantic Aliases (usados por XML/Theme)
-         IMPORTANTE: estos nombres deben existir también en values-night
          ========================================================= -->
     <color name="primary">@color/md_theme_light_primary</color>
     <color name="on_primary">@color/md_theme_light_on_primary</color>
@@ -77,8 +79,74 @@
     <color name="outline_variant">@color/md_theme_light_outline_variant</color>
 
     <!-- =========================================================
+         PALETA SEMÁNTICA DE ESTADO (A14.5 / A14.3) — fuente única de verdad
+         =========================================================
+         Cinco matices. Tres roles por matiz. Contraste verificado contra la
+         superficie de cada tema (WCAG 2.1) — no cambiar valores sin recalcular.
+
+           state_X      Relleno de chip/badge. Texto encima: on_state_X.  (>=4.5:1)
+           accent_X     Iconos, barras, bordes. NUNCA texto.              (>=3.0:1 vs surface)
+           text_X       Texto y enlaces de ese matiz sobre la superficie. (>=4.5:1 vs surface)
+
+         Mapa dominio -> matiz (usado por Averías, Luminarias, Programación):
+           PENDIENTE   -> danger      EN_ATENCION -> info
+           ASIGNADA    -> warning     RESUELTA    -> success
+           ANULADA     -> neutral
+
+         Nota: `warning` es el único matiz cuyo relleno lleva texto oscuro
+         (on_state_warning). Un amarillo con texto blanco nunca alcanza 4.5:1.
+         ========================================================= -->
+
+    <color name="state_danger">#DC3733</color>
+    <color name="on_state_danger">#FFFFFF</color>
+    <color name="accent_danger">#E53935</color>
+    <color name="text_danger">#D53531</color>
+
+    <color name="state_warning">#FBC02D</color>
+    <color name="on_state_warning">#1A1B21</color>
+    <color name="accent_warning">#B58A20</color>
+    <color name="text_warning">#8F6D1A</color>
+
+    <color name="state_info">#1B79CC</color>
+    <color name="on_state_info">#FFFFFF</color>
+    <color name="accent_info">#1E88E5</color>
+    <color name="text_info">#1A75C5</color>
+
+    <color name="state_success">#38863C</color>
+    <color name="on_state_success">#FFFFFF</color>
+    <color name="accent_success">#43A047</color>
+    <color name="text_success">#36823A</color>
+
+    <color name="state_neutral">#546E7A</color>
+    <color name="on_state_neutral">#FFFFFF</color>
+    <color name="accent_neutral">#546E7A</color>
+    <color name="text_neutral">#546E7A</color>
+
+    <!-- =========================================================
+         ALIAS DEPRECADOS — migrar y borrar en la Fase 4 de A14.
+         No usar en código nuevo. Cada uno apunta ya a la paleta de arriba,
+         así que corregir un color se hace en un solo lugar.
+         ========================================================= -->
+    <color name="chip_pendiente">@color/state_danger</color>
+    <color name="chip_asignada">@color/state_warning</color>
+    <color name="chip_en_atencion">@color/state_info</color>
+    <color name="chip_resuelta">@color/state_success</color>
+    <color name="chip_anulada">@color/state_neutral</color>
+
+    <color name="status_pending">@color/state_danger</color>
+    <color name="status_assigned">@color/accent_warning</color>
+    <color name="status_in_progress">@color/accent_info</color>
+    <color name="status_done">@color/accent_success</color>
+
+    <color name="success_500">@color/accent_success</color>
+    <color name="success_green">@color/accent_success</color>
+    <color name="error_500">@color/accent_danger</color>
+    <color name="danger_red">@color/accent_danger</color>
+    <color name="red">@color/accent_danger</color>
+    <color name="warning_yellow">@color/accent_warning</color>
+
+    <!-- =========================================================
          Compatibilidad / App legacy
-         (Si algo ya existe en layouts viejos, lo dejamos)
          ========================================================= -->
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
@@ -91,133 +159,54 @@
     <color name="ice_yellow_dark">#CCAA00</color>
     <color name="ice_cyan">#35C9FF</color>
 
-    <!-- Estados genéricos -->
-    <color name="success_500">#4CAF50</color>
-    <color name="error_500">#D32F2F</color>
-
-    <color name="success_green">#2EBE7E</color>
-    <color name="warning_yellow">#F5D400</color>
-    <color name="danger_red">#E5484D</color>
-
-    <!-- Inputs ETM -->
-    <color name="hint_color">#757575</color>
-    <color name="input_text_color">#212121</color>
-
     <!-- Texto y grises -->
     <color name="light_gray">#B3B3B3</color>
     <color name="dark_gray">#616161</color>
-    <color name="red">#D32F2F</color>
     <color name="white_translucent">#80FFFFFF</color>
 
     <!-- Scrims / overlays -->
-    <color name="scrim_light">#33000000</color>
     <color name="overlay_dark">#80000000</color>
 
     <!-- =========================================================
-         Glass / Transparencias (tu estilo “glass”)
-         Nota: en night se redefine glass_dark, glass_outline, etc.
+         Superficies "glass"
+         =========================================================
+         AVISO (A14, verificado 2026-07-10): esto NO es glassmorphism.
+         `glass_light` es simplemente el color de superficie y está usado como
+         cardBackgroundColor en 23 layouts. Se conserva como alias mientras
+         dura la migración; en Fase 3 cada uso pasa a ?attr/colorSurface y
+         estos tokens desaparecen. El glass REAL (con alfa + blur API 31+)
+         vive en Tecni.Glass.Surface y solo se usa en superficies decorativas.
          ========================================================= -->
-    <color name="glass_light">#FFFFFF</color>
-    <color name="glass_dark">#4D1C1F26</color>
+    <color name="glass_light">@color/surface</color>
     <color name="glass_surface">#E6FFFFFF</color>
     <color name="glass_outline">#26FFFFFF</color>
-    <color name="glass_chip_surface">#D9FFFFFF</color>
-    <color name="glass_stroke_dark">#FFFFFF</color> <!-- night -->
-<color name="glass_stroke">#22000000</color> <!-- day -->
-
 
     <!-- =========================================================
-         Chips / Estados de Averías (colores directos)
-         (Si querés, luego los conectamos a tokens M3 para consistencia)
+         Notificaciones de averías (RemoteViews: no resuelven ?attr,
+         requieren colores literales)
          ========================================================= -->
-    <color name="chip_asignada">#FBC02D</color>     <!-- Amarillo -->
-    <color name="chip_en_atencion">#1E88E5</color>  <!-- Azul -->
-    <color name="chip_pendiente">#E53935</color>    <!-- Rojo -->
-    <color name="chip_resuelta">#43A047</color>     <!-- Verde -->
-    <color name="chip_anulada">#546E7A</color>      <!-- Gris -->
-
-    <!-- =========================================================
-         Colores específicos de UI (login / notificaciones / etc.)
-         ========================================================= -->
-    <color name="login_background">#0071CE</color>
-    <color name="login_card_background">#FFFFFFFF</color>
-    <color name="login_text_primary">#004C8C</color>
-    <color name="login_text_secondary">#FFDD00</color>
-    <color name="login_button_background">#FFDD00</color>
-    <color name="login_button_text">#004C8C</color>
-    <color name="login_hint_text">#B3B3B3</color>
-
-    <!-- Notificaciones de averías -->
     <color name="averia_notification_glow">#332196F3</color>
     <color name="averia_notification_accent">#2196F3</color>
     <color name="averia_notification_resolved">#2E7D32</color>
     <color name="averia_notification_pending">#EF6C00</color>
     <color name="averia_notification_surface">#F5F7FB</color>
     <color name="averia_notification_on_surface">#1E2A37</color>
+    <color name="averia_notification_on_surface_variant">#49454F</color>
+    <color name="averia_notification_divider">#E0E0E0</color>
     <color name="averia_notification_chip_bg">#142196F3</color>
     <color name="averia_notification_chip_text">#E3F2FD</color>
 
     <!-- Helpers -->
     <color name="outline_soft">#1F000000</color>
     <color name="primary_dark">#1A237E</color>
-    <color name="medidor_warning_background">#FFF3E0</color>
 
-    <!-- =========================================================
-         IMPORTANTE:
-         Estos nombres “*_dark / *_light” NO cambian solos con DayNight.
-         Si los necesitás dinámicos, moverlos a values-night o usar tokens.
-         ========================================================= -->
+    <!-- Legacy "*_light" / "*_dark": aliases a tokens M3, resueltos por DayNight -->
     <color name="bg_light">@color/background</color>
-    <color name="surface_light">@color/surface</color>
     <color name="surface_variant_light">@color/surface_variant</color>
-    <color name="on_surface_variant_light">@color/on_surface_variant</color>
     <color name="outline_variant_light">@color/outline_variant</color>
-
-    <!-- Si todavía hay pantallas legacy que usan estos nombres, los dejamos -->
-    <color name="bg_dark">#1C1F26</color>
-    <color name="surface_dark">#262B35</color>
-    <color name="surface_variant_dark">#323845</color>
-    <color name="on_surface_variant_dark">#C6CBD7</color>
-    <color name="outline_variant_dark">#444A56</color>
+    <color name="outline_variant_dark">@color/outline_variant</color>
+    <color name="tertiary_container_light">@color/tertiary_container</color>
     <color name="on_light">@color/on_surface</color>
     <color name="on_dark">#F1F3F8</color>
-
-    <!-- Estados normalizados (si los usás en lógica/DB/UI) -->
-    <color name="status_pending">#E05A5A</color>
-    <color name="status_in_progress">#3D9CFF</color>
-    <color name="status_assigned">#FFB020</color>
-    <color name="status_done">#2EBE7E</color>
-
-    <!-- Superficies neutrales -->
-    <color name="surface_neutral_light">#F6F8FB</color>
-    <color name="surface_neutral_dark">#1F242D</color>
-
-    <!-- Scrim night legacy (si lo ocupás, se redefine en values-night idealmente) -->
-    <color name="scrim_dark">#26FFFFFF</color>
-    <!-- ========================================================= -->
-<!-- ========================================================= -->
-<!-- Legacy “*_light” colors (compatibilidad con layouts viejos) -->
-<!-- Apuntan a tus tokens Material 3 actuales                   -->
-<!-- ========================================================= -->
-
-<color name="primary_container_light">@color/primary_container</color>
-<color name="on_primary_container_light">@color/on_primary_container</color>
-
-<color name="secondary_container_light">@color/secondary_container</color>
-<color name="on_secondary_container_light">@color/on_secondary_container</color>
-
-<color name="tertiary_container_light">@color/tertiary_container</color>
-<color name="on_tertiary_container_light">@color/on_tertiary_container</color>
-    <color name="averia_notification_on_surface_variant">#49454F</color>
-    <color name="averia_notification_divider">#E0E0E0</color>
-
-    <!-- Descargo de material – chips por origen -->
-    <color name="chip_bg_luminaria">#FFF3E0</color>
-    <color name="chip_bg_averia">#FFEBEE</color>
-    <color name="chip_bg_programacion">#E3F2FD</color>
-
-    <!-- Luminarias – fondos de ícono en las tarjetas de lista -->
-    <color name="lum_icon_bg_pending">#FFEBEE</color>
-    <color name="lum_icon_bg_done">#E8F5E9</color>
 
 </resources>

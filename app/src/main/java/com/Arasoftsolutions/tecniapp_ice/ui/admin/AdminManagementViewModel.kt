@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.admin
 
+import kotlin.random.Random
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -65,7 +67,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     val eventos = _eventos.asSharedFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             cargarSubregionUsuario()
         }
     }
@@ -83,7 +85,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun seleccionarMedidor(numero: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val trimmed = numero.trim()
             if (trimmed.isEmpty()) {
                 _medidorSeleccionado.value = null
@@ -102,7 +104,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun buscarUsuario(entrada: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val query = entrada.trim()
             if (query.isEmpty()) {
                 _eventos.emit(AdminEvent.Error(texto(R.string.admin_usuario_error_busqueda)))
@@ -127,7 +129,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun actualizarUsuario(usuario: UserEntity) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 repository.actualizarUsuarioAdmin(usuario)
                 _usuarioSeleccionado.value = usuario
@@ -172,7 +174,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
         subregionId: String,
         esNuevo: Boolean,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val numeroLimpio = numero.trim()
             if (numeroLimpio.isEmpty()) {
                 _eventos.emit(AdminEvent.Error(texto(R.string.admin_medidor_error_numero)))
@@ -246,7 +248,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun eliminarMedidor(numero: String, subregionId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val numeroLimpio = numero.trim()
             if (numeroLimpio.isEmpty()) {
                 _eventos.emit(AdminEvent.Error(texto(R.string.admin_medidor_error_numero)))
@@ -276,7 +278,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun seleccionarVehiculoPorId(id: Int?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (id == null) {
                 _vehiculoSeleccionado.value = null
                 return@launch
@@ -292,7 +294,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun seleccionarVehiculoPorPlaca(placa: Long?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (placa == null) {
                 _vehiculoSeleccionado.value = null
                 return@launch
@@ -317,7 +319,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
         tipo: String,
         subregionId: String,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val subregionLimpia = subregionId.trim().takeIf { it.isNotEmpty() }
                 ?: run {
                     _eventos.emit(AdminEvent.Error(texto(R.string.admin_vehiculo_error_subregion)))
@@ -368,7 +370,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
         tipo: String,
         subregionId: String,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val subregionLimpia = subregionId.trim().takeIf { it.isNotEmpty() }
                 ?: run {
                     _eventos.emit(AdminEvent.Error(texto(R.string.admin_vehiculo_error_subregion)))
@@ -415,7 +417,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun eliminarVehiculo(id: Int, etiqueta: String?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 repository.eliminarVehiculo(id)
                 _vehiculoSeleccionado.value = null
@@ -428,7 +430,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun seleccionarLocalizacion(id: Int?) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             if (id == null) {
                 _localizacionSeleccionada.value = null
                 return@launch
@@ -485,7 +487,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
         alPoste: Int,
         subregionId: String,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             val subregionLimpia = subregionId.trim().takeIf { it.isNotEmpty() }
                 ?: run {
                     _eventos.emit(AdminEvent.Error(texto(R.string.admin_localizacion_error_subregion)))
@@ -524,7 +526,9 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
                 return@launch
             }
 
-            val identificador = id ?: (localizaciones.value.maxOfOrNull { it.id } ?: 0) + 1
+            // El nodo es nacional y aquí solo están las localizaciones de esta subregión: "máximo + 1"
+            // caía sobre el id de otra subregión y borraba su registro.
+            val identificador = id ?: Random.nextInt(100_000_000, Int.MAX_VALUE)
 
             val entity = LocalizacionesEntity(
                 id = identificador,
@@ -549,7 +553,7 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun eliminarLocalizacion(id: Int) {
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             try {
                 repository.eliminarLocalizacion(id)
                 _localizacionSeleccionada.value = null

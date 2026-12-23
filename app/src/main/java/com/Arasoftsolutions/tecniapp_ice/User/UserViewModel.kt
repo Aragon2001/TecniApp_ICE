@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.User
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -45,7 +46,7 @@ class UserViewModel(private val repository: RoomRepository) : ViewModel() {
             return
         }
         if (_user.value?.uid == uid) return
-        viewModelScope.launch {
+        viewModelScope.launch(ErrorReporter.handler) {
             _loading.value = true
             try {
                 val local = repository.obtenerUsuario(uid)
@@ -62,7 +63,7 @@ class UserViewModel(private val repository: RoomRepository) : ViewModel() {
     fun updateCachedUser(userEntity: UserEntity, persist: Boolean = false) {
         _user.value = userEntity
         if (persist) {
-            viewModelScope.launch { repository.saveUser(userEntity) }
+            viewModelScope.launch(ErrorReporter.handler) { repository.saveUser(userEntity) }
         }
     }
 

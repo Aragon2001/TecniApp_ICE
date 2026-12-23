@@ -15,7 +15,7 @@
 
 ## Descripción general
 
-TecniApp ICE está desarrollada en **Kotlin** sobre Android Views (sin Jetpack Compose), con arquitectura **MVVM + Repository** y persistencia local con **Room**. Sincroniza datos contra **doce instancias independientes de Firebase Realtime Database** (una por dominio de negocio) más Firebase Auth, Firestore y Cloud Functions. Existe un panel web complementario en el proyecto hermano `Tecniapp web/`, que consume el mismo backend de Firebase.
+TecniApp ICE está desarrollada en **Kotlin** sobre Android Views (sin Jetpack Compose), con arquitectura **MVVM + Repository** y persistencia local con **Room**. Sincroniza datos contra **doce instancias independientes de Firebase Realtime Database** (una por dominio de negocio) más Firebase Auth, Storage y Cloud Functions. Existe un panel web complementario en el proyecto hermano `Tecniapp web/`, que consume el mismo backend de Firebase.
 
 ### Módulos disponibles
 
@@ -35,10 +35,10 @@ TecniApp ICE está desarrollada en **Kotlin** sobre Android Views (sin Jetpack C
 
 ## Requisitos de compilación
 
-- **Android Studio** (Flamingo o superior)
+- **Android Studio** compatible con AGP 9.2
 - **Android SDK 34** (`compileSdk` / `targetSdk`), `minSdk` 26
 - **JDK 17**
-- **Gradle 8.7** (se provee mediante el Gradle Wrapper, no requiere instalación manual)
+- **Gradle 9.5.1** (se provee mediante el Gradle Wrapper, no requiere instalación manual)
 
 ## Configuración del entorno
 
@@ -63,6 +63,16 @@ Abrir el proyecto con Android Studio y esperar la sincronización de Gradle. Des
 ./gradlew connectedAndroidTest    # Ejecuta pruebas instrumentadas (requiere dispositivo/emulador)
 ```
 
+Prueba de humo de todas las pantallas (emulador sin sesión iniciada):
+
+```bash
+./gradlew connectedDebugAndroidTest
+```
+
+## Publicar una versión
+
+Empujar un tag `vX.Y.Z` compila, firma, crea el Release y actualiza `updates/update.json`. Los teléfonos descargan la versión solos; Android pide un toque para instalarla.
+
 ## Uso
 
 Al abrir la aplicación se presenta una pantalla de acceso mediante Firebase Authentication. Una cuenta autenticada aquí es la misma que se usa en el panel web (`Tecniapp web/`). Tras autenticarse, la navegación principal (menú lateral + navegación inferior) da acceso a los módulos listados arriba, según el rol del usuario (técnico, supervisor o administrador).
@@ -74,7 +84,7 @@ La aplicación sincroniza datos con Firebase en segundo plano (`AveriasSyncWorke
 ## Arquitectura de datos (resumen)
 
 - **Dos bases de datos Room independientes:** `AppDatabase` (schema **v31**) para el módulo principal, y `PmDatabase` (schema v1) para el módulo de Planillas/PM.
-- **Nueve instancias separadas de Firebase Realtime Database**, una por dominio de negocio (averías, usuarios, datos generales, personal, materiales, inventario, luminarias, planilla, y la base por defecto para medidores/localizaciones/pueblos).
+- **Doce instancias separadas de Firebase Realtime Database**, una por dominio de negocio (averías, usuarios, datos generales, personal, materiales, inventario, luminarias, planilla, y la base por defecto para medidores/localizaciones/pueblos).
 - **Cloud Functions** (`functions/`, Node.js) implementan notificaciones push, envío de correo y sincronización periódica de averías.
 
 Para el detalle completo de esta arquitectura —incluyendo qué archivo hace qué, y los puntos de fricción detectados con el proyecto web— ver [`CLAUDE.md`](./CLAUDE.md).

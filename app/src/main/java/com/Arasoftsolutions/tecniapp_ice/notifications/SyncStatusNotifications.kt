@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.notifications
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +17,7 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import java.text.DateFormat
 import java.util.Date
 
+@SuppressLint("MissingPermission") // hasNotificationPermission() se comprueba antes de cada notify()
 object SyncStatusNotifications {
     private const val CHANNEL_ID = "sync_status_channel"
     private const val NOTIFICATION_ID = 3101

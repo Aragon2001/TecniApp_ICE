@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.settings
 
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CancellationException
 import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.os.Bundle
@@ -33,9 +36,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.SyncDialogFragment
 import com.Arasoftsolutions.tecniapp_ice.update.GithubUpdateChecker
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateCheckResult
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateDialog
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateInfo
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -91,13 +92,13 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         binding.switchNotificaciones.isChecked = enabled
         updateNotificationSummary()
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             dataStore.setNotificationsEnabled(enabled)
         }
 
         binding.switchNotificaciones.setOnCheckedChangeListener { _, isChecked ->
             AveriaNotificationPreferences.setNotificationsEnabled(requireContext(), isChecked)
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 dataStore.setNotificationsEnabled(isChecked)
             }
             updateNotificationSummary()
@@ -105,7 +106,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
         binding.btnNotificationAgencies.setOnClickListener { showNotificationDialog() }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 dataStore.notificationsEnabled.collect { value ->
                     if (binding.switchNotificaciones.isChecked != value) {
@@ -119,7 +120,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         // Cargar SOLO agencias de la región del usuario
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         fun loadRegionAgencies() {
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     val uid = auth.currentUser?.uid
                     val agenciasFlow = if (uid != null) {
@@ -153,7 +154,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         binding.btnClearCache.setOnClickListener { confirmClearCache() }
         binding.btnActualizarMedidores.setOnClickListener { launchActualizarMedidores() }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 dataStore.lastManualSyncMillis.collect { timestamp ->
                     binding.textLastSync.text = if (timestamp == null) {
@@ -175,7 +176,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         binding.textStorageCache.text = "—"
         binding.progressStorage.isIndeterminate = true
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val (totalBytes, cacheBytes) = withContext(Dispatchers.IO) {
                 val total = requireContext().dataDir.dirSize()
                 val cache = requireContext().cacheDir.dirSize()
@@ -209,14 +210,15 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         binding.btnCheckUpdates.setOnClickListener {
             binding.btnCheckUpdates.isEnabled = false
             Toast.makeText(requireContext(), R.string.update_checking, Toast.LENGTH_SHORT).show()
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 val checker = GithubUpdateChecker(BuildConfig.UPDATE_JSON_URL)
                 val result = checker.checkForUpdate(BuildConfig.VERSION_CODE)
                 binding.btnCheckUpdates.isEnabled = true
                 when (result) {
                     is UpdateCheckResult.UpdateAvailable -> {
                         dataStore.setPendingUpdateInfo(result.info)
-                        showUpdateDialog(result.info)
+                        Toast.makeText(requireContext(), R.string.update_download_started, Toast.LENGTH_SHORT).show()
+                        updateDownloadManager.downloadAndInstall(result.info, requireActivity())
                     }
                     UpdateCheckResult.UpToDate -> {
                         dataStore.setPendingUpdateInfo(null)
@@ -230,15 +232,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         }
     }
 
-    private fun showUpdateDialog(info: UpdateInfo) {
-        val manager = parentFragmentManager
-        if (manager.findFragmentByTag(UPDATE_DIALOG_TAG) != null) return
-        val dialog = UpdateDialog.newInstance(info).apply {
-            onConfirmUpdate = { updateDownloadManager.startDownload(requireActivity(), it) }
-        }
-        dialog.show(manager, UPDATE_DIALOG_TAG)
-    }
-
     private fun setupLegalSection() {
         binding.btnAbout.setOnClickListener {
             findNavController().navigate(R.id.nav_help)
@@ -248,9 +241,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         }
     }
 
-    companion object {
-        private const val UPDATE_DIALOG_TAG = "update_dialog"
-    }
 
 
     private fun setupAppearancePreferences() {
@@ -258,14 +248,14 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         // antes de que setDefaultNightMode cause la recreación de la Activity.
         binding.switchDarkTheme.setOnCheckedChangeListener { _, isChecked ->
             if (updatingDarkTheme) return@setOnCheckedChangeListener
-            lifecycleScope.launch {
+            lifecycleScope.launch(ErrorReporter.handler) {
                 dataStore.setDarkThemeEnabled(isChecked)
                 val mode = if (isChecked) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
                 AppCompatDelegate.setDefaultNightMode(mode)
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 dataStore.darkThemeEnabled.collect { enabled ->
                     updatingDarkTheme = true
@@ -280,7 +270,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     private fun setupAdminPreferences() {
         binding.groupAdminPrivileges.isVisible = false
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val user = withContext(Dispatchers.IO) {
                 auth.currentUser?.uid?.let { uid ->
                     RoomRepository.getInstance(requireContext()).obtenerUsuario(uid)
@@ -292,13 +282,13 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             if (!isAdmin) return@launch
 
             binding.switchAdminPrivileges.setOnCheckedChangeListener { _, isChecked ->
-                viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                     dataStore.setAdminPrivilegesEnabled(isChecked)
                 }
                 updateAdminPrivilegesLabel(isChecked)
             }
 
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     dataStore.adminPrivilegesEnabled.collect { enabled ->
                         if (binding.switchAdminPrivileges.isChecked != enabled) {
@@ -328,7 +318,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 .show()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val user = withContext(Dispatchers.IO) {
                 auth.currentUser?.uid?.let { uid ->
                     RoomRepository.getInstance(requireContext()).obtenerUsuario(uid)
@@ -397,7 +387,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         dialogBinding.switchNotifications.setOnCheckedChangeListener { _, isChecked ->
             binding.switchNotificaciones.isChecked = isChecked
             AveriaNotificationPreferences.setNotificationsEnabled(requireContext(), isChecked)
-            viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 dataStore.setNotificationsEnabled(isChecked)
             }
             val alpha = if (isChecked) 1f else 0.5f
@@ -446,7 +436,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             getString(R.string.settings_sync_in_progress_title),
             getString(R.string.settings_sync_in_progress_message)
         )
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val uid = requireActiveUser()
                 val subregion = withContext(Dispatchers.IO) {
@@ -463,12 +453,12 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                     synchronizer.syncSubregion(
                         subregion,
                         onSyncStart = { message ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (isAdded) dialog.setHeader(message)
                             }
                         },
                         onSyncProgress = { done, total, msg, downloadedBytes ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
                                 if (isAdded) {
                                     dialog.update(done, total, msg ?: "", downloadedBytes)
@@ -482,14 +472,14 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                             }
                         },
                         onSyncSuccess = {
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
                                 SyncStatusNotifications.dismissProgress(safeContext)
                                 AveriasSyncWorker.triggerNow(safeContext)
-                                viewLifecycleOwner.lifecycleScope.launch {
+                                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                                     dataStore.markManualSyncNow()
                                 }
-                                viewLifecycleOwner.lifecycleScope.launch {
+                                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                                     withContext(Dispatchers.IO) {
                                         roomRepository.refreshUsuarioActual()
                                     }
@@ -504,7 +494,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                             }
                         },
                         onSyncError = { error ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
                                 SyncStatusNotifications.dismissProgress(safeContext)
                                 dismissSyncDialog()
@@ -554,7 +544,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             getString(R.string.settings_clear_cache_title),
             getString(R.string.settings_clear_cache_message_in_progress)
         )
-        viewLifecycleOwner.lifecycleScope.launch {
+        // Contexto de aplicación: si se sale de la pantalla a mitad, `appContext` cerraba la app.
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val uid = requireActiveUser()
                 // Pasos extra propios de este flujo "limpiar caché y resincronizar":
@@ -568,9 +560,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                     dialog.update(done, total, getString(R.string.settings_clear_cache_step_clear), downloadedBytes)
                 }
                 withContext(Dispatchers.IO) {
-                    val workManager = WorkManager.getInstance(requireContext())
+                    val workManager = WorkManager.getInstance(appContext)
                     workManager.cancelUniqueWork(AveriasSyncWorker.UNIQUE_MANUAL_WORK)
-                    workManager.cancelUniqueWork(AveriasSyncWorker.UNIQUE_PERIODIC_WORK)
                     workManager.cancelUniqueWork("vehiculo_sync_now")
                     roomRepository.stopRealtimeSync()
                     roomRepository.limpiarBaseLocal()
@@ -595,13 +586,13 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                     withContext(Dispatchers.IO) {
                         roomRepository.syncSubregion(subregion) { subDone, subTotal, msg, bytes ->
                             downloadedBytes = baseBytes + bytes
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                            launch(Dispatchers.Main) {
                                 if (isAdded) {
                                     val adjustedDone = done + subDone
                                     val adjustedTotal = (done + subTotal).coerceAtLeast(total)
                                     dialog.update(adjustedDone, adjustedTotal, msg ?: "", downloadedBytes)
                                     SyncStatusNotifications.notifyProgress(
-                                        requireContext(),
+                                        appContext,
                                         adjustedDone,
                                         adjustedTotal,
                                         msg
@@ -611,21 +602,26 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                         }
                     }
                 }
-                AveriasSyncWorker.triggerNow(requireContext())
+                AveriasSyncWorker.triggerNow(appContext)
                 dataStore.markManualSyncNow()
-                SyncStatusNotifications.dismissProgress(requireContext())
-                SyncStatusNotifications.notifySynced(requireContext())
-                Toast.makeText(requireContext(), R.string.settings_clear_cache_success, Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                SyncStatusNotifications.dismissProgress(requireContext())
-                Toast.makeText(requireContext(), R.string.settings_clear_cache_failure, Toast.LENGTH_LONG).show()
+                SyncStatusNotifications.dismissProgress(appContext)
+                SyncStatusNotifications.notifySynced(appContext)
+                Toast.makeText(appContext, R.string.settings_clear_cache_success, Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                SyncStatusNotifications.dismissProgress(appContext)
+                throw e
+            } catch (e: Exception) {
+                ErrorReporter.registrar("limpiar caché", e)
+                SyncStatusNotifications.dismissProgress(appContext)
+                Toast.makeText(appContext, R.string.settings_clear_cache_failure, Toast.LENGTH_LONG).show()
             } finally {
-                withContext(Dispatchers.IO) {
-                    val uid = auth.currentUser?.uid
-                    if (uid != null) {
-                        val scope = roomRepository.buildUserScope(uid)
-                        roomRepository.startRealtimeSyncForScope(scope)
-                    }
+                // NonCancellable: si se cierra la pantalla hay que recuperar igual el tiempo real.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching {
+                        auth.currentUser?.uid?.let { uid ->
+                            roomRepository.startRealtimeSyncForScope(roomRepository.buildUserScope(uid))
+                        }
+                    }.onFailure { ErrorReporter.registrar("tiempo real tras limpiar caché", it) }
                 }
                 dismissSyncDialog()
                 setCacheClearInProgress(false)
@@ -646,7 +642,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             getString(R.string.settings_update_medidores_title),
             getString(R.string.settings_update_medidores_message)
         )
-        viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val uid = requireActiveUser()
                 val subregion = withContext(Dispatchers.IO) {
@@ -658,7 +654,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
                 withContext(Dispatchers.IO) {
                     roomRepository.actualizarCatalogoMedidores(subregion) { done, total, msg, bytes ->
-                        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                             if (isAdded) dialog.update(done, total, msg ?: "", bytes)
                         }
                     }
