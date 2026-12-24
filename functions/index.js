@@ -277,6 +277,19 @@ function debeAvisar(uid, user, guardias, avisos, ahora) {
   return toBooleanOrDefault(user.notificationEnabled, true);
 }
 
+/**
+ * Planillas acompaña, no manda: con esa base desactivada las lecturas no fallan, se quedan esperando
+ * para siempre, y la función se cortaba antes de enviar los avisos de averías.
+ */
+function conLimite(promesa, ms = 5000) {
+  let reloj;
+  const limite = new Promise((_, no) => { reloj = setTimeout(() => no(new Error(`sin respuesta en ${ms} ms`)), ms); });
+  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
+}
+
+/** Pendiente de hace horas que nunca se avisó por una falla nuestra: avisarla ahora solo haría ruido. */
+const AVISO_VENCE_MS = 2 * 60 * 60 * 1000;
+
 function shouldNotify(prevEstado, newEstado, existingIsNew, existingHasBeenNotified) {
   const prev = normalizeEstado(prevEstado);
   const curr = normalizeEstado(newEstado);
@@ -562,6 +575,12 @@ exports.syncAveriasYNotificar = onSchedule(
           continue;
         }
 
+        const inicio = payload.fechaInicioMillis;
+        if (!existingIsNew && estadoClorEfectivo === "PENDIENTE" && inicio > 0 && now - inicio > AVISO_VENCE_MS) {
+          next[caseId].lastNotifiedAt = now;
+          continue;
+        }
+
         const data = {
           caseId: String(caseId),
           estadoClor: String(estadoClorEfectivo),
@@ -610,13 +629,13 @@ exports.syncAveriasYNotificar = onSchedule(
       const roles = Object.fromEntries(
         Object.entries(users).map(([uid, u]) => [uid, rolPlanilla(u)]).filter(([, rol]) => rol)
       );
-      await dbPlanilla.ref("roles").set(roles).catch((e) => console.error("No se pudieron copiar roles", e));
+      await conLimite(dbPlanilla.ref("roles").set(roles)).catch((e) => console.error("No se pudieron copiar roles", e?.message));
 
       // Si no se pueden leer las guardias, los avisos salen igual con la preferencia de cada quien.
       const [guardias, avisos] = await Promise.all(
         ["guardias", "avisos"].map((nodo) =>
-          dbPlanilla.ref(nodo).get().then((s) => s.val() || {}).catch((e) => {
-            console.error(`No se pudo leer ${nodo}`, e);
+          conLimite(dbPlanilla.ref(nodo).get()).then((s) => s.val() || {}).catch((e) => {
+            console.error(`No se pudo leer ${nodo}`, e?.message);
             return {};
           })
         )
@@ -1145,7 +1164,7 @@ exports.copiarRolAPlanillas = onValueWritten(
   { region: "us-central1", ref: "/usuarios/{uid}/rol", instance: "tecniapp-ice-user" },
   async (event) => {
     try {
-      await dbPlanilla.ref(`roles/${event.params.uid}`).set(rolPlanilla({ rol: event.data.after.val() }));
+      await conLimite(dbPlanilla.ref(`roles/${event.params.uid}`).set(rolPlanilla({ rol: event.data.after.val() })));
     } catch (e) {
       console.error("copiarRolAPlanillas error", e);
     }

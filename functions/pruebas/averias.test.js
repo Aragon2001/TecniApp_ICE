@@ -5,6 +5,8 @@ const Module = require("node:module");
 
 process.env.GCLOUD_PROJECT = "demo";
 const bases = {}, lecturas = [], avisos = [];
+let colgada = null; // base que no responde nunca, como una desactivada
+const espera = (url) => (url === colgada ? new Promise(() => {}) : null);
 const partes = (r) => String(r || "").split("/").filter(Boolean);
 function nodo(url, ruta) {
   const raiz = (bases[url] ??= {});
@@ -15,8 +17,8 @@ function nodo(url, ruta) {
     if (v === null) delete o[p.at(-1)]; else o[p.at(-1)] = JSON.parse(JSON.stringify(v));
   };
   return {
-    get: async () => { lecturas.push(ruta || "/"); const v = ver(); return { exists: () => v !== undefined, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))), forEach() {} }; },
-    set: async (v) => poner(ruta, v), update: async (c) => Object.entries(c).forEach(([k, v]) => poner(`${ruta || ""}/${k}`, v)),
+    get: async () => { await espera(url); lecturas.push(ruta || "/"); const v = ver(); return { exists: () => v !== undefined, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))), forEach() {} }; },
+    set: async (v) => { await espera(url); poner(ruta, v); }, update: async (c) => Object.entries(c).forEach(([k, v]) => poner(`${ruta || ""}/${k}`, v)),
     child: (r) => nodo(url, `${ruta || ""}/${r}`), orderByChild() { return this; }, equalTo() { return this; }, once() { return this.get(); },
   };
 }
@@ -49,4 +51,21 @@ test("ingesta: guarda, avisa una sola vez y no vuelve a bajar el estado anterior
   bases[averias].v.averias_last_feed.hash = "otra instancia";
   assert.equal(await ciclo([caso(1), caso(2), caso(3)]), 1, "si otra instancia escribió, se lee");
   assert.equal(primeros, 1);
+});
+
+test("con Planillas desactivada los avisos salen igual, y lo atrasado no llega de golpe", async () => {
+  const averias = "https://tecniapp-ice-averias.firebaseio.com";
+  colgada = "https://tecniapp-ice-planilla.firebaseio.com";
+  const lista = [caso(1), caso(2), caso(3), caso(4)];
+  await ciclo(lista);
+  assert.equal(avisos.length, 1, "avisa del nuevo");
+  assert.ok(bases[averias].v.averias_last_snapshot["2026-4"].lastNotifiedAt);
+  // Falla de anoche: quedó guardada sin avisar.
+  const vieja = { ...caso(5), fechaInicio: "2026-12-20T08:00:00" };
+  bases[averias].v.averias_last_snapshot["2026-5"] = { estado: "PENDIENTE", estadoClor: "PENDIENTE" };
+  bases[averias].v.averias_last_feed.hash = "otra";
+  await ciclo([...lista, vieja]);
+  assert.equal(avisos.length, 0);
+  assert.ok(bases[averias].v.averias_last_snapshot["2026-5"].lastNotifiedAt);
+  colgada = null;
 });

@@ -1283,5 +1283,6 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - **Averías:** iniciar una pendiente ya no falla en silencio (vehículo y hora quedaban vacíos por dentro), se puede corregir una resuelta aunque el vehículo haya rodado, y el primer campo con error se muestra.
 - **Inicio:** el aviso de red aparece solo si el problema se mantiene.
 - **Reportes:** los anillos muestran el total al centro.
+- **Funciones:** la base de Planillas nunca detiene los avisos de averías (`conLimite`); una pendiente atrasada más de 2 h por una falla no se avisa de golpe.
 - Dependencias de funciones y web actualizadas: sin vulnerabilidades conocidas en lo que se ejecuta en producción.
 - Verificado con pruebas unitarias, emulador de Android y emulador de Firebase. Sin probar: cuentas reales, correos reales y una capa real de ArcGIS.
