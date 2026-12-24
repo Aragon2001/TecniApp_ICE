@@ -61,6 +61,8 @@ android {
         applicationId = "com.Arasoftsolutions.tecniapp_ice"
 
         // Usados por IceApi / Repository
+        // Registro diario del vehículo (ETM): en pausa mientras se define cuándo debe pedirse.
+        buildConfigField("boolean", "REGISTRO_ETM", "false")
         buildConfigField(
             "String",
             "UPDATE_JSON_URL",

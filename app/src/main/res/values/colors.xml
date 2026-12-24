@@ -114,9 +114,7 @@
     <color name="status_assigned">@color/accent_warning</color>
     <color name="status_in_progress">@color/accent_info</color>
 
-    <color name="success_500">@color/accent_success</color>
     <color name="success_green">@color/accent_success</color>
-    <color name="error_500">@color/accent_danger</color>
     <color name="danger_red">@color/accent_danger</color>
     <color name="red">@color/accent_danger</color>
 
@@ -178,4 +176,22 @@
     <!-- Amarillo: solo la acción que sigue ahora. Encima, siempre tinta. -->
     <color name="siguiente">#FFD200</color>
     <color name="on_siguiente">#0E1B2A</color>
+
+    <!-- MARCA: iguales de día y de noche. -->
+    <color name="marca_fondo">#005DAA</color>
+    <color name="marca_barra">#FFFFFF</color>
+    <color name="marca_rayo">#FFC20E</color>
+
+    <!-- PAISAJE de bienvenida, ingreso y arranque: del amanecer a la noche. -->
+    <color name="paisaje_cielo_1">#1C7FC9</color>
+    <color name="paisaje_cielo_2">#005DAA</color>
+    <color name="paisaje_cielo_3">#00407A</color>
+    <color name="paisaje_cielo_4">#06213F</color>
+    <color name="paisaje_loma_lejos">#0A4C86</color>
+    <color name="paisaje_loma_cerca">#083A68</color>
+    <color name="paisaje_suelo">#052747</color>
+    <color name="paisaje_objeto">#E8EEF3</color>
+    <color name="paisaje_sombra">#9FB4C6</color>
+    <color name="paisaje_apagado">#2B4A66</color>
+    <color name="paisaje_cable">#8FB7DA</color>
 </resources>

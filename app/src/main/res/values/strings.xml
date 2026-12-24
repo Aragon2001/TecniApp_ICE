@@ -14,7 +14,6 @@
     <string name="menu_luminarias">Luminarias</string>
     <string name="menu_inventario">Inventario</string>
     <string name="menu_mi_vehiculo">Mi vehículo</string>
-    <string name="mi_vehiculo_mantenimiento_placeholder">Sin datos de mantenimiento</string>
     <string name="mi_vehiculo_registro_actividad_hint">Actividad</string>
     <string name="mi_vehiculo_registro_cuenta_hint">Cuenta</string>
     <string name="mi_vehiculo_registro_caso_hint">Número de caso o Aranda</string>
@@ -22,58 +21,7 @@
     <string name="mi_vehiculo_registro_horas_hint">Horas laboradas (1 a 10)</string>
     <string name="mi_vehiculo_registro_km_final_hint">Km final</string>
     <string name="mi_vehiculo_horas_invalidas">Las horas laboradas deben estar entre 1 y 10.</string>
-    <string name="mi_vehiculo_valor_actual_placeholder">—</string>
-    <string name="mi_vehiculo_imagen_content">Imagen del vehículo</string>
-    <string name="mi_vehiculo_tipo_liviano">Vehículo liviano</string>
-    <string name="mi_vehiculo_tipo_grua">Camión / Grúa</string>
-    <string name="mi_vehiculo_tipo_maquinaria">Maquinaria pesada</string>
     <string name="mi_vehiculo_valor_invalido">Ingresa un valor válido.</string>
-    <string name="mi_vehiculo_sin_asignar">Actualiza tu perfil con una placa asignada para usar este módulo.</string>
-    <string name="mi_vehiculo_cta_registrar">Registrar mantenimiento</string>
-    <string name="mi_vehiculo_cta_registro_etm">Registro ETM (km/horas diario)</string>
-    <string name="mi_vehiculo_cta_configurar">Configurar mi vehículo</string>
-    <string name="mi_vehiculo_config_tipo_titulo">Selecciona el mantenimiento a configurar</string>
-    <string name="mi_vehiculo_config_intervalo_titulo">Configurar intervalo de %1$s</string>
-    <string name="mi_vehiculo_config_guardar">Guardar</string>
-    <string name="mi_vehiculo_reportes_inteligentes_titulo">Reportes inteligentes</string>
-    <string name="mi_vehiculo_historial_mantenimientos_titulo">Historial de mantenimientos</string>
-    <string name="mi_vehiculo_uso_mensual">Uso mensual</string>
-    <string name="mi_vehiculo_valor_actual_label">Lectura actual (%1$s)</string>
-    <string name="mi_vehiculo_estado_optimo">Óptimo</string>
-    <string name="mi_vehiculo_estado_atencion">Atención</string>
-    <string name="mi_vehiculo_estado_vencido">Vencido</string>
-    <string name="mi_vehiculo_motivacion">Un buen mantenimiento reduce averías</string>
-    <string name="mi_vehiculo_motivacion_detalle">Tu unidad responde mejor cuando su cuidado es constante.</string>
-    <string name="mi_vehiculo_mantenimiento_item">Detalle de mantenimiento</string>
-    <string name="mi_vehiculo_estado">Estado del mantenimiento</string>
-    <string name="mi_vehiculo_mantenimiento_placeholder_detalle">Registra el primer servicio para activar sugerencias inteligentes.</string>
-    <string name="mi_vehiculo_uso_mensual_placeholder">Sin lecturas recientes</string>
-    <string name="mi_vehiculo_uso_mensual_total_format">%1$.0f %2$s</string>
-    <string name="mi_vehiculo_dialog_titulo">Registro de mantenimiento</string>
-    <string name="mi_vehiculo_dialog_subtitulo">Cuidar tu unidad es cuidar tu seguridad</string>
-    <string name="mi_vehiculo_dialog_valor_hint">Lectura actual</string>
-    <string name="mi_vehiculo_dialog_valor_hint_format">Lectura actual (%1$s)</string>
-    <string name="mi_vehiculo_dialog_tipo">Tipo de mantenimiento</string>
-    <string name="mi_vehiculo_dialog_observaciones">Observaciones</string>
-    <string name="mi_vehiculo_dialog_proximo">Próximo mantenimiento</string>
-    <string name="mi_vehiculo_dialog_proximo_format">Próximo mantenimiento: %1$s %2$s</string>
-    <string name="mi_vehiculo_dialog_proximo_placeholder">Ingresa la lectura para calcular el próximo mantenimiento.</string>
-    <string name="mi_vehiculo_dialog_cancelar">Cancelar</string>
-    <string name="mi_vehiculo_dialog_guardar_upper">Registrar</string>
-    <string name="mi_vehiculo_chip_aceite">Aceite</string>
-    <string name="mi_vehiculo_chip_frenos">Frenos</string>
-    <string name="mi_vehiculo_chip_revision">Revisión</string>
-    <string name="mi_vehiculo_chip_llantas">Llantas</string>
-    <string name="mi_vehiculo_chip_filtros">Filtros</string>
-    <string name="mi_vehiculo_chip_otros">Otros</string>
-    <string name="mi_vehiculo_kpi_km_hoy">Km hoy</string>
-    <string name="mi_vehiculo_kpi_mantenimientos">Mantenimientos mes</string>
-    <string name="mi_vehiculo_kpi_alertas">Alertas</string>
-    <string name="mi_vehiculo_historial_vacio">Aún no hay mantenimientos registrados</string>
-    <string name="mi_vehiculo_historial_ver_todo">Ver todo</string>
-    <string name="mi_vehiculo_label_mantenimiento">Mantenimiento</string>
-    <string name="mi_vehiculo_config_intervalo_titulo_label">Configurar intervalo</string>
-    <string name="mi_vehiculo_config_tipo_default">Tipo: —</string>
     <string name="vehiculo_registro_fecha">Fecha de registro</string>
     <string name="vehiculo_registro_km_orimetro">Km / Orímetro</string>
     <string name="vehiculo_registro_km">Km</string>
@@ -138,12 +86,10 @@
     <string name="home_quick_action_medidor">Medidor</string>
     <string name="home_quick_action_luminarias">Luminarias</string>
     <string name="home_quick_action_inventario">Inventario</string>
-    <string name="home_quick_action_planillas">Planillas</string>
     <string name="home_quick_actions_title">Accesos rápidos</string>
     <string name="home_card_luminarias_title">Luminarias</string>
     <string name="home_chart_title">Pendientes por agencia</string>
     <string name="home_sync_blocked_offline">Sin conexión. La sincronización no está disponible.</string>
-    <string name="home_login_blocked_offline">Necesitas conexión a internet para iniciar sesión.</string>
 
     <!-- Estados de salud de red -->
     <string name="network_health_offline">Sin conexión</string>
@@ -156,20 +102,34 @@
     <string name="network_health_unstable_detail">La red fluctúa. Evita operaciones críticas hasta estabilizarse.</string>
 
     <!-- Onboarding -->
+    <string name="marca_lema">Trabajo de campo, en orden</string>
+    <string name="admin_vehiculo_error_cambio_placa">La placa no se puede cambiar. Crea otro vehículo y elimina este.</string>
+    <string name="ingreso_correo">Correo electrónico</string>
+    <string name="ingreso_contrasena">Contraseña</string>
+    <string name="ingreso_entrar">Iniciar sesión</string>
+    <string name="ingreso_entrando">Entrando…</string>
+    <string name="ingreso_olvide">Olvidé mi contraseña</string>
+    <string name="ingreso_crear_cuenta">Crear una cuenta</string>
+    <string name="ingreso_error_correo">Escribe un correo válido, por ejemplo nombre@correo.com.</string>
+    <string name="ingreso_error_contrasena">Escribe tu contraseña.</string>
+    <string name="ingreso_error_credenciales">El correo o la contraseña no coinciden.</string>
+    <string name="ingreso_error_red">No hay conexión con el servidor. Revisa tu señal e intenta de nuevo.</string>
+    <string name="ingreso_error_intentos">Demasiados intentos. Espera unos minutos o recupera tu contraseña.</string>
+    <string name="ingreso_error_general">No se pudo iniciar sesión. Intenta de nuevo.</string>
+    <string name="ingreso_recuperar_enviado">Si existe una cuenta con %1$s, le enviamos un correo para cambiar la contraseña.</string>
+    <string name="ingreso_recuperar_error">No se pudo enviar el correo. Intenta de nuevo.</string>
+    <string name="ingreso_datos_pendientes">Entraste, pero faltan datos por descargar. Se completarán al mejorar la señal.</string>
+    <string name="onboarding_titulo_1">Tu jornada en un solo lugar</string>
+    <string name="onboarding_texto_1">Averías, luminarias, medidores, inventario y planillas de tu cuadrilla.</string>
+    <string name="onboarding_titulo_2">La avería te llega al teléfono</string>
+    <string name="onboarding_texto_2">Recibe el caso con su ubicación, ábrelo y navega hasta el punto.</string>
+    <string name="onboarding_titulo_3">Trabaja también sin señal</string>
+    <string name="onboarding_texto_3">Lo que registras queda en el teléfono y se envía solo al recuperar la conexión.</string>
+    <string name="onboarding_titulo_4">La planilla se arma sola</string>
+    <string name="onboarding_texto_4">Cada caso que cierras suma sus horas, ordinarias o extras. Tú solo revisas y firmas.</string>
     <string name="onboarding_action_skip">Saltar</string>
     <string name="onboarding_action_next">Siguiente</string>
     <string name="onboarding_action_start">Empezar</string>
-    <string name="onboarding_title_welcome">Bienvenido a TecniApp ICE</string>
-    <string name="onboarding_desc_welcome">Centraliza tus operaciones de campo con autenticación segura y accesos rápidos a los módulos clave.</string>
-    <string name="onboarding_title_location">Mapas y localización en segundos</string>
-    <string name="onboarding_desc_location">Ubica postes, cuadrillas y clientes en el mapa, comparte direcciones y navega con precisión en territorio.</string>
-    <string name="onboarding_title_field_ops">Gestión integral en campo</string>
-    <string name="onboarding_desc_field_ops">Consulta medidores, actualiza luminarias y controla inventario incluso sin conexión; todo sincronizado con Room y Firebase.</string>
-    <string name="onboarding_title_incidents">Averías bajo control</string>
-    <string name="onboarding_desc_incidents">Recibe notificaciones en tiempo real, atiende incidencias y genera reportes listos para compartir con tu equipo.</string>
-    <string name="onboarding_title_planning">Planificación y seguimiento</string>
-    <string name="onboarding_desc_planning">Organiza tu programación, monitorea tareas y mantén la trazabilidad de cada intervención técnica.</string>
-    <string name="onboarding_illustration_content_description">Ilustración del recorrido de bienvenida</string>
 
     <!-- Averías -->
     <string name="averias_buscar">Buscar</string>
@@ -221,6 +181,7 @@
     <string name="averia_channel_resuelta_name">Averías — Resueltas</string>
     <string name="averia_channel_resuelta_description">Notificación silenciosa cuando una avería queda resuelta.</string>
     <!-- Mapa de averías -->
+    <string name="perfil_reingresar">Por seguridad, cierra sesión, vuelve a entrar y cambia la contraseña.</string>
     <string name="averias_mapa_titulo">Mapa</string>
     <string name="averias_mapa_abrir_averia">Ver avería</string>
     <string name="averias_mapa_mi_ubicacion">Mi ubicación</string>
@@ -514,7 +475,6 @@
     <string name="medidor_localizacion_label">Localización</string>
     <string name="medidor_estado_instruccion">Consulta medidores incluso sin conexión.</string>
     <string name="medidor_estado_preparando">Preparando tus datos…</string>
-    <string name="medidor_estado_cargando_cache">Descargando medidores para uso sin conexión…</string>
     <string name="medidor_estado_no_result_registro">No encontramos el medidor %1$s. Puedes registrarlo manualmente.</string>
     <string name="medidor_estado_sin_red">No hay conexión para consultar el medidor %1$s. Puedes registrarlo manualmente.</string>
     <string name="medidor_estado_error_generico">Ocurrió un error al consultar el medidor. Intenta nuevamente.</string>
@@ -574,8 +534,6 @@
     <string name="localizacion_estado_sin_subregion">No se pudo determinar la subregión del usuario.</string>
     <string name="localizacion_estado_sin_pueblos">No hay pueblos disponibles para esta subregión.</string>
     <string name="localizacion_estado_sin_calles">No hay calles disponibles para el pueblo seleccionado.</string>
-    <string name="localizacion_estado_sin_localizacion">No se encontró la localización para la calle seleccionada.</string>
-    <string name="localizacion_estado_error_generico">Ocurrió un error al cargar la localización.</string>
     <string name="localizacion_placeholder_coordenadas">Latitud / Longitud</string>
     <string name="localizacion_overlay_title">Ubicación seleccionada</string>
     <string name="localizacion_overlay_title_poste">Poste %1$d · %2$s</string>
@@ -594,15 +552,12 @@
     <string name="localizacion_toast_sin_apps_mapa">No hay apps de mapas disponibles.</string>
     <string name="localizacion_toast_sin_ubicacion_mapa">La ubicación no está disponible.</string>
     <string name="localizacion_toast_no_compartir">No se puede compartir la ubicación. Intenta de nuevo.</string>
-    <string name="localizacion_select_pueblo">Seleccione un pueblo</string>
-    <string name="localizacion_select_calle">Seleccione una calle</string>
     <string name="localizacion_map_layer_action">Cambiar capa del mapa</string>
     <string name="localizacion_map_layer_normal">Capa normal</string>
     <string name="localizacion_map_layer_satellite">Capa satélite</string>
     <string name="localizacion_map_layer_hybrid">Capa híbrida</string>
     <string name="localizacion_street_view_unavailable_toast">Street View no está disponible en esta ubicación.</string>
     <string name="localizacion_street_view_target_pin_desc">Dirección aproximada de la localización seleccionada</string>
-    <string name="localizacion_calles_toast_sin_pueblo">Selecciona un pueblo antes de cargar las calles.</string>
     <string name="localizacion_gps_no_disponible">Sin señal GPS</string>
     <string name="localizacion_gps_reintentar">Activar</string>
     <string name="localizacion_fab_reubicar">Mi ubicación</string>
@@ -610,6 +565,13 @@
     <string name="localizacion_fab_zoom_out">Alejar</string>
     <string name="localizacion_estado_sync_error">No se pudo sincronizar la información. Intenta nuevamente.</string>
     <string name="localizacion_estado_calles_sin_coordenadas">No hay coordenadas disponibles para las calles seleccionadas.</string>
+    <string name="localizacion_campo_pueblo">Pueblo (código o nombre)</string>
+    <string name="localizacion_campo_calle">Calle (código o dirección)</string>
+    <string name="localizacion_calle_sin_coordenadas">Esta calle no tiene coordenadas registradas.</string>
+    <plurals name="localizacion_calles_encontradas">
+        <item quantity="one">%d tramo</item>
+        <item quantity="other">%d tramos</item>
+    </plurals>
     <string name="localizacion_mostrar_calles">Mostrar calles</string>
     <string name="localizacion_ocultar_calles">Ocultar calles</string>
     <string name="localizacion_marker_poste_unico">Poste %1$d</string>
@@ -1150,9 +1112,6 @@
     <string name="reportes_chart_luminarias_titulo">Luminarias</string>
     <string name="reportes_chart_horas_titulo">Horas trabajadas (semana actual)</string>
     <string name="reportes_chart_ordenes_titulo">Órdenes de trabajo</string>
-    <string name="reportes_chart_atendidas">Atendidas</string>
-    <string name="reportes_chart_pendientes">Pendientes</string>
-    <string name="reportes_chart_reparadas">Reparadas</string>
     <string name="reportes_chart_asignadas">Asignadas</string>
     <string name="reportes_chart_ejecutadas">Ejecutadas</string>
     <string name="reportes_chart_averias_atendidas">%1$d Atendidas</string>
@@ -1246,13 +1205,7 @@
     <string name="descargo_luminarias">Luminarias</string>
     <string name="descargo_averias">Averías</string>
     <string name="bitacora_registrado">Registrado</string>
-    <string name="horas_titulo">Editar horas</string>
-    <string name="horas_entrada">Entrada (HH:mm)</string>
-    <string name="horas_salida">Salida (HH:mm)</string>
-    <string name="horas_pausa">Pausa en minutos</string>
-    <string name="horas_observaciones">Observaciones</string>
-    <string name="horas_guardar">Guardar cambios</string>
     <string name="inventario_disponibles">disponibles</string>
-    <string name="horas_ver">Ver horas</string>
     <string name="averia_pdf_pagina">Página %1$d</string>
+    <string name="accion_reintentar">Reintentar</string>
 </resources>

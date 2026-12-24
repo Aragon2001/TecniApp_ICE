@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -148,7 +149,7 @@ class AveriasAdapter(
             val pertenecePorVehiculo =
                 placaUsuario != null &&
                 placaAveria.isNotBlank() &&
-                placaUsuario.equals(placaAveria, ignoreCase = true)
+                VehiculoPlacaUtils.mismaPlaca(placaUsuario, placaAveria)
             val asignadaAOtro =
                 if (!ownerUid.isNullOrBlank()) {
                     currentUid == null || (ownerUid != currentUid && !pertenecePorVehiculo)

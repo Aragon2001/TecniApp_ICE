@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.inventario
 
+import kotlinx.coroutines.CancellationException
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.net.Uri
@@ -62,6 +64,8 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
             combine(vehiculosFlow, inventarioFlow) { vehiculos, inventario ->
                 vehiculos to inventario
             }.collect { (vehiculos, inventario) ->
+                // El vehículo puede llegar después de abrir la pantalla, con la primera descarga.
+                if (vehiculoPreferidoId == null) cargarPreferenciasUsuario()
                 val seleccionadoActual = _uiState.value.vehiculoSeleccionado
                 val seleccionado = resolveVehiculoSeleccionado(vehiculos, seleccionadoActual)
                 _uiState.value = _uiState.value.copy(
@@ -78,7 +82,7 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
         val uid = auth.currentUser?.uid ?: return
         val usuario = repository.obtenerUsuario(uid) ?: return
         val placa = usuario.placaVehiculo?.trim().orEmpty()
-        val vehiculo = placa.toLongOrNull()?.let { repository.obtenerVehiculoPorPlaca(it) }
+        val vehiculo = VehiculoPlacaUtils.parsePlacaLong(placa)?.let { repository.obtenerVehiculoPorPlaca(it) }
         vehiculoPreferidoId = vehiculo?.id
         aplicarVehiculoPreferidoSiAplica()
     }
@@ -123,6 +127,11 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(ErrorReporter.handler) {
             try {
                 bloque()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReporter.registrar("inventario", e)
+                _mensajes.value = InventarioMensaje.Error("No se pudo guardar el cambio. Intenta de nuevo.")
             } finally {
                 _uiState.value = _uiState.value.copy(isProcessing = false)
             }

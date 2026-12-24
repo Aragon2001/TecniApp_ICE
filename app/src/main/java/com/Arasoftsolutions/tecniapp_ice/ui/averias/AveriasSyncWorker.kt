@@ -72,15 +72,18 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 val pullResult = repo.pullFromFirebaseOnce(extraAgencies)
                 pullResult.error?.let { throw it }
 
-                if (pullResult.newCases.isNotEmpty() && !AveriasForegroundTracker.isAveriasVisible &&
-                    AveriaNotificationPreferences.debeAvisar(applicationContext)
-                ) {
-                    val agencyFilters = AveriaNotificationPreferences.normalizedAgencies(applicationContext)
-                    val toNotify = if (agencyFilters.isEmpty()) pullResult.newCases
-                        else pullResult.newCases.filter { shouldNotifyForAgency(it, agencyFilters) }
-                    if (toNotify.isNotEmpty()) {
-                        AveriaNotificationDispatcher.notifyNewCases(applicationContext, toNotify)
-                    }
+                // Respaldo por si no llegó el aviso inmediato. Solo lo pendiente y reciente: la primera
+                // descarga de una región trae casos viejos que no deben anunciarse como nuevos.
+                val desde = System.currentTimeMillis() - AVISO_VIGENTE_MS
+                val recientes = if (!pullResult.hadLocalData) emptyList() else pullResult.newCases.filter {
+                    Estado.fromLabel(it.estado) == Estado.PENDIENTE && it.fechaInicioMillis >= desde
+                }
+                if (recientes.isNotEmpty() && AveriaNotificationPreferences.debeAvisar(applicationContext)) {
+                    val agencias = AveriaNotificationPreferences.normalizedAgencies(applicationContext)
+                    AveriaNotificationDispatcher.notifyNewCases(
+                        applicationContext,
+                        recientes.filter { shouldNotifyForAgency(it, agencias) }
+                    )
                 }
 
                 val uid = auth.currentUser?.uid
@@ -117,6 +120,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         const val UNIQUE_PERIODIC_WORK = "averias_sync"
         const val UNIQUE_MANUAL_WORK = "averias_sync_now"
         private const val MAX_REINTENTOS = 4
+        private const val AVISO_VIGENTE_MS = 3 * 60 * 60_000L
         private const val KEY_NOTIFY_SYNC = "notify_sync"
 
         fun schedule(ctx: Context) {

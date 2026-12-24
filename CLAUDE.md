@@ -4,6 +4,17 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-24 (v1.4.1):**
+- Versiones: subir solo el último número (1.4.2, 1.4.3…).
+- Vehículo rehecho (§5.8). ETM en pausa.
+- Roles: siempre con `session/Rol.kt`. Placas: comparar siempre con `mismaPlaca`.
+- Planillas: al bajar se une tramo por tramo (`JornadaRepository.unirRemota`); no se pisa lo pendiente del teléfono.
+- Funciones: 15. Los correos salen de `functions/correo.js`. El cambio de medidor lo avisa el trigger `avisarCambioMedidor`, no la app. `administrarEmpleado` crea, invita y desactiva cuentas.
+- `syncAveriasYNotificar` corre cada minuto; conserva en memoria el último estado y solo lee la base si otra instancia escribió. Pruebas en `functions/pruebas/` (`npm test`).
+- Al vaciar Room, usar `vaciarSalvoPendientes()` y no `clearAllTables()`. Una tabla nueva con filas por subir se agrega a `LimpiezaLocal.kt`.
+- La web (`Tecniapp web/`) se rehízo y cubre lo mismo que la app, más el panel de jefatura.
+- Bases de datos: se mantiene Realtime Database (`AUDITORIA.md` §B).
+
 **Planillas 2026-12-23 (v1.4.0):** el módulo se rehízo desde cero; el paquete `pm/` y `PmDatabase` ya no existen. Ver §5.4 y §5.10.
 - Room `AppDatabase` v32 (tablas `jornada_*`, y `horaInicio`/`tecnicosJson` en luminarias).
 - La planilla se arma sola con averías, luminarias, programaciones y labores. Lo corregido a mano (`editado`) no se vuelve a pisar.
@@ -105,7 +116,7 @@ La app **no usa una sola Realtime Database**: usa una instancia separada por dom
 | `tecniapp-ice-planilla` | Planillas: `planillas/{sub}/{dia}/{uid}/{datos,revision}`, `cuadrillas/{placa}/{dia}`, `colaboraciones/{placa}/{id}`, `guardias/{placa}`, `parametros/{sub}`, `labores/{sub}`, `avisos/{uid}`, `roles/{uid}` (espejo que escriben las funciones) | `JornadaRepository`, Cloud Functions |
 | `tecniapp-ice-ordenes` | Catálogo de órdenes SAP y actividades (solo lectura, una descarga al mes) | `JornadaRepository.actualizarCatalogo` |
 
-Además existe **Cloud Firestore**, que solo usa la página web de planillas (`pm_planillas`). Android no lo usa: la web todavía no lee las planillas nuevas.
+Cloud Firestore ya no lo usa nadie: la web lee las planillas de `tecniapp-ice-planilla`.
 
 **Reglas de seguridad:** solo hay UN archivo `database.rules.json` en el repo, aplicado a 2 de los ~9 targets (`default` y `localizaciones`) según `firebase.json`. Las reglas de las otras ~7 bases (`user`, `datosgenerales`, `personal`, `materiales`, `averias`, `planilla`, y los nodos de inventario/luminarias si viven en bases propias) **no están versionadas en este repositorio**. Ver `AUDITORIA.md` §Hallazgo A4 (seguridad).
 
@@ -186,7 +197,11 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `MaterialMetadataRules.kt` — reglas de negocio sobre metadatos de materiales.
 
 ### 5.8 `ui/vehiculo/`
-`MiVehiculoFragment/ViewModel` — bitácora del vehículo del usuario (kilometraje, mantenimientos, registros diarios ETM). `FirebaseVehicleDataSource.kt` — acceso directo a Firebase para pull de vehículo (usado por `RoomRepository.syncVehiculoDesdeFirebase`). `EtmRegistroRules.kt`, `RegistroDiarioVehiculo.kt`, `VehiculoRegistrosModels.kt`, `TipoVehiculo.kt` (enum con flags `usaKilometraje`/`usaOrimetro`), `VehiculoPlacaUtils.kt` (parseo de placa string↔long), `VehiculoSyncService.kt`, `RegistroVehiculoDialogFragment.kt` + `RegistroVehiculoPendienteDialogExt.kt`. `worker/VehiculoReminderWorker.kt` — recordatorio diario de registro (`scheduleDaily`).
+- `vehiculo/CalculoVehiculo.kt` — reglas sin Android: ritmo diario, vencimientos (por uso o por fecha, lo primero que llegue) y detección de lecturas dudosas. **Las mismas reglas están en la web (`src/logica/vehiculo.ts`): cambiar las dos a la vez.**
+- `vehiculo/VehiculoRepository.kt` — lecturas, servicios y daños; Room primero y subida con `VehiculoWorker`. Contrato remoto en `tecniapp-ice-datosgenerales`: `vehiculo_mantenimiento/{vehículo}/{día}/{tipo | Lectura | Dano-xxxxxx}` y, en `vehiculos/{id}`, `lecturaEn` y `resumen`.
+- La última lectura en el tiempo manda, aunque sea menor: así se corrige un dedazo. El cierre de una avería también deja lectura (`lecturaDeCaso`), pero nunca la baja.
+- `ui/vehiculo/MiVehiculoFragment/ViewModel`, `HojasVehiculo.kt` (lectura, servicio, daño) y `TextoVehiculo.kt`. `worker/VehiculoReminderWorker.kt` avisa solo cuando cambia el estado, o cada 7 días si sigue vencido.
+- **ETM en pausa:** `RegistroEtm.activo = false`. El código se conserva (`EtmRegistroRules`, `RegistroDiarioVehiculo`, `FirebaseVehicleDataSource`).
 
 ### 5.9 `ui/programacion/`
 `ProgramacionFragment/ViewModel/Repository/Adapter`, `NuevaProgramacionFragment.kt`, `ProgramacionDetalleBottomSheet.kt`, `LocalizacionUtils.kt`, `SimpleItemSelectedListener.kt`. No confundir con Planillas (§5.10): aquí se asigna el trabajo; allá se registran las horas.
@@ -230,11 +245,11 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 
 ## 6. Firebase Cloud Functions (`functions/`)
 
-Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **12 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
+Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **15 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
 
 | Función | Trigger | Propósito |
 |---|---|---|
-| `syncAveriasYNotificar` | `onSchedule` (cada **2 min**) | Poll a la **API REST externa del ICE** (Aranda, `ICE_URL`): ingesta las averías al nodo `tecniapp-ice-averias` y dispara notificaciones FCM. **Ver `AUDITORIA.md` §A13**: NO es convertible a event-driven (el origen es externo sin webhook; esta función es la que *escribe* las averías, nadie más). El margen de detección es el intervalo del poll (2 min, desplegado). La propagación al teléfono vía FCM sí es casi instantánea una vez disparada. **Fix consumo 2026-07-16 (ver §A17):** el snapshot `averias_last_snapshot` acumulaba TODOS los casos históricos (`next = {...last}`) y se leía completo cada ciclo (~1.67 MB × 720/día ≈ **36 GB/mes**, sobre la cuota de 10 GB). Ahora `next` se reconstruye SOLO con los casos del poll actual (~354) → ~147 KB/ciclo ≈ **1.1 GB/mes**. Era consumo **server-side** (independiente del número de dispositivos). |
+| `syncAveriasYNotificar` | `onSchedule` (cada **minuto**) | Poll a la **API REST externa del ICE** (Aranda, `ICE_URL`): ingesta las averías al nodo `tecniapp-ice-averias` y dispara notificaciones FCM. **Ver `AUDITORIA.md` §A13**: NO es convertible a event-driven (el origen es externo sin webhook; esta función es la que *escribe* las averías, nadie más). El margen de detección es el intervalo del poll (2 min, desplegado). La propagación al teléfono vía FCM sí es casi instantánea una vez disparada. **Fix consumo 2026-07-16 (ver §A17):** el snapshot `averias_last_snapshot` acumulaba TODOS los casos históricos (`next = {...last}`) y se leía completo cada ciclo (~1.67 MB × 720/día ≈ **36 GB/mes**, sobre la cuota de 10 GB). Ahora `next` se reconstruye SOLO con los casos del poll actual (~354) → ~147 KB/ciclo ≈ **1.1 GB/mes**. Era consumo **server-side** (independiente del número de dispositivos). |
 | `sendVerificationCode` | `onCall` | Envío de código de verificación (probablemente para registro/recuperación) vía `nodemailer` |
 | `sendReport` | `onCall` | Envío de reportes generados por correo (adjuntos) |
 | `notifyCambioMedidorSupervisor` | `onCall` | Notifica a supervisor cuando se registra un cambio de medidor |
@@ -282,8 +297,7 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 Ambos proyectos deben leer/escribir **las mismas instancias de Firebase Realtime Database** descritas en §3.3 (son **12**, no 9 — ver `log.md` §A4), más el mismo proyecto de Firebase Auth. Puntos de fricción detectados (detalle completo en `AUDITORIA.md`):
 
-- La página de planillas de la web lee Firestore (`pm_planillas`); Android escribe en la RTDB `tecniapp-ice-planilla`. Falta adaptar la web.
-- El panel de administración web (`Admin.tsx`) muestra una versión de Android hardcodeada (`2.7.0 (schema v27)`) que ya no corresponde al schema real (v31).
+- La web cumple el mismo contrato de datos que la app; las reglas de jornada y vehículo existen en los dos lados.
 - El árbol de directorios `Tecniapp web/` estuvo históricamente commiteado **dentro de este mismo repositorio Git** (ver historial `git log` y `git status`), y solo después se separó a una carpeta hermana en disco — pero sin repositorio Git propio hoy. Ver `AUDITORIA.md` §Hallazgo A7.
 
 ---

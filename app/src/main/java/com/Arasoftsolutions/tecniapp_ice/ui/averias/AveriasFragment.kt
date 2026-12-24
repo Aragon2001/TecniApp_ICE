@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
@@ -29,10 +30,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.DialogNotificationFiltersBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriasFiltrosBinding
-import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
-import com.google.firebase.auth.FirebaseAuth
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -140,17 +138,7 @@ class AveriasFragment : Fragment() {
             showFiltrosAvanzadosSheet()
         }
 
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val repo = RoomRepository.getInstance(requireContext())
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
-            val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
-            if (estadoEtm != null && (estadoEtm.registroPendienteCierre != null || !estadoEtm.tieneRegistroHoy)) {
-                showRegistroVehiculoPendienteDialog(
-                    onRegistroGuardado = { },
-                    onNoVehiculo = { findNavController().popBackStack(R.id.nav_home, false) }
-                )
-            }
-        }
+        pedirRegistroEtmSiFalta { findNavController().popBackStack(R.id.nav_home, false) }
         // Proveer acción explícita para limpiar el filtro de fechas
 
         b.etBuscar.addTextChangedListener { text ->
@@ -638,11 +626,11 @@ class AveriasFragment : Fragment() {
 
         // ── Visibilidad por rol ──
         val rol = vm.usuarioActual.value?.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-        val isSupervisorOrAdmin = rol == "supervisor" || rol == "administrador"
+        val isSupervisorOrAdmin = Rol.esJefatura(rol)
         sheetBinding.cardFiltroAgencia.visibility =
             if (isSupervisorOrAdmin) View.VISIBLE else View.GONE
         sheetBinding.cardFiltroRegion.visibility =
-            if (rol == "administrador") View.VISIBLE else View.GONE
+            if (Rol.esAdministrador(rol)) View.VISIBLE else View.GONE
 
         // ── Pre-selección de región/agencia del usuario (solo técnicos) ──
         if (!isSupervisorOrAdmin) {
@@ -677,7 +665,7 @@ class AveriasFragment : Fragment() {
             vm.clearHoraFiltro()
 
             val rolActual = vm.usuarioActual.value?.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-            if (rolActual == "administrador") {
+            if (Rol.esAdministrador(rolActual)) {
                 vm.setRegionIndex(0)
                 sheetBinding.actvFiltroRegion.setText(regiones.firstOrNull().orEmpty(), false)
             }

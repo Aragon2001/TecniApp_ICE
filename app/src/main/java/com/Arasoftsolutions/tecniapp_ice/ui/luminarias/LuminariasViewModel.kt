@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import kotlinx.coroutines.CancellationException
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.util.Log
@@ -101,21 +103,10 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
     private val tag = "LuminariasViewModel"
 
     init {
-        // ─────────────────────────────────────────────────────────────────────
-        // FIX CRÍTICO: Las dos coroutines originales corrían en PARALELO.
-        // cargarPreferenciasUsuario() es suspend y puede terminar DESPUÉS de
-        // que el combine ya emitió su primer valor con agenciaUsuario = null,
-        // haciendo que el filtro por agencia nunca se aplique correctamente.
-        //
-        // Solución: cargar preferencias PRIMERO (await) y luego suscribirse
-        // al flow de Room. Así el primer emit del combine ya tiene el contexto
-        // correcto del usuario (agencia, rol, vehículo).
-        // ─────────────────────────────────────────────────────────────────────
+        // Primero la agencia y el rol: la lista de Room se filtra con ellos.
         viewModelScope.launch(ErrorReporter.handler) {
-            // 1. Esperar a que las preferencias del usuario estén listas
             cargarPreferenciasUsuario()
 
-            // 2. Solo entonces suscribirse al flow de Room
             combine(
                 repository.observarMateriales(),
                 repository.observarTecnicos(),
@@ -125,6 +116,8 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             ) { materiales, tecnicos, reparaciones, vehiculos, pueblos ->
                 LuminariaCatalogoState(materiales, tecnicos, reparaciones, vehiculos, pueblos)
             }.collect { (materiales, tecnicos, reparaciones, vehiculos, pueblos) ->
+                // El vehículo puede llegar después de abrir la pantalla, con la primera descarga.
+                if (vehiculoPreferidoId == null) cargarPreferenciasUsuario()
                 val agenciaUsuario = _uiState.value.agenciaUsuario?.trim().orEmpty()
                 Log.i(tag, "[LUM_VM][ROOM_TOTAL] total=${reparaciones.size} agenciaUsuario=$agenciaUsuario")
 
@@ -133,8 +126,9 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                     reparaciones
                 } else {
                     reparaciones.filter { reparacion ->
-                        val agencia = vehiculosPorId[reparacion.vehiculoId]?.agencia?.trim().orEmpty()
-                        agencia.equals(agenciaUsuario, ignoreCase = true)
+                        // Sin vehículo en el catálogo no se puede saber la agencia: se muestra.
+                        val vehiculo = vehiculosPorId[reparacion.vehiculoId]
+                        vehiculo == null || vehiculo.agencia.trim().equals(agenciaUsuario, ignoreCase = true)
                     }
                 }
                 Log.i(
@@ -205,7 +199,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         // ─────────────────────────────────────────────────────────────────────
 
         val placa = usuario.placaVehiculo?.trim().orEmpty()
-        val vehiculo = placa.toLongOrNull()?.let { repository.obtenerVehiculoPorPlaca(it) }
+        val vehiculo = VehiculoPlacaUtils.parsePlacaLong(placa)?.let { repository.obtenerVehiculoPorPlaca(it) }
         vehiculoPreferidoId = vehiculo?.id
 
         val rolNormalizado = usuario.rol?.trim().orEmpty()
@@ -252,11 +246,6 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
     }
-
-    // ── El resto de métodos del ViewModel no cambia ───────────────────────────
-    // (actualizarLocalizacion, registrarReparacion, eliminarReparacion, etc.)
-    // Mantén todos los métodos del archivo original tal como están.
-    // Solo se reemplaza el bloque init{} y cargarPreferenciasUsuario() arriba.
 
     fun actualizarLocalizacion(valor: String) {
         _uiState.value = _uiState.value.copy(localizacion = normalizarLocalizacion(valor))
@@ -317,7 +306,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _uiState.value = _uiState.value.copy(isProcessing = true)
-        viewModelScope.launch(ErrorReporter.handler) {
+        guardando {
             try {
             repository.registrarReparacionLuminaria(
                 vehiculoId = vehiculoId,
@@ -350,8 +339,22 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun eliminarReparacion(id: Long) {
+    /** Un fallo se avisa: antes la acción no hacía nada y tampoco lo decía. */
+    private fun guardando(bloque: suspend () -> Unit) {
         viewModelScope.launch(ErrorReporter.handler) {
+            try {
+                bloque()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReporter.registrar("luminarias", e)
+                _mensaje.value = LuminariaMensaje.Error("No se pudo guardar el cambio. Intenta de nuevo.")
+            }
+        }
+    }
+
+    fun eliminarReparacion(id: Long) {
+        guardando {
             val reparacion = repository.obtenerReparacionLuminaria(id)
             if (reparacion != null &&
                 LuminariaEstado.fromRaw(reparacion.estado) == LuminariaEstado.REPARADA
@@ -383,7 +386,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
             _mensaje.value = LuminariaMensaje.Error("Completa la localización")
             return
         }
-        viewModelScope.launch(ErrorReporter.handler) {
+        guardando {
             if (vehiculoIdSeleccionado != null) {
                 val reparacion = repository.obtenerReparacionLuminaria(id)
                 if (reparacion != null && reparacion.vehiculoId != vehiculoIdSeleccionado &&

@@ -23,14 +23,14 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.FrameLayout
-import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -39,6 +39,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentLocalizacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
+import com.Arasoftsolutions.tecniapp_ice.ui.common.BuscadorAdapter
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
@@ -55,6 +56,7 @@ import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.StreetViewPanoramaLocation
 import com.google.android.gms.maps.model.MarkerOptions
@@ -130,12 +132,6 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private val mapLayers = intArrayOf(GoogleMap.MAP_TYPE_NORMAL, GoogleMap.MAP_TYPE_SATELLITE, GoogleMap.MAP_TYPE_HYBRID)
     private var currentMapLayerIndex = 0
     private var pendingStreetUnavailableCheck: Runnable? = null
-
-    private data class StreetMarkerTag(
-        val codigoPueblo: Int,
-        val codigoCalle: Int,
-        val direccion: String
-    )
 
     private enum class StreetViewMode {
         HIDDEN,
@@ -242,55 +238,49 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     }
 
     private fun configurarObservers() {
-        // Pueblos
         viewModel.pueblos.observe(viewLifecycleOwner) { pueblos ->
-            binding.spinnerPueblos.adapter = ArrayAdapter(
-                requireContext(),
-                android.R.layout.simple_spinner_dropdown_item,
-                pueblos
-            )
+            binding.selectorPueblo.setAdapter(BuscadorAdapter(requireContext(), pueblos))
+            binding.selectorPueblo.setText(viewModel.puebloElegido?.toString().orEmpty(), false)
+            binding.tilPueblo.isEnabled = pueblos.isNotEmpty()
         }
 
-        // Calles dependientes del pueblo
         viewModel.calles.observe(viewLifecycleOwner) { calles ->
+            binding.selectorCalle.setAdapter(BuscadorAdapter(requireContext(), calles))
+            binding.selectorCalle.setText(viewModel.calleElegida?.toString().orEmpty(), false)
+            binding.tilCalle.isEnabled = calles.isNotEmpty()
+            binding.tilCalle.helperText = calles.size.takeIf { it > 0 }
+                ?.let { resources.getQuantityString(R.plurals.localizacion_calles_encontradas, it, it) }
+        }
+
+        binding.selectorPueblo.setOnItemClickListener { lista, _, posicion, _ ->
+            val pueblo = lista.getItemAtPosition(posicion) as? OpcionPueblo ?: return@setOnItemClickListener
+            ocultarTeclado()
             limpiarCamposDeTexto()
-            binding.spinnerCalles.adapter = ArrayAdapter(
-                requireContext(),
-                android.R.layout.simple_spinner_dropdown_item,
-                calles
-            )
-            binding.spinnerCalles.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val calleSeleccionada = parent?.getItemAtPosition(position)?.toString().orEmpty()
-                    if (calleSeleccionada == getString(R.string.localizacion_select_calle)) return
-
-                    val codigoCalle = parseCodigo(calleSeleccionada)
-                    val direccionCalle = calleSeleccionada.substringAfter(" - ", "").trim()
-                    val puebloSel = binding.spinnerPueblos.selectedItem?.toString().orEmpty()
-                    if (puebloSel == getString(R.string.localizacion_select_pueblo)) return
-                    val codigoPueblo = parseCodigo(puebloSel)
-
-                    if (codigoCalle == null || codigoPueblo == null || direccionCalle.isBlank()) {
-                        Log.e("Localizacion", "Error parseando calle seleccionada: calle=$calleSeleccionada pueblo=$puebloSel")
-                        return
-                    }
-
-                    viewModel.cargarLocalizacionParaCalle(codigoCalle, codigoPueblo, direccionCalle)
-                }
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
+            viewModel.elegirPueblo(pueblo)
+            actualizarBotonCalles()
+        }
+        binding.selectorCalle.setOnItemClickListener { lista, _, posicion, _ ->
+            val calle = lista.getItemAtPosition(posicion) as? OpcionCalle ?: return@setOnItemClickListener
+            ocultarTeclado()
+            viewModel.elegirCalle(calle)
         }
 
         viewModel.marcadoresCalles.observe(viewLifecycleOwner) { markers ->
             renderizarMarcadoresCalles(markers)
+            encuadrarCalles(markers)
         }
 
         // Localización ↦ actualizar mapa + textos
         viewModel.localizacion.observe(viewLifecycleOwner) { loc ->
             if (loc == null) return@observe
 
-            val puebloSel = binding.spinnerPueblos.selectedItem?.toString().orEmpty()
-            val codigoPueblo = puebloSel.takeIf { it.contains(" - ") }?.split(" - ")?.getOrNull(0)
+            val codigoPueblo = viewModel.puebloElegido?.id?.toString()
+            if (!isValidCoordinate(loc.latitud, loc.longitud)) {
+                limpiarCamposDeTexto()
+                binding.locationTitle.text = loc.direccion.ifBlank { getString(R.string.localizacion_overlay_title) }
+                binding.locationCoordinates.text = getString(R.string.localizacion_calle_sin_coordenadas)
+                return@observe
+            }
             val codigoCalle = loc.calleValor.toString()
             val numeroPoste = loc.delPoste.toString()
 
@@ -335,7 +325,9 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                 is LocalizacionViewModel.Estado.Exito   -> binding.progressBar.visibility = View.GONE
                 is LocalizacionViewModel.Estado.Error   -> {
                     binding.progressBar.visibility = View.GONE
-                    Toast.makeText(requireContext(), estado.mensaje, Toast.LENGTH_SHORT).show()
+                    Snackbar.make(binding.root, estado.mensaje, Snackbar.LENGTH_LONG)
+                        .setAction(R.string.accion_reintentar) { viewModel.reintentar() }
+                        .show()
                 }
                 else -> binding.progressBar.visibility = View.GONE
             }
@@ -344,30 +336,27 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         viewModel.streetViewState.observe(viewLifecycleOwner) { estado ->
             renderizarStreetViewEstado(estado)
         }
-
-        // Cambio de pueblo ↦ solicitar calles
-        binding.spinnerPueblos.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val puebloSeleccionado = parent?.getItemAtPosition(position)?.toString().orEmpty()
-                if (puebloSeleccionado == getString(R.string.localizacion_select_pueblo)) {
-                    actualizarBotonCalles()
-                    return
-                }
-                val codigoPueblo = parseCodigo(puebloSeleccionado)
-                if (codigoPueblo == null) {
-                    Log.e("Localizacion", "Error parseando pueblo seleccionado: $puebloSeleccionado")
-                    return
-                }
-                limpiarCamposDeTexto()
-                viewModel.cargarCallesParaPueblo(codigoPueblo)
-                actualizarBotonCalles()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-        }
     }
 
-    private fun parseCodigo(item: String): Int? =
-        item.substringBefore(" - ", item).trim().toIntOrNull()
+    private fun ocultarTeclado() {
+        binding.selectorPueblo.clearFocus()
+        binding.selectorCalle.clearFocus()
+        WindowCompat.getInsetsController(requireActivity().window, binding.root)
+            .hide(WindowInsetsCompat.Type.ime())
+    }
+
+    /** Muestra el pueblo completo al elegirlo; antes el mapa se quedaba en la vista del país. */
+    private fun encuadrarCalles(calles: List<LocalizacionViewModel.MarcadorCalle>) {
+        val map = mapaGoogle ?: return
+        if (calles.isEmpty() || viewModel.localizacion.value != null) return
+        val limites = LatLngBounds.builder()
+            .apply { calles.forEach { include(LatLng(it.latitud, it.longitud)) } }
+            .build()
+        binding.mapView.post {
+            if (_binding == null || binding.mapView.width == 0) return@post
+            runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(limites, (48 * resources.displayMetrics.density).toInt())) }
+        }
+    }
 
     private fun configurarControles() {
         binding.actionNavigate.setOnClickListener { mostrarOpcionesDeNavegacion() }
@@ -755,6 +744,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         setupCameraListeners()        // mueve/idle centralizado
         verificarPermisosUbicacion()  // si ya hay permiso, activa myLocation + updates
         renderizarMarcadoresCalles(viewModel.marcadoresCalles.value.orEmpty())
+        encuadrarCalles(viewModel.marcadoresCalles.value.orEmpty())
         centrarMapaEnCostaRica()
     }
 
@@ -1043,9 +1033,12 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
     private fun configurarInteraccionMarcadores() {
         mapaGoogle?.setOnMarkerClickListener { marker ->
-            val data = marker.tag as? StreetMarkerTag ?: return@setOnMarkerClickListener false
-            seleccionarCalleDesdeMapa(data)
-            false
+            val id = marker.tag as? Int ?: return@setOnMarkerClickListener false
+            val calle = viewModel.calles.value.orEmpty().firstOrNull { it.entidad.id == id }
+                ?: return@setOnMarkerClickListener false
+            binding.selectorCalle.setText(calle.toString(), false)
+            viewModel.elegirCalle(calle)
+            true
         }
     }
 
@@ -1063,16 +1056,12 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                         .icon(getCalleMarkerDescriptor())
                         .title(getString(R.string.localizacion_marker_poste_unico, marker.delPoste))
                         .snippet(marker.snippet)
-                )?.tag = StreetMarkerTag(
-                    codigoPueblo = marker.codigoPueblo,
-                    codigoCalle = marker.codigoCalle,
-                    direccion = marker.direccion
-                )
+                )?.tag = marker.id
             }
         }
 
         val loc = viewModel.localizacion.value ?: return
-        val codigoPueblo = parseCodigo(binding.spinnerPueblos.selectedItem?.toString().orEmpty())?.toString()
+        val codigoPueblo = viewModel.puebloElegido?.id?.toString()
         actualizarUbicacionMapa(
             latitud = loc.latitud,
             longitud = loc.longitud,
@@ -1086,39 +1075,6 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             val target = getStreetViewTargetOrNull()
             if (target != null) addOrUpdateStreetViewPegman(target)
         }
-    }
-
-    private fun seleccionarCalleDesdeMapa(marker: StreetMarkerTag) {
-        val puebloItem = buscarItemSpinner(binding.spinnerPueblos, marker.codigoPueblo)
-        if (puebloItem == null) {
-            Snackbar.make(binding.root, getString(R.string.localizacion_calles_toast_sin_pueblo), Snackbar.LENGTH_SHORT).show()
-            return
-        }
-
-        val puebloActual = parseCodigo(binding.spinnerPueblos.selectedItem?.toString().orEmpty())
-        val cambiarPueblo = puebloActual != marker.codigoPueblo
-        if (cambiarPueblo) {
-            binding.spinnerPueblos.setSelection(puebloItem)
-        }
-
-        binding.spinnerCalles.postDelayed({
-            if (_binding == null) return@postDelayed
-            val calleItem = buscarItemSpinner(binding.spinnerCalles, marker.codigoCalle)
-            if (calleItem != null) {
-                binding.spinnerCalles.setSelection(calleItem)
-            }
-            val codigoPueblo = parseCodigo(binding.spinnerPueblos.selectedItem?.toString().orEmpty()) ?: marker.codigoPueblo
-            viewModel.cargarLocalizacionParaCalle(marker.codigoCalle, codigoPueblo, marker.direccion)
-        }, if (cambiarPueblo) 200L else 0L)
-    }
-
-    private fun buscarItemSpinner(spinner: android.widget.Spinner, codigo: Int): Int? {
-        val adapter = spinner.adapter ?: return null
-        for (index in 0 until adapter.count) {
-            val item = adapter.getItem(index)?.toString().orEmpty()
-            if (parseCodigo(item) == codigo) return index
-        }
-        return null
     }
 
     private fun alternarCapaMapa() {
@@ -1155,11 +1111,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         binding.actionToggleStreets.contentDescription = legend
     }
 
-    private fun hayPuebloSeleccionado(): Boolean {
-        val seleccionado = binding.spinnerPueblos.selectedItem?.toString().orEmpty()
-        val codigo = parseCodigo(seleccionado)
-        return codigo != null && seleccionado != getString(R.string.localizacion_select_pueblo)
-    }
+    private fun hayPuebloSeleccionado(): Boolean = viewModel.puebloElegido != null
 
     private fun isValidCoordinate(lat: Double?, lng: Double?): Boolean {
         if (lat == null || lng == null) return false
@@ -1310,13 +1262,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
     private fun actualizarStreetViewInfoOverlay() {
         val loc = viewModel.localizacion.value ?: return
-        val puebloRaw = binding.spinnerPueblos.selectedItem?.toString().orEmpty()
-        val calleRaw = binding.spinnerCalles.selectedItem?.toString().orEmpty()
-        val nombrePueblo = puebloRaw.substringAfter(" - ", "").ifBlank { puebloRaw }
-        val nombreCalle = calleRaw.substringAfter(" - ", "").ifBlank { "" }
+        val nombrePueblo = viewModel.puebloElegido?.nombre.orEmpty()
+        val nombreCalle = loc.direccion
         val addressText = if (nombreCalle.isNotBlank()) "$nombreCalle · $nombrePueblo" else nombrePueblo
-        val codigoPueblo = parseCodigo(puebloRaw)?.toString()?.padStart(4, '0') ?: "0000"
-        val codigoCalle = parseCodigo(calleRaw)?.toString()?.padStart(3, '0') ?: "000"
+        val codigoPueblo = viewModel.puebloElegido?.id?.toString()?.padStart(4, '0') ?: "0000"
+        val codigoCalle = loc.calleValor.toString().padStart(3, '0')
         val posteNum = loc.delPoste.toString().padStart(3, '0')
         val codeText = "$codigoPueblo-$codigoCalle-$posteNum"
         svAddressText?.text = addressText
@@ -1333,14 +1283,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     val lat = loc.latitud
     val lng = loc.longitud
 
-    val puebloRaw = binding.spinnerPueblos.selectedItem?.toString().orEmpty()
-    val calleRaw = binding.spinnerCalles.selectedItem?.toString().orEmpty()
+    val codigoPueblo = viewModel.puebloElegido?.id?.toString()?.padStart(4, '0') ?: "0000"
+    val nombrePueblo = viewModel.puebloElegido?.nombre.orEmpty()
 
-    val codigoPueblo = parseCodigo(puebloRaw)?.toString()?.padStart(4, '0') ?: "0000"
-    val nombrePueblo = puebloRaw.substringAfter(" - ", puebloRaw)
-
-    val codigoCalle = parseCodigo(calleRaw)?.toString()?.padStart(3, '0') ?: "000"
-    val nombreCalle = calleRaw.substringAfter(" - ", calleRaw)
+    val codigoCalle = loc.calleValor.toString().padStart(3, '0')
+    val nombreCalle = loc.direccion
 
     val posteDesde = loc.delPoste.toString().padStart(3, '0')
     val posteHasta = loc.alPoste.takeIf { it != 0 && it != loc.delPoste }

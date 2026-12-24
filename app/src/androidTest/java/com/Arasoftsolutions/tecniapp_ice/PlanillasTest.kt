@@ -31,6 +31,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.aMillis
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDetalleBottomSheet
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaUI
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasViewModel
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TipoAfectacion
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.ColaboracionSheet
@@ -206,6 +207,32 @@ class PlanillasTest {
     }
 
     @Test
+    fun loHechoEnLaWebSeUneSinPerderLoDelTelefono() = runBlocking {
+        val uid = "union"
+        val d = dia.toString()
+        fun tramo(id: String, detalle: String, en: Long) =
+            TramoEntity(id, uid, d, dia.aMillis(480), dia.aMillis(540), TipoTramo.LABOR.name, "Poda", detalle = detalle, updatedAt = en)
+        fun remota(en: Long, quitados: Set<String>, vararg t: TramoEntity) = PlanillaEquipo(
+            uid, dia, "", "", "", "", EstadoPlanilla.ABIERTA, null, null, null, en, t.toList(), quitados
+        )
+        val dao = db.jornadaDao()
+        dao.guardarTramos(listOf(tramo("a", "teléfono", 50), tramo("b", "viejo", 10), tramo("c", "se quita", 10)))
+        dao.guardarPlanilla(com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaDiaEntity(uid, d, pendiente = true, updatedAt = 50))
+
+        repo.unirRemota(uid, remota(40, setOf("c"), tramo("a", "web", 20), tramo("b", "web", 40), tramo("d", "web", 40)))
+        assertEquals(
+            mapOf("a" to "teléfono", "b" to "web", "d" to "web"),
+            dao.tramosDelDia(uid, d).filter { !it.eliminado }.associate { it.id to it.detalle }
+        )
+        assertTrue("lo unido debe subirse", dao.planilla(uid, d)!!.pendiente)
+
+        val subida = dao.planilla(uid, d)!!.copy(pendiente = false)
+        dao.guardarPlanilla(subida)
+        repo.unirRemota(uid, remota(subida.updatedAt - 1, emptySet(), tramo("e", "antiguo", 1)))
+        assertEquals("una copia vieja no cambia nada", 3, dao.tramosDelDia(uid, d).count { !it.eliminado })
+    }
+
+    @Test
     fun documentosSeGeneranYLasFilasSumanElTotal() = runBlocking {
         llenar()
         val p = ParametrosJornada(feriadosNacionales = false, diasLaborales = java.time.DayOfWeek.values().toSet())
@@ -277,12 +304,7 @@ class PlanillasTest {
             Thread.sleep(1500)
             capturar("f_luminaria_2")
         }
-        val caso = AveriaUI(
-            "PRUEBA1", "Sin servicio", dia.aMillis(500), "Fusible", "En atención", "Persona De Prueba", UID, "Persona De Prueba", UID, "", "",
-            "Guácimo", "Huetar", null, 0.0, 0.0, "100-200", "", emptyList(), dia.aMillis(540), null, null, 1000.0, null, null, null, null,
-            "Cliente", "Calle 3", "Guácimo centro", listOf(TecnicoAtencion(cedula = CEDULA, nombre = "Persona De Prueba")),
-            TipoAfectacion.SECTOR, null, null, null, null, null, null, null, null, emptyList()
-        )
+        val caso = casoEnAtencion()
         abrir(false, AveriasFragment()) { escenario ->
             escenario.onActivity { a ->
                 val pantalla = a.supportFragmentManager.fragments.first { it is AveriasFragment }
@@ -298,6 +320,62 @@ class PlanillasTest {
             }
             Thread.sleep(1500)
             capturar("f_averia")
+        }
+    }
+
+    private fun casoEnAtencion() = AveriaUI(
+        "PRUEBA1", "Sin servicio", dia.aMillis(500), "Fusible", "En atención", "Persona De Prueba", UID, "Persona De Prueba", UID, "", "",
+        "Guácimo", "Huetar", null, 0.0, 0.0, "100-200", "", emptyList(), dia.aMillis(540), null, null, 1000.0, null, null, null, null,
+        "Cliente", "Calle 3", "Guácimo centro", listOf(TecnicoAtencion(cedula = CEDULA, nombre = "Persona De Prueba")),
+        TipoAfectacion.SECTOR, null, null, null, null, null, null, null, null, emptyList()
+    )
+
+    /** Con el vehículo de la persona ya elegido, iniciar no puede pedir nada escondido. */
+    @Test
+    fun iniciarUnaPendienteSinTocarNada() = conCaso(
+        casoEnAtencion().copy(estado = "Pendiente", tecnicoUid = null, atendidoPorUid = null, vehiculo = null, horaAtencionInicio = null, kilometrajeInicio = null)
+    ) { hoja ->
+        assertEquals(View.VISIBLE, hoja.requireView().findViewById<View>(R.id.cardHorarios).visibility)
+        assertTrue("Falta la hora", hoja.requireView().findViewById<android.widget.TextView>(R.id.etHoraInicio).text.isNotBlank())
+        assertEquals("1500", hoja.requireView().findViewById<android.widget.TextView>(R.id.etKmInicio).text.toString())
+        assertTrue("No deja iniciar", datosParaIniciar(hoja) != null)
+    }
+
+    /** El vehículo ya rodó más que en el caso: eso no puede impedir corregirlo. */
+    @Test
+    fun corregirUnaResuelta() = conCaso(
+        casoEnAtencion().copy(estado = "Resuelta", vehiculo = "ICE 100200", horaAtencionFinal = dia.aMillis(600), kilometrajeFinal = 1024.0)
+    ) { hoja ->
+        val v = hoja.requireView()
+        v.findViewById<View>(R.id.btnEditar).performClick()
+        v.findViewById<android.widget.TextView>(R.id.etCausa).text = "Otra causa"
+        assertEquals(View.VISIBLE, v.findViewById<View>(R.id.cardHorarios).visibility)
+        assertTrue("Guardar sigue apagado", v.findViewById<View>(R.id.btnResolver).isEnabled)
+    }
+
+    private fun datosParaIniciar(hoja: AveriaDetalleBottomSheet): Any? {
+        val m = hoja.javaClass.declaredMethods.first { it.name == "collectFormData" && it.parameterTypes.size == 1 }.apply { isAccessible = true }
+        return m.invoke(hoja, m.parameterTypes[0].enumConstants!!.first { it.toString() == "INICIAR" })
+    }
+
+    private fun conCaso(caso: AveriaUI, comprobar: (AveriaDetalleBottomSheet) -> Unit) {
+        runBlocking { db.vehiculoDao().insertAll(listOf(vehiculo("P1", 100200, 1).copy(kmActual = 1500.0))) }
+        val persona = runBlocking { db.usuarioDao().getByUid(UID) }
+        abrir(false, AveriasFragment()) { escenario ->
+            escenario.onActivity { a ->
+                val pantalla = a.supportFragmentManager.fragments.first { it is AveriasFragment }
+                val vm = androidx.lifecycle.ViewModelProvider(pantalla)[AveriasViewModel::class.java]
+                @Suppress("UNCHECKED_CAST")
+                (vm.javaClass.getDeclaredField("_usuario").apply { isAccessible = true }.get(vm)
+                    as kotlinx.coroutines.flow.MutableStateFlow<UserEntity?>).value = persona
+                AveriaDetalleBottomSheet.newInstance(caso).show(pantalla.childFragmentManager, "caso")
+            }
+            Thread.sleep(2000)
+            escenario.onActivity { a ->
+                comprobar(a.supportFragmentManager.fragments.first { it is AveriasFragment }.childFragmentManager
+                    .findFragmentByTag("caso") as AveriaDetalleBottomSheet)
+            }
+            capturar("f_" + caso.estado.lowercase())
         }
     }
 

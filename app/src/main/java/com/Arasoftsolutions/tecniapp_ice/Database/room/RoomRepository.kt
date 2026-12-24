@@ -13,7 +13,6 @@ import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.firebase.auth.FirebaseAuth
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroDiarioEntity
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroMantenimientoEntity
 import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,7 +27,6 @@ import kotlinx.coroutines.withContext
 import androidx.room.withTransaction
 import org.json.JSONObject
 import java.util.UUID
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.FirebaseVehicleDataSource
 // Si usas transacciones, habilita esto y agrega la dependencia de room-ktx:
 // import androidx.room.withTransaction
 
@@ -49,7 +47,6 @@ class   RoomRepository(context: Context) {
     private val firebase = FirebaseSyncManager(context.applicationContext)
     private val dataStore = DataStoreManager.getInstance(context.applicationContext)
     private val vehiculoDao = db.vehiculoDao()
-    private val firebaseVehicleDs = FirebaseVehicleDataSource()
     private val vehiculoLogDao = db.vehiculoLogDao()
     private val inventarioDao = db.inventarioDao()
     private val luminariaReparacionDao = db.luminariaReparacionDao()
@@ -59,6 +56,7 @@ class   RoomRepository(context: Context) {
     private var luminariasRealtimeListener: FirebaseSyncManager.RealtimeHandle? = null
     private val realtimeMutex = Mutex()
     private val inventarioMutex = Mutex()
+    private val geoMutex = Mutex()
 
     companion object {
         private const val TAG = "RoomRepositorySync"
@@ -72,11 +70,14 @@ class   RoomRepository(context: Context) {
         const val SUBREGION_SYNC_STEPS = 5
 
         /**
-         * Pueblos y localizaciones no tienen `_meta` ni fecha por registro, así que no se puede
-         * saber si cambiaron sin bajarlos. Cambian muy poco: se refrescan como máximo cada 12 h.
-         * "Limpiar caché" los vuelve a bajar siempre.
+         * Pueblos y calles no tienen `_meta`, así que no se sabe si cambiaron sin bajarlos (~1 MB).
+         * Cambian muy poco: se refrescan cada semana, al pedir un pueblo sin calles o con
+         * "Limpiar caché".
          */
-        private const val GEO_TTL_MS = 12 * 60 * 60_000L
+        private const val GEO_TTL_MS = 7 * 24 * 60 * 60_000L
+
+        /** Un pueblo que de verdad no tiene calles no debe bajar el catálogo en cada consulta. */
+        private const val GEO_REINTENTO_MS = 10 * 60_000L
 
         /** Margen para no borrar luminarias recién creadas que aún no llegaron al servidor. */
         private const val LUMINARIA_GRACIA_MS = 24 * 60 * 60_000L
@@ -108,6 +109,9 @@ class   RoomRepository(context: Context) {
 
     fun observarPueblos(subregionId: String): Flow<List<PueblosEntity>> =
         db.puebloDao().observarPorSubregion(subregionId)
+
+    suspend fun contarPueblos(subregionId: String): Int =
+        db.puebloDao().obtenerIdsPorSubregion(subregionId).size
 
     fun observarTodasLasLocalizaciones(): Flow<List<LocalizacionesEntity>> =
         db.localizacionDao().observarTodas()
@@ -147,51 +151,6 @@ class   RoomRepository(context: Context) {
     fun observarVehiculoPorPlaca(placa: Long): Flow<VehiculosEntity?> =
         vehiculoDao.observarPorPlaca(placa)
 
-    fun observeTimeline(vehiculoId: String): Flow<List<VehiculoLogEntity>> =
-        vehiculoLogDao.observeTimeline(vehiculoId)
-
-    fun observarRegistrosDiarios(vehiculoKey: String): Flow<List<RegistroDiarioEntity>> =
-        vehiculoLogDao.observeByTipo(vehiculoKey, "DIARIO").map { logs ->
-            logs.map { log ->
-                RegistroDiarioEntity(
-                    vehiculoId = vehiculoKey.toIntOrNull() ?: 0,
-                    fecha = log.payloadJson.optStringSafe("fecha"),
-                    valor = log.km ?: 0.0,
-                    unidad = log.payloadJson.optStringSafe("unidad", "km"),
-                    registradoEn = log.timestamp,
-                    registradoPor = log.payloadJson.optStringSafe("registradoPor").ifBlank { null },
-                    syncStatus = log.syncState
-                )
-            }
-        }
-
-    fun observarMantenimientos(vehiculoKey: String): Flow<List<RegistroMantenimientoEntity>> =
-        vehiculoLogDao.observeByTipo(vehiculoKey, "MANTENIMIENTO").map { logs ->
-            logs.map { log ->
-                RegistroMantenimientoEntity(
-                    vehiculoId = vehiculoKey.toIntOrNull() ?: 0,
-                    tipoMantenimiento = log.payloadJson.optStringSafe("tipoMantenimiento", "General"),
-                    valorActual = log.km ?: 0.0,
-                    unidad = log.payloadJson.optStringSafe("unidad", "km"),
-                    observaciones = log.payloadJson.optStringSafe("observaciones").ifBlank { null },
-                    proximoMantenimiento = log.payloadJson.optDoubleSafe("proximoMantenimiento", log.km ?: 0.0),
-                    creadoEn = log.timestamp,
-                    syncStatus = log.syncState
-                )
-            }
-        }
-
-    suspend fun upsertVehiculo(entity: VehiculosEntity) = withContext(Dispatchers.IO) {
-        vehiculoDao.upsertVehiculo(entity)
-    }
-
-    suspend fun cerrarRegistro(placa: String, cerrado: Boolean) = withContext(Dispatchers.IO) {
-        val vehiculo = vehiculoDao.buscarPorVehiculoId(placa) ?: return@withContext
-        val updatedAt = System.currentTimeMillis()
-        vehiculoDao.upsertVehiculo(vehiculo.copy(registroCerrado = cerrado, updatedAt = updatedAt))
-        firebase.actualizarVehiculoCampos(placa, mapOf("registroCerrado" to cerrado))
-    }
-
     suspend fun insertarRegistroDiario(registro: RegistroDiarioEntity) = withContext(Dispatchers.IO) {
         val vehiculoKey = resolveVehiculoKey(registro.vehiculoId)
         val uniqueId = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -220,21 +179,6 @@ class   RoomRepository(context: Context) {
         addLogAndUpdateKm(log)
     }
 
-    suspend fun insertarRegistroMantenimiento(registro: RegistroMantenimientoEntity) = withContext(Dispatchers.IO) {
-        val vehiculoKey = resolveVehiculoKey(registro.vehiculoId)
-        val uniqueId = UUID.randomUUID().toString().replace("-", "").take(12)
-        val log = VehiculoLogEntity(
-            logId = "mant_${vehiculoKey}_${registro.creadoEn}_$uniqueId",
-            vehiculoId = vehiculoKey,
-            tipo = "MANTENIMIENTO",
-            timestamp = registro.creadoEn,
-            km = registro.valorActual,
-            payloadJson = JSONObject().put("tipoMantenimiento", registro.tipoMantenimiento).put("unidad", registro.unidad).put("observaciones", registro.observaciones).put("proximoMantenimiento", registro.proximoMantenimiento).toString(),
-            syncState = "PENDING"
-        )
-        addLogAndUpdateKm(log)
-    }
-
     suspend fun addLogAndUpdateKm(log: VehiculoLogEntity) = withContext(Dispatchers.IO) {
         db.withTransaction {
             vehiculoLogDao.upsert(log)
@@ -244,7 +188,7 @@ class   RoomRepository(context: Context) {
                     val ahora = System.currentTimeMillis()
                     // La maquinaria se mide en horas: guardarlas como kilómetros dejaba el orímetro sin avanzar.
                     vehiculoDao.upsertVehiculo(
-                        if (inferirTipoVehiculo(vehiculo.tipo).usaKilometraje || log.tipo == "SYNC_PULL") {
+                        if (inferirTipoVehiculo(vehiculo.tipo).usaKilometraje) {
                             vehiculo.copy(kmActual = maxOf(vehiculo.kmActual, log.km), updatedAt = ahora)
                         } else {
                             vehiculo.copy(orimetroActual = maxOf(vehiculo.orimetroActual ?: 0.0, log.km), updatedAt = ahora)
@@ -253,51 +197,6 @@ class   RoomRepository(context: Context) {
                 }
             }
         }
-    }
-
-    suspend fun getPendingLogs(vehiculoId: String, limit: Int = 100): List<VehiculoLogEntity> = withContext(Dispatchers.IO) {
-        vehiculoLogDao.getPending(vehiculoId, limit = limit)
-    }
-
-    suspend fun markLogsSynced(logIds: List<String>) = withContext(Dispatchers.IO) {
-        if (logIds.isNotEmpty()) vehiculoLogDao.markState(logIds, "SYNCED")
-    }
-
-    suspend fun actualizarMantenimiento(
-        vehiculoId: Int,
-        mantenimientoUltimo: String?,   // ignorado — no se persiste, solo km
-        mantenimientoProximo: String?,  // ignorado — se calcula desde vehiculo_log
-        valorActual: Double? = null,
-        usaKilometraje: Boolean = true
-    ) = withContext(Dispatchers.IO) {
-        val vehiculo = vehiculoDao.buscarPorId(vehiculoId) ?: return@withContext
-
-        val nuevoKm = if (usaKilometraje && valorActual != null)
-            maxOf(vehiculo.kmActual, valorActual)
-        else
-            vehiculo.kmActual
-
-        val nuevoOrimetro = if (!usaKilometraje && valorActual != null)
-            maxOf(vehiculo.orimetroActual ?: 0.0, valorActual)
-        else
-            vehiculo.orimetroActual
-
-        val actualizado = vehiculo.copy(
-            kmActual       = nuevoKm,
-            orimetroActual = nuevoOrimetro,
-            updatedAt      = System.currentTimeMillis()
-            // mantenimientoUltimo y mantenimientoProximo deliberadamente no se tocan
-        )
-        vehiculoDao.upsertVehiculo(actualizado)
-
-        // Solo sube km y registroCerrado — sin resumen de mantenimiento
-        firebase.actualizarVehiculoCampos(
-            actualizado.vehiculoId,
-            mapOf(
-                "kmActual"        to actualizado.kmActual,
-                "registroCerrado" to actualizado.registroCerrado
-            )
-        )
     }
 
     suspend fun actualizarRegistroDiarioVehiculo(
@@ -434,12 +333,6 @@ class   RoomRepository(context: Context) {
             ?.toRegistroDiarioEntity(vehiculoId)
     }
 
-    suspend fun obtenerUltimoMantenimiento(vehiculoId: Int): RegistroMantenimientoEntity? {
-        val vehiculoKey = resolveVehiculoKey(vehiculoId)
-        return vehiculoLogDao.findLastByTipo(vehiculoKey, "MANTENIMIENTO")
-            ?.toRegistroMantenimientoEntity(vehiculoId)
-    }
-
     suspend fun obtenerTodosRegistrosDiarios(vehiculoId: String): List<RegistroDiarioEntity> =
         withContext(Dispatchers.IO) {
             val numericId = vehiculoId.toIntOrNull()
@@ -448,47 +341,6 @@ class   RoomRepository(context: Context) {
                 log.toRegistroDiarioEntity(vehiculoKey.toIntOrNull() ?: 0)
             }
         }
-
-    suspend fun syncVehiculoDesdeFirebase(vehiculoId: String) = withContext(Dispatchers.IO) {
-        val remoto = firebaseVehicleDs.pullVehiculoBase(vehiculoId) ?: return@withContext
-        val local  = vehiculoDao.buscarPorVehiculoId(vehiculoId)
-
-        val merged = if (local == null) {
-            remoto
-        } else {
-            local.copy(
-                // km siempre el mayor entre local y Firebase
-                kmActual       = maxOf(local.kmActual, remoto.kmActual),
-                orimetroActual = maxOf(local.orimetroActual ?: 0.0, remoto.orimetroActual ?: 0.0)
-                    .takeIf { it > 0.0 } ?: local.orimetroActual,
-                registroCerrado = remoto.registroCerrado || local.registroCerrado,
-                // registrosDiariosJson: preferir local si ya tiene datos (fue quien los registró)
-                // usar remoto solo si local está vacío (dispositivo nuevo)
-                registrosDiariosJson = if (local.registrosDiariosJson.isNullOrBlank())
-                    remoto.registrosDiariosJson
-                else
-                    local.registrosDiariosJson,
-                // mantenimientoUltimo y mantenimientoProximo no se copian:
-                // se reconstruyen automáticamente desde vehiculo_log
-                updatedAt = System.currentTimeMillis()
-            )
-        }
-        vehiculoDao.upsertVehiculo(merged)
-
-        // Pull de logs de mantenimiento desde Firebase → pobla vehiculo_log
-        // Esencial para dispositivos nuevos que no tienen historial en Room.
-        // upsert con OnConflictStrategy.REPLACE: logIds "_pull" no colisionan
-        // con los locales "_UUID", así que no hay riesgo de sobreescribir
-        // registros propios del dispositivo.
-        val mantLogs = firebaseVehicleDs.pullMantenimientosLogs(vehiculoId)
-        mantLogs.forEach { log -> vehiculoLogDao.upsert(log) }
-
-        SyncLog.i(
-            "RoomRepositorySync",
-            "[SYNC_VEHICULO_FIREBASE] vehiculoId=$vehiculoId " +
-            "kmMerged=${merged.kmActual} mantLogsPulled=${mantLogs.size}"
-        )
-    }
 
     suspend fun buscarLocalizacion(
         puebloId: Int,
@@ -514,11 +366,11 @@ class   RoomRepository(context: Context) {
 
     suspend fun guardarVehiculo(vehiculo: VehiculosEntity) = withContext(Dispatchers.IO) {
         firebase.actualizarVehiculoCampos(vehiculo.vehiculoId, mapOf(
+            // Sin kilometraje ni ETM: administración edita la ficha y pisaría lecturas más nuevas.
+            "placa" to vehiculo.placaRaw,
             "tipo" to vehiculo.tipo,
             "subregion" to vehiculo.subregion,
-            "agencia" to vehiculo.agencia,
-            "kmActual" to vehiculo.kmActual,
-            "registroCerrado" to vehiculo.registroCerrado
+            "agencia" to vehiculo.agencia
         ))
         db.vehiculoDao().insertAll(listOf(vehiculo))
     }
@@ -1122,6 +974,40 @@ class   RoomRepository(context: Context) {
             ?: vehiculoId.toString()
     }
 
+    /**
+     * Baja pueblos y calles de la subregión, sin tocar medidores ni vehículos. Con [faltante] se
+     * vuelve a bajar aunque esté al día, porque la consulta de un pueblo no encontró calles.
+     * Devuelve los bytes estimados; un fallo de red se propaga y deja intacto lo guardado.
+     */
+    suspend fun actualizarPueblosYCalles(subregionId: String, faltante: Boolean = false): Long =
+        geoMutex.withLock {
+            withContext(Dispatchers.IO) {
+                val subregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
+                    ?: throw IllegalArgumentException("Subregión inválida: $subregionId")
+                val metaKey = "geo2_$subregion"
+                val locales = db.puebloDao().obtenerIdsPorSubregion(subregion)
+                val hayLocal = locales.isNotEmpty() && db.localizacionDao().contarPorPueblos(locales) > 0
+                val antiguedad = System.currentTimeMillis() - dataStore.getSyncMeta(metaKey)
+                val vigencia = if (faltante) GEO_REINTENTO_MS else GEO_TTL_MS
+                if (hayLocal && antiguedad in 0..vigencia) return@withContext 0L
+
+                val pueblos = firebase.obtenerPueblosPorSubregion(subregion)
+                if (pueblos.isNotEmpty()) {
+                    val guardados = db.puebloDao().getAll().associateBy { it.id }
+                    val cambiados = pueblos.filter { guardados[it.id] != it }
+                    if (cambiados.isNotEmpty()) db.puebloDao().insertAll(cambiados)
+                }
+                val ids = (pueblos.map { it.id } + locales).distinct()
+                val calles = firebase.obtenerLocalizacionesPorPueblos(ids, subregion)
+                if (calles.isNotEmpty()) {
+                    db.localizacionDao().reemplazar(ids, calles)
+                    dataStore.setSyncMeta(metaKey, System.currentTimeMillis())
+                }
+                SyncLog.i(TAG, "[SYNC_GEO] subregion=$subregion pueblos=${pueblos.size} calles=${calles.size}")
+                estimateBytes(pueblos) + estimateBytes(calles)
+            }
+        }
+
     suspend fun syncSubregion(
         subregionId: String,
         progress: (done: Int, total: Int, msg: String?, downloadedBytes: Long) -> Unit = { _, _, _, _ -> }
@@ -1154,69 +1040,9 @@ class   RoomRepository(context: Context) {
         progress(done, total, "Descargando agencias…", downloadedBytes)
         SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=datos_generales/agencias count=${agencias.size} bytes=$downloadedBytes")
 
-        val geoMetaKey = "geo_$canonicalSubregion"
-        val hayGeoLocal = db.puebloDao().obtenerIdsPorSubregion(canonicalSubregion)
-            .any { db.localizacionDao().obtenerPorPueblo(it).isNotEmpty() }
-        val descargarGeo = !hayGeoLocal ||
-            System.currentTimeMillis() - dataStore.getSyncMeta(geoMetaKey) !in 0..GEO_TTL_MS
-
-        val pueblosRemotos = if (descargarGeo) firebase.obtenerPueblosPorSubregion(canonicalSubregion) else emptyList()
-        downloadedBytes += estimateBytes(pueblosRemotos)
-        val pueblosASincronizar = if (pueblosRemotos.isNotEmpty() || !descargarGeo) {
-            pueblosRemotos
-        } else {
-            SyncLog.w(
-                "RoomRepository",
-                "No se encontraron pueblos para subregión=$canonicalSubregion; se omite el sincronizado de pueblos/localizaciones."
-            )
-            emptyList()
-        }
-        if (pueblosASincronizar.isNotEmpty()) {
-            val pueblosLocales = db.puebloDao().getAll()
-                .filter { it.subregion_id_normalizado == canonicalSubregion }
-                .associateBy { it.id }
-            val pueblosNuevosOCambiados = pueblosASincronizar.filter { remoto ->
-                val local = pueblosLocales[remoto.id]
-                local == null || local != remoto
-            }
-            if (pueblosNuevosOCambiados.isNotEmpty()) {
-                db.puebloDao().insertAll(pueblosNuevosOCambiados)
-            }
-        }
-        done += 100
-        progress(done, total, "Descargando pueblos…", downloadedBytes)
-        SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=local/pueblos count=${pueblosASincronizar.size} bytes=$downloadedBytes")
-
-        // Combina IDs descargados ahora + IDs ya guardados en Room para esta subregión.
-        // Esto evita que un fallo puntual en la descarga de pueblos deje sin localizaciones.
-        val idsPueblosDescargados = pueblosASincronizar.map { it.id }
-        val idsPueblosLocales = db.puebloDao().obtenerIdsPorSubregion(canonicalSubregion)
-        val idsPueblos = (idsPueblosDescargados + idsPueblosLocales).distinct()
-        SyncLog.i(TAG, "[SYNC_SUBREGION] idsPueblos total=${idsPueblos.size} (descargados=${idsPueblosDescargados.size} locales=${idsPueblosLocales.size})")
-
-        val localizacionesFiltradas = if (!descargarGeo) {
-            emptyList()
-        } else if (idsPueblos.isNotEmpty()) {
-            firebase.obtenerLocalizacionesPorPueblos(idsPueblos, canonicalSubregion)
-        } else {
-            SyncLog.w(TAG, "[SYNC_SUBREGION] sin idsPueblos — se omite descarga de localizaciones")
-            emptyList()
-        }
-        downloadedBytes += estimateBytes(localizacionesFiltradas)
-        if (localizacionesFiltradas.isNotEmpty()) {
-            val locales = idsPueblos.flatMap { db.localizacionDao().obtenerPorPueblo(it) }.associateBy { it.id }
-            val nuevasOCambiadas = localizacionesFiltradas.filter { remoto ->
-                val local = locales[remoto.id]
-                local == null || local != remoto
-            }
-            if (nuevasOCambiadas.isNotEmpty()) {
-                db.localizacionDao().insertAll(nuevasOCambiadas)
-            }
-            dataStore.setSyncMeta(geoMetaKey, System.currentTimeMillis())
-        }
-        done += 100
-        progress(done, total, "Descargando localizaciones…", downloadedBytes)
-        SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=local/localizaciones puebloCount=${idsPueblos.size} localizaciones=${localizacionesFiltradas.size} bytes=$downloadedBytes")
+        downloadedBytes += actualizarPueblosYCalles(canonicalSubregion)
+        done += 200
+        progress(done, total, "Descargando pueblos y calles…", downloadedBytes)
 
         // Compuerta incremental de vehículos: solo re-descarga la subregión
         // si el mayor `updatedAt` remoto avanzó desde el último sync. Clave por subregión para no
@@ -1482,6 +1308,7 @@ class   RoomRepository(context: Context) {
         if (remotosNormalizados.isEmpty()) return remotosNormalizados
         val locales = db.vehiculoDao().getAll()
         if (locales.isEmpty()) return remotosNormalizados
+        val conPendientes = vehiculoLogDao.vehiculosConPendientes().toSet()
         val localesPorId = locales.associateBy { it.id }
         val localesPorPlaca = locales.associateBy { it.placa }
         return remotosNormalizados.map { remoto ->
@@ -1490,9 +1317,9 @@ class   RoomRepository(context: Context) {
                 remoto
             } else {
                 remoto.copy(
-                    kmActual = maxOf(remoto.kmActual, local.kmActual),
-                    orimetroActual = maxOf(remoto.orimetroActual ?: 0.0, local.orimetroActual ?: 0.0)
-                        .takeIf { it > 0.0 } ?: local.orimetroActual,
+                    // Lo publicado manda, también cuando corrige una lectura equivocada, salvo que aquí falte subir una.
+                    kmActual = if (remoto.kmActual <= 0.0 || local.vehiculoId in conPendientes) local.kmActual else remoto.kmActual,
+                    orimetroActual = if (local.vehiculoId in conPendientes) local.orimetroActual else remoto.orimetroActual ?: local.orimetroActual,
                     registroFecha = remoto.registroFecha ?: local.registroFecha,
                     registroInicial = remoto.registroInicial ?: local.registroInicial,
                     registroFinal = remoto.registroFinal ?: local.registroFinal,
@@ -1544,17 +1371,12 @@ class   RoomRepository(context: Context) {
         )
     }
 
-    /**
-     * Vacía la base local. Las averías editadas que no se hayan podido subir se conservan: antes
-     * "Limpiar caché" sin señal borraba el trabajo del técnico.
-     */
+    /** Vacía la base local. Lo que no se haya podido subir se conserva. */
     suspend fun limpiarBaseLocal() = withContext(Dispatchers.IO) {
         AveriasRepository(db).syncPendientesConFirebase()
-        val sinSubir = db.averiaDao().pendingSync()
-        db.clearAllTables()
+        db.vaciarSalvoPendientes()
         dataStore.clearSyncMeta()
         AveriasSyncState.reiniciar()
-        if (sinSubir.isNotEmpty()) db.averiaDao().upsertAll(sinSubir)
     }
 
     /** Devuelve `false` si aún falta el vehículo local (antes de la primera sincronización). */
@@ -1639,19 +1461,6 @@ private fun VehiculoLogEntity.toRegistroDiarioEntity(vehiculoId: Int): RegistroD
         horasLaboradas = payloadJson.optIntSafe("horasLaboradas").takeIf { it > 0 },
         combustible   = payloadJson.optStringSafe("combustible").ifBlank { null },
         observaciones = payloadJson.optStringSafe("observaciones").ifBlank { null }
-    )
-}
-
-private fun VehiculoLogEntity.toRegistroMantenimientoEntity(vehiculoId: Int): RegistroMantenimientoEntity {
-    return RegistroMantenimientoEntity(
-        vehiculoId = vehiculoId,
-        tipoMantenimiento = payloadJson.optStringSafe("tipoMantenimiento", "General"),
-        valorActual = km ?: 0.0,
-        unidad = payloadJson.optStringSafe("unidad", "km"),
-        observaciones = payloadJson.optStringSafe("observaciones").ifBlank { null },
-        proximoMantenimiento = payloadJson.optDoubleSafe("proximoMantenimiento", km ?: 0.0),
-        creadoEn = timestamp,
-        syncStatus = syncState
     )
 }
 

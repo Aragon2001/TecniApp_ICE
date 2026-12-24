@@ -47,10 +47,4 @@ interface VehiculoDao {
 
     @Query("DELETE FROM vehiculo")
     suspend fun limpiarTodo()
-
-    @Query("UPDATE vehiculo SET  kmActual = :kilometrajeActual, updatedAt = :updatedAt WHERE placa = :placa")
-    suspend fun actualizarKilometrajeActual(placa: Long, kilometrajeActual: Double, updatedAt: Long = System.currentTimeMillis())
-
-    @Query("UPDATE vehiculo SET mantenimientoUltimo = :mantenimientoUltimo, mantenimientoProximo = :mantenimientoProximo, updatedAt = :updatedAt WHERE id = :vehiculoId")
-    suspend fun actualizarMantenimiento(vehiculoId: Int, mantenimientoUltimo: String?, mantenimientoProximo: String?, updatedAt: Long = System.currentTimeMillis())
 }

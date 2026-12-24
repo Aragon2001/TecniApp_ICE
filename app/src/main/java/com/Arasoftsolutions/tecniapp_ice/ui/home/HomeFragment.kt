@@ -48,6 +48,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -277,7 +278,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
                 // ── Banner de salud de red ─────────────────────────
                 launch {
-                    vm.networkHealth.collect { health ->
+                    vm.networkHealth.collectLatest { health ->
+                        // Al abrir o al cambiar de red el estado dura un instante: se avisa solo si se mantiene.
+                        if (health != NetworkHealth.STABLE) delay(1_500)
                         renderNetworkBanner(health)
                         renderNetworkStatus(statusText, health.isUsable)
                     }

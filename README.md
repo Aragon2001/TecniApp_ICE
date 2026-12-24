@@ -28,9 +28,9 @@ La navegación principal tiene cinco destinos (Inicio, Averías, Mapa, Vehículo
 | **Localización** | Selección de localización en mapa, con soporte de sensores de orientación. |
 | **Luminarias** | Registro y reparación de alumbrado público, con control de materiales consumidos. |
 | **Inventario** | Control de existencias de materiales por vehículo. |
-| **Vehículos** | Bitácora de flota: kilometraje, mantenimientos y registros diarios (ETM). |
+| **Vehículos** | Lecturas, mantenimientos con aviso por uso o por fecha, y daños. El registro ETM está en pausa. |
 | **Programación** | Asignación y seguimiento de tareas de campo. |
-| **Planillas (módulo PM)** | Generación de hojas de trabajo y planillas en PDF. **Actualmente incompleto** — ver `AUDITORIA.md` §Hallazgo A2. |
+| **Planillas** | Jornada armada con el trabajo del día, guardias, colaboración entre cuadrillas, firma y revisión. PDF y Excel. |
 | **Reportes** | Generación de reportes exportables en Excel y PDF. |
 
 ---
@@ -77,7 +77,7 @@ Empujar un tag `vX.Y.Z` compila, firma, crea el Release y actualiza `updates/upd
 
 ## Uso
 
-Al abrir la aplicación se presenta una pantalla de acceso mediante Firebase Authentication. Una cuenta autenticada aquí es la misma que se usa en el panel web (`Tecniapp web/`). Tras autenticarse, la navegación principal (menú lateral + navegación inferior) da acceso a los módulos listados arriba, según el rol del usuario (técnico, supervisor o administrador).
+Al abrir la aplicación se presenta una pantalla de acceso mediante Firebase Authentication. Una cuenta autenticada aquí es la misma que se usa en el panel web (`Tecniapp web/`). Tras autenticarse, la navegación principal da acceso a los módulos listados arriba, según el rol del usuario (técnico, supervisor o administrador).
 
 La aplicación sincroniza datos con Firebase en segundo plano (`AveriasSyncWorker`, cada 15 minutos, más sincronización manual) y almacena información localmente en Room para permitir el uso sin conexión.
 
@@ -85,7 +85,7 @@ La aplicación sincroniza datos con Firebase en segundo plano (`AveriasSyncWorke
 
 ## Arquitectura de datos (resumen)
 
-- **Dos bases de datos Room independientes:** `AppDatabase` (schema **v31**) para el módulo principal, y `PmDatabase` (schema v1) para el módulo de Planillas/PM.
+- **Una base Room**, `AppDatabase` (v32).
 - **Doce instancias separadas de Firebase Realtime Database**, una por dominio de negocio (averías, usuarios, datos generales, personal, materiales, inventario, luminarias, planilla, y la base por defecto para medidores/localizaciones/pueblos).
 - **Cloud Functions** (`functions/`, Node.js) implementan notificaciones push, envío de correo y sincronización periódica de averías.
 
@@ -95,7 +95,7 @@ Para el detalle completo de esta arquitectura —incluyendo qué archivo hace qu
 
 ## Estado del proyecto y mejoras pendientes
 
-Este proyecto cuenta con una auditoría técnica exhaustiva en [`AUDITORIA.md`](./AUDITORIA.md), que documenta (entre otros) hallazgos críticos como reglas de seguridad de Firebase incompletas, un módulo de Planillas desconectado de su propia interfaz, y deuda técnica en las clases de sincronización. Se recomienda revisar ese documento antes de iniciar trabajo nuevo sobre el proyecto.
+Este proyecto cuenta con una auditoría técnica exhaustiva en [`AUDITORIA.md`](./AUDITORIA.md). Se recomienda revisar ese documento antes de iniciar trabajo nuevo sobre el proyecto.
 
 ---
 

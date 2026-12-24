@@ -1,83 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
+    android:background="@color/background"
+    android:orientation="vertical"
     tools:context=".ui.onboarding.OnboardingActivity">
 
-    <!-- ViewPager2 ocupa toda la pantalla con padding inferior
-         para que los botones no tapen el contenido de la página -->
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/viewPager"
+    <com.Arasoftsolutions.tecniapp_ice.ui.bienvenida.PaisajeView
+        android:id="@+id/paisaje"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:paddingBottom="120dp"
-        android:clipToPadding="false" />
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
-    <!-- Capa inferior fija: indicadores + botones -->
     <LinearLayout
+        android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:orientation="vertical"
-        android:background="?android:attr/colorBackground">
+        android:orientation="vertical">
 
-        <!-- Indicadores de punto -->
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tabLayout"
-            android:background="@android:color/transparent"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="4dp"
-            app:tabBackground="@drawable/punto_pagina"
-            app:tabGravity="center"
-            app:tabIndicatorHeight="0dp"
-            app:tabMinWidth="0dp"
-            app:tabPaddingEnd="16dp"
-            app:tabPaddingStart="16dp"
-            app:tabRippleColor="@color/transparent"
-            app:tabSelectedTextColor="@color/transparent"
-            app:tabTextColor="@color/transparent"
-            tools:ignore="SpeakableTextPresentCheck" />
-
-        <!-- Fila de botones -->
-        <LinearLayout
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/avance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="24dp"
-            android:paddingTop="4dp">
+            android:importantForAccessibility="no"
+            android:max="1000"
+            app:indicatorColor="@color/marca_rayo"
+            app:indicatorTrackGapSize="0dp"
+            app:trackColor="@color/surface_variant"
+            app:trackCornerRadius="0dp"
+            app:trackStopIndicatorSize="0dp"
+            app:trackThickness="4dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/buttonSkip"
-                style="@style/Tecni.Button.Text"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/onboarding_action_skip" />
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/viewPager"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/bienvenida_texto_alto" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/buttonNext"
-                style="@style/Tecni.Button.Primary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="120dp"
-                android:text="@string/onboarding_action_next"
-                app:icon="@drawable/ic_play_arrow"
-                app:iconGravity="textEnd"
-                app:iconPadding="8dp"
-                app:cornerRadius="16dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonNext"
+            style="@style/Tecni.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginHorizontal="24dp"
+            android:text="@string/onboarding_action_next" />
 
-        </LinearLayout>
-
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/buttonSkip"
+            style="@style/Tecni.Button.Text"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginHorizontal="24dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:text="@string/onboarding_action_skip" />
     </LinearLayout>
-
-</FrameLayout>
+</LinearLayout>

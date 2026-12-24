@@ -6,11 +6,12 @@ const { onValueCreated, onValueWritten } = require("firebase-functions/v2/databa
 const { defineSecret } = require("firebase-functions/params");
 const { setGlobalOptions } = require("firebase-functions/v2");
 
-require("firebase-admin/database");
-
-const admin = require("firebase-admin");
+const { initializeApp } = require("firebase-admin/app");
+const { getDatabase, ServerValue } = require("firebase-admin/database");
+const { getAuth } = require("firebase-admin/auth");
+const { getMessaging } = require("firebase-admin/messaging");
 const axios = require("axios");
-const nodemailer = require("nodemailer");
+const correo = require("./correo");
 const crypto = require("crypto");
 
 const MAIL_USER = defineSecret("MAIL_USER");
@@ -30,20 +31,20 @@ setGlobalOptions({
   timeoutSeconds: 60,
 });
 
-admin.initializeApp();
+initializeApp();
 
-const averiasApp = admin.initializeApp(
+const averiasApp = initializeApp(
   { databaseURL: DB_AVERIAS_URL },
   "averias"
 );
 
-const usersApp = admin.initializeApp(
+const usersApp = initializeApp(
   { databaseURL: DB_USERS_URL },
   "users"
 );
 
-const dbAverias = admin.database(averiasApp);
-const dbUsers = admin.database(usersApp);
+const dbAverias = getDatabase(averiasApp);
+const dbUsers = getDatabase(usersApp);
 
 // ─── META DE CATÁLOGOS (compuerta de descarga incremental) ──
 // Los catálogos de técnicos/materiales/medidores no tienen campo de fecha por registro, así que
@@ -55,18 +56,18 @@ const DB_PERSONAL_URL = "https://tecniapp-ice-personal.firebaseio.com";
 const DB_MATERIALES_URL = "https://tecniapp-ice-materiales.firebaseio.com";
 const DB_MEDIDORES_URL = "https://tecniapp-ice-default-rtdb.firebaseio.com";
 
-const personalApp = admin.initializeApp({ databaseURL: DB_PERSONAL_URL }, "personal");
-const materialesApp = admin.initializeApp({ databaseURL: DB_MATERIALES_URL }, "materiales");
-const medidoresApp = admin.initializeApp({ databaseURL: DB_MEDIDORES_URL }, "medidores");
+const personalApp = initializeApp({ databaseURL: DB_PERSONAL_URL }, "personal");
+const materialesApp = initializeApp({ databaseURL: DB_MATERIALES_URL }, "materiales");
+const medidoresApp = initializeApp({ databaseURL: DB_MEDIDORES_URL }, "medidores");
 
 // Planillas, guardias y colaboraciones entre cuadrillas.
 const DB_PLANILLA_URL = "https://tecniapp-ice-planilla.firebaseio.com";
-const planillaApp = admin.initializeApp({ databaseURL: DB_PLANILLA_URL }, "planilla");
-const dbPlanilla = admin.database(planillaApp);
+const planillaApp = initializeApp({ databaseURL: DB_PLANILLA_URL }, "planilla");
+const dbPlanilla = getDatabase(planillaApp);
 
-const dbPersonal = admin.database(personalApp);
-const dbMateriales = admin.database(materialesApp);
-const dbMedidores = admin.database(medidoresApp);
+const dbPersonal = getDatabase(personalApp);
+const dbMateriales = getDatabase(materialesApp);
+const dbMedidores = getDatabase(medidoresApp);
 
 // Réplica EXACTA de FirebaseSyncManager.normalizarClave (Kotlin): NFD → quita diacríticos
 // (\p{Mn}) → minúsculas → quita todo lo que no sea [a-z0-9]. Debe coincidir carácter por carácter
@@ -82,60 +83,8 @@ function normalizarClave(valor) {
   return limpio || null;
 }
 
-// ─── TRANSPORTER ────────────────────────────────────────────────────────────
-// aumentado maxConnections a 3 para envíos concurrentes, añadidos
-// socketTimeout y connectionTimeout para no bloquear en cold starts.
-// cachedAuthKey invalida el cache si cambian las credenciales (rotación de
-// secrets).  Siempre revisar que el transporter esté vivo antes de reutilizar.
-
-let cachedTransporter = null;
-let cachedAuthKey = null;
-
-function getTransporter(user, pass) {
-  const key = `${user}:${pass}`;
-  if (cachedTransporter && cachedAuthKey === key) return cachedTransporter;
-  // Crear transporter nuevo (también descarta el anterior si el key cambió)
-  cachedAuthKey = key;
-  cachedTransporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: { user, pass },
-    pool: true,
-    maxConnections: 3,   // antes era 1; permite envíos paralelos
-    maxMessages: 100,
-    socketTimeout: 10000,      // nuevo — cierra si el socket se congela
-    connectionTimeout: 8000,   // nuevo — falla rápido en cold start
-  });
-  return cachedTransporter;
-}
-
-// sendMailWithRetry — reintenta hasta `retries` veces.
-// En cada fallo descarta el transporter cacheado (puede estar con conexión
-// muerta) para que el próximo intento abra una conexión fresca.
-async function sendMailWithRetry({ to, subject, html, user, pass, attachments }, retries = 2) {
-  let lastError;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const transporter = getTransporter(user, pass);
-      const t = Date.now();
-      const info = await transporter.sendMail({
-        from: `"TecniApp ICE" <${user}>`,
-        to,
-        subject,
-        html,
-        attachments,
-      });
-      console.log(`sendMail ok attempt=${attempt} ms=${Date.now() - t} id=${info?.messageId}`);
-      return info;
-    } catch (e) {
-      lastError = e;
-      console.warn(`sendMail attempt=${attempt} failed: ${e?.message}`);
-      // Descartar transporter para forzar reconexión en el siguiente intento
-      cachedTransporter = null;
-      cachedAuthKey = null;
-    }
-  }
-  throw lastError;
-}
+// ─── CORREOS ────────────────────────────────────────────────────────────────
+const enviarCorreo = (mensaje) => correo.enviarCorreo({ user: MAIL_USER.value(), pass: MAIL_PASS.value(), ...mensaje });
 
 /* =========================================================
    HELPERS
@@ -358,196 +307,6 @@ function extractEmail(data) {
 }
 
 /* =========================================================
-   HTML TEMPLATES
-   ========================================================= */
-
-function verificationEmailHtml(code) {
-  return `
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Código de verificación – TecniApp ICE</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@500&display=swap');
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background-color: #0a0f1e; font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
-    .email-wrapper { background: #0a0f1e; padding: 48px 16px; }
-    .email-card { max-width: 560px; margin: 0 auto; background: #0d1425; border-radius: 20px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; }
-    .hero { background: linear-gradient(135deg, #003e8a 0%, #0052b3 60%, #0070e0 100%); padding: 40px 40px 36px; position: relative; overflow: hidden; }
-    .hero::before { content: ''; position: absolute; top: -60px; right: -60px; width: 200px; height: 200px; border-radius: 50%; background: rgba(255,255,255,0.04); }
-    .hero::after { content: ''; position: absolute; bottom: -40px; left: -40px; width: 140px; height: 140px; border-radius: 50%; background: rgba(255,255,255,0.03); }
-    .hero-inner { position: relative; z-index: 1; }
-    .brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
-    .brand-logo { width: 44px; height: 44px; background: rgba(255,255,255,0.15); border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.2); }
-    .brand-logo img { width: 28px; height: 28px; display: block; }
-    .brand-name { font-size: 16px; font-weight: 600; color: #ffffff; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 1px; font-weight: 400; }
-    .hero-title { font-size: 26px; font-weight: 600; color: #ffffff; letter-spacing: -0.03em; line-height: 1.25; }
-    .hero-title span { color: rgba(255,255,255,0.6); font-weight: 400; }
-    .body-section { padding: 36px 40px; }
-    .intro-text { font-size: 15px; color: rgba(255,255,255,0.55); line-height: 1.65; margin-bottom: 32px; }
-    .intro-text strong { color: rgba(255,255,255,0.85); font-weight: 500; }
-    .code-block { background: #111827; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 28px 24px; margin-bottom: 24px; text-align: center; }
-    .code-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.3); margin-bottom: 16px; }
-    .code-digits { font-family: 'DM Mono', 'Courier New', monospace; font-size: 44px; font-weight: 500; letter-spacing: 0.22em; color: #4d9fff; display: block; line-height: 1; margin-bottom: 18px; }
-    .code-timer { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,171,0,0.1); border: 1px solid rgba(255,171,0,0.2); border-radius: 20px; padding: 5px 14px; font-size: 12px; color: #ffc340; font-weight: 500; }
-    .code-timer svg { width: 13px; height: 13px; flex-shrink: 0; }
-    .info-row { display: flex; gap: 10px; margin-bottom: 30px; }
-    .info-pill { flex: 1; background: #111827; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 14px 16px; display: flex; align-items: flex-start; gap: 10px; }
-    .pill-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .pill-icon svg { width: 16px; height: 16px; }
-    .pill-icon.blue { background: rgba(77,159,255,0.1); }
-    .pill-icon.blue svg { color: #4d9fff; }
-    .pill-icon.red { background: rgba(255,80,80,0.1); }
-    .pill-icon.red svg { color: #ff5050; }
-    .pill-title { font-size: 12px; color: rgba(255,255,255,0.8); font-weight: 500; line-height: 1.3; }
-    .pill-desc { font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 2px; line-height: 1.4; }
-    .divider { height: 1px; background: rgba(255,255,255,0.05); margin: 0 40px; }
-    .footer { padding: 24px 40px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .footer-brand { font-size: 12px; color: rgba(255,255,255,0.2); font-weight: 500; }
-    .footer-meta { font-size: 11px; color: rgba(255,255,255,0.15); text-align: right; line-height: 1.5; }
-    @media (max-width: 520px) {
-      .hero, .body-section { padding: 28px 24px; }
-      .footer { padding: 20px 24px 24px; flex-direction: column; text-align: center; }
-      .footer-meta { text-align: center; }
-      .divider { margin: 0 24px; }
-      .info-row { flex-direction: column; }
-      .hero-title { font-size: 22px; }
-      .code-digits { font-size: 36px; }
-    }
-  </style>
-</head>
-<body>
-  <div class="email-wrapper">
-    <div class="email-card">
-      <div class="hero">
-        <div class="hero-inner">
-          <div class="brand-row">
-            <div class="brand-logo"><img src="https://i.imgur.com/tGUD2Vo.png" alt="ICE"></div>
-            <div>
-              <div class="brand-name">TecniApp ICE</div>
-              <div class="brand-sub">Portal técnico eléctrico</div>
-            </div>
-          </div>
-          <div class="hero-title">Verificación<br><span>de identidad</span></div>
-        </div>
-      </div>
-      <div class="body-section">
-        <p class="intro-text">Ingresa este código en <strong>TecniApp ICE</strong> para confirmar tu dirección de correo y activar tu cuenta. El código es de uso único.</p>
-        <div class="code-block">
-          <div class="code-label">Tu código de acceso</div>
-          <span class="code-digits">${code}</span>
-          <div class="code-timer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            Válido por 5 minutos
-          </div>
-        </div>
-        <div class="info-row">
-          <div class="info-pill">
-            <div class="pill-icon blue">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            </div>
-            <div>
-              <div class="pill-title">Código de un solo uso</div>
-              <div class="pill-desc">Expira automáticamente tras el primer ingreso</div>
-            </div>
-          </div>
-          <div class="info-pill">
-            <div class="pill-icon red">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            </div>
-            <div>
-              <div class="pill-title">No compartas este código</div>
-              <div class="pill-desc">ICE nunca te lo solicitará por llamada</div>
-            </div>
-          </div>
-        </div>
-        <p style="font-size: 13px; color: rgba(255,255,255,0.25); line-height: 1.6;">Si no solicitaste este código, puedes ignorar este mensaje. Tu cuenta permanece segura.</p>
-      </div>
-      <div class="divider"></div>
-      <div class="footer">
-        <div class="footer-brand">© 2025 Arasoft Solutions</div>
-        <div class="footer-meta">Correo generado automáticamente<br>TecniApp ICE · Sistema de averías</div>
-      </div>
-    </div>
-  </div>
-</body>
-</html>
-  `.trim();
-}
-
-function reportEmailHtml({ reportName, downloadUrl, subtitle }) {
-  const safeName = String(reportName || "Reporte").trim();
-  const safeSubtitle = String(subtitle || "").trim();
-  const hasDownloadUrl = Boolean(downloadUrl);
-
-  return `
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${safeName} – TecniApp ICE</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap');
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background-color: #0a0f1e; font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
-    .email-wrapper { background: #0a0f1e; padding: 48px 16px; }
-    .email-card { max-width: 560px; margin: 0 auto; background: #0d1425; border-radius: 20px; border: 1px solid rgba(255,255,255,0.06); overflow: hidden; }
-    .hero { background: linear-gradient(135deg, #06402b 0%, #0a5c3c 60%, #0d7a50 100%); padding: 40px 40px 36px; position: relative; overflow: hidden; }
-    .hero-inner { position: relative; z-index: 1; }
-    .brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
-    .brand-logo { width: 44px; height: 44px; background: rgba(255,255,255,0.12); border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255,255,255,0.18); }
-    .brand-logo img { width: 28px; height: 28px; display: block; }
-    .brand-name { font-size: 16px; font-weight: 600; color: #ffffff; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 12px; color: rgba(255,255,255,0.5); margin-top: 1px; }
-    .hero-title { font-size: 24px; font-weight: 600; color: #ffffff; letter-spacing: -0.03em; line-height: 1.2; }
-    .hero-subtitle { font-size: 14px; color: rgba(255,255,255,0.5); margin-top: 8px; line-height: 1.5; }
-    .body-section { padding: 36px 40px; }
-    .intro-text { font-size: 15px; color: rgba(255,255,255,0.5); line-height: 1.65; margin-bottom: 28px; }
-    .intro-text strong { color: rgba(255,255,255,0.8); font-weight: 500; }
-    .divider { height: 1px; background: rgba(255,255,255,0.05); margin: 0 40px; }
-    .footer { padding: 24px 40px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .footer-brand { font-size: 12px; color: rgba(255,255,255,0.2); font-weight: 500; }
-    .footer-meta { font-size: 11px; color: rgba(255,255,255,0.15); text-align: right; line-height: 1.5; }
-  </style>
-</head>
-<body>
-  <div class="email-wrapper">
-    <div class="email-card">
-      <div class="hero">
-        <div class="hero-inner">
-          <div class="brand-row">
-            <div class="brand-logo"><img src="https://i.imgur.com/tGUD2Vo.png" alt="ICE"></div>
-            <div>
-              <div class="brand-name">TecniApp ICE</div>
-              <div class="brand-sub">Portal técnico eléctrico</div>
-            </div>
-          </div>
-          <div class="hero-title">${safeName}</div>
-          ${safeSubtitle ? `<div class="hero-subtitle">${safeSubtitle}</div>` : ""}
-        </div>
-      </div>
-      <div class="body-section">
-        <p class="intro-text">Tu reporte <strong>${safeName}</strong> ha sido generado exitosamente. ${hasDownloadUrl ? "Puedes descargarlo usando el enlace a continuación." : "Lo encontrarás adjunto en este correo."}</p>
-        ${hasDownloadUrl ? `<p style="font-size:13px;color:rgba(77,159,255,0.8);word-break:break-all;">${downloadUrl}</p>` : ""}
-        <p style="font-size: 13px; color: rgba(255,255,255,0.2); line-height: 1.6; margin-top:20px;">Este reporte fue generado automáticamente por TecniApp ICE.</p>
-      </div>
-      <div class="divider"></div>
-      <div class="footer">
-        <div class="footer-brand">© 2025 Arasoft Solutions</div>
-        <div class="footer-meta">Correo generado automáticamente<br>TecniApp ICE · Sistema de averías</div>
-      </div>
-    </div>
-  </div>
-</body>
-</html>
-  `.trim();
-}
-
-/* =========================================================
    FECHAS ICE -> MILLIS
    ========================================================= */
 
@@ -576,7 +335,12 @@ function toMillisCR(v) {
    FCM CHUNKED
    ========================================================= */
 
-async function sendFcmChunked(tokens, data, tokenToUid, dbU) {
+/**
+ * Con prioridad normal, Android retiene los mensajes de datos mientras el teléfono está en reposo.
+ * `urgente` lo despierta; se reserva para lo que muestra un aviso con sonido. Pasado `horas`, el
+ * mensaje ya no se entrega: avisar de madrugada una avería de ayer solo confunde.
+ */
+async function sendFcmChunked(tokens, data, tokenToUid, dbU, { urgente = true, horas = 12 } = {}) {
   const CHUNK = 500;
   let totalOk = 0;
   let totalFail = 0;
@@ -584,7 +348,11 @@ async function sendFcmChunked(tokens, data, tokenToUid, dbU) {
   for (let i = 0; i < tokens.length; i += CHUNK) {
     const chunk = tokens.slice(i, i + CHUNK);
 
-    const res = await admin.messaging().sendEachForMulticast({ tokens: chunk, data });
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: chunk,
+      data,
+      android: { priority: urgente ? "high" : "normal", ttl: horas * 3600 * 1000 },
+    });
     totalOk += res.successCount;
     totalFail += res.failureCount;
 
@@ -607,11 +375,12 @@ async function sendFcmChunked(tokens, data, tokenToUid, dbU) {
       const key = badToken
         .replace(/\./g, "_").replace(/#/g, "_").replace(/\$/g, "_")
         .replace(/\[/g, "_").replace(/\]/g, "_").replace(/\//g, "_");
-      await userRef.update({
-        fcmToken: null,
-        "fcm/currentToken": null,
-        [`fcm/tokens/${key}`]: null,
-      });
+      const usuario = (await userRef.get()).val() || {};
+      // Un token viejo inválido no debe borrar el que está en uso.
+      const bajas = { [`fcm/tokens/${key}`]: null };
+      if (usuario.fcmToken === badToken) bajas.fcmToken = null;
+      if (usuario.fcm?.currentToken === badToken) bajas["fcm/currentToken"] = null;
+      await userRef.update(bajas);
     }
   }
 
@@ -624,13 +393,18 @@ async function sendFcmChunked(tokens, data, tokenToUid, dbU) {
 
 const ICE_URL = "https://agenciaelectricidad.cn.ice.go.cr/api/AveriasAranda/";
 
+// Último snapshot guardado por esta instancia. Con un ciclo por minuto suele seguir viva, y así no
+// se vuelve a bajar (~150 KB). Solo vale si su hash es el que quedó confirmado en la base.
+let snapshotEnMemoria = null;
+const sinNulos = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
+
 exports.syncAveriasYNotificar = onSchedule(
   {
     // la ingesta de averías es un POLL a una API REST externa del ICE
     // (Aranda, ICE_URL) que no tiene webhook — no se puede volver event-driven. El margen de
-    // detección es el intervalo de este poll. Se bajó de 5 a 2 min para reducirlo a la mitad
-    // menos; sigue costando ~$0 en Blaze (invocaciones baratas, sin tráfico saliente caro).
-    schedule: "every 2 minutes",
+    // detección es el intervalo de este poll. Cada minuto son ~43.000 ejecuciones al mes, de 2 millones
+    // gratuitas, y si nada cambió solo se leen ~40 bytes de la base.
+    schedule: "every 1 minutes",
     maxInstances: 1,
     retryCount: 0,
     timeZone: "America/Costa_Rica",
@@ -672,8 +446,9 @@ exports.syncAveriasYNotificar = onSchedule(
         return;
       }
 
-      const snap = await snapRef.get();
-      const last = snap.exists() ? snap.val() : {};
+      const last = snapshotEnMemoria && snapshotEnMemoria.hash === previo.hash
+        ? snapshotEnMemoria.casos
+        : (await snapRef.get()).val() || {};
       // `next` se RECONSTRUYE solo con los casos del poll actual (~354),
       // NO se arrastra `{ ...last }` (que acumulaba TODOS los casos históricos para
       // siempre: 13.170 casos ≈ 1.67 MB leídos cada 2 min = ~36 GB/mes, muy por
@@ -811,10 +586,19 @@ exports.syncAveriasYNotificar = onSchedule(
       }
 
       // Averías y snapshot en una sola escritura: si falla, no queda uno sin el otro.
+      // La copia en memoria deja de valer hasta confirmar el ciclo completo.
+      snapshotEnMemoria = null;
       await dbA.ref().update({ ...cambios, averias_last_snapshot: next });
+      const confirmar = async () => {
+        await hashRef.set({ hash: feedHash, ts: now });
+        snapshotEnMemoria = {
+          hash: feedHash,
+          casos: Object.fromEntries(Object.entries(next).map(([id, caso]) => [id, sinNulos(caso)])),
+        };
+      };
 
       if (!toNotify.length) {
-        await hashRef.set({ hash: feedHash, ts: now });
+        await confirmar();
         console.log("Sin averías nuevas/cambio a resuelta para notificar");
         return;
       }
@@ -838,49 +622,37 @@ exports.syncAveriasYNotificar = onSchedule(
         )
       );
 
-      for (const item of toNotify) {
-        const recipients = [];
-
-        for (const uid of Object.keys(users)) {
-          const u = users[uid];
-          if (!u) continue;
-          if (!debeAvisar(uid, u, guardias, avisos, now)) continue;
-
-          const userTokens = extractUserTokens(u);
-          if (!userTokens.length) continue;
-
-          if (userWantsThisAveria(u, item.agenciaTag, item.regionTag)) {
-            userTokens.forEach((token) => recipients.push({ uid, token }));
-          }
+      const avisar = async (item) => {
+        // Por token: un teléfono registrado en dos perfiles recibía el aviso repetido.
+        const tokenToUid = new Map();
+        for (const [uid, u] of Object.entries(users)) {
+          if (!u || !debeAvisar(uid, u, guardias, avisos, now)) continue;
+          if (!userWantsThisAveria(u, item.agenciaTag, item.regionTag)) continue;
+          extractUserTokens(u).forEach((token) => tokenToUid.set(token, uid));
         }
 
-        if (!recipients.length) {
+        if (tokenToUid.size) {
+          const resuelta = item.data.estadoClor === "RESUELTA";
+          const { totalOk, totalFail } = await sendFcmChunked(
+            [...tokenToUid.keys()], item.data, tokenToUid, dbU, { urgente: !resuelta }
+          );
+          console.log(`FCM enviado caseId=${item.caseId} ok=${totalOk} fail=${totalFail}`);
+          await dbA.ref("averias").child(item.caseId).update({ lastNotifiedAt: now });
+        } else {
           console.log(`Sin tokens para caseId=${item.caseId}`);
-          // Ya se evaluó. Sin esta marca, una agencia sin usuarios hacía descargar todos los
-          // perfiles cada 2 minutos mientras la avería siguiera pendiente.
-          await snapRef.child(item.caseId).update({ lastNotifiedAt: now });
-          continue;
         }
-
-        const tokens = recipients.map((r) => r.token);
-        const tokenToUid = new Map(recipients.map((r) => [r.token, r.uid]));
-
-        const { totalOk, totalFail } = await sendFcmChunked(tokens, item.data, tokenToUid, dbU);
-        console.log(`FCM enviado caseId=${item.caseId} ok=${totalOk} fail=${totalFail}`);
-
-        await dbA.ref("averias").child(item.caseId).update({
-          lastNotifiedAt: now,
-        });
-
-        // replicar la señal en el snapshot para que existingHasBeenNotified
-        // sea correcto en el próximo ciclo (el snapshot se persiste con set() antes
-        // de este punto, cuando aún no se había notificado). Escritura chica, solo
-        // ocurre para casos efectivamente notificados.
+        // También sin destinatarios: ya se evaluó. Sin esta marca, una agencia sin usuarios hacía
+        // descargar todos los perfiles en cada ciclo mientras la avería siguiera pendiente.
         await snapRef.child(item.caseId).update({ lastNotifiedAt: now });
+        next[item.caseId].lastNotifiedAt = now;
+      };
+      // En grupos: en una tormenta entran decenas de casos y de uno en uno el último esperaba a todos.
+      for (let i = 0; i < toNotify.length; i += 10) {
+        await Promise.all(toNotify.slice(i, i + 10).map(avisar));
       }
 
       // Al final: si algo falló antes, el próximo ciclo vuelve a procesar.
-      await hashRef.set({ hash: feedHash, ts: now });
+      await confirmar();
     } catch (e) {
       console.error("syncAveriasYNotificar ERROR:", e);
     } finally {
@@ -998,270 +770,119 @@ exports.limpiarAveriasAntiguas = onSchedule(
 );
 
 /* =========================================================
-   CALLABLE: ENVIAR CÓDIGO DE VERIFICACIÓN
-   FIX: escritura en RTDB ANTES de enviar el correo para evitar
-   race condition (usuario recibe código antes de que exista en DB).
-   FIX: usa sendMailWithRetry para reintentar en caso de fallo SMTP.
+   CORREOS
    ========================================================= */
 
-exports.sendVerificationCode = onCall(
-  {
-    region: "us-central1",
-    secrets: [MAIL_USER, MAIL_PASS],
-  },
-  async (request) => {
-    try {
-      const data = request.data;
-      const email = String(extractEmail(data)).trim();
+const MINUTOS_CODIGO = 10;
+const CODIGOS_POR_HORA = 6;
 
-      if (!email) throw new HttpsError("invalid-argument", "Email requerido");
+// Es pública (aún no hay cuenta): los límites por dirección evitan que se use para enviar en masa.
+exports.sendVerificationCode = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
+  const email = String(extractEmail(request.data)).trim().toLowerCase();
+  if (!correo.correoValido(email)) throw new HttpsError("invalid-argument", "El correo no es válido.");
+  const ref = dbUsers.ref("verificationCodes").child(emailKey(email));
+  const ahora = Date.now();
+  const previo = (await ref.get()).val();
+  const vigente = previo?.code && previo.expiresAt > ahora + 60 * 1000;
+  // Volver un paso atrás y continuar no debe dar error: el código recién enviado sigue sirviendo.
+  if (vigente && ahora - previo.createdAt < 30 * 1000) return { success: true, yaEnviado: true };
+  const mismaHora = previo?.desde && ahora - previo.desde < 3600 * 1000;
+  const envios = mismaHora ? previo.envios || 0 : 0;
+  if (envios >= CODIGOS_POR_HORA) throw new HttpsError("resource-exhausted", "Pediste muchos códigos. Inténtalo de nuevo en una hora.");
 
-      const now = Date.now();
-      // Es pública (aún no hay cuenta): sin espera, cualquiera podría enviar correos en masa.
-      const previo = (await dbUsers.ref("verificationCodes").child(emailKey(email)).get()).val();
-      if (previo?.createdAt && now - previo.createdAt < 30 * 1000) {
-        throw new HttpsError("resource-exhausted", "Espera 30 segundos antes de pedir otro código.");
-      }
-
-      const code = generateCode();
-      const expiresAt = now + 5 * 60 * 1000;
-      const key = emailKey(email);
-
-      // primero escribir en RTDB, después enviar el correo.
-      // Antes estaban casi en paralelo; si el correo llegaba antes de que
-      // RTDB confirmara la escritura, verifyCode encontraba el nodo vacío.
-      await dbUsers.ref("verificationCodes").child(key).set({
-        code,
-        createdAt: now,
-        expiresAt,
-      });
-
-      // usar sendMailWithRetry para recuperarse de conexiones muertas
-      await sendMailWithRetry({
-        to: email,
-        subject: "Código de verificación – TecniApp ICE",
-        html: verificationEmailHtml(code),
-        user: MAIL_USER.value(),
-        pass: MAIL_PASS.value(),
-      });
-
-      return { success: true };
-    } catch (e) {
-      console.error("sendVerificationCode ERROR:", e);
-      if (e instanceof HttpsError) throw e;
-      throw new HttpsError("internal", e?.message || "Error interno");
-    }
+  // Al reenviar se repite el código vigente: si el primer correo llega tarde, también sirve.
+  const code = vigente ? previo.code : generateCode();
+  await ref.set({ code, createdAt: ahora, expiresAt: ahora + MINUTOS_CODIGO * 60 * 1000, desde: mismaHora ? previo.desde : ahora, envios: envios + 1 });
+  try {
+    await enviarCorreo({ to: email, ...correo.correoCodigo(code, MINUTOS_CODIGO) });
+  } catch (e) {
+    console.error("sendVerificationCode", e?.code || e);
+    // Sin esto, el siguiente intento respondería que ya se envió.
+    await ref.update({ createdAt: 0 }).catch(() => {});
+    throw new HttpsError("unavailable", "No se pudo enviar el correo. Inténtalo de nuevo.");
   }
-);
+  return { success: true };
+});
 
-/* =========================================================
-   CALLABLE: ENVIAR REPORTE POR CORREO
-   ========================================================= */
-
-exports.sendReport = onCall(
-  {
-    region: "us-central1",
-    secrets: [MAIL_USER, MAIL_PASS],
-  },
-  async (request) => {
-    try {
-      if (!request.auth) throw new HttpsError("unauthenticated", "Inicia sesión para continuar.");
-      const data = request.data;
-      const email = String(extractEmail(data)).trim();
-      const reportName = String(data?.reportName || "Reporte").trim();
-      const downloadUrl = String(data?.downloadUrl || "").trim();
-      const subtitle = String(data?.subtitle || "").trim();
-      const fileBase64 = String(data?.fileBase64 || "").trim();
-      const fileName = String(data?.fileName || "reporte.xlsx").trim();
-
-      if (!email || (!downloadUrl && !fileBase64)) {
-        throw new HttpsError("invalid-argument", "Datos incompletos");
-      }
-
-      const html = reportEmailHtml({ reportName, downloadUrl, subtitle });
-      const attachments = fileBase64
-        ? [{ filename: fileName, content: Buffer.from(fileBase64, "base64") }]
-        : undefined;
-
-      await sendMailWithRetry({
-        to: email,
-        subject: `Reporte ${reportName} – TecniApp ICE`,
-        html,
-        user: MAIL_USER.value(),
-        pass: MAIL_PASS.value(),
-        attachments,
-      });
-
-      return { success: true };
-    } catch (e) {
-      console.error("sendReport ERROR:", e);
-      if (e instanceof HttpsError) throw e;
-      throw new HttpsError("internal", e?.message || "Error interno enviando reporte");
-    }
+// Solo al correo de quien lo pide: con destinatario libre, una cuenta podría enviar a cualquiera.
+exports.sendReport = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
+  const to = request.auth?.token?.email;
+  if (!to) throw new HttpsError("unauthenticated", "Vuelve a iniciar sesión.");
+  const { reportName, subtitle, fileBase64, fileName } = request.data || {};
+  const archivo = Buffer.from(String(fileBase64 || ""), "base64");
+  if (!archivo.length) throw new HttpsError("invalid-argument", "Falta el archivo.");
+  const filename = String(fileName || "").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 120);
+  if (!/\.(pdf|xlsx|csv)$/i.test(filename)) throw new HttpsError("invalid-argument", "Ese tipo de archivo no se puede enviar.");
+  const nombre = String(reportName || filename).replace(/[\r\n]+/g, " ").slice(0, 120);
+  try {
+    await enviarCorreo({ to, ...correo.correoReporte(nombre, String(subtitle || "").slice(0, 300)), attachments: [{ filename, content: archivo }] });
+  } catch (e) {
+    console.error("sendReport", e?.code || e);
+    throw new HttpsError("unavailable", "No se pudo enviar el correo. Inténtalo de nuevo.");
   }
-);
+  return { success: true };
+});
 
-/* =========================================================
-   CALLABLE: NOTIFICAR SUPERVISOR — CAMBIO DE MEDIDOR
-   ========================================================= */
-
-function cambioMedidorEmailHtml({ numeroCaso, agencia, tecnicoNombre, fechaCambio, medidorAnterior, lecturaAnterior, lecturaAnteriorVisible, medidorInstalado, lecturaNueva, materialUsado }) {
-  const lecturaAnteriorDisplay = lecturaAnteriorVisible === false
-    ? "No aplica"
-    : (String(lecturaAnterior || "").trim() || "—");
-
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <title>Cambio de medidor registrado</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f6f8;padding:24px 0;">
-    <tr><td align="center">
-      <table width="640" cellpadding="0" cellspacing="0" style="background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,0.08);">
-        <tr>
-          <td style="background:linear-gradient(135deg,#004b8d,#0077c8);padding:28px 32px;color:#ffffff;">
-            <h1 style="margin:0;font-size:24px;">Cambio de medidor registrado</h1>
-            <p style="margin:8px 0 0;font-size:14px;">Notificación automática generada desde TecniApp ICE</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:28px 32px;">
-            <p style="font-size:16px;line-height:1.6;margin:0 0 20px;">Se ha registrado un cambio de medidor durante la atención de una avería.</p>
-            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:24px;">
-              <tr><td style="padding:12px;background-color:#f9fafb;border:1px solid #e5e7eb;font-weight:bold;">Número de caso</td><td style="padding:12px;border:1px solid #e5e7eb;">${numeroCaso}</td></tr>
-              <tr><td style="padding:12px;background-color:#f9fafb;border:1px solid #e5e7eb;font-weight:bold;">Agencia</td><td style="padding:12px;border:1px solid #e5e7eb;">${agencia}</td></tr>
-              <tr><td style="padding:12px;background-color:#f9fafb;border:1px solid #e5e7eb;font-weight:bold;">Técnico responsable</td><td style="padding:12px;border:1px solid #e5e7eb;">${tecnicoNombre}</td></tr>
-              <tr><td style="padding:12px;background-color:#f9fafb;border:1px solid #e5e7eb;font-weight:bold;">Fecha y hora</td><td style="padding:12px;border:1px solid #e5e7eb;">${fechaCambio}</td></tr>
-            </table>
-            <h2 style="font-size:18px;margin:0 0 12px;color:#004b8d;">Detalle del cambio</h2>
-            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-              <tr><td style="padding:14px;background-color:#fff7ed;border:1px solid #fed7aa;font-weight:bold;">Medidor anterior</td><td style="padding:14px;border:1px solid #fed7aa;">${medidorAnterior || "—"}</td></tr>
-              <tr><td style="padding:14px;background-color:#fff7ed;border:1px solid #fed7aa;font-weight:bold;">Lectura anterior</td><td style="padding:14px;border:1px solid #fed7aa;">${lecturaAnteriorDisplay}</td></tr>
-              <tr><td style="padding:14px;background-color:#ecfdf5;border:1px solid #a7f3d0;font-weight:bold;">Medidor nuevo instalado</td><td style="padding:14px;border:1px solid #a7f3d0;">${medidorInstalado}</td></tr>
-              <tr><td style="padding:14px;background-color:#ecfdf5;border:1px solid #a7f3d0;font-weight:bold;">Lectura nueva</td><td style="padding:14px;border:1px solid #a7f3d0;">${String(lecturaNueva || "").trim() || "—"}</td></tr>
-              <tr><td style="padding:14px;background-color:#eff6ff;border:1px solid #bfdbfe;font-weight:bold;">Material utilizado</td><td style="padding:14px;border:1px solid #bfdbfe;">${materialUsado || "—"}</td></tr>
-            </table>
-            <p style="font-size:13px;line-height:1.6;color:#6b7280;margin:24px 0 0;">Este correo fue generado automáticamente por TecniApp ICE como respaldo operativo del cambio realizado en campo.</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="background-color:#f9fafb;padding:18px 32px;text-align:center;font-size:12px;color:#6b7280;">TecniApp ICE · Arasoft Solutions</td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+/**
+ * Avisa a la jefatura una sola vez por medidor instalado. La marca vive fuera de la avería para que
+ * guardar el caso otra vez no repita el correo.
+ */
+async function avisarCambioMedidor(caseId, cambio) {
+  const medidor = String(cambio?.medidorInstalado || "").trim();
+  if (!medidor) return "sin_medidor";
+  const marca = dbAverias.ref("avisosCorreo").child(caseId);
+  const ahora = Date.now();
+  const { committed } = await marca.transaction((v) =>
+    v?.medidor === medidor && (v.estado === "enviado" || (v.estado === "enviando" && ahora - v.en < 2 * 60 * 1000)) ? undefined : { medidor, estado: "enviando", en: ahora });
+  if (!committed) return "ya_enviado";
+  try {
+    const [caso, usuarios] = await Promise.all([dbAverias.ref("averias").child(caseId).get(), dbUsers.ref("usuarios").get()]);
+    const a = caso.val() || {};
+    const agencia = a.nombreAgencia || a.agencia || "";
+    const to = correo.destinatariosDeJefatura(usuarios.val(), agencia, cambio.tecnicoUid || "", normalizarClave);
+    if (to.length) await enviarCorreo({ to, ...correo.correoCambioMedidor({ ...cambio, numeroCaso: caseId, agencia, cliente: a.cliente, localizacion: a.localizacion }) });
+    else console.warn(`cambio de medidor sin jefatura a quien avisar, caso=${caseId}`);
+    await marca.update({ estado: to.length ? "enviado" : "sin_destinatario" });
+    return to.length ? "enviado" : "sin_destinatario";
+  } catch (e) {
+    await marca.update({ estado: "fallido" }).catch(() => {});
+    throw e;
+  }
 }
 
-exports.notifyCambioMedidorSupervisor = onCall(
-  {
-    region: "us-central1",
-    secrets: [MAIL_USER, MAIL_PASS],
-  },
-  async (request) => {
+// Sale cuando el dato llega al servidor, aunque el técnico lo haya guardado sin señal horas antes.
+exports.avisarCambioMedidor = onValueWritten(
+  { region: "us-central1", ref: "/averias/{caseId}/cambioMedidorJson", instance: "tecniapp-ice-averias", secrets: [MAIL_USER, MAIL_PASS], retry: true },
+  async (event) => {
+    const texto = event.data.after.val();
+    if (!texto) return;
+    let cambio;
+    try { cambio = JSON.parse(texto); } catch { return; }
     try {
-      if (!request.auth) throw new HttpsError("unauthenticated", "Inicia sesión para continuar.");
-      const data = request.data || {};
-      const caseId = String(data.caseId || "").trim();
-      if (!caseId) throw new HttpsError("invalid-argument", "caseId requerido");
-
-      const agencia = String(data.agencia || data.nombreAgencia || "").trim();
-      const agenciaTag = normTag(agencia);
-      const tecnicoNombre = String(data.tecnicoNombre || "Técnico").trim();
-      const tecnicoUid = String(data.tecnicoUid || "").trim();
-
-      // Verificar si la notificación ya fue enviada
-      const cambioRef = dbAverias.ref("averias").child(caseId).child("cambioMedidor");
-      const cambioSnap = await cambioRef.get();
-      const cambioVal = cambioSnap.exists() ? cambioSnap.val() : {};
-
-      if (cambioVal.notificacionSupervisorEnviada === true) {
-        console.log(`notifyCambioMedidorSupervisor: ya enviada para caseId=${caseId}`);
-        return { success: true, skipped: true };
-      }
-
-      // Buscar supervisores de la misma agencia
-      const usersSnap = await dbUsers.ref("usuarios").get();
-      const users = usersSnap.exists() ? usersSnap.val() : {};
-
-      const destinatarios = [];
-      for (const uid of Object.keys(users)) {
-        if (uid === tecnicoUid) continue;
-        const u = users[uid];
-        if (!u) continue;
-        const rol = String(u.rol || "").trim().toLowerCase();
-        const esSupervisor = rol.includes("supervisor") || rol.includes("admin");
-        if (!esSupervisor) continue;
-        const email = String(u.email || u.correo || "").trim();
-        if (!email) continue;
-        const userAgenciaTag = normTag(u.agencia || u.agenciaId || "");
-        if (agenciaTag && userAgenciaTag && userAgenciaTag !== agenciaTag) continue;
-        destinatarios.push(email);
-      }
-
-      const now = new Date().toISOString();
-
-      if (!destinatarios.length) {
-        console.warn(`notifyCambioMedidorSupervisor: sin supervisores para agencia=${agencia} caseId=${caseId}`);
-        await cambioRef.update({
-          notificacionSupervisorEnviada: false,
-          notificacionSupervisorPendiente: false,
-          errorNotificacionSupervisor: `Sin supervisores activos para agencia ${agencia}`,
-          fechaNotificacionSupervisor: now,
-        });
-        return { success: false, reason: "no_supervisors" };
-      }
-
-      const html = cambioMedidorEmailHtml({
-        numeroCaso: caseId,
-        agencia,
-        tecnicoNombre,
-        fechaCambio: String(data.fechaCambio || now).trim(),
-        medidorAnterior: String(data.medidorAnterior || "").trim(),
-        lecturaAnterior: data.lecturaAnterior,
-        lecturaAnteriorVisible: data.lecturaAnteriorVisible,
-        medidorInstalado: String(data.medidorInstalado || "").trim(),
-        lecturaNueva: data.lecturaNueva,
-        materialUsado: String(data.materialUsado || "").trim(),
-      });
-
-      const subject = `Cambio de medidor registrado - Caso ${caseId}`;
-      const to = destinatarios.join(",");
-
-      try {
-        await sendMailWithRetry({
-          to,
-          subject,
-          html,
-          user: MAIL_USER.value(),
-          pass: MAIL_PASS.value(),
-        });
-        await cambioRef.update({
-          notificacionSupervisorEnviada: true,
-          notificacionSupervisorPendiente: false,
-          fechaNotificacionSupervisor: now,
-        });
-        console.log(`notifyCambioMedidorSupervisor: correo enviado a ${to} para caseId=${caseId}`);
-        return { success: true };
-      } catch (mailErr) {
-        console.error(`notifyCambioMedidorSupervisor: error enviando correo caseId=${caseId}`, mailErr);
-        await cambioRef.update({
-          notificacionSupervisorEnviada: false,
-          notificacionSupervisorPendiente: true,
-          errorNotificacionSupervisor: String(mailErr?.message || "Error de correo"),
-        });
-        return { success: false, reason: "mail_error" };
-      }
+      await avisarCambioMedidor(event.params.caseId, cambio);
     } catch (e) {
-      console.error("notifyCambioMedidorSupervisor ERROR:", e);
-      if (e instanceof HttpsError) throw e;
-      throw new HttpsError("internal", e?.message || "Error interno");
+      console.error(`avisarCambioMedidor caso=${event.params.caseId}`, e?.code || e);
+      // Se reintenta como mucho una hora, y nunca lo que no tiene arreglo.
+      if (!correo.esDefinitivo(e) && Date.now() - Date.parse(event.time) < 3600 * 1000) throw e;
     }
   }
 );
+
+// La llaman los teléfonos con la versión 1.4.0 o anterior; comparte la marca, así que no duplica.
+exports.notifyCambioMedidorSupervisor = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Inicia sesión para continuar.");
+  const caseId = String(request.data?.caseId || "").trim();
+  if (!caseId || /[.#$[\]/]/.test(caseId)) throw new HttpsError("invalid-argument", "Falta el caso.");
+  // Se usa lo guardado en el caso, no lo que diga la llamada.
+  const cambio = (await dbAverias.ref("averias").child(caseId).child("cambioMedidor").get()).val();
+  try {
+    const r = await avisarCambioMedidor(caseId, cambio);
+    return { success: r === "enviado" || r === "ya_enviado", reason: r };
+  } catch (e) {
+    console.error("notifyCambioMedidorSupervisor", e?.code || e);
+    return { success: false, reason: "mail_error" };
+  }
+});
 
 /* =========================================================
    TRIGGER: NOTIFICAR PROGRAMACIÓN ASIGNADA
@@ -1347,6 +968,41 @@ exports.notifyProgramacionAssigned = onValueCreated(
   }
 );
 
+// Un supervisor asignó una avería a una cuadrilla. Quien se la asigna a sí mismo no recibe aviso.
+exports.notifyAveriaAsignada = onValueWritten(
+  { region: "us-central1", ref: "/averias/{caseId}/vehiculoAsignado", instance: "tecniapp-ice-averias" },
+  async (event) => {
+    const placa = normalizarPlacaCuadrilla(event.data.after.val());
+    if (!placa || placa === normalizarPlacaCuadrilla(event.data.before.val())) return null;
+    try {
+      const { caseId } = event.params;
+      const a = (await dbAverias.ref(`averias/${caseId}`).get()).val();
+      if (!a || String(a.tecnicoAsignadoUid || "").trim()) return null;
+
+      const users = (await dbUsers.ref("usuarios").get()).val() || {};
+      const tokenToUid = new Map();
+      for (const [uid, u] of Object.entries(users)) {
+        if (!u || normalizarPlacaCuadrilla(u.placaVehiculo) !== placa) continue;
+        extractUserTokens(u).forEach((token) => tokenToUid.set(token, uid));
+      }
+      if (!tokenToUid.size) return null;
+
+      const data = { evento: "averia_asignada", caseId };
+      for (const campo of [
+        "estado", "estadoClor", "agencia", "nombreAgencia", "region", "localizacion", "nise",
+        "clientesAfectados", "lat", "lng", "agenciaTag", "fechaInicioMillis", "lastUpdated",
+        "vehiculoAsignado", "tecnicoAsignadoNombre",
+      ]) data[campo] = String(a[campo] ?? "");
+      data.descripcion = String(a.observacionesClor || a.observaciones || "");
+      data.causa = String(a.causaClor || "");
+      await sendFcmChunked([...tokenToUid.keys()], data, tokenToUid, dbUsers);
+    } catch (e) {
+      console.error("notifyAveriaAsignada error", e);
+    }
+    return null;
+  }
+);
+
 // ─── PLANILLAS ──────────────────────────────────
 
 /** Envía un aviso de planillas; la app lo muestra y sincroniza. */
@@ -1418,6 +1074,67 @@ exports.notifyPlanillaRevisada = onValueWritten(
   }
 );
 
+async function enviarBienvenida(email, nombre) {
+  try {
+    const enlace = new URL(await getAuth().generatePasswordResetLink(email));
+    enlace.searchParams.set("lang", "es");
+    await enviarCorreo({ to: email, ...correo.correoBienvenida(String(nombre || "").trim().split(/\s+/)[0].slice(0, 40), email, enlace.toString()) });
+    return true;
+  } catch (e) {
+    console.error("enviarBienvenida", e?.code || e);
+    return false;
+  }
+}
+
+// Crear cuentas y suspender accesos desde el panel web. Necesita permisos de servidor.
+exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
+  const yoUid = request.auth?.uid;
+  if (!yoUid) throw new HttpsError("unauthenticated", "Vuelve a iniciar sesión.");
+  const yo = (await dbUsers.ref(`usuarios/${yoUid}`).get()).val();
+  if (!rolPlanilla(yo) || yo.activo === false) throw new HttpsError("permission-denied", "Solo la jefatura puede administrar empleados.");
+  const soyAdmin = String(yo.rol).toLowerCase().includes("admin");
+  const { accion, uid, email, nombre } = request.data || {};
+
+  if (accion === "crear") {
+    const direccion = String(email || "").trim().toLowerCase();
+    if (!correo.correoValido(direccion)) throw new HttpsError("invalid-argument", "El correo no es válido.");
+    try {
+      // Contraseña al azar que nadie conoce: la persona define la suya con el correo de acceso.
+      const user = await getAuth().createUser({
+        email: direccion, password: crypto.randomBytes(24).toString("base64"), displayName: String(nombre || "").slice(0, 120),
+      });
+      // La cuenta ya existe aunque el correo falle: se puede reenviar.
+      return { uid: user.uid, correo: await enviarBienvenida(direccion, nombre) };
+    } catch (e) {
+      if (e?.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Ya hay una cuenta con ese correo.");
+      console.error("administrarEmpleado crear", e?.code || e);
+      throw new HttpsError("internal", "No se pudo crear la cuenta.");
+    }
+  }
+
+  if (accion === "invitar" || accion === "suspender" || accion === "reactivar") {
+    if (!uid || uid === yoUid) throw new HttpsError("invalid-argument", "No puedes hacer esto con tu propia cuenta.");
+    const otro = (await dbUsers.ref(`usuarios/${uid}`).get()).val();
+    if (!otro) throw new HttpsError("not-found", "Esa persona no tiene perfil.");
+    const suSub = normalizarClave(otro.subregion_nombre || otro.subregion);
+    if (!soyAdmin && (rolPlanilla(otro) || suSub !== normalizarClave(yo.subregion_nombre || yo.subregion))) {
+      throw new HttpsError("permission-denied", "Solo administración puede hacer este cambio.");
+    }
+    if (accion === "invitar") {
+      const cuenta = await getAuth().getUser(uid);
+      if (!(await enviarBienvenida(cuenta.email, otro.nombre))) throw new HttpsError("unavailable", "No se pudo enviar el correo. Inténtalo de nuevo.");
+      return { uid, correo: true };
+    }
+    const activo = accion === "reactivar";
+    await getAuth().updateUser(uid, { disabled: !activo });
+    // Cierra las sesiones abiertas en otros equipos.
+    if (!activo) await getAuth().revokeRefreshTokens(uid);
+    await dbUsers.ref(`usuarios/${uid}/activo`).set(activo);
+    return { uid };
+  }
+  throw new HttpsError("invalid-argument", "Acción desconocida.");
+});
+
 /** Las reglas de una base no pueden leer otra: el rol se copia a la de planillas. */
 function rolPlanilla(user) {
   const rol = String(user?.rol || "").toLowerCase();
@@ -1451,7 +1168,7 @@ exports.bumpMetaTecnicos = onValueWritten(
   async (event) => {
     if (event.params.cedula === "_meta") return null;
     try {
-      await dbPersonal.ref("/_meta/lastUpdated").set(admin.database.ServerValue.TIMESTAMP);
+      await dbPersonal.ref("/_meta/lastUpdated").set(ServerValue.TIMESTAMP);
     } catch (e) {
       console.error("bumpMetaTecnicos error", e);
     }
@@ -1465,7 +1182,7 @@ exports.bumpMetaMateriales = onValueWritten(
   async (event) => {
     if (event.params.codigo === "_meta") return null;
     try {
-      await dbMateriales.ref("/_meta/lastUpdated").set(admin.database.ServerValue.TIMESTAMP);
+      await dbMateriales.ref("/_meta/lastUpdated").set(ServerValue.TIMESTAMP);
     } catch (e) {
       console.error("bumpMetaMateriales error", e);
     }
@@ -1483,7 +1200,7 @@ exports.bumpMetaMedidores = onValueWritten(
     const sub = normalizarClave(event.params.sub);
     if (!sub) return null;
     try {
-      await dbMedidores.ref(`/Medidores_meta/${sub}/lastUpdated`).set(admin.database.ServerValue.TIMESTAMP);
+      await dbMedidores.ref(`/Medidores_meta/${sub}/lastUpdated`).set(ServerValue.TIMESTAMP);
     } catch (e) {
       console.error("bumpMetaMedidores error", e);
     }

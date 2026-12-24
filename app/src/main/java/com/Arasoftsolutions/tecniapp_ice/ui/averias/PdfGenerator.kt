@@ -381,7 +381,7 @@ object PdfGenerator {
     private fun loadLogos(context: Context): List<Bitmap> {
         val desiredSize = 96
         val resIds = listOfNotNull(
-            R.drawable.logo,
+            R.mipmap.ic_launcher,
             R.drawable.ice
         )
         return resIds.mapNotNull { resId ->

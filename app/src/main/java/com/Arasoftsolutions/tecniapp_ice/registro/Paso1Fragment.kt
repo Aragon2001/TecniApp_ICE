@@ -248,7 +248,7 @@ class Paso1Fragment : BaseRegistroFragment() {
                 } catch (e: Throwable) {
                     Log.e("Paso1Fragment", "Error enviando código", e)
                     if (!isFragmentAlive()) return@launch
-                    Toast.makeText(requireContext(), "No se pudo enviar el código. Intenta de nuevo.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), mensajeDeCodigo(e), Toast.LENGTH_LONG).show()
                     return@launch
                 }
 

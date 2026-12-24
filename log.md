@@ -1265,3 +1265,23 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Luminarias: hora inicial, hora final y compañeros.
 - Funciones nuevas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`. `syncAveriasYNotificar` tiene en cuenta la guardia.
 - Reglas de `tecniapp-ice-planilla` en `firebase/rules/planilla.json`, probadas en el emulador de RTDB (25 casos).
+
+---
+
+## 2026-12-24 — v1.4.1
+
+- **Localizaciones:** las calles del pueblo vuelven a cargar.
+- **ETM** en pausa, sin eliminarlo.
+- **Vehículo** rehecho: ritmo de uso, vencimientos por uso o fecha, daños, correcciones de lectura y estado de flota.
+- **Avisos:** revisión cada minuto, sin repetir y sin releer el estado completo.
+- **Correos** rehechos en `functions/correo.js`, con reintentos y versión de texto.
+- **Imagen:** icono, logo, ingreso y bienvenida nuevos.
+- **Web** rehecha, con panel de jefatura e importación de localizaciones de Field Maps.
+- **Limpiar caché** ya no borra planillas, lecturas del vehículo ni programación sin subir (`Database/room/LimpiezaLocal.kt`).
+- **Mapa:** muestra también las averías asignadas y en atención, abre sobre el trabajo pendiente, no parpadea al actualizarse y pide el permiso de ubicación.
+- **Perfil:** la foto se reduce antes de subirla.
+- **Averías:** iniciar una pendiente ya no falla en silencio (vehículo y hora quedaban vacíos por dentro), se puede corregir una resuelta aunque el vehículo haya rodado, y el primer campo con error se muestra.
+- **Inicio:** el aviso de red aparece solo si el problema se mantiene.
+- **Reportes:** los anillos muestran el total al centro.
+- Dependencias de funciones y web actualizadas: sin vulnerabilidades conocidas en lo que se ejecuta en producción.
+- Verificado con pruebas unitarias, emulador de Android y emulador de Firebase. Sin probar: cuentas reales, correos reales y una capa real de ArcGIS.

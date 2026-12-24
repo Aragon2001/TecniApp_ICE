@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="bienvenida_texto_alto">176dp</dimen>
+    <dimen name="ingreso_paisaje_alto">264dp</dimen>
+    <!-- match_parent en teléfono; fijo en tableta. -->
+    <dimen name="ingreso_formulario_ancho">-1px</dimen>
+</resources>

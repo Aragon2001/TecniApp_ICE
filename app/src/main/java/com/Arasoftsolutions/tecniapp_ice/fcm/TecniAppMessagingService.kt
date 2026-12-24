@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice.fcm
 
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
-import android.content.Context
 import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
@@ -12,9 +11,6 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasForegroundTracker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ServerValue
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.runBlocking
@@ -26,23 +22,9 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         AveriasRepository(AppDatabase.getInstance(applicationContext))
     }
 
-    // =====================================================
-    // TOKEN MANAGEMENT
-    // =====================================================
-
     override fun onNewToken(token: String) {
-        super.onNewToken(token)
-        Log.d(TAG, "Nuevo token FCM recibido")
-
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-
-        if (uid.isNullOrBlank()) {
-            cacheToken(this, token)
-            Log.w(TAG, "Token recibido sin usuario autenticado. Se cachea.")
-            return
-        }
-
-        saveTokenToRtdb(uid, token)
+        // Sin sesión no hay a quién asociarlo; se registra al iniciarla.
+        runBlocking { TokenAvisos.registrar(applicationContext) }
     }
 
     // =====================================================
@@ -111,15 +93,13 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             Log.e(TAG, "Error insertando en Room caseId=$caseId", e)
         }
 
-        // FIX 1: Log explícito del estado del tracker ANTES de la guarda, para
-        // detectar si isAveriasVisible quedó en true incorrectamente (flag zombie).
-        // Si ves "isAveriasVisible=true" en logcat cuando la pantalla está cerrada,
-        // revisa que el Fragment llame a AveriasForegroundTracker.isAveriasVisible = false
-        // en onPause() y onDestroyView().
-        Log.d(TAG, "isAveriasVisible=${AveriasForegroundTracker.isAveriasVisible} — caseId=$caseId")
+        val resuelta = evento != "averia_asignada" && (estadoClor == "RESUELTA" || evento == "averia_resuelta")
+        // Con la lista abierta, el cambio a resuelta ya se ve; lo nuevo y lo asignado sí debe sonar.
+        if (resuelta && AveriasForegroundTracker.isAveriasVisible) return
 
-        if (AveriasForegroundTracker.isAveriasVisible) {
-            Log.d(TAG, "Pantalla de averías activa — notificación suprimida para caseId=$caseId")
+        // Una avería asignada a la cuadrilla no depende de las preferencias de agencias.
+        if (evento == "averia_asignada") {
+            AveriaNotificationDispatcher.notifyAssignedCase(this, averia)
             return
         }
 
@@ -135,13 +115,10 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             return
         }
 
-        when {
-            estadoClor == "RESUELTA" || evento == "averia_resuelta" ->
-                AveriaNotificationDispatcher.notifyResolvedCases(this, listOf(averia))
-            evento == "averia_asignada" ->
-                AveriaNotificationDispatcher.notifyAssignedCase(this, averia)
-            else ->
-                AveriaNotificationDispatcher.notifyNewCases(this, listOf(averia))
+        if (resuelta) {
+            AveriaNotificationDispatcher.notifyResolvedCases(this, listOf(averia))
+        } else {
+            AveriaNotificationDispatcher.notifyNewCases(this, listOf(averia))
         }
     }
 
@@ -182,6 +159,8 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             nise = data["nise"],
             causa = data["causa"],
             clientesAfectados = data["clientesAfectados"],
+            vehiculoAsignado = data["vehiculoAsignado"]?.takeIf { it.isNotBlank() },
+            tecnicoAsignadoNombre = data["tecnicoAsignadoNombre"]?.takeIf { it.isNotBlank() },
             lat = data["lat"]?.toDoubleOrNull(),
             lng = data["lng"]?.toDoubleOrNull(),
             fechaInicioMillis = fechaInicio,
@@ -190,80 +169,7 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         )
     }
 
-    // =====================================================
-    // TOKEN CACHE SI NO HAY LOGIN
-    // =====================================================
-
-    private fun cacheToken(context: Context, token: String) {
-        context.getSharedPreferences(FCM_PREFS, MODE_PRIVATE)
-            .edit()
-            .putString(KEY_PENDING_TOKEN, token)
-            .apply()
-    }
-
-    private fun saveTokenToRtdb(uid: String, token: String) {
-
-        val safeKey = token.replace("[.#$\\[\\]/]".toRegex(), "_")
-
-        FirebaseDatabase.getInstance("https://tecniapp-ice-user.firebaseio.com")
-            .getReference("usuarios")
-            .child(uid)
-            .updateChildren(
-                hashMapOf(
-                    "fcmToken" to token,
-                    "fcm/currentToken" to token,
-                    "fcm/lastUpdated" to ServerValue.TIMESTAMP,
-                    "fcm/tokens/$safeKey" to token
-                )
-            )
-            .addOnSuccessListener {
-                clearPendingToken(this)
-                Log.d(TAG, "Token FCM guardado correctamente")
-            }
-            .addOnFailureListener { e ->
-                cacheToken(this, token)
-                Log.e(TAG, "Error guardando token FCM", e)
-            }
-    }
-
-    private fun clearPendingToken(context: Context) {
-        context.getSharedPreferences(FCM_PREFS, MODE_PRIVATE)
-            .edit()
-            .remove(KEY_PENDING_TOKEN)
-            .apply()
-    }
-
-    companion object {
-        private const val TAG = "TecniAppFCM"
-        private const val FCM_PREFS = "fcm_prefs"
-        private const val KEY_PENDING_TOKEN = "pending_token"
-
-        fun flushPendingToken(context: Context, uid: String?) {
-            if (uid.isNullOrBlank()) return
-
-            val prefs = context.getSharedPreferences(FCM_PREFS, Context.MODE_PRIVATE)
-            val pending = prefs.getString(KEY_PENDING_TOKEN, null) ?: return
-
-            val safeKey = pending.replace("[.#$\\[\\]/]".toRegex(), "_")
-
-            FirebaseDatabase.getInstance("https://tecniapp-ice-user.firebaseio.com")
-                .getReference("usuarios")
-                .child(uid)
-                .updateChildren(
-                    hashMapOf(
-                        "fcmToken" to pending,
-                        "fcm/currentToken" to pending,
-                        "fcm/lastUpdated" to ServerValue.TIMESTAMP,
-                        "fcm/tokens/$safeKey" to pending
-                    )
-                )
-                .addOnSuccessListener {
-                    prefs.edit().remove(KEY_PENDING_TOKEN).apply()
-                    Log.d(TAG, "Pending token subido correctamente")
-                }
-                .addOnFailureListener {
-                    Log.e(TAG, "Error subiendo pending token")
-                }
-        }
+    private companion object {
+        const val TAG = "TecniAppFCM"
     }
 }

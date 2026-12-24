@@ -8,14 +8,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -35,6 +36,7 @@ import com.google.android.gms.maps.SupportMapFragment
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -52,8 +54,19 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
     private lateinit var googleMap: GoogleMap
     private lateinit var fusedLocationClient: FusedLocationProviderClient
-    private val markerToAveria = mutableMapOf<String, AveriaEntity>()
-    private var selectedMarker: Marker? = null
+    private val marcadores = mutableMapOf<String, Pair<Marker, AveriaEntity>>()
+    private val iconos = mutableMapOf<Pair<Estado, Boolean>, BitmapDescriptor>()
+    private var elegida: String? = null
+    private var encuadrado = false
+
+    private val pedirUbicacion = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permisos ->
+        if (permisos.values.any { it }) {
+            mostrarMiUbicacion()
+            centerOnMyLocation()
+        } else {
+            avisar(R.string.localizacion_permiso_denegado)
+        }
+    }
 
     private val costaRicaCenter = LatLng(9.7489, -83.7534)
     private val twoDaysMillis = 2 * 24 * 60 * 60 * 1000L
@@ -81,7 +94,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
                 gravity = Gravity.BOTTOM or Gravity.START
             }
         }
-        b.btnMarkerCerrar.setOnClickListener { hideMarkerCard() }
+        b.btnMarkerCerrar.setOnClickListener { elegir(null) }
         b.fabMiUbicacion.setOnClickListener { centerOnMyLocation() }
 
         val mapFragment = childFragmentManager
@@ -102,27 +115,12 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
         googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(costaRicaCenter, 8f))
 
-        if (hasLocationPermission()) {
-            @Suppress("MissingPermission")
-            googleMap.isMyLocationEnabled = true
-        }
-
+        mostrarMiUbicacion()
         googleMap.setOnMarkerClickListener { marker ->
-            selectedMarker?.setIcon(markerIcon(markerToAveria[selectedMarker?.id]?.estado ?: ""))
-            selectedMarker = marker
-            val averia = markerToAveria[marker.id]
-            if (averia != null) {
-                marker.setIcon(markerIconSelected(averia.estado))
-                showMarkerCard(averia)
-            }
+            elegir(marker.tag as? String)
             true
         }
-
-        googleMap.setOnMapClickListener {
-            hideMarkerCard()
-            selectedMarker?.setIcon(markerIcon(markerToAveria[selectedMarker?.id]?.estado ?: ""))
-            selectedMarker = null
-        }
+        googleMap.setOnMapClickListener { elegir(null) }
 
         observeAverias()
     }
@@ -131,17 +129,34 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    private fun mostrarMiUbicacion() {
+        if (!hasLocationPermission() || !::googleMap.isInitialized) return
+        try {
+            googleMap.isMyLocationEnabled = true
+        } catch (_: SecurityException) { }
+    }
+
     private fun centerOnMyLocation() {
-        if (!hasLocationPermission()) return
+        if (!hasLocationPermission()) {
+            pedirUbicacion.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
         try {
             fusedLocationClient.lastLocation.addOnSuccessListener { location ->
-                if (location != null && ::googleMap.isInitialized) {
-                    googleMap.animateCamera(
-                        CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14f)
-                    )
+                if (_b == null || !::googleMap.isInitialized) return@addOnSuccessListener
+                if (location == null) {
+                    avisar(R.string.localizacion_toast_sin_ubicacion_mapa)
+                    return@addOnSuccessListener
                 }
+                googleMap.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 14f)
+                )
             }
         } catch (_: SecurityException) { }
+    }
+
+    private fun avisar(texto: Int) {
+        context?.let { Toast.makeText(it, texto, Toast.LENGTH_SHORT).show() }
     }
 
     private fun observeAverias() {
@@ -152,37 +167,33 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
             val preferredNorm = preferredRaw.map { normalizeAveriaText(it) }.toSet()
 
             // Si no hay preferidas, usar agencia asignada del perfil
+            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            val user = uid?.let { roomRepo.observarUsuario(it).first() }
             val fallbackAgency: String? = if (preferredNorm.isEmpty()) {
-                val uid = FirebaseAuth.getInstance().currentUser?.uid
-                if (uid != null) {
-                    val user = roomRepo.observarUsuario(uid).first()
-                    user?.agencia?.takeIf { it.isNotBlank() }
-                        ?: user?.agenciaId?.takeIf { it.isNotBlank() }
-                } else null
+                user?.agencia?.takeIf { it.isNotBlank() } ?: user?.agenciaId?.takeIf { it.isNotBlank() }
             } else null
 
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 repo.observeParaInicio(cutoff).collectLatest { averias ->
                     val filtered = averias.filter { av ->
-                        // Respetar estadoClor RESUELTA aunque el campo estado legacy diga otra cosa
-                        val est = if (av.estadoClor?.equals("RESUELTA", ignoreCase = true) == true)
-                            Estado.RESUELTA
-                        else
-                            Estado.fromLabel(av.estado)
-
+                        val est = av.estadoEnMapa()
                         // Para resueltas, usar el tiempo de cierre real (no el de apertura del incidente)
                         val tiempoCierre = listOfNotNull(
                             av.horaFinalMillis,
                             av.atencionHoraFinalMillis,
                             av.lastUpdated.takeIf { it > 0 }
                         ).maxOrNull()
-
                         val pasaFecha = when (est) {
-                            Estado.PENDIENTE -> true
-                            Estado.RESUELTA  -> (tiempoCierre ?: av.fechaInicioMillis) >= cutoff
-                            else             -> false
+                            Estado.ANULADA -> false
+                            Estado.RESUELTA -> (tiempoCierre ?: av.fechaInicioMillis) >= cutoff
+                            else -> true
                         }
                         if (!pasaFecha) return@filter false
+
+                        // Las propias se ven siempre, aunque sean de otra agencia.
+                        val propia = (uid != null && av.tecnicoAsignadoUid == uid) ||
+                            VehiculoPlacaUtils.mismaPlaca(av.vehiculoAsignado, user?.placaVehiculo)
+                        if (propia) return@filter true
 
                         // Filtro de agencia preferida — rechazar averías sin agencia definida
                         val agenciaNorm = normalizeAveriaText(av.nombreAgencia ?: av.agencia)
@@ -203,27 +214,71 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
+    /** Solo toca lo que cambió: vaciar el mapa en cada aviso parpadeaba y soltaba la avería elegida. */
     private fun renderMarkers(averias: List<AveriaEntity>) {
-        if (!::googleMap.isInitialized) return
-        googleMap.clear()
-        markerToAveria.clear()
+        if (_b == null || !::googleMap.isInitialized) return
+        val visibles = averias.filter { av ->
+            val lat = av.lat ?: 0.0
+            val lng = av.lng ?: 0.0
+            lat != 0.0 && lng != 0.0
+        }.associateBy { it.caseId }
 
-        averias.forEach { averia ->
-            val lat = averia.lat ?: return@forEach
-            val lng = averia.lng ?: return@forEach
-            if (lat == 0.0 && lng == 0.0) return@forEach
+        (marcadores.keys - visibles.keys).forEach { marcadores.remove(it)?.first?.remove() }
+        visibles.forEach { (id, averia) ->
+            val punto = LatLng(averia.lat!!, averia.lng!!)
+            val previo = marcadores[id]
+            val marker = previo?.first ?: googleMap.addMarker(MarkerOptions().position(punto).anchor(0.5f, 0.5f)) ?: return@forEach
+            if (previo?.second != averia) {
+                marker.tag = id
+                marker.position = punto
+                marker.title = "Avería #$id"
+                marker.snippet = buildSnippet(averia)
+                marker.zIndex = if (averia.estadoEnMapa() == Estado.RESUELTA) 0f else 1f
+                marker.setIcon(icono(averia, id == elegida))
+                marcadores[id] = marker to averia
+            }
+        }
 
-            val marker = googleMap.addMarker(
-                MarkerOptions()
-                    .position(LatLng(lat, lng))
-                    .title("Avería #${averia.caseId}")
-                    .snippet(buildSnippet(averia))
-                    .icon(markerIcon(averia.estado))
-                    .anchor(0.5f, 0.5f)
-            )
-            if (marker != null) markerToAveria[marker.id] = averia
+        elegida?.let { id ->
+            val averia = marcadores[id]?.second
+            if (averia == null) elegir(null) else llenarTarjeta(averia)
+        }
+        if (!encuadrado && visibles.isNotEmpty()) {
+            encuadrado = true
+            encuadrar(visibles.values.filter { it.estadoEnMapa() != Estado.RESUELTA }.ifEmpty { visibles.values })
         }
     }
+
+    /** Al abrir se ve el trabajo pendiente, no el país entero. */
+    private fun encuadrar(averias: Collection<AveriaEntity>) {
+        val puntos = averias.map { LatLng(it.lat!!, it.lng!!) }.filter { it.latitude in 5.0..12.0 && it.longitude in -88.0..-82.0 }
+        if (puntos.isEmpty()) return
+        val limites = LatLngBounds.builder().apply { puntos.forEach(::include) }.build()
+        val lejos = limites.northeast.latitude - limites.southwest.latitude > 0.01 || limites.northeast.longitude - limites.southwest.longitude > 0.01
+        val margen = (56 * resources.displayMetrics.density).toInt()
+        val ancho = b.root.width
+        val alto = b.root.height
+        googleMap.moveCamera(
+            if (lejos && ancho > margen * 3 && alto > margen * 3) CameraUpdateFactory.newLatLngBounds(limites, ancho, alto, margen)
+            else CameraUpdateFactory.newLatLngZoom(limites.center, if (lejos) 10f else 14f)
+        )
+    }
+
+    private fun elegir(id: String?) {
+        elegida?.let { previa -> marcadores[previa]?.let { (m, a) -> m.setIcon(icono(a, false)) } }
+        elegida = id
+        val actual = id?.let { marcadores[it] }
+        if (actual == null) {
+            hideMarkerCard()
+        } else {
+            actual.first.setIcon(icono(actual.second, true))
+            showMarkerCard(actual.second)
+        }
+    }
+
+    /** La central puede haberla resuelto aunque el estado del técnico diga otra cosa. */
+    private fun AveriaEntity.estadoEnMapa(): Estado =
+        if (estadoClor.equals("RESUELTA", ignoreCase = true)) Estado.RESUELTA else Estado.fromLabel(estado)
 
     private fun buildSnippet(averia: AveriaEntity): String = buildString {
         averia.nombreAgencia?.takeIf { it.isNotBlank() }?.let { append(it) }
@@ -233,8 +288,8 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         }
     }
 
-    private fun showMarkerCard(averia: AveriaEntity) {
-        val estadoLabel = Estado.fromLabel(averia.estado)
+    private fun llenarTarjeta(averia: AveriaEntity) {
+        val estadoLabel = averia.estadoEnMapa()
         b.tvMarkerTitulo.text = "Avería #${averia.caseId}"
 
         // Fecha y hora del evento
@@ -250,7 +305,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         b.tvMarkerAgencia.text = agencia.orEmpty()
         b.tvMarkerAgencia.isVisible = !agencia.isNullOrBlank()
 
-        b.chipMarkerEstado.text = averia.estado
+        b.chipMarkerEstado.text = if (estadoLabel == Estado.RESUELTA) "Resuelta" else averia.estado
         b.chipMarkerEstado.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
             ContextCompat.getColor(requireContext(), estadoLabel.fondo())
         )
@@ -296,6 +351,10 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
                 .show(childFragmentManager, "detalle_map_averia")
         }
 
+    }
+
+    private fun showMarkerCard(averia: AveriaEntity) {
+        llenarTarjeta(averia)
         b.cardMarkerInfo.animate()
             .alpha(1f).translationY(0f).setDuration(220)
             .withStartAction {
@@ -306,9 +365,10 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     }
 
     private fun hideMarkerCard() {
-        b.cardMarkerInfo.animate()
+        val tarjeta = _b?.cardMarkerInfo ?: return
+        tarjeta.animate()
             .alpha(0f).translationY(120f).setDuration(160)
-            .withEndAction { b.cardMarkerInfo.isVisible = false }
+            .withEndAction { tarjeta.isVisible = false }
             .start()
     }
 
@@ -363,98 +423,35 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         )
     }
 
-    // ─── Marcadores modernos ───────────────────────────────────────────────────
-
-    private fun markerIcon(estado: String): BitmapDescriptor = when (Estado.fromLabel(estado)) {
-        Estado.PENDIENTE -> pendienteMarker()
-        Estado.RESUELTA  -> resueltoMarker()
-        else             -> BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-    }
-
-    private fun markerIconSelected(estado: String): BitmapDescriptor = when (Estado.fromLabel(estado)) {
-        Estado.PENDIENTE -> pendienteMarker(selected = true)
-        Estado.RESUELTA  -> resueltoMarker(selected = true)
-        else             -> BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_VIOLET)
-    }
-
-    /** Círculo rojo con rayo — PENDIENTE (tamaño reducido: 40dp) */
-    private fun pendienteMarker(selected: Boolean = false): BitmapDescriptor {
-        val dp = resources.displayMetrics.density
-        val size = (40 * dp).toInt()
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = size / 2f
-        val cy = size / 2f
-        val r = size / 2f - 3 * dp
-
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (selected) Color.parseColor("#FFD200") else Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = if (selected) 4f * dp else 2.5f * dp
-        }.also { canvas.drawCircle(cx, cy, r + 2.5f * dp, it) }
-
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#B3261E")
-            style = Paint.Style.FILL
-        }.also { canvas.drawCircle(cx, cy, r, it) }
-
-        val s = size * 0.22f
-        val bolt = Path().apply {
-            moveTo(cx + s * 0.45f, cy - s * 1.05f)
-            lineTo(cx - s * 0.65f, cy + s * 0.25f)
-            lineTo(cx - s * 0.05f, cy + s * 0.05f)
-            lineTo(cx - s * 0.45f, cy + s * 1.05f)
-            lineTo(cx + s * 0.65f, cy - s * 0.25f)
-            lineTo(cx + s * 0.05f, cy - s * 0.05f)
-            close()
+    /** Mismo icono y color que el resto de la app; la elegida se ve más grande. */
+    private fun icono(averia: AveriaEntity, elegida: Boolean): BitmapDescriptor {
+        val estado = averia.estadoEnMapa()
+        return iconos.getOrPut(estado to elegida) {
+            val dp = resources.displayMetrics.density
+            val lado = ((if (elegida) 56 else 40) * dp).toInt()
+            val bitmap = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val centro = lado / 2f
+            val claro = ContextCompat.getColor(requireContext(), estado.fondo())
+            val pincel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = claro }
+            canvas.drawCircle(centro, centro, centro, pincel)
+            pincel.color = ContextCompat.getColor(requireContext(), estado.sobreFondo())
+            canvas.drawCircle(centro, centro, centro - 3 * dp, pincel)
+            ContextCompat.getDrawable(requireContext(), estado.icono())?.mutate()?.apply {
+                val margen = (lado * 0.27f).toInt()
+                setTint(claro)
+                setBounds(margen, margen, lado - margen, lado - margen)
+                draw(canvas)
+            }
+            BitmapDescriptorFactory.fromBitmap(bitmap)
         }
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.FILL
-        }.also { canvas.drawPath(bolt, it) }
-
-        return BitmapDescriptorFactory.fromBitmap(bitmap)
-    }
-
-    /** Círculo verde con check — RESUELTA (tamaño reducido: 40dp) */
-    private fun resueltoMarker(selected: Boolean = false): BitmapDescriptor {
-        val dp = resources.displayMetrics.density
-        val size = (40 * dp).toInt()
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cx = size / 2f
-        val cy = size / 2f
-        val r = size / 2f - 3 * dp
-
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (selected) Color.parseColor("#FFD200") else Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = if (selected) 4f * dp else 2.5f * dp
-        }.also { canvas.drawCircle(cx, cy, r + 2.5f * dp, it) }
-
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1C6B34")
-            style = Paint.Style.FILL
-        }.also { canvas.drawCircle(cx, cy, r, it) }
-
-        val s = size * 0.22f
-        val check = Path().apply {
-            moveTo(cx - s * 0.85f, cy + s * 0.05f)
-            lineTo(cx - s * 0.15f, cy + s * 0.9f)
-            lineTo(cx + s * 0.85f, cy - s * 0.7f)
-        }
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f * dp
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }.also { canvas.drawPath(check, it) }
-
-        return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 
     override fun onDestroyView() {
+        marcadores.clear()
+        iconos.clear()
+        elegida = null
+        encuadrado = false
         _b = null
         super.onDestroyView()
     }

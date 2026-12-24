@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice.ui.localizacion
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -12,25 +11,50 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.util.Locale
+
+/** Entrada del selector de pueblos; `toString` es lo que se muestra y por lo que se busca. */
+data class OpcionPueblo(val id: Int, val nombre: String) {
+    override fun toString() = "$id - $nombre"
+}
+
+/** Entrada del selector de calles. Una calle puede tener varios tramos de postes. */
+data class OpcionCalle(val entidad: LocalizacionesEntity, private val conPostes: Boolean) {
+    override fun toString() = buildString {
+        append(entidad.calle)
+        entidad.direccion.trim().takeIf { it.isNotEmpty() }?.let { append(" - ").append(it) }
+        if (conPostes) {
+            append(" · postes ").append(entidad.delPoste)
+            if (entidad.alPoste > entidad.delPoste) append(" a ").append(entidad.alPoste)
+        }
+    }
+
+    companion object {
+        /** Ordena y añade los postes solo donde la calle y la dirección se repiten. */
+        fun desde(calles: List<LocalizacionesEntity>): List<OpcionCalle> {
+            val repetidas = calles.groupingBy { it.calle to it.direccion.trim() }.eachCount()
+            return calles
+                .distinctBy { listOf(it.calle, it.direccion.trim(), it.delPoste, it.alPoste) }
+                .sortedWith(compareBy({ it.calle }, { it.delPoste }))
+                .map { OpcionCalle(it, conPostes = (repetidas[it.calle to it.direccion.trim()] ?: 0) > 1) }
+        }
+    }
+}
 
 class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository = RoomRepository.getInstance(app)
     private val auth = FirebaseAuth.getInstance()
 
-    private val puebloPlaceholder = app.getString(R.string.localizacion_select_pueblo)
-    private val callePlaceholder = app.getString(R.string.localizacion_select_calle)
+    private val _pueblos = MutableLiveData<List<OpcionPueblo>>(emptyList())
+    val pueblos: LiveData<List<OpcionPueblo>> = _pueblos
 
-    private val _pueblos = MutableLiveData<List<String>>()
-    val pueblos: LiveData<List<String>> = _pueblos
-
-    private val _calles = MutableLiveData<List<String>>()
-    val calles: LiveData<List<String>> = _calles
+    private val _calles = MutableLiveData<List<OpcionCalle>>(emptyList())
+    val calles: LiveData<List<OpcionCalle>> = _calles
 
     private val _estado = MutableLiveData<Estado>()
     val estado: LiveData<Estado> = _estado
@@ -56,252 +80,137 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         _streetViewState.value = estado
     }
 
+    var puebloElegido: OpcionPueblo? = null
+        private set
+    var calleElegida: OpcionCalle? = null
+        private set
+
     private var subregionActual: String? = null
-    private var initialized = false
-    private var pueblosJob: Job? = null
-    private var sincronizando = false
-    private var intentoSyncRealizado = false
-    private var cacheCallesActuales: List<LocalizacionesEntity> = emptyList()
-    private var puebloSeleccionadoActual: Int? = null
+    private var contextoJob: Job? = null
+    private var callesJob: Job? = null
 
     fun prepararDatos() {
-        if (initialized) return
-        initialized = true
-        _pueblos.value = listOf(puebloPlaceholder)
-        _calles.value = listOf(callePlaceholder)
-        _localizacion.value = null
-        _estado.value = Estado.Cargando
-        viewModelScope.launch(ErrorReporter.handler) { cargarContexto() }
+        if (contextoJob?.isActive == true) return
+        contextoJob = viewModelScope.launch(ErrorReporter.handler) {
+            _estado.value = Estado.Cargando
+            val subregion = obtenerSubregion() ?: return@launch
+            subregionActual = subregion
+            var descargado = false
+            repository.observarPueblos(subregion).collectLatest { lista ->
+                if (lista.isEmpty() && !descargado) {
+                    descargado = true
+                    // La inserción vuelve a emitir la lista ya con datos.
+                    if (descargarCalles(subregion) && repository.contarPueblos(subregion) > 0) return@collectLatest
+                }
+                _pueblos.value = lista.sortedBy { it.id }.map { OpcionPueblo(it.id, it.nombre) }
+                when {
+                    lista.isNotEmpty() -> if (callesJob?.isActive != true) _estado.value = Estado.Exito
+                    _estado.value !is Estado.Error -> error(R.string.localizacion_estado_sin_pueblos)
+                }
+            }
+        }
     }
 
-    private suspend fun cargarContexto() {
-        val context = getApplication<Application>()
+    /** Botón "Reintentar" del aviso de error. */
+    fun reintentar() {
+        val pueblo = puebloElegido
+        if (_pueblos.value.isNullOrEmpty() || pueblo == null) {
+            contextoJob?.cancel()
+            contextoJob = null
+            prepararDatos()
+        } else {
+            elegirPueblo(pueblo)
+        }
+    }
+
+    private suspend fun obtenerSubregion(): String? {
         val uid = auth.currentUser?.uid
         if (uid.isNullOrBlank()) {
-            _estado.postValue(Estado.Error(context.getString(R.string.medidor_estado_requiere_sesion)))
-            return
+            error(R.string.medidor_estado_requiere_sesion)
+            return null
         }
-
-        try {
-            val subregionCanonica = withContext(Dispatchers.IO) {
-                val local = repository.obtenerUsuario(uid)
-                val ensured = local ?: runCatching { repository.upsertUserFromFirebase(uid) }
-                    .onFailure { throwable ->
-                        Log.e("LocalizacionViewModel", "Error obteniendo usuario desde Firebase", throwable)
-                    }
-                    .getOrNull()
-                ensured?.subregion?.trim()?.takeIf { it.isNotEmpty() }
-            }?.let { SubregionNormalizer.canonicalIdOrSelf(it) }
-
-            if (subregionCanonica.isNullOrBlank()) {
-                subregionActual = null
-                _pueblos.postValue(listOf(puebloPlaceholder))
-                _estado.postValue(
-                    Estado.Error(
-                        context.getString(R.string.localizacion_estado_sin_subregion)
-                    )
-                )
-                return
-            }
-
-            subregionActual = subregionCanonica
-            _estado.postValue(Estado.Cargando)
-            observarPueblos(subregionCanonica)
-        } catch (t: Throwable) {
-            _estado.postValue(Estado.Error(context.getString(R.string.localizacion_estado_error_generico)))
+        val usuario = try {
+            repository.obtenerUsuario(uid) ?: repository.upsertUserFromFirebase(uid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ErrorReporter.registrar("localizaciones: usuario", e)
+            error(R.string.localizacion_estado_sync_error)
+            return null
         }
+        val subregion = SubregionNormalizer.canonicalIdOrSelf(
+            usuario?.subregion?.trim()?.ifEmpty { null } ?: usuario?.subregionNombre
+        )
+        if (subregion.isNullOrBlank()) error(R.string.localizacion_estado_sin_subregion)
+        return subregion?.ifBlank { null }
     }
 
-    private fun observarPueblos(subregion: String) {
-        pueblosJob?.cancel()
-        intentoSyncRealizado = false
-        pueblosJob = viewModelScope.launch(ErrorReporter.handler) {
-            repository.observarPueblos(subregion).collectLatest { lista ->
-                if (lista.isEmpty()) {
-                    if (!intentoSyncRealizado) {
-                        intentoSyncRealizado = true
-                        sincronizarSubregion(subregion)
-                        return@collectLatest
-                    }
-                    _pueblos.postValue(listOf(puebloPlaceholder))
-                    _estado.postValue(
-                        Estado.Error(
-                            getApplication<Application>().getString(R.string.localizacion_estado_sin_pueblos)
-                        )
-                    )
-                } else {
-                    intentoSyncRealizado = false
-                    val pueblosOrdenados = lista
-                        .sortedBy { it.id }
-                        .map { entidad -> "${entidad.id} - ${entidad.nombre}" }
-                    _pueblos.postValue(listOf(puebloPlaceholder) + pueblosOrdenados)
-                    _estado.postValue(Estado.Exito)
-                }
-            }
-        }
-    }
-
-    fun cargarCallesParaPueblo(pueblo: Int) {
-        val subregion = subregionActual
-        if (subregion.isNullOrBlank()) {
-            _estado.value = Estado.Error(
-                getApplication<Application>().getString(R.string.localizacion_estado_error_generico)
-            )
-            return
-        }
-
-        viewModelScope.launch(ErrorReporter.handler) {
+    fun elegirPueblo(pueblo: OpcionPueblo) {
+        puebloElegido = pueblo
+        calleElegida = null
+        _localizacion.value = null
+        _calles.value = emptyList()
+        _marcadoresCalles.value = emptyList()
+        callesJob?.cancel()
+        callesJob = viewModelScope.launch(ErrorReporter.handler) {
             _estado.value = Estado.Cargando
-            puebloSeleccionadoActual = pueblo
-            _localizacion.value = null
-            var calles = withContext(Dispatchers.IO) {
-                repository.obtenerCallesPorPueblo(pueblo)
-            }
-
+            var calles = repository.obtenerCallesPorPueblo(pueblo.id)
             if (calles.isEmpty()) {
-                sincronizarSubregion(subregion)
-                calles = withContext(Dispatchers.IO) {
-                    repository.obtenerCallesPorPueblo(pueblo)
-                }
+                val subregion = subregionActual ?: return@launch error(R.string.localizacion_estado_sin_subregion)
+                if (!descargarCalles(subregion, faltante = true)) return@launch
+                calles = repository.obtenerCallesPorPueblo(pueblo.id)
             }
+            _calles.value = OpcionCalle.desde(calles)
+            _marcadoresCalles.value = marcadores(calles)
+            when {
+                calles.isEmpty() -> error(R.string.localizacion_estado_sin_calles)
+                _marcadoresCalles.value.isNullOrEmpty() ->
+                    error(R.string.localizacion_estado_calles_sin_coordenadas)
+                else -> _estado.value = Estado.Exito
+            }
+        }
+    }
 
-            cacheCallesActuales = calles
-            actualizarMarcadoresParaSeleccion()
+    fun elegirCalle(calle: OpcionCalle) {
+        calleElegida = calle
+        val entidad = calle.entidad
+        _localizacion.value = Localizacion(
+            direccion = entidad.direccion.trim(),
+            latitud = entidad.latitud,
+            longitud = entidad.longitud,
+            delPoste = entidad.delPoste,
+            alPoste = entidad.alPoste,
+            calleValor = entidad.calle
+        )
+    }
 
-            if (calles.isEmpty()) {
-                _calles.value = listOf(callePlaceholder)
-                _estado.value = Estado.Error(
-                    getApplication<Application>().getString(R.string.localizacion_estado_sin_calles)
-                )
+    /** `false` si falló la red; el error ya queda publicado. */
+    private suspend fun descargarCalles(subregion: String, faltante: Boolean = false): Boolean = try {
+        repository.actualizarPueblosYCalles(subregion, faltante)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ErrorReporter.registrar("localizaciones: descarga", e)
+        error(R.string.localizacion_estado_sync_error)
+        false
+    }
+
+    private fun error(mensaje: Int) {
+        _estado.value = Estado.Error(getApplication<Application>().getString(mensaje))
+    }
+
+    private fun marcadores(calles: List<LocalizacionesEntity>): List<MarcadorCalle> = calles
+        .filter { it.latitud != 0.0 && it.longitud != 0.0 }
+        .map { calle ->
+            val codigo = "%04d-%03d-%03d-00".format(Locale.ROOT, calle.pueblo, calle.calle, calle.delPoste)
+            val postes = if (calle.alPoste > calle.delPoste) {
+                "Postes ${calle.delPoste} a ${calle.alPoste}"
             } else {
-                val opciones = mutableListOf(callePlaceholder)
-                opciones += calles
-                    .sortedBy { it.calle }
-                    .distinctBy { it.calle to it.direccion }
-                    .map { "${it.calle} - ${it.direccion}" }
-                _calles.value = opciones
-                _estado.value = Estado.Exito
+                "Poste ${calle.delPoste}"
             }
+            MarcadorCalle(calle.id, calle.latitud, calle.longitud, calle.delPoste, "$codigo\n$postes")
         }
-    }
-
-    fun cargarLocalizacionParaCalle(calle: Int, codigoPueblo: Int, direccion: String?) {
-        viewModelScope.launch(ErrorReporter.handler) {
-            _estado.value = Estado.Cargando
-            var entidad = withContext(Dispatchers.IO) {
-                repository.buscarLocalizacion(codigoPueblo, calle, direccion)
-            }
-
-            if (entidad == null) {
-                val subregion = subregionActual
-                if (!subregion.isNullOrBlank()) {
-                    sincronizarSubregion(subregion)
-                    entidad = withContext(Dispatchers.IO) {
-                        repository.buscarLocalizacion(codigoPueblo, calle, direccion)
-                    }
-                }
-            }
-
-            if (entidad == null) {
-                _localizacion.value = null
-                _estado.value = Estado.Error(
-                    getApplication<Application>().getString(R.string.localizacion_estado_sin_localizacion)
-                )
-            } else {
-                _localizacion.value = Localizacion(
-                    direccion = entidad.direccion.ifBlank {
-                        getApplication<Application>().getString(R.string.profile_summary_placeholder)
-                    },
-                    latitud = entidad.latitud,
-                    longitud = entidad.longitud,
-                    delPoste = entidad.delPoste,
-                    alPoste = entidad.alPoste,
-                    calleValor = entidad.calle
-                )
-                _estado.value = Estado.Exito
-            }
-        }
-    }
-
-    private fun actualizarMarcadoresParaSeleccion() {
-        val seleccion = puebloSeleccionadoActual ?: run {
-            _marcadoresCalles.value = emptyList()
-            _estado.value = Estado.Error(
-                getApplication<Application>().getString(R.string.localizacion_calles_toast_sin_pueblo)
-            )
-            return
-        }
-
-        val marcadores = cacheCallesActuales
-            .filter { it.latitud != 0.0 || it.longitud != 0.0 }
-            .filter { it.pueblo == seleccion }
-            .distinctBy { it.calle to it.direccion }
-            .map { entidad ->
-                MarcadorCalle(
-                    latitud = entidad.latitud,
-                    longitud = entidad.longitud,
-                    codigoPueblo = entidad.pueblo,
-                    codigoCalle = entidad.calle,
-                    direccion = entidad.direccion,
-                    delPoste = entidad.delPoste,
-                    alPoste = entidad.alPoste,
-                    titulo = "${entidad.calle} - ${entidad.direccion}",
-                    snippet = buildString {
-
-                    val codigo = buildString {
-                        append(entidad.pueblo.toString().padStart(4, '0'))
-                        append("-")
-                        append(entidad.calle.toString().padStart(3, '0'))
-                        append("-")
-                        append(entidad.delPoste.toString().padStart(3, '0'))
-                        append("-00")
-                    }
-
-                    append("")
-                    appendLine(codigo)
-
-                    if (entidad.alPoste != 0 && entidad.alPoste != entidad.delPoste) {
-                        append("Postes ")
-                        append(entidad.delPoste)
-                        append(" ")
-                        append(entidad.alPoste)
-                    } else {
-                        append("Poste ")
-                        append(entidad.delPoste)
-                    }
-                }
-
-                )
-            }
-
-        if (marcadores.isEmpty()) {
-            _estado.value = Estado.Error(
-                getApplication<Application>().getString(R.string.localizacion_estado_calles_sin_coordenadas)
-            )
-        }
-
-        _marcadoresCalles.value = marcadores
-    }
-
-    private suspend fun sincronizarSubregion(subregion: String) {
-        if (sincronizando) return
-        sincronizando = true
-        try {
-            _estado.postValue(Estado.Cargando)
-            withContext(Dispatchers.IO) {
-                repository.syncSubregion(subregion)
-            }
-        } catch (t: Throwable) {
-            _estado.postValue(
-                Estado.Error(
-                    getApplication<Application>().getString(R.string.localizacion_estado_sync_error)
-                )
-            )
-            intentoSyncRealizado = false
-        } finally {
-            sincronizando = false
-        }
-    }
 
     data class Localizacion(
         val direccion: String,
@@ -313,14 +222,10 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     data class MarcadorCalle(
+        val id: Int,
         val latitud: Double,
         val longitud: Double,
-        val codigoPueblo: Int,
-        val codigoCalle: Int,
-        val direccion: String,
         val delPoste: Int,
-        val alPoste: Int,
-        val titulo: String,
         val snippet: String,
     )
 

@@ -39,10 +39,7 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentLuminariasBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomSheetLuminariaReparacionBinding
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
-import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
-import com.google.firebase.auth.FirebaseAuth
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
 import com.Arasoftsolutions.tecniapp_ice.ui.materiales.MaterialMetadataRules
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -117,17 +114,7 @@ class LuminariasFragment : Fragment() {
             viewModel.actualizarVehiculoFiltro(vehiculoId)
         }
 
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val repo = RoomRepository.getInstance(requireContext())
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
-            val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
-            if (estadoEtm != null && (estadoEtm.registroPendienteCierre != null || !estadoEtm.tieneRegistroHoy)) {
-                showRegistroVehiculoPendienteDialog(
-                    onRegistroGuardado = { },
-                    onNoVehiculo = { findNavController().popBackStack(R.id.nav_home, false) }
-                )
-            }
-        }
+        pedirRegistroEtmSiFalta { findNavController().popBackStack(R.id.nav_home, false) }
 
         observarEstado()
         actualizarVisibilidadListas()

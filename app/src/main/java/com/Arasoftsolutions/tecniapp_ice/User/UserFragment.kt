@@ -31,6 +31,9 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentUserBinding
 import com.bumptech.glide.Glide
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.Dispatchers
@@ -513,6 +516,8 @@ class UserFragment : Fragment() {
                 Toast.makeText(requireContext(), R.string.profile_save_success, Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: FirebaseAuthRecentLoginRequiredException) {
+                Toast.makeText(requireContext(), R.string.perfil_reingresar, Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 val errorDetail = e.localizedMessage?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
                 Toast.makeText(
@@ -546,6 +551,15 @@ class UserFragment : Fragment() {
         usersRef.child(user.uid).updateChildren(campos).awaitRtdb()
     }
 
+    /** Se muestra en un círculo pequeño: subir la foto original gastaba megas en cada teléfono. */
+    private suspend fun reducir(uri: Uri): ByteArray {
+        val app = requireContext().applicationContext
+        return withContext(Dispatchers.IO) {
+            val foto = Glide.with(app).asBitmap().load(uri).override(512).centerCrop().submit().get()
+            ByteArrayOutputStream().use { foto.compress(Bitmap.CompressFormat.JPEG, 85, it); it.toByteArray() }
+        }
+    }
+
     private fun uploadProfilePhoto(uri: Uri) {
         val user = currentUser ?: run {
             Toast.makeText(requireContext(), R.string.profile_error_user_not_found, Toast.LENGTH_LONG).show()
@@ -555,7 +569,7 @@ class UserFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
                 val photoRef = storageRef.child("${user.uid}.jpg")
-                photoRef.putFile(uri).await()
+                photoRef.putBytes(reducir(uri)).await()
                 val downloadUrl = photoRef.downloadUrl.await()
                 val updatedUser = user.copy(fotoUrl = downloadUrl.toString())
                 persistUserRemote(updatedUser)

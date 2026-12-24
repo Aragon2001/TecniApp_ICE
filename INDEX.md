@@ -17,13 +17,14 @@ Punto de entrada rápido a la documentación de este proyecto. Este proyecto es 
 
 - **6 dominios de negocio:** Averías · Medidores · Luminarias · Inventario · Vehículos · Programación/Planillas.
 - **Arquitectura:** MVVM + Repository, offline-first en lectura, single-module, sin DI framework.
-- **Persistencia:** 1 base Room (`AppDatabase` v32) + **12 instancias separadas de Firebase Realtime Database** + 1 Firestore (solo consumida desde la web hoy). *(Las RTDB están en proceso de rediseño — ver `log.md` §A4.)*
+- **Persistencia:** 1 base Room (`AppDatabase` v32) + **12 instancias separadas de Firebase Realtime Database** . Firestore no se usa; por qué, en `AUDITORIA.md` §B.
 - **Sync:** `AveriasSyncWorker` (activo, cada 15 min) es un respaldo — las averías nuevas llegan casi al instante vía push FCM con datos embebidos (ver `AUDITORIA.md` §A13). `Synchronizer` orquesta la sync manual/al iniciar sesión; desde A12, técnicos/materiales/medidores/vehículos usan una compuerta `_meta`/`updatedAt` para no re-descargar el catálogo completo si no cambió (código listo, servidor pendiente de desplegar). `JornadaWorker` sincroniza las planillas.
 
 ## Por dónde empezar según tu objetivo
 
 - **Voy a arreglar un bug de averías** → `CLAUDE.md` §5.5, luego `ui/averias/AveriasViewModel.kt` / `AveriasRepository.kt`.
 - **Voy a revisar seguridad de Firebase** → `AUDITORIA.md` §1 (Hallazgo A4); reglas versionadas en `firebase/rules/`.
+- **Voy a tocar el vehículo** → `CLAUDE.md` §5.8; reglas en `vehiculo/CalculoVehiculo.kt` y en la web.
 - **Voy a tocar Planillas** → `CLAUDE.md` §5.4 y §5.10; reglas de acceso en `firebase/rules/planilla.json`.
 - **Voy a entender cómo se relaciona esto con la web** → `CLAUDE.md` §8 y `AUDITORIA.md` Hallazgos A3 y A7.
 - **🔴 Costo real de Firebase (averías)** → `AUDITORIA.md` §1.8/§1.9 (Hallazgos A16 y A17). A16 (descarga de `/averias` completo cada 2 min) y A17 (el snapshot `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min → ~36 GB/mes) están **✅ desplegados y verificados** (2026-07-16: snapshot 1.67 MB → 147 KB). Pendiente: confirmar la baja de consumo en Firebase Console 24-48 h. Detalle de ejecución en `log.md` §A17.

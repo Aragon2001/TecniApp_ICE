@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="ingreso_paisaje_alto">340dp</dimen>
+    <dimen name="ingreso_formulario_ancho">480dp</dimen>
+</resources>

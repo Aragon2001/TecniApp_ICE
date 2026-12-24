@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import kotlinx.coroutines.withTimeout
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
@@ -126,31 +127,9 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 repository.contarMedidores(storageKey)
             }
 
-            if (medidoresLocales == 0) {
-                _uiState.update {
-                    it.copy(message = context.getString(R.string.medidor_estado_cargando_cache))
-                }
-
-                val syncResult = id?.let {
-                    withContext(Dispatchers.IO) {
-                        runCatching { repository.syncSubregion(it) }
-                    }
-                }
-
-                if (syncResult != null && syncResult.isFailure) {
-                    Log.e("MedidorViewModel", "Error sincronizando subregión", syncResult.exceptionOrNull())
-                }
-
-                val medidoresPostSync = withContext(Dispatchers.IO) {
-                    repository.contarMedidores(storageKey)
-                }
-
-                if (medidoresPostSync == 0) {
-                    Log.w(
-                        "MedidorViewModel",
-                        "No se encontraron medidores luego de syncSubregion para subregion=$storageKey"
-                    )
-                }
+            // Sin catálogo en el teléfono se puede consultar en línea mientras termina la descarga.
+            if (medidoresLocales == 0 && id != null) {
+                viewModelScope.launch(Dispatchers.IO + ErrorReporter.handler) { repository.syncSubregion(id) }
             }
 
             _uiState.update {
@@ -252,10 +231,12 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
 
-                val remoto = withContext(Dispatchers.IO) {
-                    runCatching { firebase.buscarMedidorEnFirebaseLigero(storageKey, displayName, trimmed) }
-                        .getOrNull()
+                val consulta = withContext(Dispatchers.IO) {
+                    runCatching {
+                        withTimeout(CONSULTA_MS) { firebase.buscarMedidorEnFirebaseLigero(storageKey, displayName, trimmed) }
+                    }
                 }
+                val remoto = consulta.getOrNull()
 
                 if (remoto != null) {
                     withContext(Dispatchers.IO) { repository.insertarMedidor(remoto) }
@@ -277,11 +258,16 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             isLoading = false,
                             medidor = null,
-                            message = context.getString(R.string.medidor_estado_no_result_registro, trimmed),
+                            // Un fallo de red no significa que el medidor no exista.
+                            message = context.getString(
+                                if (consulta.isFailure) R.string.medidor_estado_sin_red
+                                else R.string.medidor_estado_no_result_registro,
+                                trimmed
+                            ),
                             notFoundNumero = trimmed,
                             showManualForm = false,
                             showNotFoundDialog = true,
-                            notFoundOffline = false,
+                            notFoundOffline = consulta.isFailure,
                             showCloudLookupDialog = false,
                             cloudLookupNumero = null
                         )
@@ -491,13 +477,14 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
             }
 
                 val existenteRemoto = withContext(Dispatchers.IO) {
-                    runCatching {
+                    // Si no se puede comprobar, no se registra: escribir a ciegas pisaría el existente.
+                    withTimeout(CONSULTA_MS) {
                         firebase.buscarMedidorEnFirebaseLigero(
                             subregionSeleccionada,
                             subregionNombreSeleccionada,
                             numeroLimpio
                         )
-                    }.getOrNull()
+                    }
                 }
                 if (existenteRemoto != null) {
                     withContext(Dispatchers.IO) { repository.insertarMedidor(existenteRemoto) }
@@ -555,6 +542,10 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val CONSULTA_MS = 15_000L
     }
 
     private fun hasInternetConnection(): Boolean {

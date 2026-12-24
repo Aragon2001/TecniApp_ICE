@@ -7,15 +7,6 @@ import androidx.room.Query
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import kotlinx.coroutines.flow.Flow
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CORRECCIONES aplicadas en este archivo:
-//
-// se agrega getAll() — consulta SUSPEND (no-Flow) que devuelve todos
-//        los logs de un vehiculoId y tipo dados, ordenados por timestamp DESC.
-//        Es necesario para que EtmRegistroRules y RoomRepository puedan leer
-//        el historial completo de registros diarios sin suscribirse a un Flow.
-// ─────────────────────────────────────────────────────────────────────────────
-
 @Dao
 interface VehiculoLogDao {
 
@@ -30,9 +21,6 @@ interface VehiculoLogDao {
     @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId ORDER BY timestamp DESC")
     fun observeTimeline(vehiculoId: String): Flow<List<VehiculoLogEntity>>
 
-    @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND tipo = :tipo ORDER BY timestamp DESC")
-    fun observeByTipo(vehiculoId: String, tipo: String): Flow<List<VehiculoLogEntity>>
-
     // ─── LECTURAS PUNTUALES (suspend) ─────────────────────────────────────────
 
     @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND tipo = :tipo ORDER BY timestamp DESC LIMIT 1")
@@ -46,11 +34,26 @@ interface VehiculoLogDao {
     @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND tipo = :tipo ORDER BY timestamp DESC")
     suspend fun getAll(vehiculoId: String, tipo: String): List<VehiculoLogEntity>
 
-    @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId AND syncState IN (:syncState, 'ERROR') ORDER BY timestamp ASC LIMIT :limit")
-    suspend fun getPending(vehiculoId: String, syncState: String = "PENDING", limit: Int = 100): List<VehiculoLogEntity>
+    @Query("SELECT * FROM vehiculo_log WHERE vehiculoId = :vehiculoId")
+    suspend fun timeline(vehiculoId: String): List<VehiculoLogEntity>
+
+    @Query("SELECT * FROM vehiculo_log WHERE logId = :logId")
+    suspend fun porId(logId: String): VehiculoLogEntity?
+
+    @Query("SELECT * FROM vehiculo_log WHERE syncState != 'SYNCED' AND tipo IN (:tipos) ORDER BY timestamp")
+    suspend fun pendientesDe(vararg tipos: String): List<VehiculoLogEntity>
+
+    @Query("SELECT COUNT(*) FROM vehiculo_log WHERE syncState != 'SYNCED' AND tipo != 'DIARIO'")
+    suspend fun contarPendientes(): Int
+
+    @Query("SELECT DISTINCT vehiculoId FROM vehiculo_log WHERE syncState != 'SYNCED'")
+    suspend fun vehiculosConPendientes(): List<String>
 
     // ─── ACTUALIZACIONES ──────────────────────────────────────────────────────
 
-    @Query("UPDATE vehiculo_log SET syncState = :newState, updatedAt = :updatedAt WHERE logId IN (:logIds)")
-    suspend fun markState(logIds: List<String>, newState: String, updatedAt: Long = System.currentTimeMillis())
+    @Query("UPDATE vehiculo_log SET syncState = 'SYNCED' WHERE logId = :logId AND updatedAt = :updatedAt")
+    suspend fun marcarSubido(logId: String, updatedAt: Long)
+
+    @Query("DELETE FROM vehiculo_log WHERE logId IN (:logIds)")
+    suspend fun eliminar(logIds: List<String>)
 }

@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.channels.Channel
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
@@ -124,6 +126,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = AppDatabase.getInstance(app)
     private val repo = AveriasRepository(db)
+    private val vehiculos = VehiculoRepository.getInstance(app)
     private val roomRepo = RoomRepository.getInstance(app)
     private val firebaseSync = FirebaseSyncManager(app)
     private val dataStore = DataStoreManager.getInstance(app)
@@ -871,8 +874,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         val user = requireUsuario() ?: return null
         val placaUsuario = user.placaVehiculo?.trim()
         val placaAveria = ui.vehiculo?.trim()
-        val pertenecePorVehiculo = !placaUsuario.isNullOrBlank() && !placaAveria.isNullOrBlank() &&
-            placaUsuario.equals(placaAveria, ignoreCase = true)
+        val pertenecePorVehiculo = VehiculoPlacaUtils.mismaPlaca(placaUsuario, placaAveria)
         val estado = Estado.fromLabel(ui.estado)
         val asignadoA = ui.ownerUidFor(estado)
         if (!asignadoA.isNullOrBlank() && asignadoA != user.uid && !pertenecePorVehiculo) {
@@ -953,10 +955,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private fun isSupervisorRole(user: UserEntity): Boolean {
-        val role = user.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-        return role == "supervisor" || role == "administrador"
-    }
+    private fun isSupervisorRole(user: UserEntity): Boolean = Rol.esJefatura(user.rol)
 
     fun canAssignToCrew(): Boolean = _usuario.value?.let(::isSupervisorRole) == true
 
@@ -1042,6 +1041,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             }
             val resolved = resolveData(ui, data, user)
             repo.enAtencion(ui.id, resolved)
+            vehiculos.lecturaDeCaso(resolved.vehiculo, resolved.kilometrajeFinal)
             _messages.tryEmit(getApplication<Application>().getString(R.string.averia_exito_en_atencion))
             clearDraft(ui.id)
             AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = false)
@@ -1100,6 +1100,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             val user = ensurePropietario(ui) ?: return@launch
             val resolved = resolveData(ui, data, user)
             repo.cerrar(ui.id, resolved)
+            vehiculos.lecturaDeCaso(resolved.vehiculo, resolved.kilometrajeFinal)
             val address = _addresses.value[ui.id] ?: ui.direccion
             val baseUi = if (!address.isNullOrBlank()) ui.copy(direccion = address) else ui
             val shareItem = buildResolvedUi(baseUi, resolved)

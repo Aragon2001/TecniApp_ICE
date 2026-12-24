@@ -32,6 +32,19 @@ interface LocalizacionDao {
     @Query("SELECT * FROM localizaciones WHERE id = :localizacionId LIMIT 1")
     suspend fun buscarPorId(localizacionId: Long): LocalizacionesEntity?
 
+    @Query("SELECT COUNT(*) FROM localizaciones WHERE pueblo IN (:pueblos)")
+    suspend fun contarPorPueblos(pueblos: List<Int>): Int
+
+    @Query("DELETE FROM localizaciones WHERE pueblo = :puebloId")
+    suspend fun eliminarPorPueblo(puebloId: Int)
+
+    /** Sustituye las calles de [pueblos], para que también desaparezcan las eliminadas en el servidor. */
+    @Transaction
+    suspend fun reemplazar(pueblos: List<Int>, localizaciones: List<LocalizacionesEntity>) {
+        pueblos.forEach { eliminarPorPueblo(it) }
+        insertAll(localizaciones)
+    }
+
     @Query("DELETE FROM localizaciones")
     suspend fun limpiarTodo()
 

@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.util.Log
@@ -127,6 +129,7 @@ data class MisAveriaReportItem(
 )
 
 data class MisLuminariaReportItem(
+    val materialesCantidad: Double = 0.0,
     val id: Long = 0L,
     val localizacion: String,
     val estado: String,
@@ -458,7 +461,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
                         val datos = construirMisLuminarias(state.fechaInicio, state.fechaFin)
                         val resumen = ResumenTotales(
                             totalAverias = datos.size,
-                            totalMateriales = datos.count { it.materialesResumen.isNotBlank() },
+                            totalMateriales = datos.sumOf { it.materialesCantidad }.toInt(),
                             totalMaterialesDistintos = datos.count { it.estado.contains("pend", true) }
                         )
                         setMisLuminariasSuccess(datos, resumen)
@@ -567,7 +570,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val finExclusiveMillis = fin.plusDays(1).atStartOfDay(zona).toInstant().toEpochMilli()
         val currentUid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
         val currentNombre = auth.currentUser?.displayName?.trim()?.lowercase(locale)
-        val placaVehiculo = obtenerUserContextOrNull()?.placaVehiculo?.trim()?.takeIf { it.isNotBlank() }
 
         val catalogoPorCodigo = catalogo.associateBy { it.codigo }
         val catalogoPorDescripcion = catalogo.associateBy { it.descripcion.trim().lowercase(locale) }
@@ -576,16 +578,14 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             val finalMillis = obtenerFechaAtencion(entity) ?: return@mapNotNull null
             if (finalMillis < inicioMillis || finalMillis >= finExclusiveMillis) return@mapNotNull null
             if (!coincideConUsuario(entity, currentUid, currentNombre)) return@mapNotNull null
-            if (!coincideConVehiculo(entity, placaVehiculo)) return@mapNotNull null
             val materiales = obtenerMateriales(entity, catalogoPorCodigo, catalogoPorDescripcion)
             AveriaReporteInterno(entity, finalMillis, materiales)
         }.sortedByDescending { it.finalMillis }
 
         val pendientes = averias.filter { entity ->
-            entity.estado.isNotBlank() && !entity.estado.equals("Resuelta", ignoreCase = true) &&
+            Estado.fromLabel(entity.estado).let { it != Estado.RESUELTA && it != Estado.ANULADA } &&
                 entity.fechaInicioMillis in inicioMillis until finExclusiveMillis &&
-                coincideConUsuarioAsignado(entity, currentUid, currentNombre) &&
-                coincideConVehiculo(entity, placaVehiculo)
+                coincideConUsuarioAsignado(entity, currentUid, currentNombre)
         }
 
         val acumulados = mutableMapOf<String, MaterialAcumulado>()
@@ -650,14 +650,14 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun construirResumenKpis(inicio: LocalDate, fin: LocalDate): List<ResumenKpiItem> {
         val base = obtenerDatosBase(inicio, fin)
         val luminarias = construirMisLuminarias(inicio, fin)
-        val totalMaterialesLuminarias = luminarias.count { it.materialesResumen.isNotBlank() }
+        val totalMaterialesLuminarias = luminarias.sumOf { it.materialesCantidad }
         val horas = calcularHorasTrabajadas(base.averias)
         val horasTexto = if (horas > 0.0) {
             formatCantidad(horas)
         } else {
             getString(R.string.reportes_kpi_horas_trabajadas_sin_datos)
         }
-        val materialesTotales = base.totalMateriales + totalMaterialesLuminarias
+        val materialesTotales = formatCantidad(base.totalMateriales + totalMaterialesLuminarias)
         val pendientes = base.pendientes.size
         val luminariasPendientes = luminarias.count { it.estado.contains("pend", true) }
 
@@ -684,7 +684,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             ),
             ResumenKpiItem(
                 titulo = getString(R.string.reportes_kpi_material_consumido),
-                valor = materialesTotales.toString(),
+                valor = materialesTotales,
                 detalle = getString(R.string.reportes_kpi_detalle_material)
             ),
             ResumenKpiItem(
@@ -702,7 +702,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val finExclusiveMillis = fin.plusDays(1).atStartOfDay(zona).toInstant().toEpochMilli()
         val currentUid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
         val currentNombre = auth.currentUser?.displayName?.trim()?.lowercase(locale)
-        val placaVehiculo = obtenerUserContextOrNull()?.placaVehiculo?.trim()?.takeIf { it.isNotBlank() }
         val materialesPorCaso = base.averias.associateBy { it.entity.caseId }
 
         val averias = withContext(Dispatchers.IO) {
@@ -713,7 +712,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             .asSequence()
             .filter { entity ->
                 entity.fechaInicioMillis in inicioMillis until finExclusiveMillis &&
-                    coincideConVehiculo(entity, placaVehiculo) &&
                     (coincideConUsuario(entity, currentUid, currentNombre) ||
                         coincideConUsuarioAsignado(entity, currentUid, currentNombre)) &&
                     esEstadoValidoParaReporte(entity.estado)
@@ -767,6 +765,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val normalizado = estado?.trim()?.lowercase(locale).orEmpty()
         return normalizado.contains("resuelt") ||
             normalizado.contains("asignad") ||
+            normalizado.contains("atenci") ||
             normalizado.contains("repar")
     }
 
@@ -782,10 +781,13 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         }
         val vehiculosPorId = vehiculos.associateBy { it.id }
         val filtradas = reparaciones.filter { reparacion ->
-            reparacion.fechaRegistro in inicioMillis until finExclusiveMillis &&
-                coincideConVehiculo(reparacion, contexto.vehiculoId) &&
-                coincideConEjecutor(reparacion, contexto.nombres)
-        }.sortedByDescending { it.fechaRegistro }
+            val pendiente = LuminariaEstado.fromRaw(reparacion.estado) == LuminariaEstado.PENDIENTE
+            // Una reparada cuenta el día en que se reparó. Las pendientes aún no tienen ejecutor:
+            // son las del vehículo.
+            (reparacion.fechaReparacion ?: reparacion.fechaRegistro) in inicioMillis until finExclusiveMillis &&
+                if (pendiente) coincideConVehiculo(reparacion, contexto.vehiculoId)
+                else coincideConEjecutor(reparacion, contexto.nombres)
+        }.sortedByDescending { it.fechaReparacion ?: it.fechaRegistro }
 
         return filtradas.map { reparacion ->
             val vehiculo = vehiculosPorId[reparacion.vehiculoId]
@@ -802,7 +804,8 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
                 id = reparacion.id,
                 localizacion = reparacion.localizacion,
                 estado = estado,
-                fecha = formatDateTime(reparacion.fechaRegistro),
+                fecha = formatDateTime(reparacion.fechaReparacion ?: reparacion.fechaRegistro),
+                materialesCantidad = materiales.sumOf { it.cantidad },
                 vehiculo = vehiculo?.placa?.toString().orEmpty().ifBlank { "-" },
                 comunidad = reparacion.cliente?.trim().orEmpty().ifBlank { "-" },
                 materialesResumen = resumenMateriales
@@ -1188,7 +1191,7 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val uid = auth.currentUser?.uid
         val user = if (uid != null) repository.obtenerUsuario(uid) else null
         val placa = user?.placaVehiculo?.trim()?.takeIf { it.isNotBlank() }
-        val vehiculoId = placa?.toLongOrNull()?.let { repository.obtenerVehiculoPorPlaca(it)?.id }
+        val vehiculoId = VehiculoPlacaUtils.parsePlacaLong(placa)?.let { repository.obtenerVehiculoPorPlaca(it)?.id }
         val nombres = buildSet {
             auth.currentUser?.displayName?.trim()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase(locale)) }
             user?.nombre?.trim()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase(locale)) }
@@ -1223,11 +1226,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val matchesUid = uid != null && entity.tecnicoAsignadoUid?.equals(uid, ignoreCase = true) == true
         val matchesNombre = nombre != null && entity.tecnicoAsignadoNombre?.trim()?.lowercase(locale) == nombre
         return matchesUid || matchesNombre
-    }
-
-    private fun coincideConVehiculo(entity: AveriaEntity, placa: String?): Boolean {
-        if (placa.isNullOrBlank()) return true
-        return entity.vehiculoAsignado?.trim()?.equals(placa, ignoreCase = true) == true
     }
 
     private fun coincideConVehiculo(reparacion: LuminariaReparacionEntity, vehiculoId: Int?): Boolean {
@@ -1271,7 +1269,6 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             .filter { entity ->
                 val fecha = obtenerFechaAtencion(entity) ?: return@filter false
                 fecha in inicioMillis until finExclusiveMillis &&
-                    coincideConVehiculo(entity, contexto.placaVehiculo) &&
                     coincideConUsuario(entity, contexto.user?.uid, contexto.user?.nombre)
             }
             .flatMap { entity ->
@@ -1544,13 +1541,14 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
         val programaciones = withContext(Dispatchers.IO) {
             database.programacionDao().observeAll().first()
         }
+        // Las órdenes se asignan al camión; quien la atiende queda como técnico principal.
+        val placa = obtenerUserContext().placaVehiculo
         val mias = programaciones.filter { p ->
-            !p.eliminada &&
-                (p.tecnicoId.equals(uid, ignoreCase = true) ||
-                    p.tecnicoPrincipalUid?.equals(uid, ignoreCase = true) == true)
+            !p.eliminada && (p.tecnicoPrincipalUid?.takeIf { it.isNotBlank() }?.equals(uid, ignoreCase = true)
+                ?: (VehiculoPlacaUtils.mismaPlaca(p.placa, placa) || VehiculoPlacaUtils.mismaPlaca(p.vehiculoId, placa)))
         }
         val asignadas = mias.count { p ->
-            p.estado in listOf("PENDIENTE", "ASIGNADA", "EN_ATENCION")
+            p.estado in listOf("PENDIENTE", "ASIGNADA", "EN_ATENCION", "REABIERTA")
         }
         val ejecutadas = mias.count { p ->
             p.estado in listOf("ATENDIDA", "EJECUTADA")
@@ -1596,8 +1594,8 @@ class ReportesViewModel(app: Application) : AndroidViewModel(app) {
             database.inventarioDao().observarReparaciones().first()
         }
         luminarias.filter { r ->
-            r.fechaRegistro in inicioMs until finMs &&
-                coincideConVehiculo(r, contexto.vehiculoId) &&
+            // El material se gasta el día de la reparación, no el del registro.
+            (r.fechaReparacion ?: return@filter false) in inicioMs until finMs &&
                 coincideConEjecutor(r, contexto.nombres)
         }.forEach { rep ->
             val materiales = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer

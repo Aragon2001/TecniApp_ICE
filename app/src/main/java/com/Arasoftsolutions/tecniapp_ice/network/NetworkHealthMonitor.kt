@@ -35,7 +35,10 @@ class NetworkHealthMonitor private constructor(context: Context) {
     private val cm = context.applicationContext
         .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
-    private val _health = MutableStateFlow(NetworkHealth.OFFLINE)
+    private val _health = MutableStateFlow(
+        // Hasta la primera medición vale lo que dice Android: empezar en OFFLINE mostraba "Sin conexión" al abrir.
+        if (hayInternet()) NetworkHealth.STABLE else NetworkHealth.OFFLINE
+    )
     val health: StateFlow<NetworkHealth> = _health.asStateFlow()
 
     private var lastLostMs = 0L
@@ -50,7 +53,8 @@ class NetworkHealthMonitor private constructor(context: Context) {
             val now = System.currentTimeMillis()
             if (now - lastLostMs < 10_000L) rapidLossCount++ else rapidLossCount = 0
             lastLostMs = now
-            _health.value = NetworkHealth.OFFLINE
+            // Al perder el wifi puede seguir la red móvil.
+            if (hayInternet()) scope.launch { probe() } else _health.value = NetworkHealth.OFFLINE
         }
 
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -75,6 +79,10 @@ class NetworkHealthMonitor private constructor(context: Context) {
             }
         }
     }
+
+    private fun hayInternet(): Boolean = runCatching {
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
 
     private suspend fun probe() {
         val network = cm.activeNetwork

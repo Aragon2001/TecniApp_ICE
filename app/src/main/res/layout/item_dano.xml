@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:layout_marginTop="10dp"
+    android:background="@drawable/bg_chip_bloque"
+    android:backgroundTint="@color/state_danger"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="4dp">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
+        android:textColor="@color/on_state_danger"
+        android:id="@+id/tvDetalle"
+        tools:text="Fuga de aceite en el brazo" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+        android:textColor="@color/on_state_danger"
+        android:id="@+id/tvQuien"
+        android:layout_marginTop="2dp"
+        tools:text="No usar · hoy" />
+    <com.google.android.material.button.MaterialButton
+        style="@style/Tecni.Button.Text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:id="@+id/btnResolver"
+        android:layout_gravity="end"
+        android:text="@string/vehiculo_marcar_reparado"
+        android:textColor="@color/on_state_danger" />
+</LinearLayout>

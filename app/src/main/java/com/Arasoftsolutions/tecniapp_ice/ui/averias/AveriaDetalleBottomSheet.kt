@@ -2,6 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
 import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.ColaboracionesDeCaso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import androidx.core.content.ContextCompat
@@ -96,6 +97,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private var vehiculosOpciones: List<String> = emptyList()
     private var vehiculoSeleccionado: String? = null
     private var tecnicosAdapter: TecnicoAdapter? = null
+    private var materialAdapter: MaterialAdapter? = null
     private val evidencias = mutableListOf<EvidenciaFoto>()
     private var pendingCameraUri: Uri? = null
 
@@ -366,17 +368,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             true
         }
 
-        if ((estadoInicial == Estado.ASIGNADA || estadoInicial == Estado.PENDIENTE) &&
-    b.etHoraInicio.text.isNullOrBlank()
-) {
-    b.etHoraInicio.setText(horaFormatter.format(Date()))
-}
-
-        // Prefijar hora de inicio con la hora actual al asignar
-
         bindHeader(estadoInicial)
         bindResumenes()
         bindInputs()
+        if ((estadoInicial == Estado.ASIGNADA || estadoInicial == Estado.PENDIENTE) && b.etHoraInicio.text.isNullOrBlank()) {
+            b.etHoraInicio.setText(horaFormatter.format(Date()))
+        }
         setupTipoAfectacion()
         setupMedidorBusqueda()
 
@@ -420,14 +417,10 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                     adapter.notifyDataSetChanged()
                     // Pre-fill if not yet set
                     if (b.actvVehiculo.text.isNullOrBlank()) {
-                        val draft = vm.getDraft(item.id)
-                        val prefill = draft?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
-                        if (!prefill.isNullOrBlank() && opcionesBase.contains(prefill.trim())) {
-                            vehiculoSeleccionado = prefill.trim()
-                            b.actvVehiculo.setText(prefill.trim(), false)
-                            // vehiculoSeleccionado == placa en doAfterTextChanged, así que
-                            // la visibilidad no se recalcula allí; forzar aquí explícitamente.
-                            updateHorariosVisibility()
+                        val prefill = vm.getDraft(item.id)?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
+                        opcionesBase.firstOrNull { VehiculoPlacaUtils.mismaPlaca(it, prefill) }?.let {
+                            b.actvVehiculo.setText(it, false)
+                            usarVehiculo(it)
                         }
                     }
                 }
@@ -468,7 +461,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         val colaboraciones = ColaboracionesDeCaso(this, TipoTramo.AVERIA, item.id)
         colaboraciones.mostrarEn(b.listaColaboraciones)
         b.btnInvitarCuadrilla.setOnClickListener {
-            val datos = collectFormData() ?: return@setOnClickListener
+            val datos = datosValidos(ValidationContext.NONE) ?: return@setOnClickListener
             colaboraciones.invitar(
                 titulo = getString(R.string.planilla_colab_averia, item.id),
                 lugar = datos.localizacion?.ifBlank { null } ?: item.direccion ?: item.agencia,
@@ -482,7 +475,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun setupMaterialesInventario() {
-        val adapterMat = MaterialAdapter(emptyList())
+        val adapterMat = MaterialAdapter(emptyList()).also { materialAdapter = it }
         b.actvMaterial.setAdapter(adapterMat)
         b.actvMaterial.threshold = 1
         b.actvMaterial.setOnItemClickListener { _, _, position, _ ->
@@ -491,33 +484,11 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             manejarSeleccionMaterial(material)
         }
 
-        fun actualizarInventario(placa: String?) {
-            inventarioJob?.cancel()
-            inventarioJob = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                vm.observarInventarioPorPlaca(placa).collectLatest { lista: List<InventarioConVehiculo> ->
-                    val items = lista.map { it.item }
-                        .filter { it.cantidadDisponible > 0 }
-                        .sortedBy { it.descripcionMaterial.ifBlank { it.codigoMaterial } }
-                    inventarioPorCodigo = items.associateBy { it.codigoMaterial }
-                    materialesCatalogo = items.map {
-                        MaterialEntity(
-                            codigo = it.codigoMaterial,
-                            descripcion = it.descripcionMaterial
-                        )
-                    }
-                    adapterMat.updateData(materialesCatalogo)
-                }
-            }
-        }
-
         b.actvVehiculo.setOnItemClickListener { _, _, position, _ ->
-            val placa = vehiculosOpciones.getOrNull(position)
-            vehiculoSeleccionado = placa
-            b.tilVehiculo.error = null
-            actualizarInventario(placa)
-            startKilometrajeObserver(placa)
+            // El kilometraje propuesto era del vehículo anterior.
+            if (estadoActual != Estado.EN_ATENCION && estadoActual != Estado.RESUELTA) b.etKmInicio.setText("")
+            usarVehiculo(vehiculosOpciones.getOrNull(position))
             refreshResolvedEditionState()
-            updateHorariosVisibility()
         }
         // Campo no editable: click abre dropdown directamente
         b.actvVehiculo.setOnClickListener {
@@ -527,24 +498,54 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             if (b.actvVehiculo.isEnabled) b.actvVehiculo.showDropDown()
         }
 
-        val placaInicial = item.vehiculo?.takeIf { it.isNotBlank() }
-        vehiculoSeleccionado = placaInicial
-        actualizarInventario(placaInicial)
-        startKilometrajeObserver(placaInicial)
+        // bindInputs ya eligió: borrador, vehículo del caso o el de la persona.
+        usarVehiculo(vehiculoSeleccionado ?: item.vehiculo?.takeIf { it.isNotBlank() })
+    }
+
+    private fun actualizarInventario(placa: String?) {
+        inventarioJob?.cancel()
+        inventarioJob = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            vm.observarInventarioPorPlaca(placa).collectLatest { lista: List<InventarioConVehiculo> ->
+                val items = lista.map { it.item }
+                    .filter { it.cantidadDisponible > 0 }
+                    .sortedBy { it.descripcionMaterial.ifBlank { it.codigoMaterial } }
+                inventarioPorCodigo = items.associateBy { it.codigoMaterial }
+                materialesCatalogo = items.map {
+                    MaterialEntity(
+                        codigo = it.codigoMaterial,
+                        descripcion = it.descripcionMaterial
+                    )
+                }
+                materialAdapter?.updateData(materialesCatalogo)
+            }
+        }
+    }
+
+    /** Todo lo que depende del vehículo cambia junto: inventario, kilometraje y horarios. */
+    private fun usarVehiculo(placa: String?) {
+        vehiculoSeleccionado = placa
+        b.tilVehiculo.error = null
+        actualizarInventario(placa)
+        startKilometrajeObserver(placa)
         updateHorariosVisibility()
     }
 
     private fun updateHorariosVisibility() {
         if (_b == null) return
         val hayVehiculo = !vehiculoSeleccionado.isNullOrBlank()
-        val showInicio = estadoActual == Estado.PENDIENTE ||
-            estadoActual == Estado.ASIGNADA ||
-            estadoActual == Estado.EN_ATENCION
+        val showInicio = muestraInicio(estadoActual)
         val showHorarios = showInicio && hayVehiculo
         b.tvSeccionHorarios.isVisible = showHorarios
         b.cardHorarios.isVisible = showHorarios
-        b.etHoraInicio.isEnabled = showInicio && hayVehiculo
-        b.etKmInicio.isEnabled = showInicio && hayVehiculo
+        b.etHoraInicio.isEnabled = horaInicioEditable && hayVehiculo
+        b.etKmInicio.isEnabled = horaInicioEditable && hayVehiculo
+    }
+
+    /** Al corregir una resuelta también se ven las horas y los kilómetros. */
+    private fun muestraInicio(estado: Estado) = when (estado) {
+        Estado.PENDIENTE, Estado.ASIGNADA, Estado.EN_ATENCION -> true
+        Estado.RESUELTA -> habilitarEdicionResuelta
+        Estado.ANULADA -> false
     }
 
     private fun startKilometrajeObserver(placa: String?) {
@@ -715,9 +716,9 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.etHoraLlegada.setText(draft?.horaLlegada ?: formatHora(item.horaLlegada))
         b.etHoraInicio.setText(draft?.horaInicio ?: formatHora(item.horaAtencionInicio))
         b.etHoraFin.setText(draft?.horaFinal ?: formatHora(item.horaAtencionFinal))
-        b.etKmLlegada.setText(draft?.kmLlegada ?: item.kilometrajeLlegada?.toString().orEmpty())
-        b.etKmInicio.setText(draft?.kmInicio ?: item.kilometrajeInicio?.toString().orEmpty())
-        b.etKmFinal.setText(draft?.kmFinal ?: item.kilometrajeFinal?.toString().orEmpty())
+        b.etKmLlegada.setText(draft?.kmLlegada ?: item.kilometrajeLlegada?.let(::formatKilometraje).orEmpty())
+        b.etKmInicio.setText(draft?.kmInicio ?: item.kilometrajeInicio?.let(::formatKilometraje).orEmpty())
+        b.etKmFinal.setText(draft?.kmFinal ?: item.kilometrajeFinal?.let(::formatKilometraje).orEmpty())
         b.etMedidor.setText(draft?.numeroMedidor ?: item.numeroMedidor.orEmpty())
         b.tilCausa.error = null
         b.etCausa.doAfterTextChanged { b.tilCausa.error = null }
@@ -1012,9 +1013,7 @@ private fun renderState() {
     val placaUsuario = vm.usuarioActual.value?.placaVehiculo?.trim()
     val placaAveria = item.vehiculo?.trim().orEmpty()
     val pertenecePorVehiculo =
-                placaUsuario != null &&
-                placaAveria.isNotBlank() &&
-                placaUsuario.equals(placaAveria, ignoreCase = true)
+                placaAveria.isNotBlank() && VehiculoPlacaUtils.mismaPlaca(placaUsuario, placaAveria)
     val tieneAsignacion = !ownerUid.isNullOrBlank() || placaAveria.isNotBlank()
     val pertenece = (uid != null && ownerUid == uid) || pertenecePorVehiculo
     val asignadaAOtro =
@@ -1057,7 +1056,7 @@ private fun applyInputStateForRules(
     puedeEditarInicio: Boolean,
     puedeEditarCompleto: Boolean
 ) {
-    val showInicio = estado == Estado.PENDIENTE || estado == Estado.ASIGNADA || estado == Estado.EN_ATENCION
+    val showInicio = muestraInicio(estado)
     val showCompleto = estado == Estado.EN_ATENCION || estado == Estado.RESUELTA
     val esResuelta = estado == Estado.RESUELTA
     val enEdicionResuelta = esResuelta && habilitarEdicionResuelta
@@ -1191,7 +1190,7 @@ private fun configureButtonsForRules(
             b.btnAtender.isVisible = true
             b.btnAtender.text = getString(R.string.averia_iniciar_atencion)
             b.btnAtender.setOnClickListener {
-                val data = collectFormData(ValidationContext.INICIAR) ?: return@setOnClickListener
+                val data = datosValidos(ValidationContext.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
                 b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
@@ -1218,7 +1217,7 @@ private fun configureButtonsForRules(
             b.btnAtender.isEnabled = pertenece
             b.btnAtender.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
-                val data = collectFormData(ValidationContext.INICIAR) ?: return@setOnClickListener
+                val data = datosValidos(ValidationContext.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
                 b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
@@ -1241,7 +1240,7 @@ private fun configureButtonsForRules(
             b.btnResolver.isEnabled = pertenece
             b.btnResolver.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
-                val data = collectFormData(ValidationContext.RESOLVER) ?: return@setOnClickListener
+                val data = datosValidos(ValidationContext.RESOLVER) ?: return@setOnClickListener
                 vm.onResolver(item, data)
                 b.root.vibrarAlGuardar()
                 persistDraftOnDestroy = false
@@ -1266,7 +1265,7 @@ private fun configureButtonsForRules(
             b.btnResolver.isEnabled = pertenece && habilitarEdicionResuelta && tieneCambiosEdicionResuelta
             b.btnResolver.setOnClickListener {
                 if (!pertenece || !habilitarEdicionResuelta) return@setOnClickListener
-                val data = collectFormData(ValidationContext.RESOLVER) ?: return@setOnClickListener
+                val data = datosValidos(ValidationContext.RESOLVER) ?: return@setOnClickListener
                 vm.onResolver(item, data, esActualizacion = true)
                 b.root.vibrarAlGuardar()
                 habilitarEdicionResuelta = false
@@ -1311,16 +1310,6 @@ private fun configureButtonsForRules(
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
 
     private fun openTimePicker(onPick: (Int, Int) -> Unit) {
         val cal = Calendar.getInstance()
@@ -1841,6 +1830,19 @@ private fun configureButtonsForRules(
         }
     }
 
+    /** Lo escrito, o null llevando la vista al primer campo con error: podía quedar fuera de pantalla. */
+    private fun datosValidos(contexto: ValidationContext): AveriaActionData? {
+        collectFormData(contexto)?.let { return it }
+        listOf(
+            b.tilVehiculo, b.tilLocalizacion, b.tilCausa, b.tilObs, b.tilHoraInicio, b.tilKmInicio,
+            b.tilHoraLlegada, b.tilKmLlegada, b.tilHoraFinal, b.tilKmFinal
+        ).firstOrNull { it.error != null }?.let { campo ->
+            campo.post { campo.requestRectangleOnScreen(android.graphics.Rect(0, 0, campo.width, campo.height)) }
+            Snackbar.make(b.root, campo.error.toString(), Snackbar.LENGTH_LONG).show()
+        }
+        return null
+    }
+
     private fun collectFormData(contexto: ValidationContext = ValidationContext.NONE): AveriaActionData? {
         val causa = b.etCausa.text?.toString()?.trim().orEmpty()
         val obs = b.etObs.text?.toString()?.trim()
@@ -1922,7 +1924,8 @@ private fun configureButtonsForRules(
             b.tilKmLlegada.error = getString(R.string.averia_error_km_llegada_menor)
             return null
         }
-        if (kmInicio != null && ultimoKmRegistrado != null && kmInicio < ultimoKmRegistrado!!) {
+        // Solo al iniciar: después el vehículo sigue rodando y la última lectura siempre es mayor.
+        if (contexto == ValidationContext.INICIAR && kmInicio != null && ultimoKmRegistrado != null && kmInicio < ultimoKmRegistrado!!) {
             b.tilKmInicio.error = getString(
                 R.string.averia_error_km_inicio_menor_ultimo,
                 formatKilometraje(ultimoKmRegistrado!!)

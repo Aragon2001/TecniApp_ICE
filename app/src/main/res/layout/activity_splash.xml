@@ -1,86 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_splash_gradient"
+    android:background="@color/marca_fondo"
     tools:context=".SplashActivity">
 
-    <!-- Bloque central: logo + nombre + tagline, agrupados en LinearLayout
-         para garantizar coherencia en cualquier densidad de pantalla -->
     <LinearLayout
-        android:id="@+id/splashCenterGroup"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center"
-        android:alpha="0"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.40">
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
         <ImageView
-            android:id="@+id/imageViewLogo"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
-            android:src="@drawable/logo"
-            android:scaleType="fitCenter"
-            android:importantForAccessibility="no" />
+            android:id="@+id/marca"
+            android:layout_width="128dp"
+            android:layout_height="128dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/marca_tecniapp" />
 
         <TextView
-            android:id="@+id/textViewAppName"
+            android:id="@+id/nombre"
+            style="@style/TextAppearance.Tecni.HeadlineMedium"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="TecniApp ICE"
-            android:textColor="@color/white"
-            android:textSize="42sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/textViewTagline"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Gestión de campo inteligente"
-            android:textColor="@color/on_hero_soft"
-            android:textSize="15sp" />
-
+            android:layout_marginTop="12dp"
+            android:alpha="0"
+            android:text="@string/app_name"
+            android:textColor="@color/marca_barra" />
     </LinearLayout>
-
-    <!-- Bloque inferior: empresa + indicador de carga -->
-    <LinearLayout
-        android:id="@+id/splashBottomGroup"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center"
-        android:alpha="0"
-        android:layout_marginBottom="28dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <ProgressBar
-            android:id="@+id/loadingIndicator"
-            style="@android:style/Widget.Material.ProgressBar.Small"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:indeterminateTint="@color/white" />
-
-        <TextView
-            android:id="@+id/textViewCompany"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Arasoft Solutions"
-            android:textColor="@color/on_hero_soft"
-            android:textSize="14sp" />
-
-    </LinearLayout>
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

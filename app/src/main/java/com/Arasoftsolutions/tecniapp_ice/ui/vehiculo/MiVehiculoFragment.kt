@@ -1,10 +1,12 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
-import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -14,350 +16,196 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentMiVehiculoBinding
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.Arasoftsolutions.tecniapp_ice.databinding.ItemDanoBinding
+import com.Arasoftsolutions.tecniapp_ice.databinding.ItemServicioBinding
+import com.Arasoftsolutions.tecniapp_ice.databinding.ItemVencimientoBinding
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.Dano
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.FichaVehiculo
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.Nivel
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.Servicio
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.TipoServicio
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoWorker
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.Vencimiento
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
-import java.util.Locale
 
-class MiVehiculoFragment : Fragment() {
+/** Lectura vigente, qué servicio sigue y cuándo, daños abiertos e historial del vehículo asignado. */
+class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
 
-    private var _binding: FragmentMiVehiculoBinding? = null
-    private val binding get() = _binding!!
-
-    private val viewModel: MiVehiculoViewModel by viewModels()
-    private var latestState: MiVehiculoUiState = MiVehiculoUiState()
-    private var fabExpanded = false
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentMiVehiculoBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    private val vm: MiVehiculoViewModel by viewModels()
+    private var historialCompleto = false
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        binding.btnRegistrarMantenimiento.setOnClickListener {
-            collapseFab()
-            RegistroVehiculoDialogFragment().show(childFragmentManager, RegistroVehiculoDialogFragment.TAG)
+        val b = FragmentMiVehiculoBinding.bind(view)
+        historialCompleto = savedInstanceState?.getBoolean("historial") ?: false
+        b.refrescar.setOnRefreshListener { vm.actualizar(forzar = true) }
+        b.btnLectura.setOnClickListener { abrir(LecturaSheet()) }
+        b.btnServicio.setOnClickListener { abrir(ServicioSheet()) }
+        b.btnDano.setOnClickListener { abrir(DanoSheet()) }
+        b.btnVerHistorial.setOnClickListener {
+            historialCompleto = true
+            vm.ficha?.let { f -> pintarHistorial(b, f) }
         }
-        binding.btnRegistroEtm.setOnClickListener {
-            collapseFab()
-            showRegistroVehiculoPendienteDialog(
-                onRegistroGuardado = { viewModel.syncAhora() },
-                onNoVehiculo = { }
-            )
-        }
-        binding.btnConfigurarVehiculo.setOnClickListener {
-            collapseFab()
-            mostrarConfigIntervaloMantenimiento()
-        }
-        binding.tvKpiAlertas.setOnClickListener { mostrarHistorialAlertas() }
-        binding.cardKpiAlertas.setOnClickListener { mostrarHistorialAlertas() }
-        binding.tvTituloMantenimientos.setOnClickListener { mostrarHistorialMantenimientos() }
-        binding.cardKpiMantenimientos.setOnClickListener { mostrarHistorialMantenimientos() }
-        binding.tvAccionRegistrar.setOnClickListener {
-            collapseFab()
-            RegistroVehiculoDialogFragment().show(childFragmentManager, RegistroVehiculoDialogFragment.TAG)
-        }
-
-        binding.btnFabMain.setOnClickListener { toggleFab() }
-
-        observarEstado()
-        animateFab()
-    }
-
-    private fun toggleFab() {
-        fabExpanded = !fabExpanded
-        binding.layoutFabMiniGroup.isVisible = fabExpanded
-        binding.btnFabMain.setImageResource(
-            if (fabExpanded) R.drawable.ic_close_sheet else R.drawable.ic_add
-        )
-    }
-
-    private fun collapseFab() {
-        fabExpanded = false
-        binding.layoutFabMiniGroup.isVisible = false
-        binding.btnFabMain.setImageResource(R.drawable.ic_add)
-    }
-
-    private fun observarEstado() {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { vm.actualizando.collect { b.refrescar.isRefreshing = it } }
                 launch {
-                    viewModel.uiState.collect { state ->
-                        latestState = state
-                        val vehiculo = state.vehiculo
-                        val visible = vehiculo != null
-
-                        binding.layoutSinVehiculo.isVisible = !visible
-                        binding.layoutFabGroup.isVisible = visible
-                        binding.cardVehiculoHeader.isVisible = visible
-                        binding.cardMotivacion.isVisible = visible
-                        binding.tvTituloMantenimientos.isVisible = visible
-                        binding.tvAccionRegistrar.isVisible = visible
-                        binding.containerMantenimientos.isVisible = visible
-                        binding.tvTituloHistorialMantenimientos.isVisible = visible
-                        binding.containerHistorialMantenimientos.isVisible = visible
-                        binding.tvTituloUsoMensual.isVisible = visible
-                        binding.containerUsoMensual.isVisible = visible
-                        binding.tvChartPlaceholder.isVisible = visible
-
-                        if (!visible) return@collect
-
-                        binding.tvVehiculoPlaca.text = vehiculo!!.placaRaw.ifBlank { vehiculo.vehiculoId }
-                        binding.tvVehiculoAgencia.text = buildString {
-                            vehiculo.agencia?.let { append(it) }
-                            vehiculo.subregion?.let {
-                                if (isNotEmpty()) append(" · ")
-                                append(it)
-                            }
-                        }
-                        binding.tvVehiculoTipo.text = when (state.tipoVehiculo) {
-                            TipoVehiculo.CAMION_GRUA -> getString(R.string.mi_vehiculo_tipo_grua)
-                            TipoVehiculo.MAQUINARIA_PESADA -> getString(R.string.mi_vehiculo_tipo_maquinaria)
-                            TipoVehiculo.LIVIANO -> getString(R.string.mi_vehiculo_tipo_liviano)
-                        }
-                        binding.ivVehiculoTipo.setImageResource(
-                            when (state.tipoVehiculo) {
-                                TipoVehiculo.CAMION_GRUA -> R.drawable.maquinaria
-                                TipoVehiculo.MAQUINARIA_PESADA -> R.drawable.precision_manufacturing_24px
-                                TipoVehiculo.LIVIANO -> R.drawable.liviano
-                            }
-                        )
-
-                        binding.tvEstadoMensaje.text = when (state.estado) {
-                            EstadoVehiculo.OPTIMO -> getString(R.string.mi_vehiculo_estado_optimo)
-                            EstadoVehiculo.ATENCION -> getString(R.string.mi_vehiculo_estado_atencion)
-                            EstadoVehiculo.VENCIDO -> getString(R.string.mi_vehiculo_estado_vencido)
-                        }
-                        binding.tvEstadoMensaje.setTextColor(
-                            ContextCompat.getColor(
-                                requireContext(), when (state.estado) {
-                                    EstadoVehiculo.OPTIMO -> R.color.success_green
-                                    EstadoVehiculo.ATENCION -> R.color.status_assigned
-                                    EstadoVehiculo.VENCIDO -> R.color.danger_red
-                                }
-                            )
-                        )
-
-                        val fechaEtm = state.etmEstadoTexto
-                        val fechaDisplay = runCatching {
-                            java.time.LocalDate.parse(fechaEtm, java.time.format.DateTimeFormatter.ISO_DATE)
-                                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                        }.getOrDefault(fechaEtm)
-                        binding.chipEtmEstadoHeader.text = fechaDisplay
-                        val colorEtm = if (state.etmEstadoCerrado) R.color.success_500 else R.color.status_assigned
-                        binding.chipEtmEstadoHeader.setChipBackgroundColorResource(colorEtm)
-                        binding.tvMotivacion.text = state.motivacion
-                        binding.tvValorActualLabel.text = getString(
-                            R.string.mi_vehiculo_valor_actual_label,
-                            state.unidad
-                        )
-                        val valorFormateado = state.valorActual?.let {
-                            String.format(Locale.getDefault(), "%.0f %s", it, state.unidad)
-                        } ?: getString(R.string.mi_vehiculo_valor_actual_placeholder)
-                        binding.tvValorActual.text = valorFormateado
-
-                        val kmHoyFormateado = String.format(Locale.getDefault(), "%.0f %s", state.kmHoy, state.unidad)
-                        binding.tvKpiKmHoy.text = kmHoyFormateado
-                        binding.tvHeroKmHoy.text = kmHoyFormateado
-                        binding.tvKpiMantenimientos.text = state.mantenimientosMes.toString()
-                        binding.tvKpiAlertas.text = state.alertasCount.toString()
-
-                        actualizarEstadoChip(state.estado)
-                        renderMantenimientos(state.mantenimientoCards)
-                        renderHistorialMantenimientos(state.historialMantenimientosUi)
-                        renderUsoMensual(state.usoMensual, state.unidad)
-                    }
-                }
-                launch {
-                    viewModel.eventos.collect { mensaje ->
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                            .setMessage(mensaje)
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
+                    vm.estado.collect { e ->
+                        b.cargando.isVisible = e is EstadoMiVehiculo.Cargando
+                        b.sinVehiculo.isVisible = e is EstadoMiVehiculo.SinVehiculo
+                        b.contenido.isVisible = e is EstadoMiVehiculo.Con
+                        if (e is EstadoMiVehiculo.Con) pintar(b, e.ficha)
                     }
                 }
             }
         }
     }
 
-    private fun actualizarEstadoChip(estado: EstadoVehiculo) {
-        val (texto, color) = when (estado) {
-            EstadoVehiculo.OPTIMO -> getString(R.string.mi_vehiculo_estado_optimo) to R.color.success_500
-            EstadoVehiculo.ATENCION -> getString(R.string.mi_vehiculo_estado_atencion) to R.color.accent_warning
-            EstadoVehiculo.VENCIDO -> getString(R.string.mi_vehiculo_estado_vencido) to R.color.error_500
-        }
-        binding.chipEstadoHeader.text = texto
-        binding.chipEstadoHeader.chipBackgroundColor = ContextCompat.getColorStateList(requireContext(), color)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("historial", historialCompleto)
     }
 
-    private fun renderMantenimientos(cards: List<MantenimientoCardUi>) {
-        binding.containerMantenimientos.removeAllViews()
-        if (cards.isEmpty()) {
-            val empty = layoutInflater.inflate(R.layout.item_mantenimiento_card, binding.containerMantenimientos, false)
-            val card = empty as MaterialCardView
-            card.findViewById<android.widget.TextView>(R.id.tvMantenimientoTitulo)
-                .text = getString(R.string.mi_vehiculo_mantenimiento_placeholder)
-            card.findViewById<android.widget.TextView>(R.id.tvMantenimientoDetalle)
-                .text = getString(R.string.mi_vehiculo_mantenimiento_placeholder_detalle)
-            binding.containerMantenimientos.addView(card)
-            return
-        }
-        cards.forEachIndexed { index, item ->
-            val view = layoutInflater.inflate(R.layout.item_mantenimiento_card, binding.containerMantenimientos, false)
-            val card = view as MaterialCardView
-            val title = card.findViewById<android.widget.TextView>(R.id.tvMantenimientoTitulo)
-            val detail = card.findViewById<android.widget.TextView>(R.id.tvMantenimientoDetalle)
-            val icon = card.findViewById<android.widget.ImageView>(R.id.ivEstado)
-            title.text = item.titulo
-            detail.text = item.detalle
-            val strokeColor = when (item.estado) {
-                EstadoVehiculo.OPTIMO -> R.color.success_green
-                EstadoVehiculo.ATENCION -> R.color.status_assigned
-                EstadoVehiculo.VENCIDO -> R.color.danger_red
-            }
-            val iconRes = when (item.estado) {
-                EstadoVehiculo.OPTIMO -> R.drawable.ic_check
-                EstadoVehiculo.ATENCION -> R.drawable.ic_warning
-                EstadoVehiculo.VENCIDO -> R.drawable.ic_close_sheet
-            }
-            card.strokeColor = ContextCompat.getColor(requireContext(), strokeColor)
-            icon.setImageResource(iconRes)
-            icon.setColorFilter(ContextCompat.getColor(requireContext(), strokeColor))
-            card.alpha = 0f
-            card.translationY = 16f
-            card.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay((index * 60).toLong())
-                .setDuration(220)
-                .start()
-            binding.containerMantenimientos.addView(card)
+    private fun abrir(hoja: HojaPlanilla) {
+        if (childFragmentManager.findFragmentByTag("hoja") == null) hoja.show(childFragmentManager, "hoja")
+    }
+
+    private fun pintar(b: FragmentMiVehiculoBinding, f: FichaVehiculo) {
+        b.tvPlaca.text = f.placa
+        b.tvTipo.text = listOf(f.vehiculo.tipo, f.vehiculo.agencia).filter { it.isNotBlank() }.joinToString(" · ")
+        b.tvLectura.text = if (f.lectura > 0) f.lectura.conUnidad(f.medida) else getString(R.string.vehiculo_sin_lectura)
+        b.tvLecturaDetalle.text = listOfNotNull(
+            f.ultima?.let { u -> getString(R.string.vehiculo_leido, haceDias(u.en)) + u.por?.let { ", $it" }.orEmpty() },
+            f.ritmo?.let { getString(R.string.vehiculo_ritmo, it.conUnidad(f.medida)) }
+        ).joinToString("\n").ifBlank { getString(R.string.vehiculo_sin_ritmo) }
+        b.tvPendiente.isVisible = f.pendientes > 0
+
+        val (texto, icono, fondo, letra) = resumen(f)
+        b.filaEstado.backgroundTintList = ContextCompat.getColorStateList(requireContext(), fondo)
+        b.tvEstado.text = texto
+        b.tvEstado.setTextColor(color(letra))
+        b.ivEstado.setImageResource(icono)
+        b.ivEstado.setColorFilter(color(letra))
+
+        b.tituloDanos.isVisible = f.danosAbiertos.isNotEmpty()
+        b.listaDanos.removeAllViews()
+        f.danosAbiertos.forEach { filaDano(b.listaDanos, it) }
+
+        b.listaVencimientos.removeAllViews()
+        f.vencimientos.forEach { filaVencimiento(b.listaVencimientos, it, f) }
+        b.tvSinVencimientos.isVisible = f.vencimientos.isEmpty()
+        pintarHistorial(b, f)
+    }
+
+    private data class Resumen(val texto: String, @DrawableRes val icono: Int, val fondo: Int, val letra: Int)
+
+    private fun resumen(f: FichaVehiculo): Resumen {
+        val primero = f.vencimientos.firstOrNull()
+        return when {
+            f.detenido -> Resumen(getString(R.string.vehiculo_estado_detenido), R.drawable.ic_warning, R.color.state_danger, R.color.on_state_danger)
+            primero == null -> Resumen(getString(R.string.vehiculo_estado_sin_datos), R.drawable.ic_build, R.color.state_neutral, R.color.on_state_neutral)
+            primero.nivel == Nivel.VENCIDO -> Resumen(getString(R.string.vehiculo_estado_vencido, primero.servicio.tipo.texto), R.drawable.ic_warning, R.color.state_danger, R.color.on_state_danger)
+            primero.nivel == Nivel.PRONTO -> Resumen(getString(R.string.vehiculo_estado_pronto, primero.servicio.tipo.texto), R.drawable.ic_time, R.color.state_warning, R.color.on_state_warning)
+            else -> Resumen(getString(R.string.vehiculo_estado_al_dia), R.drawable.ic_check, R.color.state_success, R.color.on_state_success)
         }
     }
 
-    private fun renderHistorialMantenimientos(items: List<HistorialMantenimientoUi>) {
-        binding.containerHistorialMantenimientos.removeAllViews()
-        if (items.isEmpty()) return
-        items.forEach { item ->
-            val view = layoutInflater.inflate(R.layout.item_mantenimiento_card, binding.containerHistorialMantenimientos, false)
-            val card = view as MaterialCardView
-            val title = card.findViewById<android.widget.TextView>(R.id.tvMantenimientoTitulo)
-            val detail = card.findViewById<android.widget.TextView>(R.id.tvMantenimientoDetalle)
-            val icon = card.findViewById<android.widget.ImageView>(R.id.ivMantenimientoIcon)
-            val estadoIcon = card.findViewById<android.widget.ImageView>(R.id.ivEstado)
-            title.text = item.tipo
-            detail.text = item.detalle
-            val tipo = item.tipo.lowercase(Locale.getDefault())
-            val iconRes = when {
-                "aceite" in tipo -> R.drawable.ic_settings
-                "freno" in tipo -> R.drawable.ic_warning
-                "llanta" in tipo -> R.drawable.ic_car
-                "filtro" in tipo -> R.drawable.ic_check
-                else -> R.drawable.ic_edit
-            }
-            icon.setImageResource(iconRes)
-            estadoIcon.isVisible = false
-            binding.containerHistorialMantenimientos.addView(card)
+    private fun filaVencimiento(padre: ViewGroup, v: Vencimiento, f: FichaVehiculo) {
+        val i = ItemVencimientoBinding.inflate(LayoutInflater.from(padre.context), padre, true)
+        val tono = when (v.nivel) {
+            Nivel.VENCIDO -> R.color.accent_danger
+            Nivel.PRONTO -> R.color.accent_warning
+            Nivel.AL_DIA -> R.color.accent_success
         }
+        i.ivTipo.setImageResource(v.servicio.tipo.icono)
+        i.tvTipo.text = v.servicio.tipo.texto
+        i.tvFalta.text = v.falta(requireContext(), f.medida)
+        i.tvFalta.setTextColor(color(tono))
+        i.tvCuando.text = v.cuando(requireContext(), f.medida)
+        i.tvCuando.isVisible = i.tvCuando.text.isNotBlank()
+        i.barra.progress = (v.avance * 100).toInt()
+        i.barra.setIndicatorColor(color(tono))
+        i.root.contentDescription = "${i.tvTipo.text}. ${i.tvFalta.text}. ${i.tvCuando.text}"
+        i.root.setOnClickListener { abrir(ServicioSheet.para(v.servicio.tipo)) }
     }
 
-    private fun renderUsoMensual(items: List<UsoMensualUi>, unidad: String) {
-        binding.containerUsoMensual.removeAllViews()
-        binding.tvChartPlaceholder.isVisible = items.isEmpty()
-        if (items.isEmpty()) {
-            val empty = layoutInflater.inflate(R.layout.item_uso_mes, binding.containerUsoMensual, false)
-            empty.findViewById<android.widget.TextView>(R.id.tvMes).text = "—"
-            empty.findViewById<android.widget.TextView>(R.id.tvTotal)
-                .text = getString(R.string.mi_vehiculo_uso_mensual_placeholder)
-            empty.findViewById<LinearProgressIndicator>(R.id.progressUso).progress = 0
-            binding.containerUsoMensual.addView(empty)
-            return
-        }
-        items.forEach { item ->
-            val view = layoutInflater.inflate(R.layout.item_uso_mes, binding.containerUsoMensual, false)
-            view.findViewById<android.widget.TextView>(R.id.tvMes).text = item.mes
-            view.findViewById<android.widget.TextView>(R.id.tvTotal).text =
-                getString(R.string.mi_vehiculo_uso_mensual_total_format, item.total, unidad)
-            view.findViewById<LinearProgressIndicator>(R.id.progressUso).progress = item.porcentaje
-            binding.containerUsoMensual.addView(view)
-        }
+    private fun filaDano(padre: ViewGroup, d: Dano) {
+        val i = ItemDanoBinding.inflate(LayoutInflater.from(padre.context), padre, true)
+        i.tvDetalle.text = d.detalle
+        i.tvQuien.text = listOfNotNull(getString(R.string.vehiculo_no_usar).takeIf { d.detiene }, haceDias(d.en), d.por).joinToString(" · ")
+        i.btnResolver.setOnClickListener { boton -> resolver(d, boton) }
     }
 
-    private fun mostrarHistorialAlertas() {
-        val state = latestState
-        if (state.vehiculo == null) return
-        val mensajes = state.historialAlertas.ifEmpty { listOf("Sin alertas activas.") }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Historial de alertas")
-            .setItems(mensajes.toTypedArray(), null)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    private fun mostrarHistorialMantenimientos() {
-        val items = latestState.historialMantenimientos.ifEmpty {
-            listOf(getString(R.string.mi_vehiculo_mantenimiento_placeholder_detalle))
-        }.toTypedArray()
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Mantenimientos realizados")
-            .setItems(items, null)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    private fun mostrarConfigIntervaloMantenimiento() {
-        val tipos = listOf(
-            getString(R.string.mi_vehiculo_chip_aceite),
-            getString(R.string.mi_vehiculo_chip_frenos),
-            getString(R.string.mi_vehiculo_chip_revision),
-            getString(R.string.mi_vehiculo_chip_llantas),
-            getString(R.string.mi_vehiculo_chip_filtros),
-            getString(R.string.mi_vehiculo_chip_otros)
-        )
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.mi_vehiculo_config_tipo_titulo)
-            .setItems(tipos.toTypedArray()) { _, which ->
-                mostrarDialogoIntervaloParaTipo(tipos[which])
-            }
+    private fun resolver(d: Dano, boton: View) {
+        val (vista, campo) = campoDeDialogo(getString(R.string.vehiculo_que_se_reparo), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.vehiculo_dano_reparado)
+            .setMessage(d.detalle)
+            .setView(vista)
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .setPositiveButton(R.string.planilla_guardar) { _, _ ->
+                val contexto = requireContext().applicationContext
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+                    vm.repo.resolverDano(d, campo.text.toString().trim())
+                    boton.vibrarAlGuardar()
+                    VehiculoWorker.ahora(contexto)
+                }
+            }.show()
     }
 
-    private fun mostrarDialogoIntervaloParaTipo(tipoMantenimiento: String) {
-        val view = layoutInflater.inflate(R.layout.dialog_config_mantenimiento_intervalo, null)
-        val kmInput = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etIntervaloKm)
-        val horasInput = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etIntervaloHoras)
-        kmInput.setText(String.format(Locale.getDefault(), "%.0f", viewModel.obtenerIntervaloMantenimientoKm(tipoMantenimiento)))
-        horasInput.setText(String.format(Locale.getDefault(), "%.0f", viewModel.obtenerIntervaloMantenimientoHoras(tipoMantenimiento)))
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.mi_vehiculo_config_intervalo_titulo, tipoMantenimiento))
-            .setView(view)
-            .setPositiveButton(R.string.mi_vehiculo_config_guardar) { _, _ ->
-                val km = kmInput.text?.toString()?.trim()?.replace(",", ".")?.toDoubleOrNull()
-                val horas = horasInput.text?.toString()?.trim()?.replace(",", ".")?.toDoubleOrNull()
-                viewModel.guardarIntervaloMantenimiento(tipoMantenimiento, km, horas)
+    private fun pintarHistorial(b: FragmentMiVehiculoBinding, f: FichaVehiculo) {
+        val filas = (f.servicios.map { it.en to it } + f.danos.filter { it.resueltoEn != null }.map { it.en to it }).sortedByDescending { it.first }
+        b.tvSinHistorial.isVisible = filas.isEmpty()
+        b.btnVerHistorial.isVisible = !historialCompleto && filas.size > RECIENTES
+        b.btnVerHistorial.text = getString(R.string.vehiculo_ver_todo, filas.size)
+        b.listaHistorial.removeAllViews()
+        (if (historialCompleto) filas else filas.take(RECIENTES)).forEach { (_, x) ->
+            val i = ItemServicioBinding.inflate(LayoutInflater.from(requireContext()), b.listaHistorial, true)
+            when (x) {
+                is Servicio -> {
+                    i.ivTipo.setImageResource(x.tipo.icono)
+                    i.tvTipo.text = x.tipo.texto
+                    i.tvFecha.text = x.dia.conAnio()
+                    i.detalle(listOfNotNull(x.valor?.conUnidad(f.medida), x.por, x.notas))
+                    i.root.setOnClickListener { abrir(ServicioSheet.editar(x.id)) }
+                }
+                is Dano -> {
+                    i.ivTipo.setImageResource(R.drawable.ic_warning)
+                    i.tvTipo.text = getString(R.string.vehiculo_dano_reparado)
+                    i.tvFecha.text = x.dia.conAnio()
+                    i.detalle(listOfNotNull(x.detalle, x.solucion, x.por))
+                    i.root.isClickable = false
+                }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun animateFab() {
-        binding.btnFabMain.apply {
-            scaleX = 0f
-            scaleY = 0f
-            alpha = 0f
-            animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(300).setDuration(280).start()
         }
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+    private fun ItemServicioBinding.detalle(partes: List<String>) {
+        tvDetalle.text = partes.filter { it.isNotBlank() }.joinToString(" · ")
+        tvDetalle.isVisible = tvDetalle.text.isNotBlank()
+    }
+
+    private fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
+
+    private companion object {
+        const val RECIENTES = 5
     }
 }
+
+@get:DrawableRes
+internal val TipoServicio.icono: Int
+    get() = when (this) {
+        TipoServicio.ACEITE -> R.drawable.ic_gota
+        TipoServicio.FILTROS -> R.drawable.ic_filter_list
+        TipoServicio.FRENOS -> R.drawable.ic_freno
+        TipoServicio.LLANTAS -> R.drawable.ic_llanta
+        TipoServicio.BATERIA -> R.drawable.ic_bateria
+        TipoServicio.GENERAL -> R.drawable.ic_car
+        TipoServicio.TECNICA -> R.drawable.ic_check
+        TipoServicio.OTRO -> R.drawable.ic_build
+    }

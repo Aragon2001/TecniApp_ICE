@@ -68,7 +68,9 @@ data class PlanillaEquipo(
     val comentario: String?,
     val revisadoPor: String?,
     val updatedAt: Long,
-    val tramos: List<TramoEntity>
+    val tramos: List<TramoEntity>,
+    /** Lo que la persona quitó, para que ningún equipo lo reponga. */
+    val quitados: Set<String> = emptySet()
 )
 
 /**
@@ -533,21 +535,39 @@ class JornadaRepository private constructor(private val app: Context) {
         }
     }
 
-    /** En un teléfono nuevo, recupera lo que esta persona ya había registrado ese día. */
+    /**
+     * Trae lo que esta persona registró en otro teléfono o en la web. Con cambios sin subir se unen
+     * tramo por tramo; subir encima sin mirar borraba lo hecho en el otro equipo.
+     */
     private suspend fun restaurar(yo: Trabajador, dia: LocalDate) {
-        if (dao.planilla(yo.uid, dia.toString()) != null) return
         val s = remoto.child("planillas").child(yo.subregion).child(dia.toString()).child(yo.uid).get().awaitRtdb()
         val remota = aPlanillaEquipo(s, dia) ?: return
-        candado.withLock {
-            if (dao.planilla(yo.uid, dia.toString()) != null) return
-            db.withTransaction {
-                dao.guardarTramos(remota.tramos)
+        candado.withLock { unirRemota(yo.uid, remota) }
+    }
+
+    @VisibleForTesting
+    internal suspend fun unirRemota(uid: String, remota: PlanillaEquipo) {
+        val dia = remota.dia.toString()
+        val local = dao.planilla(uid, dia)
+        if (local != null && remota.updatedAt <= local.updatedAt && !local.pendiente) return
+        if (local?.estado == EstadoPlanilla.APROBADA.name) return
+        val previos = dao.tramosDelDia(uid, dia).associateBy { it.id }
+        // Buscar por id y no por día: si aquí se corrigió la hora, el tramo puede estar en otra fecha.
+        val nuevos = remota.tramos.filter { r -> (previos[r.id] ?: dao.tramo(uid, r.id))?.let { r.updatedAt > it.updatedAt } ?: true }
+        val quitados = previos.values
+            .filter { !it.eliminado && it.id in remota.quitados && it.updatedAt < remota.updatedAt }
+            .map { it.copy(eliminado = true, editado = true, updatedAt = remota.updatedAt) }
+        db.withTransaction {
+            dao.guardarTramos(nuevos + quitados)
+            if (local == null || !local.pendiente) {
                 dao.guardarPlanilla(
                     PlanillaDiaEntity(
-                        yo.uid, dia.toString(), remota.estado.name, remota.firma, remota.comentario,
+                        uid, dia, remota.estado.name, remota.firma, remota.comentario,
                         remota.revisadoPor, pendiente = false, updatedAt = remota.updatedAt
                     )
                 )
+            } else if (nuevos.isNotEmpty() || quitados.isNotEmpty()) {
+                marcarCambio(uid, dia)
             }
         }
     }
@@ -563,7 +583,8 @@ class JornadaRepository private constructor(private val app: Context) {
                 "estado" to planilla.estado, "firma" to planilla.firma,
                 "ordinarias" to horas.ordinarias, "extras" to horas.extras, "feriado" to horas.feriado,
                 "updatedAt" to planilla.updatedAt,
-                "tramos" to vigentes.associate { it.id to JornadaMapeo.mapa(it) }
+                "tramos" to vigentes.associate { it.id to JornadaMapeo.mapa(it) },
+                "quitados" to todos.filter { it.eliminado && it.editado }.associate { it.id to true }
             )
             val cambios = HashMap<String, Any?>()
             cambios["planillas/${yo.subregion}/${planilla.dia}/${yo.uid}/datos"] = datos
@@ -621,7 +642,8 @@ class JornadaRepository private constructor(private val app: Context) {
             estado = EstadoPlanilla.values().firstOrNull { it.name == estado } ?: EstadoPlanilla.ABIERTA,
             firma = d.texto("firma"), comentario = r.texto("comentario").takeIf { revisada },
             revisadoPor = r.texto("por").takeIf { revisada }, updatedAt = version,
-            tramos = d.child("tramos").children.mapNotNull { JornadaMapeo.tramo(it, uid) }.sortedBy { it.inicio }
+            tramos = d.child("tramos").children.mapNotNull { JornadaMapeo.tramo(it, uid) }.sortedBy { it.inicio },
+            quitados = d.child("quitados").children.mapNotNull { it.key }.toSet()
         )
     }
 

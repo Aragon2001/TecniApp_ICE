@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.graphics.Color
@@ -42,6 +43,7 @@ import com.github.mikephil.charting.data.PieData
 import com.github.mikephil.charting.data.PieDataSet
 import com.github.mikephil.charting.data.PieEntry
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -73,13 +75,13 @@ class ReportesFragment : Fragment() {
     private lateinit var historyAdapter: ReportHistoryAdapter
     private val locale = Locale.getDefault()
 
-    private val reportTypes = listOf(
+    private val reportTypes = listOfNotNull(
         ReportType.MI_RESUMEN,
         ReportType.MIS_AVERIAS,
         ReportType.MIS_LUMINARIAS,
         ReportType.MI_INVENTARIO,
         ReportType.MI_BITACORA,
-        ReportType.MI_ETM_CAMION
+        ReportType.MI_ETM_CAMION.takeIf { RegistroEtm.activo }
     )
     private var spinnerSelecting = false
 
@@ -216,12 +218,14 @@ class ReportesFragment : Fragment() {
             setUsePercentValues(false)
             description.isEnabled = false
             isDrawHoleEnabled = true
-            holeRadius = 55f
-            transparentCircleRadius = 60f
+            holeRadius = 72f
+            transparentCircleRadius = 72f
             setHoleColor(Color.TRANSPARENT)
             setTransparentCircleColor(Color.TRANSPARENT)
-            setEntryLabelTextSize(13f)
-            setEntryLabelColor(color(R.color.on_primary))
+            setDrawEntryLabels(false)
+            setCenterTextSize(24f)
+            setCenterTextColor(color(R.color.on_surface))
+            setCenterTextTypeface(ResourcesCompat.getFont(requireContext(), R.font.barlow_semibold))
             legend.isEnabled = false
             isRotationEnabled = false
             setTouchEnabled(false)
@@ -277,49 +281,32 @@ class ReportesFragment : Fragment() {
     }
 
     private fun renderizarGraficaAverias(atendidas: Int, pendientes: Int) {
-        if (atendidas == 0 && pendientes == 0) {
-            binding.chartAverias.clear()
-            binding.chartAverias.setNoDataText(getString(R.string.reportes_chart_sin_datos))
-            return
-        }
-        val entries = mutableListOf<PieEntry>()
-        if (atendidas > 0) entries.add(PieEntry(atendidas.toFloat(), getString(R.string.reportes_chart_atendidas)))
-        if (pendientes > 0) entries.add(PieEntry(pendientes.toFloat(), getString(R.string.reportes_chart_pendientes)))
-        val dataSet = PieDataSet(entries, "").apply {
-            colors = listOf(color(R.color.accent_success), color(R.color.accent_danger))
-            sliceSpace = 2f
-            selectionShift = 4f
-            setDrawValues(true)
-            valueTextSize = 13f
-            valueTextColor = color(R.color.on_primary)
-        }
-        binding.chartAverias.data = PieData(dataSet)
-        binding.chartAverias.invalidate()
         binding.tvAveriasAtendidas.text = getString(R.string.reportes_chart_averias_atendidas, atendidas)
         binding.tvAveriasPendientes.text = getString(R.string.reportes_chart_averias_pendientes, pendientes)
+        pintarAnillo(binding.chartAverias, atendidas to R.color.accent_success, pendientes to R.color.accent_danger)
     }
 
     private fun renderizarGraficaLuminarias(reparadas: Int, pendientes: Int) {
-        if (reparadas == 0 && pendientes == 0) {
-            binding.chartLuminarias.clear()
-            binding.chartLuminarias.setNoDataText(getString(R.string.reportes_chart_sin_datos))
-            return
-        }
-        val entries = mutableListOf<PieEntry>()
-        if (reparadas > 0) entries.add(PieEntry(reparadas.toFloat(), getString(R.string.reportes_chart_reparadas)))
-        if (pendientes > 0) entries.add(PieEntry(pendientes.toFloat(), getString(R.string.reportes_chart_pendientes)))
-        val dataSet = PieDataSet(entries, "").apply {
-            colors = listOf(color(R.color.accent_success), color(R.color.accent_warning))
-            sliceSpace = 2f
-            selectionShift = 4f
-            setDrawValues(true)
-            valueTextSize = 13f
-            valueTextColor = color(R.color.on_primary)
-        }
-        binding.chartLuminarias.data = PieData(dataSet)
-        binding.chartLuminarias.invalidate()
         binding.tvLuminariasReparadas.text = getString(R.string.reportes_chart_luminarias_reparadas, reparadas)
         binding.tvLuminariasPendientes.text = getString(R.string.reportes_chart_luminarias_pendientes, pendientes)
+        pintarAnillo(binding.chartLuminarias, reparadas to R.color.accent_success, pendientes to R.color.accent_warning)
+    }
+
+    /** El total va al centro; las cantidades, con su color, debajo. */
+    private fun pintarAnillo(chart: PieChart, vararg partes: kotlin.Pair<Int, Int>) {
+        val visibles = partes.filter { it.first > 0 }
+        if (visibles.isEmpty()) {
+            chart.clear()
+            chart.setNoDataText(getString(R.string.reportes_chart_sin_datos))
+            return
+        }
+        chart.data = PieData(PieDataSet(visibles.map { PieEntry(it.first.toFloat()) }, "").apply {
+            colors = visibles.map { color(it.second) }
+            sliceSpace = 2f
+            setDrawValues(false)
+        })
+        chart.centerText = partes.sumOf { it.first }.toString()
+        chart.invalidate()
     }
 
     private fun renderizarGraficaHoras(horasPorDia: List<Float>, semanaLabel: String) {

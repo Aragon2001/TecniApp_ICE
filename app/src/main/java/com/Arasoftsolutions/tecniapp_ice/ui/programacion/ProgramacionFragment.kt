@@ -17,11 +17,8 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
-import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentProgramacionBinding
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
-import com.google.firebase.auth.FirebaseAuth
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,17 +78,7 @@ class ProgramacionFragment : Fragment() {
 
         consumirDeepLink()
 
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val repo = RoomRepository.getInstance(requireContext())
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
-            val estadoEtm = uid?.let { repo.obtenerEstadoEtmVehiculo(it) }
-            if (estadoEtm != null && (estadoEtm.registroPendienteCierre != null || !estadoEtm.tieneRegistroHoy)) {
-                showRegistroVehiculoPendienteDialog(
-                    onRegistroGuardado = { },
-                    onNoVehiculo = { findNavController().popBackStack(R.id.nav_home, false) }
-                )
-            }
-        }
+        pedirRegistroEtmSiFalta { findNavController().popBackStack(R.id.nav_home, false) }
 
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

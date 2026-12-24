@@ -19,7 +19,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
-import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
@@ -42,11 +41,6 @@ class AveriasRepository(private val db: AppDatabase) {
         .getInstance("https://tecniapp-ice-user.firebaseio.com/")
         .reference
         .child("usuarios")
-
-    private val vehiculosDatosRef = FirebaseDatabase
-        .getInstance("https://tecniapp-ice-datosgenerales.firebaseio.com/")
-        .reference
-        .child("vehiculos")
 
     private val medidoresRef = FirebaseDatabase
         .getInstance("https://tecniapp-ice-default-rtdb.firebaseio.com/")
@@ -801,7 +795,6 @@ class AveriasRepository(private val db: AppDatabase) {
     suspend fun enAtencion(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
         guardadoMutex.withLock { guardarAtencion(caseId, data, "En atención") }
         syncSingle(caseId)
-        registrarKilometrajeFinal(data.vehiculo, data.kilometrajeFinal)
     }
 
     private suspend fun guardarAtencion(
@@ -876,45 +869,6 @@ class AveriasRepository(private val db: AppDatabase) {
     suspend fun cerrar(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
         guardadoMutex.withLock { guardarAtencion(caseId, data, "Resuelta") }
         syncSingle(caseId)
-        registrarKilometrajeFinal(data.vehiculo, data.kilometrajeFinal)
-    }
-
-    private suspend fun registrarKilometrajeFinal(vehiculo: String?, kilometraje: Double?) {
-        if (kilometraje == null || vehiculo.isNullOrBlank()) return
-        val normalizada = VehiculoPlacaUtils.parsePlacaLong(vehiculo)
-            ?: VehiculoPlacaUtils.parsePlacaLong(vehiculo.replace("ICE", "", ignoreCase = true))
-            ?: return
-        vehiculoDao.actualizarKilometrajeActual(normalizada, kilometraje)
-
-        val placaNormalizada = normalizada.toString()
-        val updates = mapOf<String, Any>(
-            "kmActual" to kilometraje,
-            "kilometrajeActual" to kilometraje,
-            "meta/kmActual" to kilometraje,
-            "meta/kilometrajeActual" to kilometraje,
-            "meta/updatedAt" to System.currentTimeMillis()
-        )
-
-        val targetKey = resolveVehiculoNodeKey(placaNormalizada)
-        if (targetKey == null) {
-            Log.w(TAG, "No se encontró nodo remoto para placa=$placaNormalizada al actualizar km de avería")
-            return
-        }
-
-        // Esta base guarda las escrituras en disco: se envía al recuperar la conexión, sin esperar.
-        vehiculosDatosRef.child(targetKey).updateChildren(updates).addOnFailureListener {
-            Log.w(TAG, "No se pudo actualizar kilometraje remoto para placa=$placaNormalizada (key=$targetKey)", it)
-        }
-    }
-
-    /** Nodo del vehículo en Firebase. Compara solo claves; no descarga la flota. */
-    private suspend fun resolveVehiculoNodeKey(placaNormalizada: String): String? {
-        val local = placaNormalizada.toLongOrNull()?.let { vehiculoDao.buscarPorPlaca(it) }
-        val candidatas = listOfNotNull(local?.vehiculoId, local?.placaRaw, placaNormalizada)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        val claves = RtdbNodeResolver.claves(vehiculosDatosRef) ?: return candidatas.firstOrNull()
-        return candidatas.firstOrNull { it in claves }
     }
 
     suspend fun medidorExisteEnRoom(numero: String): Boolean =
@@ -961,13 +915,11 @@ class AveriasRepository(private val db: AppDatabase) {
 
         // Swap meter in medidores catalog (Room)
         val medidorActual = medidorDao.buscarPorNumero(anterior) ?: run {
-            // Meter not in local catalog — record the change and notify supervisor, skip the swap
+            // Meter not in local catalog — record the change, skip the swap
             runCatching {
                 firebaseRef.child(caseId).child("cambioMedidor")
                     .setValue(CambioMedidorSerializer.toFirebaseMap(cambioData)).awaitRtdb(PUSH_TIMEOUT_MS)
             }.onFailure { Log.w(TAG, "No se pudo escribir cambioMedidor en Firebase para avería=$caseId", it) }
-            runCatching { notificarSupervisorCambioMedidor(cambioData) }
-                .onFailure { Log.w(TAG, "No se pudo invocar notifyCambioMedidorSupervisor para avería=$caseId", it) }
             return
         }
         val medidorActualizado = medidorActual.copy(medidorNumber = nuevo)
@@ -990,36 +942,8 @@ class AveriasRepository(private val db: AppDatabase) {
             Log.w(TAG, "No se pudo escribir cambioMedidor en Firebase para avería=$caseId", it)
         }
 
-        // Notify supervisor via Cloud Function — failure must NOT revert the change
-        runCatching {
-            notificarSupervisorCambioMedidor(cambioData)
-        }.onFailure {
-            Log.w(TAG, "No se pudo invocar notifyCambioMedidorSupervisor para avería=$caseId", it)
-        }
-    }
-
-    private suspend fun notificarSupervisorCambioMedidor(cambio: CambioMedidorData) {
-        val averia = dao.getByCaseId(cambio.numeroCaso)
-        val agencia = averia?.agencia?.takeIf { it.isNotBlank() } ?: ""
-        val nombreAgencia = averia?.nombreAgencia?.takeIf { it.isNotBlank() } ?: agencia
-        val payload = mapOf(
-            "caseId" to cambio.numeroCaso,
-            "agencia" to agencia,
-            "nombreAgencia" to nombreAgencia,
-            "tecnicoNombre" to (cambio.tecnicoNombre ?: ""),
-            "tecnicoUid" to (cambio.tecnicoUid ?: ""),
-            "medidorAnterior" to (cambio.medidorAnterior ?: ""),
-            "medidorInstalado" to cambio.medidorInstalado,
-            "lecturaAnteriorVisible" to cambio.lecturaAnteriorVisible,
-            "lecturaAnterior" to (cambio.lecturaAnterior ?: ""),
-            "lecturaNueva" to (cambio.lecturaNueva ?: ""),
-            "materialUsado" to (cambio.materialUsado ?: ""),
-            "fechaCambio" to cambio.fechaCambio
-        )
-        FirebaseFunctions.getInstance()
-            .getHttpsCallable("notifyCambioMedidorSupervisor")
-            .call(payload)
-            .await()
+        // El correo a la jefatura lo envía el servidor cuando recibe `cambioMedidorJson`, que se sube
+        // con el caso y se reintenta: antes, sin señal, el aviso se perdía.
     }
 
     private suspend fun actualizarMedidorEnFirebase(anterior: MedidorEntity, nuevo: MedidorEntity) {

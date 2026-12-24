@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.admin
 
+import kotlinx.coroutines.CancellationException
 import kotlin.random.Random
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
@@ -110,10 +111,14 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
                 _eventos.emit(AdminEvent.Error(texto(R.string.admin_usuario_error_busqueda)))
                 return@launch
             }
-            val usuario = if (query.contains("@")) {
-                repository.buscarUsuarioPorEmail(query)
-            } else {
-                repository.buscarUsuarioPorCedula(query)
+            val usuario = try {
+                if (query.contains("@")) repository.buscarUsuarioPorEmail(query)
+                else repository.buscarUsuarioPorCedula(query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _eventos.emit(AdminEvent.Error(errorMensaje(e)))
+                return@launch
             }
             if (usuario == null) {
                 _usuarioSeleccionado.value = null
@@ -326,11 +331,11 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
                 return@launch
             }
 
-            val nuevoId = (vehiculos.value.maxOfOrNull { it.id } ?: 0) + 1
             val vehiculo = VehiculosEntity(
                 vehiculoId = placa.toString(),
                 placaRaw = placa.toString(),
-                id = nuevoId,
+                // El mismo id que calculan los demás teléfonos: luminarias e inventario lo usan de enlace.
+                id = placa.toString().hashCode(),
                 agencia = agenciaLimpia,
                 placa = placa,
                 tipo = tipo.trim(),
@@ -377,15 +382,14 @@ class AdminManagementViewModel(application: Application) : AndroidViewModel(appl
                     return@launch
                 }
 
-            val otroConPlaca = repository.obtenerVehiculoPorPlaca(placa)
-            if (otroConPlaca != null && otroConPlaca.id != id) {
-                _eventos.emit(AdminEvent.Error(texto(R.string.admin_vehiculo_error_placa_existente)))
+            // La placa identifica al vehículo en todas las bases: cambiarla lo separaría de su historial.
+            if (placa != existente.placa) {
+                _eventos.emit(AdminEvent.Error(texto(R.string.admin_vehiculo_error_cambio_placa)))
                 return@launch
             }
 
             val vehiculo = existente.copy(
                 agencia = agenciaLimpia,
-                placa = placa,
                 tipo = tipo.trim(),
                 subregion = subregionLimpia
             )

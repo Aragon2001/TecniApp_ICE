@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.settings
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,7 @@ import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.Arasoftsolutions.tecniapp_ice.session.SessionManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.Dispatchers
@@ -273,7 +275,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 }
             }
             val rol = user?.rol?.trim()?.lowercase(Locale.getDefault())
-            val isAdmin = rol == "administrador"
+            val isAdmin = Rol.esAdministrador(rol)
             binding.groupAdminPrivileges.isVisible = isAdmin
             if (!isAdmin) return@launch
 
@@ -683,17 +685,15 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun signOut() {
-        auth.signOut()
-
-        requireContext().getSharedPreferences("TecniAppPrefs", MODE_PRIVATE).edit().apply {
-            clear()
-            apply()
+        val contexto = requireContext().applicationContext
+        binding.btnCerrarSesion.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            SessionManager.signOutAndClear(contexto)
+            irAlLogin()
         }
-        requireContext().getSharedPreferences("app_preferences", MODE_PRIVATE).edit().apply {
-            clear()
-            apply()
-        }
+    }
 
+    private fun irAlLogin() {
         val activity = activity
         if (activity is ActivityMain) {
             activity.finish()

@@ -4,8 +4,17 @@ import androidx.room.*
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import kotlinx.coroutines.flow.Flow
 
+data class KilometrajeDeCaso(val vehiculo: String, val km: Double, val en: Long)
+
 @Dao
 interface AveriaDao {
+
+    @Query(KILOMETRAJES)
+    fun observarKilometrajes(desde: Long): Flow<List<KilometrajeDeCaso>>
+
+    @Query(KILOMETRAJES)
+    suspend fun kilometrajes(desde: Long): List<KilometrajeDeCaso>
+
 
 @Query(
     """
@@ -221,3 +230,11 @@ fun observe(
     @Query("UPDATE averias SET direccion = :direccion WHERE caseId = :caseId")
     suspend fun actualizarDireccion(caseId: String, direccion: String)
 }
+
+private const val KILOMETRAJES = """
+    SELECT vehiculoAsignado AS vehiculo, kilometrajeFinal AS km,
+           COALESCE(atencionHoraFinalMillis, horaFinalMillis, lastUpdated) AS en
+    FROM averias
+    WHERE kilometrajeFinal > 0 AND vehiculoAsignado IS NOT NULL
+      AND COALESCE(atencionHoraFinalMillis, horaFinalMillis, lastUpdated) >= :desde
+"""

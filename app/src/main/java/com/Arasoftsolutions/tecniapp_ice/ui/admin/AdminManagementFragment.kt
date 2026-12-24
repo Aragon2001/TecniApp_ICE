@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.admin
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.os.Bundle
 import android.view.View
@@ -144,8 +145,8 @@ class AdminManagementFragment : Fragment(R.layout.fragment_admin_management) {
             val adminEnabled = DataStoreManager.getInstance(requireContext())
                 .adminPrivilegesEnabled
                 .first()
-            val permitido = (rol == "administrador" || rol == "supervisor") && adminEnabled
-            esAdministrador = rol == "administrador"
+            val permitido = Rol.esJefatura(rol) && adminEnabled
+            esAdministrador = Rol.esAdministrador(rol)
             if (permitido) {
                 actualizarSeccionUsuarios()
                 return@launch

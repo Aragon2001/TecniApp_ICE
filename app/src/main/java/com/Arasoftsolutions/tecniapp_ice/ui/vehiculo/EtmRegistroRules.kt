@@ -1,28 +1,42 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.vehiculo
 
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.Arasoftsolutions.tecniapp_ice.BuildConfig
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CORRECCIONES aplicadas en este archivo:
-//
-// obtenerEstadoEtmVehiculo() ahora lee los registros desde
-//        vehiculo_log (fuente canónica) a través del repositorio,
-//        en lugar de parsear directamente registrosDiariosJson.
-//
-//        Flujo anterior (problemático):
-//          VehiculoEntity.registrosDiariosJson → parseRegistrosDiarios()
-//          → solo visible para quien escribió ese JSON (RegistroVehiculoPendienteDialogExt)
-//
-//        Flujo corregido:
-//          vehiculo_log → repository.obtenerRegistrosDiariosSnapshot()
-//          → única fuente de verdad, la misma que lee el ViewModel.
-//
-//        Se mantiene un fallback a registrosDiariosJson para compatibilidad
-//        con vehículos que aún no han migrado todos sus registros a vehicle_log.
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Registro ETM (lectura diaria del vehículo) en pausa mientras se define cuándo debe pedirse.
+ * Con `false` no se pide, no bloquea ninguna pantalla ni avisa; lo ya registrado se conserva.
+ * Para reactivarlo basta con ponerlo en `true`.
+ */
+object RegistroEtm {
+    val activo: Boolean get() = BuildConfig.REGISTRO_ETM
+}
+
+/** Si falta la lectura de hoy o el cierre de un día anterior. Siempre `false` con el ETM en pausa. */
+suspend fun RoomRepository.faltaRegistroEtm(uid: String): Boolean {
+    if (!RegistroEtm.activo) return false
+    val estado = obtenerEstadoEtmVehiculo(uid)
+    return estado.registroPendienteCierre != null || !estado.tieneRegistroHoy
+}
+
+/** Pide el registro al entrar a una pantalla operativa, si falta. */
+fun Fragment.pedirRegistroEtmSiFalta(onNoVehiculo: () -> Unit) {
+    if (!RegistroEtm.activo) return
+    viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return@launch
+        if (RoomRepository.getInstance(requireContext()).faltaRegistroEtm(uid)) {
+            showRegistroVehiculoPendienteDialog(onRegistroGuardado = { }, onNoVehiculo = onNoVehiculo)
+        }
+    }
+}
 
 data class EtmEstadoVehiculo(
     val vehiculo: VehiculosEntity?,

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.home
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -21,6 +22,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.TipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.inferirTipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.*
@@ -65,7 +67,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Estado de salud de la red en tiempo real. */
     val networkHealth: StateFlow<NetworkHealth> = networkMonitor.health
-        .stateIn(viewModelScope, sharing, NetworkHealth.OFFLINE)
+        .stateIn(viewModelScope, sharing, networkMonitor.health.value)
 
     private val agenciasSeleccionadas: StateFlow<List<String>> =
         AveriaNotificationPreferences.selectedAgenciesFlow(app)
@@ -94,31 +96,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             .map { it?.uid }
             .stateIn(viewModelScope, sharing, null)
 
+    /** Un caso asignado a la cuadrilla no tiene técnico: pertenece a quien lleva ese vehículo. */
+    private fun esMio(averia: AveriaEntity, user: UserEntity): Boolean =
+        averia.tecnicoAsignadoUid?.takeIf { it.isNotBlank() }?.equals(user.uid, ignoreCase = true)
+            ?: VehiculoPlacaUtils.mismaPlaca(averia.vehiculoAsignado, user.placaVehiculo)
+
+    private fun pendientePara(averia: AveriaEntity, user: UserEntity): Boolean =
+        when (Estado.fromLabel(averia.estado)) {
+            Estado.EN_ATENCION -> averia.atendidoPorUid?.takeIf { it.isNotBlank() }?.equals(user.uid, ignoreCase = true)
+                ?: esMio(averia, user)
+            Estado.ASIGNADA -> esMio(averia, user) && !averia.estadoClor.equals("Resuelta", ignoreCase = true)
+            else -> false
+        }
+
     val averiasAsignadasCount: StateFlow<Int> =
-        combine(averias, usuarioUid) { lista, uid ->
-            if (uid.isNullOrBlank()) 0
-            else lista.count { averia ->
-                averia.tecnicoAsignadoUid.equals(uid, ignoreCase = true) &&
-                    !averia.estado.equals("Resuelta", ignoreCase = true)
-            }
+        combine(averias, usuario) { lista, user ->
+            if (user == null) 0 else lista.count { pendientePara(it, user) }
         }.stateIn(viewModelScope, sharing, 0)
 
     /** El caso que toca ahora: el que está en atención o, si no hay, el asignado más antiguo. */
     val siguiente: StateFlow<AveriaEntity?> =
-        combine(averias, usuarioUid) { lista, uid ->
-            if (uid.isNullOrBlank()) return@combine null
-            lista.mapNotNull { averia ->
-                when (Estado.fromLabel(averia.estado)) {
-                    Estado.EN_ATENCION -> averia.takeIf {
-                        uid.equals(it.atendidoPorUid ?: it.tecnicoAsignadoUid, ignoreCase = true)
-                    }?.let { 0 to it }
-                    Estado.ASIGNADA -> averia.takeIf {
-                        uid.equals(it.tecnicoAsignadoUid, ignoreCase = true) &&
-                            !it.estadoClor.equals("Resuelta", ignoreCase = true)
-                    }?.let { 1 to it }
-                    else -> null
-                }
-            }.minWithOrNull(compareBy({ it.first }, { it.second.fechaInicioMillis }))?.second
+        combine(averias, usuario) { lista, user ->
+            if (user == null) null
+            else lista.filter { pendientePara(it, user) }.minWithOrNull(
+                compareBy({ Estado.fromLabel(it.estado) != Estado.EN_ATENCION }, { it.fechaInicioMillis })
+            )
         }.stateIn(viewModelScope, sharing, null)
 
     val averiasResueltasHoyCount: StateFlow<Int> =
@@ -140,7 +142,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val averiasPendientesPorAgencia: StateFlow<List<AveriasPendientesPorAgencia>> =
         combine(averias, agenciasPreferidas) { lista, agencias ->
             val pendientes = lista.filter { averia ->
-                !averia.estado.equals("Resuelta", ignoreCase = true)
+                Estado.fromLabel(averia.estado).let { it != Estado.RESUELTA && it != Estado.ANULADA }
             }
             if (agencias.isNotEmpty()) {
                 agencias.map { agencia ->
@@ -176,8 +178,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { user ->
                 flow {
                     val uid = user?.uid
-                    if (uid.isNullOrBlank()) {
-                        emit(true)
+                    if (!RegistroEtm.activo || uid.isNullOrBlank()) {
+                        emit(false)
                     } else {
                         val estadoEtm = repo.obtenerEstadoEtmVehiculo(uid)
                         emit(
@@ -229,9 +231,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     val luminariasPendientesCount: StateFlow<Int> =
         combine(reparacionesLuminarias, usuario, vehiculoUsuarioId) { reparaciones, user, vehiculoId ->
-            val rol = user?.rol?.trim()?.lowercase(Locale.getDefault())
-            val esSupervisorOAdmin = rol == "supervisor" || rol == "administrador"
-            val visibles = if (esSupervisorOAdmin) reparaciones
+            val visibles = if (Rol.esJefatura(user?.rol)) reparaciones
             else reparaciones.filter { it.vehiculoId == vehiculoId }
             visibles.count { LuminariaEstado.fromRaw(it.estado) == LuminariaEstado.PENDIENTE }
         }.stateIn(viewModelScope, sharing, 0)

@@ -4,59 +4,49 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.os.Bundle
-import android.text.InputType
 import android.util.Log
-import android.view.View
-import android.widget.EditText
-import android.widget.ImageView
+import android.util.Patterns
+import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import com.Arasoftsolutions.tecniapp_ice.databinding.LoginBinding
+import com.google.android.material.snackbar.Snackbar
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import kotlinx.coroutines.CancellationException
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.AppSyncCoordinator
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.Synchronizer
-import com.Arasoftsolutions.tecniapp_ice.fcm.TecniAppMessagingService
+import com.Arasoftsolutions.tecniapp_ice.fcm.TokenAvisos
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.SyncDialogFragment
-import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ServerValue
-import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-/**
- * Pantalla de inicio de sesión orientada a “Room-first”.
- *
- * Decisiones clave:2
- * - La verificación de existencia de cuenta se hace con FirebaseAuth (fetchSignInMethodsForEmail)
- *   para evitar reglas de lectura amplias en RTDB.
- * - El perfil del usuario en RTDB se maneja por UID (nodo /usuarios/{uid}).
- * - La app guarda sesión en dos SharedPreferences por compatibilidad con código previo
- *   y con el módulo de sincronización.
- * - Tras iniciar sesión, se sincroniza la subregión del usuario y luego se navega a la pantalla principal.
- */
+/** Ingreso con correo y contraseña. El perfil vive en RTDB, en `/usuarios/{uid}`. */
 class LoginActivity : AppCompatActivity() {
 
-    // --- UI ---
-    private lateinit var emailEditText: EditText
-    private lateinit var passwordEditText: EditText
-    private lateinit var showPasswordIcon: ImageView
-    private lateinit var signInButton: MaterialButton
-    private lateinit var registerButton: MaterialButton
-    private lateinit var forgotPasswordButton: View
+    private lateinit var vista: LoginBinding
 
     // --- Estado / servicios ---
     private lateinit var auth: FirebaseAuth
@@ -79,6 +69,9 @@ class LoginActivity : AppCompatActivity() {
         const val SYNC_KEY_LOGGED_IN = "is_logged_in"
 
         const val TAG = "LoginActivity"
+
+        /** Última escena del paisaje: la luminaria encendida. */
+        const val ESCENA_NOCTURNA = 3f
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,31 +96,29 @@ class LoginActivity : AppCompatActivity() {
             return
         }
 
-        // Inflado de layout y wiring de vista
-        setContentView(R.layout.login)
-        emailEditText = findViewById(R.id.email_edit_text)
-        passwordEditText = findViewById(R.id.password_edit_text)
-        showPasswordIcon = findViewById(R.id.password_icon)
-        signInButton = findViewById(R.id.sign_in_button)
-        registerButton = findViewById(R.id.register_button)
-        forgotPasswordButton = findViewById(R.id.forgot_password_button)
-
-        // Acciones de UI
-        signInButton.setOnClickListener { signIn() }
-        registerButton.setOnClickListener { startActivity(Intent(this, RegistroActivity::class.java)) }
-        forgotPasswordButton.setOnClickListener { forgotPassword() }
-
-        // Toggle de visibilidad de contraseña conservando posición del cursor
-        showPasswordIcon.setOnClickListener {
-            val isVisible = passwordEditText.inputType == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            passwordEditText.inputType =
-                if (isVisible) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                else InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            passwordEditText.setSelection(passwordEditText.text?.length ?: 0)
-            showPasswordIcon.setImageResource(
-                if (isVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+        vista = LoginBinding.inflate(layoutInflater)
+        setContentView(vista.root)
+        // El paisaje llega hasta la barra de estado; el teclado no debe tapar el formulario.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        ViewCompat.setOnApplyWindowInsetsListener(vista.raiz) { v, insets ->
+            v.updatePadding(
+                bottom = insets.getInsets(WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.navigationBars()).bottom
             )
+            insets
         }
+        vista.paisaje.posicion = ESCENA_NOCTURNA
+        vista.paisaje.post { vista.paisaje.lanzarDestello() }
+
+        vista.signInButton.setOnClickListener { signIn() }
+        vista.registerButton.setOnClickListener { startActivity(Intent(this, RegistroActivity::class.java)) }
+        vista.forgotPasswordButton.setOnClickListener { forgotPassword() }
+        vista.passwordEditText.setOnEditorActionListener { _, accion, _ ->
+            (accion == EditorInfo.IME_ACTION_DONE).also { if (it) signIn() }
+        }
+        vista.emailEditText.doAfterTextChanged { vista.tilEmail.error = null }
+        vista.passwordEditText.doAfterTextChanged { vista.tilPassword.error = null }
     }
 
     /**
@@ -170,169 +161,96 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Inicio de sesión con FirebaseAuth:
-     * - Valida email/contraseña localmente.
-     * - Realiza sign-in.
-     * - Marca sesión en SharedPreferences (compatibilidad + sync).
-     * - Asegura que exista un perfil en RTDB bajo /usuarios/{uid}.
-     * - Upsert del usuario a Room desde RTDB (por UID).
-     * - Sincroniza la subregión asociada y navega a Main al finalizar.
-     */
+    /** Valida, autentica, prepara el perfil y baja los datos de la subregión antes de entrar. */
     private fun signIn() {
-        val email = emailEditText.text.toString().trim()
-        val password = passwordEditText.text.toString().trim()
-
-        if (email.isEmpty()) {
-            emailEditText.error = "El correo es requerido"
+        val email = vista.emailEditText.text.toString().trim()
+        val password = vista.passwordEditText.text.toString().trim()
+        val correoValido = Patterns.EMAIL_ADDRESS.matcher(email).matches()
+        vista.tilEmail.error = if (correoValido) null else getString(R.string.ingreso_error_correo)
+        vista.tilPassword.error = if (password.isEmpty()) getString(R.string.ingreso_error_contrasena) else null
+        if (!correoValido || password.isEmpty()) {
+            (if (correoValido) vista.passwordEditText else vista.emailEditText).requestFocus()
             return
         }
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            emailEditText.error = "Formato de correo inválido"
+        if (NetworkHealthMonitor.getInstance(applicationContext).health.value.blocksLogin) {
+            avisar(R.string.ingreso_error_red)
             return
         }
-        if (password.isEmpty()) {
-            passwordEditText.error = "La contraseña es requerida"
-            return
-        }
-
-        // El login requiere conexión real a internet (no solo red local / portal cautivo)
-        val networkHealth = NetworkHealthMonitor.getInstance(applicationContext)
-        if (networkHealth.health.value.blocksLogin) {
-            Toast.makeText(this, getString(R.string.home_login_blocked_offline), Toast.LENGTH_LONG).show()
-            return
-        }
-
-        signInButton.isEnabled = false
-
-        auth.signInWithEmailAndPassword(email, password)
-    .addOnCompleteListener { task ->
-        signInButton.isEnabled = true
-        if (!task.isSuccessful) {
-            handleAuthError(task.exception)
-            return@addOnCompleteListener
-        }
-
-        // Ya hay usuario autenticado
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank()) {
-            Toast.makeText(this, "No se pudo obtener el UID del usuario.", Toast.LENGTH_LONG).show()
-            return@addOnCompleteListener
-        }
-
-        // Persistencia de estado de sesión (compatibilidad)
-        markLoggedIn()
-
-        // Diálogo de progreso de sincronización
-        val dlg = SyncDialogFragment.show(supportFragmentManager).apply {
-            setHeader("Sincronizando…")
-            update(0, 0, "Preparando…")
-        }
+        WindowCompat.getInsetsController(window, vista.root).hide(WindowInsetsCompat.Type.ime())
+        ocupado(true)
 
         lifecycleScope.launch(ErrorReporter.handler) {
-            try {
-                val bootstrap = withContext(Dispatchers.IO) {
-                    executePostLoginBootstrap(uid = uid, email = email)
-                }
-
-                // 1) Guardar token FCM en RTDB en el login
-                // Se hace después del bootstrap para asegurar que el nodo /usuarios/{uid} ya existe.
-                saveFcmTokenOnLogin(uid)
-
-                // 2) Subir filtros de notificación (si el usuario los tiene configurados)
-                AveriaNotificationPreferences.pushFiltersToFirebase(this@LoginActivity)
-
-                val subId = bootstrap.user.subregion?.trim().orEmpty()
-                if (subId.isBlank()) {
-                    Log.i(TAG, "[BOOTSTRAP_POST_LOGIN] skip_sync_subregion reason=empty_subregion uid=$uid")
-                    AveriasSyncWorker.triggerNow(applicationContext)
-                    if (!isFinishing && !isDestroyed) {
-                        dlg.dismissAllowingStateLoss()
-                        Toast.makeText(this@LoginActivity, "Inicio de sesión exitoso", Toast.LENGTH_SHORT).show()
-                        startActivity(Intent(this@LoginActivity, ActivityMain::class.java))
-                        finish()
-                    }
-                    return@launch
-                }
-
-                synchronizer.syncSubregion(
-                    subId,
-                    onSyncStart = { message ->
-                        if (!isFinishing && !isDestroyed) runOnUiThread { dlg.setHeader(message) }
-                    },
-                    onSyncProgress = { done, total, msg, downloadedBytes ->
-                        if (!isFinishing && !isDestroyed) {
-                            runOnUiThread { dlg.update(done, total, msg ?: "", downloadedBytes) }
-                        }
-                    },
-                    onSyncSuccess = {
-                        if (!isFinishing && !isDestroyed) {
-                            AveriasSyncWorker.triggerNow(applicationContext)
-                            dlg.dismissAllowingStateLoss()
-                            Toast.makeText(this@LoginActivity, "Inicio de sesión exitoso", Toast.LENGTH_SHORT).show()
-                            startActivity(Intent(this@LoginActivity, ActivityMain::class.java))
-                            finish()
-                        }
-                    },
-                    onSyncError = { err ->
-                        if (!isFinishing && !isDestroyed) {
-                            dlg.dismissWithError(err.message ?: "Error de sincronización") { signIn() }
-                        }
-                    }
-                )
+            val uid = try {
+                auth.signInWithEmailAndPassword(email, password).await().user?.uid
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (!isFinishing && !isDestroyed) {
-                    dlg.dismissWithError(e.localizedMessage ?: "Error inesperado") { signIn() }
-                }
-                Log.e(TAG, "Error en sincronización inicial: ${e.message}", e)
+                ocupado(false)
+                mostrarErrorDeIngreso(e)
+                return@launch
             }
+            if (uid.isNullOrBlank()) {
+                ocupado(false)
+                avisar(R.string.ingreso_error_general)
+                return@launch
+            }
+            markLoggedIn()
+            prepararSesion(uid, email)
         }
     }
-    .addOnFailureListener { ex ->
-        signInButton.isEnabled = true
-        Toast.makeText(this, "Error de autenticación: ${ex.message}", Toast.LENGTH_SHORT).show()
-        Log.e(TAG, "Auth failure: ${ex.message}", ex)
-    }
 
+    private suspend fun prepararSesion(uid: String, email: String) {
+        val dialogo = SyncDialogFragment.show(supportFragmentManager).apply {
+            setHeader("Preparando tu cuenta…")
+            update(0, 0, "")
+        }
+        val subregion = try {
+            withContext(Dispatchers.IO) { createUserRtdbIfMissing(uid, email) }
+            withContext(Dispatchers.IO) { executePostLoginBootstrap(uid = uid, email = email) }.user.subregion?.trim()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ErrorReporter.registrar("ingreso: perfil", e)
+            dialogo.dismissAllowingStateLoss()
+            ocupado(false)
+            avisar(R.string.ingreso_error_red)
+            return
+        }
+        // Después del perfil: el nodo /usuarios/{uid} ya existe.
+        lifecycleScope.launch(ErrorReporter.handler) { TokenAvisos.registrar(applicationContext) }
+        AveriaNotificationPreferences.pushFiltersToFirebase(this)
 
-
-    }
-
-
-    private fun saveFcmTokenOnLogin(uid: String) {
-    FirebaseMessaging.getInstance().token
-        .addOnSuccessListener { token ->
-            if (token.isNullOrBlank()) return@addOnSuccessListener
-
-            val updates = hashMapOf<String, Any>(
-                "fcmToken" to token,
-                "fcm/currentToken" to token,
-                "fcm/lastUpdated" to ServerValue.TIMESTAMP,
-                "fcm/tokens/${token.toFirebaseKey()}" to token
+        var completo = true
+        if (!subregion.isNullOrBlank()) {
+            synchronizer.syncSubregion(
+                subregion,
+                onSyncStart = { runOnUiThread { dialogo.setHeader(it) } },
+                onSyncProgress = { hecho, total, texto, bytes ->
+                    runOnUiThread { dialogo.update(hecho, total, texto.orEmpty(), bytes) }
+                },
+                onSyncSuccess = { },
+                // Con señal débil no se deja a nadie fuera: entra y los datos se completan después.
+                onSyncError = { error ->
+                    completo = false
+                    ErrorReporter.registrar("ingreso: datos", error)
+                }
             )
-
-            database.child("usuarios")
-                .child(uid)
-                .updateChildren(updates)
-                .addOnSuccessListener {
-                    TecniAppMessagingService.flushPendingToken(this, uid)
-                }
-                .addOnFailureListener { e ->
-                    Log.e(TAG, "No se pudo guardar fcmToken en login: ${e.message}", e)
-                }
         }
-        .addOnFailureListener { e ->
-            Log.w(TAG, "No se pudo obtener token FCM en login: ${e.message}", e)
-        }
-}
+        AveriasSyncWorker.triggerNow(applicationContext)
+        dialogo.dismissAllowingStateLoss()
+        if (!completo) Toast.makeText(this, R.string.ingreso_datos_pendientes, Toast.LENGTH_LONG).show()
+        startActivity(Intent(this, ActivityMain::class.java))
+        finish()
+    }
 
-    private fun String.toFirebaseKey(): String =
-        replace('.', '_')
-            .replace('#', '_')
-            .replace('$', '_')
-            .replace('[', '_')
-            .replace(']', '_')
-            .replace('/', '_')
+    private fun ocupado(si: Boolean) {
+        vista.signInButton.isEnabled = !si
+        vista.registerButton.isEnabled = !si
+        vista.forgotPasswordButton.isEnabled = !si
+        vista.signInButton.setText(if (si) R.string.ingreso_entrando else R.string.ingreso_entrar)
+    }
+
+    private fun avisar(texto: Int) = Snackbar.make(vista.root, texto, Snackbar.LENGTH_LONG).show()
 
     private data class PostLoginBootstrapResult(
         val user: com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
@@ -390,38 +308,40 @@ class LoginActivity : AppCompatActivity() {
             .apply()
     }
 
-    /**
-     * Mapeo de errores comunes de FirebaseAuth a mensajes comprensibles.
-     */
-    private fun handleAuthError(ex: Exception?) {
-        when (ex) {
-            is FirebaseAuthInvalidUserException ->
-                Toast.makeText(this, "Usuario no existe o fue deshabilitado.", Toast.LENGTH_LONG).show()
-            is FirebaseAuthInvalidCredentialsException ->
-                Toast.makeText(this, "Credenciales inválidas. Verifica tu contraseña.", Toast.LENGTH_LONG).show()
-            else ->
-                Toast.makeText(this, "No se pudo iniciar sesión: ${ex?.message ?: "Error desconocido"}", Toast.LENGTH_LONG).show()
+    /** El mismo texto si falla el correo o la contraseña: no revela qué cuentas existen. */
+    private fun mostrarErrorDeIngreso(e: Exception) {
+        when (e) {
+            is FirebaseAuthInvalidUserException, is FirebaseAuthInvalidCredentialsException ->
+                vista.tilPassword.error = getString(R.string.ingreso_error_credenciales)
+            is FirebaseNetworkException -> avisar(R.string.ingreso_error_red)
+            is FirebaseTooManyRequestsException -> avisar(R.string.ingreso_error_intentos)
+            else -> {
+                ErrorReporter.registrar("ingreso", e)
+                avisar(R.string.ingreso_error_general)
+            }
         }
-        Log.e(TAG, "Auth error: ${ex?.message}", ex)
     }
 
-    /**
-     * Recuperación de contraseña vía FirebaseAuth.
-     * Envía un correo al email indicado si existe una cuenta asociada.
-     */
     private fun forgotPassword() {
-        val email = emailEditText.text.toString().trim()
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            Toast.makeText(this, "Ingresa un correo válido para recuperar contraseña.", Toast.LENGTH_SHORT).show()
+        val email = vista.emailEditText.text.toString().trim()
+        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            vista.tilEmail.error = getString(R.string.ingreso_error_correo)
+            vista.emailEditText.requestFocus()
             return
         }
-        FirebaseAuth.getInstance().sendPasswordResetEmail(email)
-            .addOnSuccessListener {
-                Toast.makeText(this, "Te enviamos un correo para recuperar tu contraseña.", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch(ErrorReporter.handler) {
+            try {
+                auth.setLanguageCode("es")
+                auth.sendPasswordResetEmail(email).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: FirebaseAuthInvalidUserException) {
+                // Se responde igual que si existiera.
+            } catch (_: Exception) {
+                avisar(R.string.ingreso_recuperar_error)
+                return@launch
             }
-            .addOnFailureListener { e ->
-                Toast.makeText(this, "No pudimos enviar el correo: ${e.message}", Toast.LENGTH_LONG).show()
-                Log.e(TAG, "Password reset error: ${e.message}", e)
-            }
+            Snackbar.make(vista.root, getString(R.string.ingreso_recuperar_enviado, email), Snackbar.LENGTH_LONG).show()
+        }
     }
 }

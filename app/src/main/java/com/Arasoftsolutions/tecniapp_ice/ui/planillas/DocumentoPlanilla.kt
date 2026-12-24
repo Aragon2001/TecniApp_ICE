@@ -107,7 +107,7 @@ internal object PlanillaPdf {
         Columna("Participaron", 124f) { DocumentoPlanilla.compas(it.t) },
         Columna("Ord.", 48f) { reloj(it.horas.ordinarias) },
         Columna("Extra", 48f) { reloj(it.horas.extras) },
-        Columna("Feriado", 48f) { reloj(it.horas.feriado) }
+        Columna("Fer./desc.", 48f) { reloj(it.horas.feriado) }
     )
 
     private fun reloj(min: Int) = if (min == 0) "" else "%d:%02d".format(java.util.Locale.ROOT, min / 60, min % 60)
@@ -308,7 +308,7 @@ internal object PlanillaExcel {
 
             tabla(
                 libro, "Resumen", cabeza, decimal,
-                listOf("Trabajador", "Cédula", "Vehículo", "Agencia", "Período", "Estado", "Averías", "Ordinarias", "Extras", "Feriado", "Total"),
+                listOf("Trabajador", "Cédula", "Vehículo", "Agencia", "Período", "Estado", "Averías", "Ordinarias", "Extras", "Feriado o descanso", "Total"),
                 listOf(30, 14, 12, 20, 26, 12, 10, 12, 10, 10, 10),
                 documentos.map { d ->
                     listOf(d.nombre, d.cedula, d.placa, d.agencia, d.periodo, d.estado?.name.orEmpty().lowercase(), d.atenciones,
@@ -318,7 +318,7 @@ internal object PlanillaExcel {
             tabla(
                 libro, "Detalle", cabeza, decimal,
                 listOf("Fecha", "Trabajador", "Cédula", "Inicio", "Fin", "Tipo", "Labor", "Caso", "Orden SAP", "Lugar", "Detalle",
-                    "Participaron", "Vehículo", "Km inicial", "Km final", "Ordinarias", "Extras", "Feriado"),
+                    "Participaron", "Vehículo", "Km inicial", "Km final", "Ordinarias", "Extras", "Feriado o descanso"),
                 listOf(12, 30, 14, 8, 8, 14, 34, 14, 16, 26, 40, 40, 12, 11, 11, 12, 10, 10),
                 documentos.flatMap { d ->
                     d.filas.map { (t, horas) ->

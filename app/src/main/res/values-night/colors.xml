@@ -115,9 +115,7 @@
     <color name="status_assigned">@color/accent_warning</color>
     <color name="status_in_progress">@color/accent_info</color>
 
-    <color name="success_500">@color/accent_success</color>
     <color name="success_green">@color/accent_success</color>
-    <color name="error_500">@color/accent_danger</color>
     <color name="danger_red">@color/accent_danger</color>
     <color name="red">@color/accent_danger</color>
 

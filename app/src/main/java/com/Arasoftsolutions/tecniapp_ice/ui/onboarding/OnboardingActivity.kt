@@ -1,22 +1,29 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.onboarding
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.LoginActivity
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.ActivityOnboardingBinding
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
-import com.google.android.material.tabs.TabLayoutMediator
+import com.Arasoftsolutions.tecniapp_ice.databinding.ItemOnboardingPageBinding
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 class OnboardingActivity : AppCompatActivity() {
 
@@ -25,96 +32,84 @@ class OnboardingActivity : AppCompatActivity() {
     private val returnToCaller by lazy { intent.getBooleanExtra(EXTRA_RETURN_TO_CALLER, false) }
     private var finishingFlow = false
 
-    private val pages by lazy {
-        listOf(
-            OnboardingPage(
-                illustrationRes = R.drawable.ic_menu_home,
-                titleRes = R.string.onboarding_title_welcome,
-                descriptionRes = R.string.onboarding_desc_welcome,
-                accentColorRes = R.color.primary
-            ),
-            OnboardingPage(
-                illustrationRes = R.drawable.ic_menu_localizacion,
-                titleRes = R.string.onboarding_title_location,
-                descriptionRes = R.string.onboarding_desc_location,
-                accentColorRes = R.color.primary
-            ),
-            OnboardingPage(
-                illustrationRes = R.drawable.ic_menu_medidor,
-                titleRes = R.string.onboarding_title_field_ops,
-                descriptionRes = R.string.onboarding_desc_field_ops,
-                accentColorRes = R.color.primary
-            ),
-            OnboardingPage(
-                illustrationRes = R.drawable.ic_menu_averias,
-                titleRes = R.string.onboarding_title_incidents,
-                descriptionRes = R.string.onboarding_desc_incidents,
-                accentColorRes = R.color.primary
-            ),
-            OnboardingPage(
-                illustrationRes = R.drawable.ic_menu_programacion,
-                titleRes = R.string.onboarding_title_planning,
-                descriptionRes = R.string.onboarding_desc_planning,
-                accentColorRes = R.color.primary
-            )
-        )
-    }
+    private val paginas = listOf(
+        R.string.onboarding_titulo_1 to R.string.onboarding_texto_1,
+        R.string.onboarding_titulo_2 to R.string.onboarding_texto_2,
+        R.string.onboarding_titulo_3 to R.string.onboarding_texto_3,
+        R.string.onboarding_titulo_4 to R.string.onboarding_texto_4
+    )
 
-    private val pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
+    private val alCambiarPagina = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            binding.paisaje.posicion = position + positionOffset
+            binding.avance.progress = ((position + positionOffset + 1f) / paginas.size * AVANCE_MAX).toInt()
+        }
+
         override fun onPageSelected(position: Int) {
-            super.onPageSelected(position)
-            updateButtonState(position)
+            val ultima = position == paginas.lastIndex
+            binding.buttonNext.setText(if (ultima) R.string.onboarding_action_start else R.string.onboarding_action_next)
+            // Invisible y no "gone": el botón principal no debe moverse bajo el dedo.
+            binding.buttonSkip.visibility = if (ultima) View.INVISIBLE else View.VISIBLE
+            binding.paisaje.lanzarDestello()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        window.statusBarColor = Color.TRANSPARENT
         binding = ActivityOnboardingBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.panel) { v, insets ->
+            v.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
+            insets
+        }
 
-        setupViewPager()
-        setupButtons()
-        updateButtonState(binding.viewPager.currentItem)
+        binding.viewPager.adapter = Paginas()
+        // El paisaje también se desliza con el dedo.
+        binding.paisaje.setOnTouchListener(ArrastreAlPager())
+        binding.viewPager.registerOnPageChangeCallback(alCambiarPagina)
+        binding.buttonSkip.setOnClickListener { finishOnboarding() }
+        binding.buttonNext.setOnClickListener {
+            val siguiente = binding.viewPager.currentItem + 1
+            if (siguiente < paginas.size) binding.viewPager.currentItem = siguiente else finishOnboarding()
+        }
     }
 
     override fun onDestroy() {
-        binding.viewPager.unregisterOnPageChangeCallback(pageChangeCallback)
+        binding.viewPager.unregisterOnPageChangeCallback(alCambiarPagina)
         super.onDestroy()
     }
 
-    private fun setupViewPager() {
-        val adapter = OnboardingAdapter(pages)
-        binding.viewPager.adapter = adapter
-        binding.viewPager.setPageTransformer(ScalePageTransformer())
-        binding.viewPager.registerOnPageChangeCallback(pageChangeCallback)
+    private inner class ArrastreAlPager : View.OnTouchListener {
+        private var x = 0f
 
-        TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, _ ->
-            tab.text = " "
-        }.attach()
-    }
-
-    private fun setupButtons() {
-        binding.buttonSkip.text = getString(R.string.onboarding_action_skip)
-        binding.buttonSkip.setOnClickListener { finishOnboarding() }
-
-        binding.buttonNext.setOnClickListener {
-            val nextIndex = binding.viewPager.currentItem + 1
-            if (nextIndex < pages.size) {
-                binding.viewPager.currentItem = nextIndex
-            } else {
-                finishOnboarding()
+        @SuppressLint("ClickableViewAccessibility") // el texto y los botones ofrecen el mismo avance
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            val pager = binding.viewPager
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x = e.x; pager.beginFakeDrag() }
+                MotionEvent.ACTION_MOVE -> { if (pager.isFakeDragging) pager.fakeDragBy(e.x - x); x = e.x }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pager.endFakeDrag()
             }
+            return true
         }
     }
 
-    private fun updateButtonState(position: Int) {
-        val isLastPage = position == pages.lastIndex
-        binding.buttonNext.text = if (isLastPage) {
-            getString(R.string.onboarding_action_start)
-        } else {
-            getString(R.string.onboarding_action_next)
+    private inner class Paginas : RecyclerView.Adapter<Paginas.Pagina>() {
+        inner class Pagina(val vista: ItemOnboardingPageBinding) : RecyclerView.ViewHolder(vista.root)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            Pagina(ItemOnboardingPageBinding.inflate(layoutInflater, parent, false))
+
+        override fun onBindViewHolder(holder: Pagina, position: Int) {
+            val (titulo, texto) = paginas[position]
+            holder.vista.textTitle.setText(titulo)
+            holder.vista.textDescription.setText(texto)
         }
-        binding.buttonSkip.isVisible = !isLastPage
+
+        override fun getItemCount() = paginas.size
     }
 
     private fun finishOnboarding() {
@@ -144,19 +139,8 @@ class OnboardingActivity : AppCompatActivity() {
         finish()
     }
 
-    // ── Transformer: escala suave al deslizar páginas ─────────────────────────
-
-    private class ScalePageTransformer : ViewPager2.PageTransformer {
-        override fun transformPage(page: View, position: Float) {
-            val absPos = abs(position).coerceAtMost(1f)
-            val scale = 1f - absPos * 0.08f
-            page.scaleX = scale
-            page.scaleY = scale
-            page.alpha = 1f - absPos * 0.4f
-        }
-    }
-
     companion object {
+        private const val AVANCE_MAX = 1_000
         const val EXTRA_RETURN_TO_CALLER = "extra_return_to_caller"
     }
 }

@@ -44,7 +44,9 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.StructuredTextFormatter
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.StructuredTextParser
 import com.Arasoftsolutions.tecniapp_ice.ui.legal.renderStructuredContent
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.obtenerEstadoEtmVehiculo
+import com.Arasoftsolutions.tecniapp_ice.fcm.TokenAvisos
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.faltaRegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -97,6 +99,7 @@ class ActivityMain : AppCompatActivity() {
         val currentUser = auth.currentUser
         if (currentUser != null) {
             triggerInitialAveriasSyncIfIdle()
+            lifecycleScope.launch(ErrorReporter.handler) { TokenAvisos.registrar(applicationContext) }
         }
 
         permissionInitializer.initializeIfNeeded()
@@ -255,7 +258,7 @@ class ActivityMain : AppCompatActivity() {
             destinationId == R.id.averiasMapFragment ||
             destinationId == R.id.nav_luminarias ||
             destinationId == R.id.nav_programacion
-        if (!requiereEtm) {
+        if (!RegistroEtm.activo || !requiereEtm) {
             onContinue()
             return
         }
@@ -271,11 +274,7 @@ class ActivityMain : AppCompatActivity() {
     private fun requireEtmOrShowDialog(continuar: () -> Unit) {
         lifecycleScope.launch(ErrorReporter.handler) {
             val uid = auth.currentUser?.uid ?: return@launch
-            val estadoEtm = repository.obtenerEstadoEtmVehiculo(uid)
-            val hayPendiente = estadoEtm.registroPendienteCierre != null
-            val noTieneHoy = !estadoEtm.tieneRegistroHoy
-
-            if (hayPendiente || noTieneHoy) {
+            if (repository.faltaRegistroEtm(uid)) {
                 val currentFragment = getCurrentNavFragment()
                 currentFragment?.showRegistroVehiculoPendienteDialog(
                     onRegistroGuardado = { continuar() },

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.sync
 
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
@@ -65,9 +66,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     private val subregionNombreCache = ConcurrentHashMap<String, String>()
-    @Volatile
-    private var campoPuebloDetectado: String? = null
-    private val localizacionesFallbackWarnThreshold = 10_000
 
     private fun database(url: String): DatabaseReference {
         return runCatching { FirebaseDatabase.getInstance(url).reference }
@@ -256,7 +254,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
     private fun parseVehiculo(child: DataSnapshot): VehiculosEntity? {
         val placaNodo = child.key?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val placaTexto = child.stringChild("placa")?.trim()?.takeIf { it.isNotEmpty() } ?: placaNodo
-        val placaLong = placaTexto.toLongOrNull() ?: return null
+        val placaLong = VehiculoPlacaUtils.parsePlacaLong(placaTexto) ?: return null
         val agencia = child.stringChild("agencia")?.trim().orEmpty()
         if (agencia.isEmpty()) return null
         return VehiculosEntity(
@@ -268,6 +266,7 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             subregion = child.stringChild("subregion")?.trim(),
             agencia = agencia,
             kmActual = child.doubleValueAny("kmActual") ?: 0.0,
+            orimetroActual = child.doubleValueAny("orimetroActual"),
             registroCerrado = child.booleanValueAny("registroCerrado", "registro_cerrado") ?: false
         )
     }
@@ -407,80 +406,32 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         )
     }
 
+    /**
+     * Calles de los [puebloIds]. Se baja el nodo una sola vez (~1 MB) y se filtra aquí: consultar
+     * pueblo por pueblo eran 79 viajes, cada uno con el nodo entero si falta el índice, y perdía los
+     * registros creados desde la app, que usan "pueblo" en vez de "Pueblo".
+     */
     suspend fun obtenerLocalizacionesPorPueblos(
         puebloIds: List<Int>,
         subregionId: String? = null
     ): List<LocalizacionesEntity> {
         if (puebloIds.isEmpty()) return emptyList()
-
-        val nodeName = localizacionesRoot().key ?: "Localizaciones"
-
         val canonicalSubregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
             ?: subregionId?.trim()
 
-        // --- Estrategia 1: query indexada por cada pueblo ---
-        // Evita descargar toda la tabla. Prueba los nombres de campo tal como
-        // aparecen realmente en Firebase ("Pueblo", "pueblo", "PUEBLO").
-        val camposPueblo = listOf("Pueblo", "pueblo", "PUEBLO")
-        val resultadosIndexados = mutableListOf<LocalizacionesEntity>()
-        var queryIndexadaExitosa = false
+        // La ruta resuelta puede ser de antes de que se recargara la base.
+        val nombres = listOf(localizacionesRoot().key, "Localizaciones", "localizaciones")
+            .filterNotNull().distinct()
+        val snap = nombres.firstNotNullOfOrNull { nombre ->
+            dbLocal.child(nombre).get().awaitRtdb(DESCARGA_GRANDE_MS).takeIf { it.exists() }
+        } ?: return emptyList()
 
-        // Un fallo de red se propaga: interpretarlo como "sin resultados" disparaba la descarga
-        // del nodo completo justo cuando la conexión era peor.
-        for (campo in (listOfNotNull(campoPuebloDetectado) + camposPueblo).distinct()) {
-            var alMenosUnaExitosa = false
-            for (puebloId in puebloIds) {
-                val snap = dbLocal.child(nodeName)
-                    .orderByChild(campo)
-                    .equalTo(puebloId.toDouble())
-                    .get()
-                    .await()
-                if (snap.exists() && snap.childrenCount > 0) {
-                    alMenosUnaExitosa = true
-                    resultadosIndexados += snap.children
-                        .flatMap { parseLocalizacionNode(it, inheritedPueblo = puebloId) }
-                        .filter { it.calle != 0 }
-                        .map { it.copy(direccion = it.direccion.trim(), subregion = canonicalSubregion) }
-                }
-            }
-            if (alMenosUnaExitosa) {
-                campoPuebloDetectado = campo
-                queryIndexadaExitosa = true
-                break
-            }
-        }
-
-        if (queryIndexadaExitosa) {
-            val final = resultadosIndexados.filter { it.pueblo != 0 }.distinctBy { it.id }
-            SyncLog.i(TAG, "[SYNC_FETCH][local/$nodeName] source=indexed finalCount=${final.size} subregion=${canonicalSubregion ?: "null"}")
-            return final
-        }
-
-        // --- Estrategia 2 (fallback): descarga completa y filtra en memoria ---
-        SyncLog.w(TAG, "[SYNC_FETCH][local/$nodeName] fallback=full_scan pueblosFiltro=${puebloIds.size}")
-        val pueblosSet = puebloIds.toSet()
-
-        val snapFull = dbLocal.child(nodeName).get().await()
-        if (!snapFull.exists()) {
-            SyncLog.w(TAG, "[SYNC_FETCH][local/$nodeName] exists=false count=0")
-            return emptyList()
-        }
-
-        val datasetSize = snapFull.childrenCount.toInt()
-        SyncLog.i(TAG, "[SYNC_FETCH][local/$nodeName] full_scan datasetSize=$datasetSize")
-        if (datasetSize > localizacionesFallbackWarnThreshold) {
-            SyncLog.w(TAG, "[SYNC_FETCH][local/$nodeName] dataset_size_warning size=$datasetSize threshold=$localizacionesFallbackWarnThreshold")
-        }
-
-        val final = snapFull.children
-            .flatMap { child -> parseLocalizacionNode(child, inheritedPueblo = null) }
-            .filter { it.pueblo != 0 && it.calle != 0 }
-            .filter { it.pueblo in pueblosSet }
-            .map { entity -> entity.copy(direccion = entity.direccion.trim(), subregion = canonicalSubregion) }
+        val pueblos = puebloIds.toSet()
+        return snap.children
+            .flatMap { parseLocalizacionNode(it) }
+            .filter { it.calle != 0 && it.pueblo in pueblos }
+            .map { it.copy(subregion = canonicalSubregion) }
             .distinctBy { it.id }
-
-        SyncLog.i(TAG, "[SYNC_FETCH][local/$nodeName] source=full_scan finalCount=${final.size} subregion=${canonicalSubregion ?: "null"}")
-        return final
     }
 
     private fun parseLocalizacionNode(
@@ -1574,3 +1525,6 @@ private const val TAG = "FirebaseSyncManager"
 
 /** Ventana para agrupar eventos en vivo en una sola transacción de Room. */
 private const val AGRUPAR_CAMBIOS_MS = 250L
+
+/** Límite para catálogos de cerca de 1 MB con señal débil. */
+private const val DESCARGA_GRANDE_MS = 90_000L

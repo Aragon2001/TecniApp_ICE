@@ -365,7 +365,7 @@
                                     <LinearLayout
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:orientation="horizontal"
+                                        android:orientation="vertical"
                                         android:gravity="center">
 
                                         <TextView
@@ -375,14 +375,6 @@
                                             android:textSize="13sp"
                                             android:textColor="@color/accent_success"
                                             tools:text="5 Atendidas" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="6dp"
-                                            android:layout_marginEnd="6dp"
-                                            android:text="·"
-                                            android:textSize="13sp" />
 
                                         <TextView
                                             android:id="@+id/tvAveriasPendientes"
@@ -421,7 +413,7 @@
                                     <LinearLayout
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:orientation="horizontal"
+                                        android:orientation="vertical"
                                         android:gravity="center">
 
                                         <TextView
@@ -431,14 +423,6 @@
                                             android:textSize="13sp"
                                             android:textColor="@color/accent_success"
                                             tools:text="3 Reparadas" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="6dp"
-                                            android:layout_marginEnd="6dp"
-                                            android:text="·"
-                                            android:textSize="13sp" />
 
                                         <TextView
                                             android:id="@+id/tvLuminariasPendientes"

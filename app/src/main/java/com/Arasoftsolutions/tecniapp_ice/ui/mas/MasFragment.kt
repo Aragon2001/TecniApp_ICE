@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mas
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import android.os.Bundle
 import android.view.View
 import androidx.annotation.DrawableRes
@@ -60,7 +61,7 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
                 ) { usuario, admin -> usuario to admin }.collect { (usuario, admin) ->
                     if (usuario != null) pintarPerfil(b, usuario)
                     val rol = usuario?.rol?.trim()?.lowercase()
-                    val puedeAdministrar = admin && (rol == "administrador" || rol == "supervisor")
+                    val puedeAdministrar = admin && Rol.esJefatura(rol)
                     pintarModulos(b, if (puedeAdministrar) modulos + administrar else modulos)
                 }
             }

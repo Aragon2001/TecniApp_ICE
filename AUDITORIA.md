@@ -2,7 +2,35 @@
 
 **TecniApp** — desarrollado por **Arasoft Solutions** para el **Instituto Costarricense de Electricidad (ICE)**.
 
-> **2026-12-23 (v1.4.0):** los hallazgos A2 y A3 (módulo PM desconectado) y B4 quedan cerrados: `pm/` se eliminó y Planillas se rehízo (ver `CLAUDE.md` §5.4 y §5.10). De A3 queda pendiente la página web, que aún lee Firestore.
+> **2026-12-23 (v1.4.0):** los hallazgos A2 y A3 (módulo PM desconectado) y B4 quedan cerrados: `pm/` se eliminó y Planillas se rehízo (ver `CLAUDE.md` §5.4 y §5.10). La web ya lee las planillas nuevas.
+
+## B. ¿Firestore o Realtime Database? — 2026-12-24
+
+**Decisión: seguir en Realtime Database.** Firestore cobra por documento leído; Realtime, por datos transferidos. TecniApp mueve muchos registros muy pequeños, justo el caso en que Firestore sale peor.
+
+Límites gratuitos diarios: Realtime, 360 MB de descarga; Firestore, 50.000 lecturas y 20.000 escrituras.
+
+| Operación | Datos medidos | Realtime | Firestore |
+|---|---|---|---|
+| Primera carga de medidores en un teléfono | 86.429 registros, 11,3 MB | 3 % del día | 173 % del día |
+| Primera carga de técnicos | 14.634 registros, 0,7 MB | 0,2 % | 29 % |
+| 300 averías que cambian, 50 teléfonos (supuesto) | 15.000 entregas, unos 7 MB | 2 % | 30 % |
+| Lo mismo con 200 teléfonos | 60.000 entregas, unos 28 MB | 8 % | 120 % |
+
+Los registros y tamaños salen de la exportación de julio de 2026. Las averías diarias son un supuesto y no incluyen la sobrecarga de conexión.
+
+- **A favor de Firestore:** filtra por varios campos a la vez y trabaja sin conexión en la web. La app ya resuelve lo primero con índices y lo segundo con Room y Dexie.
+- **En contra:** migrar obliga a mantener las dos bases hasta que todos los teléfonos actualicen, y a reescribir funciones, reglas y sincronización.
+
+Distribución recomendada:
+
+1. **Averías, luminarias, programación, planillas, inventario y vehículos:** Realtime, como hoy. Cambian durante el día y deben llegar al instante.
+2. **Medidores, técnicos, localizaciones y materiales:** Realtime por ahora, con la marca `_meta`, que evita volver a bajarlos. Si algún día se instalan más de 30 teléfonos nuevos, los medidores superan la cuota diaria. Entonces conviene publicarlos como un archivo comprimido por subregión.
+3. **Fotos de evidencia:** Cloud Storage cuando se compartan, nunca dentro de la base.
+4. **Doce bases:** la cuota se aplica por proyecto, así que dividirlas no la multiplica. Al volver a subirlas conviene dejar cuatro: operación, catálogos, personas y planillas. Son menos conexiones por teléfono y menos reglas.
+5. **Firestore:** reconsiderarlo solo si la jefatura necesita consultas históricas de todo el país por varios filtros, y únicamente para esos resúmenes.
+
+Fuentes: [precios](https://firebase.google.com/pricing), [cobro de Firestore](https://firebase.google.com/docs/firestore/pricing), [comparación oficial](https://firebase.google.com/docs/database/rtdb-vs-firestore).
 
 ## 0. Re-auditoría completa y plan de estabilización — 2026-12-23 (v1.2.0)
 

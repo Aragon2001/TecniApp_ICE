@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.location.Geocoder
 import android.os.Build
 import android.widget.RemoteViews
@@ -24,6 +25,9 @@ import java.util.Locale
 object AveriaNotificationDispatcher {
 
     private const val TAG = "AveriaDispatcher"
+
+    /** El servicio de avisos dispone de pocos segundos: en una tormenta el resto va sin mapa. */
+    private const val MAX_COMPLETADAS = 3
 
     fun notifyNewCases(context: Context, averias: List<AveriaEntity>) {
         notify(context, averias, type = NotifType.NEW)
@@ -53,20 +57,31 @@ object AveriaNotificationDispatcher {
             return
         }
 
-        averias.forEach { averia0 ->
-            // El push del ICE no trae dirección (solo lat/lng); se resuelve aquí por
-            // geocodificación inversa para que se vea en modo compacto y expandido.
-            val averia = enrichDireccion(context, averia0)
-            val notification = buildNotification(context, averia, type)
-            manager.notify(averia.caseId.hashCode(), notification)
-            Log.d(TAG, "Notificación enviada caseId=${averia.caseId} type=$type")
+        // Primero el aviso; la dirección y el mapa necesitan red y con señal débil lo demoraban.
+        averias.forEach { averia ->
+            manager.notify(averia.caseId.hashCode(), buildNotification(context, averia, type, mapa = null))
         }
+        averias.take(MAX_COMPLETADAS).forEach { averia ->
+            val conDireccion = enrichDireccion(context, averia)
+            val mapa = mapaDe(context, averia)
+            if (conDireccion === averia && mapa == null) return@forEach
+            val id = averia.caseId.hashCode()
+            // Si la persona ya lo descartó, no vuelve a aparecer.
+            if (manager.activeNotifications.none { it.id == id }) return@forEach
+            manager.notify(id, buildNotification(context, conDireccion, type, mapa))
+        }
+    }
+
+    private fun mapaDe(context: Context, averia: AveriaEntity): Bitmap? {
+        val url = AveriaStaticMapProvider.buildUrl(context, averia.lat, averia.lng, label = averia.caseId)
+        return AveriaStaticMapProvider.bitmapOrNull(context, url)
     }
 
     private fun buildNotification(
         context: Context,
         averia: AveriaEntity,
-        type: NotifType
+        type: NotifType,
+        mapa: Bitmap?
     ): Notification {
         val hasCoords = averia.lat != null && averia.lng != null &&
             averia.lat != 0.0 && averia.lng != 0.0
@@ -103,14 +118,6 @@ object AveriaNotificationDispatcher {
         // chooser genérico del sistema.
         val mapOptionsIntent = if (hasCoords) buildMapOptionsIntent(context, averia) else null
 
-        // ── Mapa estático expandido ─────────────────────────────────────────
-        val mapUrl = if (hasCoords) {
-            AveriaStaticMapProvider.buildUrl(
-                context, averia.lat, averia.lng,
-                label = averia.caseId
-            )
-        } else null
-
         // Las averías RESUELTAS van por el canal silencioso (sin sonido/vibración)
         // y sin heads-up; las nuevas/asignadas por el canal con sonido de alerta.
         val isResolved = type == NotifType.RESOLVED
@@ -133,6 +140,7 @@ object AveriaNotificationDispatcher {
                 else NotificationCompat.CATEGORY_ALARM
             )
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true) // al completarse con dirección y mapa no vuelve a sonar
             .setContentIntent(openAveriaIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
@@ -161,17 +169,16 @@ object AveriaNotificationDispatcher {
         // (DecoratedCustomViewStyle + RemoteViews). Sin coordenadas (o si falla el
         // mapa), se usa BigTextStyle con todos los campos.
         var customExpandedOk = false
-        if (mapUrl != null) {
+        if (mapa != null) {
             runCatching {
-                val bitmap = AveriaStaticMapProvider.bitmapOrPlaceholder(context, mapUrl)
                 val big = RemoteViews(context.packageName, R.layout.notification_averia_expanded).apply {
                     setTextViewText(R.id.notif_title, titulo)
                     setTextViewText(R.id.notif_body, cuerpo)
-                    setImageViewBitmap(R.id.notif_map, bitmap)
+                    setImageViewBitmap(R.id.notif_map, mapa)
                 }
                 builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 builder.setCustomBigContentView(big)
-                builder.setLargeIcon(bitmap) // miniatura en modo colapsado
+                builder.setLargeIcon(mapa) // miniatura en modo colapsado
                 customExpandedOk = true
             }.onFailure {
                 Log.w(TAG, "No se pudo construir la vista expandida con mapa", it)

@@ -216,7 +216,7 @@ class Paso2Fragment : BaseRegistroFragment() {
             } catch (e: Throwable) {
                 Log.e("Paso2Fragment", "Error reenviando código", e)
                 if (!isFragmentAlive()) return@launch
-                Toast.makeText(requireContext(), "No se pudo reenviar el código.", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), mensajeDeCodigo(e), Toast.LENGTH_LONG).show()
             } finally {
                 hideLoading()
             }

@@ -1,749 +1,226 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/refrescar"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/background"
-    tools:context=".ui.vehiculo.MiVehiculoFragment">
-
-    <!-- ── SCROLLABLE CONTENT ── -->
+    android:layout_height="match_parent">
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollVehiculo"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingBottom="100dp">
-
-        <LinearLayout
+        android:fillViewport="true">
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <!-- ── HERO CARD ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardVehiculoHeader"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="@android:color/transparent"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_hero_vehiculo"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <!-- Top row: info + vehicle icon -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="top"
-                        android:orientation="horizontal">
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-
-
-                            <TextView
-                                android:id="@+id/tvVehiculoPlaca"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/on_surface"
-                                android:textSize="28sp"
-                                android:textStyle="bold"
-                                tools:text="T-07" />
-
-                            <TextView
-                                android:id="@+id/tvVehiculoTipo"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="14sp"
-                                tools:text="Grúa canasta" />
-
-                            <TextView
-                                android:id="@+id/tvVehiculoAgencia"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="14sp"
-                                tools:text="Agencia Norte · Subregión A" />
-
-                            <TextView
-                                android:id="@+id/tvVehiculoSubregion"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="13sp"
-                                android:visibility="gone" />
-                        </LinearLayout>
-
-                        <!-- Vehicle icon box -->
-                        <LinearLayout
-                            android:layout_width="72dp"
-                            android:layout_height="72dp"
-                            android:background="@drawable/bg_icon_wrap_blue"
-                            android:gravity="center"
-                            android:layout_marginStart="12dp">
-
-                            <ImageView
-                                android:id="@+id/ivVehiculoTipo"
-                                android:layout_width="44dp"
-                                android:layout_height="44dp"
-                                android:contentDescription="@string/mi_vehiculo_imagen_content"
-                                android:src="@drawable/ic_car"
-                                app:tint="@color/status_in_progress" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <!-- Status chips row -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipEstadoHeader"
-                            style="@style/Tecni.Chip.Status"
-                            android:layout_width="wrap_content"
-                            android:layout_height="28dp"
-                            android:layout_marginEnd="8dp"
-                            android:textColor="@color/on_primary"
-                            android:textSize="13sp"
-                            app:chipBackgroundColor="@color/success_500"
-                            tools:text="Mantenimiento ÓPTIMO" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipEtmEstadoHeader"
-                            style="@style/Tecni.Chip.Status"
-                            android:layout_width="wrap_content"
-                            android:layout_height="28dp"
-                            android:textColor="@color/on_primary"
-                            android:textSize="13sp"
-                            app:chipBackgroundColor="@color/error_500"
-                            tools:text="ETM pendiente" />
-                    </LinearLayout>
-
-                    <!-- Stats row -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:orientation="horizontal">
-
-                        <!-- Lectura actual -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_card_dark"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-
-                            <TextView
-                                android:id="@+id/tvValorActualLabel"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="13sp"
-                                android:textAllCaps="false"
-                                tools:text="kilometraje " />
-
-                            <TextView
-                                android:id="@+id/tvValorActual"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="@color/status_in_progress"
-                                android:textSize="16sp"
-                                android:textStyle="bold"
-                                tools:text="75,320 km" />
-                        </LinearLayout>
-
-                        <!-- km hoy -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:background="@drawable/bg_card_dark"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/mi_vehiculo_kpi_km_hoy"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="13sp"
-                                android:textAllCaps="false" />
-
-                            <TextView
-                                android:id="@+id/tvHeroKmHoy"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="@color/on_surface"
-                                android:textSize="16sp"
-                                android:textStyle="bold"
-                                tools:text="120 km" />
-                        </LinearLayout>
-
-                        <!-- Estado mensaje -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_card_dark"
-                            android:orientation="vertical"
-                            android:padding="10dp">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/mi_vehiculo_label_mantenimiento"
-                                android:textColor="@color/on_surface_variant"
-                                android:textSize="13sp"
-                                android:textAllCaps="false" />
-
-                            <TextView
-                                android:id="@+id/tvEstadoMensaje"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textColor="@color/success_green"
-                                android:textSize="16sp"
-                                android:textStyle="bold"
-                                tools:text="ÓPTIMO" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- ── KPI CARDS ROW ── -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:orientation="horizontal">
-
-                <!-- km hoy KPI -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_motivacion_card"
-                    android:padding="14dp">
-
-                    <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_speedometer"
-                            app:tint="@color/primary" />
-
-                    <TextView
-                        android:id="@+id/tvKpiKmHoy"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:textColor="@color/on_surface"
-                        android:textSize="22sp"
-                        android:textStyle="bold"
-                        tools:text="120" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/mi_vehiculo_kpi_km_hoy"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <!-- mantenimientos KPI -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardKpiMantenimientos"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/bg_motivacion_card"
-                        android:padding="14dp">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_build"
-                            app:tint="@color/accent_warning" />
-
-                        <TextView
-                            android:id="@+id/tvKpiMantenimientos"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:textColor="@color/on_surface"
-                            android:textSize="22sp"
-                            android:textStyle="bold"
-                            tools:text="3" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/mi_vehiculo_kpi_mantenimientos"
-                            android:textColor="@color/on_surface_variant"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- alertas KPI -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardKpiAlertas"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="@color/surface"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/bg_motivacion_card"
-                        android:padding="14dp">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_warning"
-                            app:tint="@color/accent_danger" />
-
-                        <TextView
-                            android:id="@+id/tvKpiAlertas"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:textColor="@color/on_surface"
-                            android:textSize="22sp"
-                            android:textStyle="bold"
-                            tools:text="1" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/mi_vehiculo_kpi_alertas"
-                            android:textColor="@color/on_surface_variant"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-
-            <!-- ── CHART CARD ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/outline_variant"
-                app:strokeWidth="0dp">
-
+            android:layout_height="wrap_content">
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:id="@+id/tvTituloUsoMensual"
+                    android:id="@+id/contenido"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="32dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="12dp"
-                        android:text="@string/mi_vehiculo_uso_mensual"
-                        android:textColor="@color/on_surface"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_bloque"
+                        android:padding="20dp">
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.HeadlineMedium"
+                            android:textColor="?attr/colorOnSurface"
+                            android:id="@+id/tvPlaca"
+                            tools:text="829-227" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:id="@+id/tvTipo"
+                            tools:text="Camión con canasta · Guápiles" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.DisplaySmall"
+                            android:textColor="?attr/colorOnSurface"
+                            android:id="@+id/tvLectura"
+                            android:layout_marginTop="14dp"
+                            tools:text="84 200 km" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:id="@+id/tvLecturaDetalle"
+                            android:layout_marginTop="2dp"
+                            tools:text="Leído hace 3 días" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:id="@+id/filaEstado"
+                            android:layout_marginTop="16dp"
+                            android:background="@drawable/bg_chip_bloque"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="12dp">
+                            <ImageView
+                                android:id="@+id/ivEstado"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:importantForAccessibility="no"
+                                tools:src="@drawable/ic_check" />
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
+                                android:textColor="?attr/colorOnSurface"
+                                android:id="@+id/tvEstado"
+                                android:layout_weight="1"
+                                android:layout_marginStart="10dp"
+                                tools:text="Al día" />
+                        </LinearLayout>
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:id="@+id/tvPendiente"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/vehiculo_pendiente"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Siguiente"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/btnLectura"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/vehiculo_actualizar_lectura"
+                        app:icon="@drawable/ic_speedometer" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/btnServicio"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/vehiculo_registrar_servicio"
+                        app:icon="@drawable/ic_build" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/btnDano"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/vehiculo_reportar_dano"
+                        app:icon="@drawable/ic_warning" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tituloDanos"
+                        android:layout_marginTop="28dp"
+                        android:text="@string/vehiculo_danos"
+                        android:visibility="gone" />
                     <LinearLayout
-                        android:id="@+id/containerUsoMensual"
+                        android:id="@+id/listaDanos"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
-
-                    <!-- legacy static bar rows kept hidden (not used by Fragment) -->
-                    <LinearLayout
-                        android:id="@+id/containerBarChart"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_ene" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Ene"/>
-                            <View android:id="@+id/viewBarra_ene" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_feb" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Feb"/>
-                            <View android:id="@+id/viewBarra_feb" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_mar" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Mar"/>
-                            <View android:id="@+id/viewBarra_mar" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_abr" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Abr"/>
-                            <View android:id="@+id/viewBarra_abr" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_may" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="May"/>
-                            <View android:id="@+id/viewBarra_may" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                            <TextView android:id="@+id/tvMesLabel_jun" android:layout_width="40dp" android:layout_height="wrap_content" android:textColor="@color/on_surface_variant" android:textSize="13sp" tools:text="Jun"/>
-                            <View android:id="@+id/viewBarra_jun" android:layout_width="0dp" android:layout_height="8dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@color/status_in_progress"/>
-                        </LinearLayout>
-                    </LinearLayout>
-
                     <TextView
-                        android:id="@+id/tvChartPlaceholder"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center"
-                        android:text="@string/mi_vehiculo_uso_mensual_placeholder"
-                        android:textColor="@color/on_surface_variant"
-                        android:textSize="14sp"
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:layout_marginTop="28dp"
+                        android:text="@string/vehiculo_que_sigue" />
+                    <LinearLayout
+                        android:id="@+id/listaVencimientos"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:id="@+id/tvSinVencimientos"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/vehiculo_sin_vencimientos"
+                        android:visibility="gone" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:layout_marginTop="28dp"
+                        android:text="@string/vehiculo_historial" />
+                    <LinearLayout
+                        android:id="@+id/listaHistorial"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:id="@+id/tvSinHistorial"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/vehiculo_sin_historial"
+                        android:visibility="gone" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/btnVerHistorial"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/vehiculo_ver_todo"
                         android:visibility="gone" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- ── SECTION: PRÓXIMOS MANTENIMIENTOS ── -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvTituloMantenimientos"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/mi_vehiculo_reportes_inteligentes_titulo"
-                    android:textAllCaps="false"
-                    android:textColor="@color/on_surface_variant"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvAccionRegistrar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/mi_vehiculo_cta_registrar"
-                    android:textColor="@color/status_in_progress"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/containerMantenimientos"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:orientation="vertical" />
-
-            <!-- ── SECTION: HISTORIAL RECIENTE ── -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvTituloHistorialMantenimientos"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/mi_vehiculo_historial_mantenimientos_titulo"
-                    android:textAllCaps="false"
-                    android:textColor="@color/on_surface_variant"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/containerHistorialMantenimientos"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvHistorialVacio"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center"
-                    android:text="@string/mi_vehiculo_historial_vacio"
-                    android:textColor="@color/on_surface_variant"
-                    android:textSize="14sp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- ── MOTIVACIÓN CARD ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardMotivacion"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@android:color/transparent"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_motivacion_card"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="18dp">
-
+                    android:orientation="vertical"
+                    android:id="@+id/sinVehiculo"
+                    android:gravity="center_horizontal"
+                    android:paddingHorizontal="32dp"
+                    android:paddingTop="96dp"
+                    android:visibility="gone">
                     <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_check"
-                            app:tint="@color/accent_success" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_car"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                    <TextView
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/mi_vehiculo_motivacion"
-                            android:textColor="@color/on_surface"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvMotivacion"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/mi_vehiculo_motivacion_detalle"
-                            android:textColor="@color/on_surface_variant"
-                            android:textSize="14sp"
-                            android:lineSpacingMultiplier="1.4" />
-                    </LinearLayout>
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:text="@string/vehiculo_sin_vehiculo" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/vehiculo_sin_vehiculo_detalle" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- ── SIN VEHÍCULO STATE ── -->
-            <LinearLayout
-                android:id="@+id/layoutSinVehiculo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="48dp"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:visibility="gone"
-                tools:visibility="visible">
-
-                <ImageView
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:contentDescription="@string/mi_vehiculo_sin_asignar"
-                    android:src="@drawable/ic_warning"
-                    app:tint="@color/status_assigned" />
-
-                <TextView
-                    android:id="@+id/tvSinVehiculo"
-                    android:layout_width="match_parent"
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/cargando"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:gravity="center"
-                    android:text="@string/mi_vehiculo_sin_asignar"
-                    android:textColor="@color/on_surface_variant"
-                    android:textSize="15sp" />
-            </LinearLayout>
-        </LinearLayout>
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="96dp"
+                    android:indeterminate="true" />
+        </FrameLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <!-- ── FAB GROUP (floating overlay bottom-right) ── -->
-    <LinearLayout
-        android:id="@+id/layoutFabGroup"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginBottom="24dp"
-        android:layout_marginEnd="20dp"
-        android:gravity="end"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <!-- Mini FABs (collapsible group) -->
-        <LinearLayout
-            android:id="@+id/layoutFabMiniGroup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:gravity="end"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <!-- Configurar vehículo -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:background="@drawable/bg_fab_label"
-                    android:paddingStart="12dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="7dp"
-                    android:text="@string/mi_vehiculo_cta_configurar"
-                    android:textColor="@color/on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.floatingactionbutton.FloatingActionButton
-                    android:id="@+id/btnConfigurarVehiculo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@string/mi_vehiculo_cta_configurar"
-                    android:src="@drawable/ic_settings"
-                    app:backgroundTint="@color/surface_variant"
-                    app:fabSize="mini"
-                    app:tint="@color/on_surface" />
-            </LinearLayout>
-
-            <!-- Registro ETM -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:background="@drawable/bg_fab_label"
-                    android:paddingStart="12dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="7dp"
-                    android:text="@string/mi_vehiculo_cta_registro_etm"
-                    android:textColor="@color/on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.floatingactionbutton.FloatingActionButton
-                    android:id="@+id/btnRegistroEtm"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@string/mi_vehiculo_cta_registro_etm"
-                    android:src="@drawable/ic_edit"
-                    app:backgroundTint="@color/state_info"
-                    app:fabSize="mini"
-                    app:tint="@color/status_in_progress" />
-            </LinearLayout>
-
-            <!-- Registrar mantenimiento -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:background="@drawable/bg_fab_label"
-                    android:paddingStart="12dp"
-                    android:paddingTop="7dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="7dp"
-                    android:text="@string/mi_vehiculo_cta_registrar"
-                    android:textColor="@color/on_surface"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <com.google.android.material.floatingactionbutton.FloatingActionButton
-                    android:id="@+id/btnRegistrarMantenimiento"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@string/mi_vehiculo_cta_registrar"
-                    android:src="@drawable/ic_add"
-                    app:backgroundTint="@color/state_success"
-                    app:fabSize="mini"
-                    app:tint="@color/success_green" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Main FAB -->
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/btnFabMain"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/mi_vehiculo_cta_registrar"
-            android:src="@drawable/ic_add"
-            app:backgroundTint="@color/status_in_progress"
-            app:fabSize="normal"
-            app:tint="@color/on_primary" />
-    </LinearLayout>
-
-</FrameLayout>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
