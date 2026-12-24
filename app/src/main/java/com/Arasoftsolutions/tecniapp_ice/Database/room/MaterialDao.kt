@@ -19,6 +19,13 @@ interface MaterialDao {
     @Query("SELECT * FROM materiales")
     suspend fun observarMaterialesSnapshot(): List<MaterialEntity>
 
+    @Query("SELECT codigo FROM materiales")
+    suspend fun codigos(): List<String>
+
+    /** SQLite admite como máximo 999 parámetros: llamar por bloques. */
+    @Query("DELETE FROM materiales WHERE codigo IN (:codigos)")
+    suspend fun eliminar(codigos: List<String>)
+
     @Query("SELECT * FROM materiales WHERE codigo = :codigo LIMIT 1")
     suspend fun obtenerPorCodigo(codigo: String): MaterialEntity?
 

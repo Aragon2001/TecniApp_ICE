@@ -46,19 +46,17 @@ const usersApp = initializeApp(
 const dbAverias = getDatabase(averiasApp);
 const dbUsers = getDatabase(usersApp);
 
-// ─── META DE CATÁLOGOS (compuerta de descarga incremental) ──
-// Los catálogos de técnicos/materiales/medidores no tienen campo de fecha por registro, así que
-// la app no puede hacer delta-sync como en Averías. En su lugar, estas funciones mantienen un
-// único timestamp pequeño `_meta/lastUpdated` (o `/Medidores_meta/{sub}/lastUpdated`) que avanza
-// en cada alta/baja/edición del catálogo. La app lee ese timestamp (unos bytes) y solo re-descarga
-// el catálogo completo si avanzó. Ver RoomRepository.debeDescargarCatalogo / FirebaseSyncManager.
+// ─── CATÁLOGOS ──
+// No tienen fecha por registro: sus cambios se anotan aparte (ver `registrarCambio`).
 const DB_PERSONAL_URL = "https://tecniapp-ice-personal.firebaseio.com";
 const DB_MATERIALES_URL = "https://tecniapp-ice-materiales.firebaseio.com";
+const DB_LOCALIZACIONES_URL = "https://tecniapp-ice.firebaseio.com";
 const DB_MEDIDORES_URL = "https://tecniapp-ice-default-rtdb.firebaseio.com";
 
 const personalApp = initializeApp({ databaseURL: DB_PERSONAL_URL }, "personal");
 const materialesApp = initializeApp({ databaseURL: DB_MATERIALES_URL }, "materiales");
 const medidoresApp = initializeApp({ databaseURL: DB_MEDIDORES_URL }, "medidores");
+const localizacionesApp = initializeApp({ databaseURL: DB_LOCALIZACIONES_URL }, "localizaciones");
 
 // Planillas, guardias y colaboraciones entre cuadrillas.
 const DB_PLANILLA_URL = "https://tecniapp-ice-planilla.firebaseio.com";
@@ -68,6 +66,7 @@ const dbPlanilla = getDatabase(planillaApp);
 const dbPersonal = getDatabase(personalApp);
 const dbMateriales = getDatabase(materialesApp);
 const dbMedidores = getDatabase(medidoresApp);
+const dbLocalizaciones = getDatabase(localizacionesApp);
 
 // Réplica EXACTA de FirebaseSyncManager.normalizarClave (Kotlin): NFD → quita diacríticos
 // (\p{Mn}) → minúsculas → quita todo lo que no sea [a-z0-9]. Debe coincidir carácter por carácter
@@ -365,6 +364,7 @@ async function sendFcmChunked(tokens, data, tokenToUid, dbU, { urgente = true, h
       tokens: chunk,
       data,
       android: { priority: urgente ? "high" : "normal", ttl: horas * 3600 * 1000 },
+      webpush: { headers: { Urgency: urgente ? "high" : "normal", TTL: String(horas * 3600) } },
     });
     totalOk += res.successCount;
     totalFail += res.failureCount;
@@ -823,6 +823,40 @@ exports.sendVerificationCode = onCall({ region: "us-central1", secrets: [MAIL_US
   return { success: true };
 });
 
+const INTENTOS_CODIGO = 5;
+
+/**
+ * Cuenta creada desde la web: solo con el código que llegó al correo. Queda sin rol; el perfil lo
+ * completa la propia persona al entrar y los permisos los da la jefatura.
+ */
+exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
+  const { email, clave, codigo } = request.data || {};
+  const direccion = String(email || "").trim().toLowerCase();
+  if (!correo.correoValido(direccion) || !direccion.endsWith("@ice.go.cr")) throw new HttpsError("invalid-argument", "Usa tu correo institucional @ice.go.cr.");
+  if (typeof clave !== "string" || clave.length < 8 || clave.length > 200) throw new HttpsError("invalid-argument", "La contraseña debe tener al menos 8 caracteres.");
+  const ref = dbUsers.ref("verificationCodes").child(emailKey(direccion));
+  let bien = false;
+  // En una transacción: probar muchos códigos a la vez no debe saltarse el límite.
+  await ref.transaction((v) => {
+    bien = false;
+    if (!v) return v;
+    if (!v.code || v.expiresAt < Date.now() || (v.intentos || 0) >= INTENTOS_CODIGO) return v;
+    bien = String(v.code) === String(codigo || "").trim();
+    return { ...v, intentos: (v.intentos || 0) + 1 };
+  });
+  if (!bien) throw new HttpsError("permission-denied", "El código no coincide o ya venció. Revisa el último correo o pide otro.");
+  try {
+    const user = await getAuth().createUser({ email: direccion, password: clave, emailVerified: true });
+    await ref.remove().catch(() => {});
+    return { uid: user.uid };
+  } catch (e) {
+    if (e?.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Ese correo ya tiene cuenta. Inicia sesión o recupera tu contraseña.");
+    if (e?.code === "auth/invalid-password" || e?.code === "auth/password-does-not-meet-requirements") throw new HttpsError("invalid-argument", "Esa contraseña no es válida. Prueba con otra más larga.");
+    console.error("registrarCuenta", e?.code || e);
+    throw new HttpsError("internal", "No se pudo crear la cuenta. Inténtalo de nuevo.");
+  }
+});
+
 // Solo al correo de quien lo pide: con destinatario libre, una cuenta podría enviar a cualquiera.
 exports.sendReport = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
   const to = request.auth?.token?.email;
@@ -1172,57 +1206,53 @@ exports.copiarRolAPlanillas = onValueWritten(
   }
 );
 
-// ─── MANTENEDORES DE _meta/lastUpdated ──────────
-// Estas funciones son baratas (una escritura pequeña por cambio de catálogo) y caben de sobra en
-// la capa gratuita de Blaze. Sin ellas, la compuerta de la app cae al comportamiento antiguo
-// (descarga completa en cada sync) — es decir, son requisito para que el AHORRO se active, pero su
-// ausencia no rompe la app.
+// ─── REGISTRO DE CAMBIOS DE LOS CATÁLOGOS ──────────
+// Cada catálogo lleva en su nodo de metadatos:
+//   lastUpdated           hora del último cambio
+//   cambios/{día}/{clave} hora del último cambio de esa clave ese día (UTC, AAAAMMDD)
+//   desde                 desde cuándo existe el registro
+// Con eso el teléfono baja solo las filas que cambiaron. Sin él, un medidor editado obligaba a
+// cada teléfono a bajar los 86.000 (18 MB). Se separa por día para leer solo los días que faltan
+// sin necesitar un índice. Lo lee `DescargaIncremental` en la app.
 
 const META_REGION = "us-central1";
+const conRegistro = new Set();
 
-// TÉCNICOS — datos como hijos de la raíz por cédula; `_meta` también vive en la raíz, así que hay
-// que ignorar los eventos del propio `_meta` para no entrar en bucle infinito.
+async function registrarCambio(meta, clave) {
+  try {
+    if (!conRegistro.has(meta.toString())) {
+      await meta.child("desde").transaction((v) => v || Date.now());
+      conRegistro.add(meta.toString());
+    }
+    const dia = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    await meta.update({ lastUpdated: ServerValue.TIMESTAMP, [`cambios/${dia}/${clave}`]: ServerValue.TIMESTAMP });
+  } catch (e) {
+    console.error("registrarCambio error", e);
+  }
+  return null;
+}
+
+// Personal y materiales guardan las filas en la raíz, junto a `_meta`: hay que ignorar los eventos
+// del propio `_meta` para no entrar en un bucle.
 exports.bumpMetaTecnicos = onValueWritten(
   { region: META_REGION, ref: "/{cedula}", instance: "tecniapp-ice-personal" },
-  async (event) => {
-    if (event.params.cedula === "_meta") return null;
-    try {
-      await dbPersonal.ref("/_meta/lastUpdated").set(ServerValue.TIMESTAMP);
-    } catch (e) {
-      console.error("bumpMetaTecnicos error", e);
-    }
-    return null;
-  }
+  async (event) => event.params.cedula === "_meta" ? null : registrarCambio(dbPersonal.ref("/_meta"), event.params.cedula)
 );
 
-// MATERIALES — datos como hijos de la raíz por código; misma guardia contra bucle con `_meta`.
 exports.bumpMetaMateriales = onValueWritten(
   { region: META_REGION, ref: "/{codigo}", instance: "tecniapp-ice-materiales" },
-  async (event) => {
-    if (event.params.codigo === "_meta") return null;
-    try {
-      await dbMateriales.ref("/_meta/lastUpdated").set(ServerValue.TIMESTAMP);
-    } catch (e) {
-      console.error("bumpMetaMateriales error", e);
-    }
-    return null;
-  }
+  async (event) => event.params.codigo === "_meta" ? null : registrarCambio(dbMateriales.ref("/_meta"), event.params.codigo)
 );
 
-// MEDIDORES — estructura `/Medidores/{sub}/{medidorId}`. El `_meta` vive en un árbol HERMANO
-// `/Medidores_meta/{claveNormalizada}` (no bajo `/Medidores`), por lo que NO puede re-disparar
-// este trigger: no hace falta guardia de bucle. La clave se normaliza igual que en el cliente para
-// que la app la encuentre. Se re-normaliza la subregión en cada evento (barato).
 exports.bumpMetaMedidores = onValueWritten(
   { region: META_REGION, ref: "/Medidores/{sub}/{medidorId}", instance: "tecniapp-ice-default-rtdb" },
   async (event) => {
     const sub = normalizarClave(event.params.sub);
-    if (!sub) return null;
-    try {
-      await dbMedidores.ref(`/Medidores_meta/${sub}/lastUpdated`).set(ServerValue.TIMESTAMP);
-    } catch (e) {
-      console.error("bumpMetaMedidores error", e);
-    }
-    return null;
+    return sub ? registrarCambio(dbMedidores.ref(`/Medidores_meta/${sub}`), event.params.medidorId) : null;
   }
+);
+
+exports.bumpMetaLocalizaciones = onValueWritten(
+  { region: META_REGION, ref: "/Localizaciones/{id}", instance: "tecniapp-ice" },
+  async (event) => registrarCambio(dbLocalizaciones.ref("/Localizaciones_meta"), event.params.id)
 );

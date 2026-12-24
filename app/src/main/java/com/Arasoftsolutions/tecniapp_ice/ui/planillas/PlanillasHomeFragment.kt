@@ -12,7 +12,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentPlanillasHomeBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import java.time.LocalDate
 import kotlinx.coroutines.launch
+
+/** Día que otra pantalla pidió abrir. */
+object PlanillaDeepLink {
+    @Volatile
+    var dia: LocalDate? = null
+
+    internal fun consumir(): LocalDate? = dia.also { dia = null }
+}
 
 /** Planilla propia, guardias y, para la jefatura, la del equipo. */
 class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
@@ -23,6 +32,7 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
         super.onViewCreated(view, savedInstanceState)
         val b = FragmentPlanillasHomeBinding.bind(view)
         b.grupoSecciones.addOnButtonCheckedListener { _, id, marcado -> if (marcado) mostrar(id) }
+        PlanillaDeepLink.consumir()?.let(vm::irA)
         if (childFragmentManager.findFragmentById(R.id.contenedorPlanillas) == null) b.grupoSecciones.check(R.id.btnMiDia)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {

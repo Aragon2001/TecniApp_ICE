@@ -45,7 +45,9 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -70,7 +72,7 @@ class LuminariasFragment : Fragment() {
 
     private var pendingMachoteVehiculos: List<com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity>? = null
     private val machoteLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument(com.Arasoftsolutions.tecniapp_ice.ui.reportes.ExcelReportExporter.MIME_TYPE_XLSX)) { uri ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument(com.Arasoftsolutions.tecniapp_ice.ui.planillas.DescargaPlanilla.EXCEL)) { uri ->
             val vehiculos = pendingMachoteVehiculos
             pendingMachoteVehiculos = null
             if (uri == null || vehiculos.isNullOrEmpty()) {
@@ -236,13 +238,15 @@ class LuminariasFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         val luminariaId = LuminariaDeepLink.consume() ?: return
-        val state = viewModel.uiState.value
-        val reparacion = (state.reparacionesPendientes + state.reparacionesReparadas)
-            .firstOrNull { it.id == luminariaId } ?: return
-        if (state.reparacionesPendientes.contains(reparacion)) {
-            mostrarDetallePendiente(reparacion)
-        } else {
-            mostrarDetalleReparada(reparacion)
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            // Al llegar desde otra pantalla la lista todavía no ha cargado.
+            val state = withTimeoutOrNull(5_000) {
+                viewModel.uiState.first { e -> (e.reparacionesPendientes + e.reparacionesReparadas).any { it.id == luminariaId } }
+            } ?: return@launch
+            if (childFragmentManager.isStateSaved) return@launch
+            val pendiente = state.reparacionesPendientes.firstOrNull { it.id == luminariaId }
+            if (pendiente != null) mostrarDetallePendiente(pendiente)
+            else mostrarDetalleReparada(state.reparacionesReparadas.first { it.id == luminariaId })
         }
     }
 

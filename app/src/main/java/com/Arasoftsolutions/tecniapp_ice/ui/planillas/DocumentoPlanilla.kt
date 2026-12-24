@@ -296,7 +296,8 @@ internal object PlanillaPdf {
 
 internal object PlanillaExcel {
     /** Una hoja de resumen por persona y otra con cada trabajo. Las horas van como número para sumarlas. */
-    fun escribir(documentos: List<DocumentoPlanilla>, salida: OutputStream) {
+    /** Libro con el estilo de la casa. Lo usan también los reportes. */
+    fun libro(salida: OutputStream, armar: (hoja: (nombre: String, titulos: List<String>, anchos: List<Int>, filas: List<List<Any?>>) -> Unit) -> Unit) {
         XSSFWorkbook().use { libro ->
             val cabeza = libro.createCellStyle().apply {
                 setFont(libro.createFont().apply { bold = true; color = IndexedColors.WHITE.index })
@@ -304,10 +305,17 @@ internal object PlanillaExcel {
                 fillPattern = FillPatternType.SOLID_FOREGROUND
             }
             val decimal = libro.createCellStyle().apply { dataFormat = libro.createDataFormat().getFormat("0.00") }
+            armar { nombre, titulos, anchos, filas -> tabla(libro, nombre, cabeza, decimal, titulos, anchos, filas) }
+            libro.write(salida)
+        }
+    }
+
+    fun escribir(documentos: List<DocumentoPlanilla>, salida: OutputStream) {
+        libro(salida) { hoja ->
             fun h(min: Int) = min / 60.0
 
-            tabla(
-                libro, "Resumen", cabeza, decimal,
+            hoja(
+                "Resumen",
                 listOf("Trabajador", "Cédula", "Vehículo", "Agencia", "Período", "Estado", "Averías", "Ordinarias", "Extras", "Feriado o descanso", "Total"),
                 listOf(30, 14, 12, 20, 26, 12, 10, 12, 10, 10, 10),
                 documentos.map { d ->
@@ -315,8 +323,8 @@ internal object PlanillaExcel {
                         h(d.total.ordinarias), h(d.total.extras), h(d.total.feriado), h(d.total.total))
                 }
             )
-            tabla(
-                libro, "Detalle", cabeza, decimal,
+            hoja(
+                "Detalle",
                 listOf("Fecha", "Trabajador", "Cédula", "Inicio", "Fin", "Tipo", "Labor", "Caso", "Orden SAP", "Lugar", "Detalle",
                     "Participaron", "Vehículo", "Km inicial", "Km final", "Ordinarias", "Extras", "Feriado o descanso"),
                 listOf(12, 30, 14, 8, 8, 14, 34, 14, 16, 26, 40, 40, 12, 11, 11, 12, 10, 10),
@@ -328,7 +336,6 @@ internal object PlanillaExcel {
                     }
                 }
             )
-            libro.write(salida)
         }
     }
 

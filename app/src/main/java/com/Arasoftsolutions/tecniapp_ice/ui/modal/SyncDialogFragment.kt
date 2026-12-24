@@ -2,6 +2,8 @@ package com.Arasoftsolutions.tecniapp_ice.ui.modal
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ValueAnimator
+import android.content.Context
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.Bajada
 import android.app.Dialog
 import android.os.Bundle
 import android.util.Log
@@ -132,8 +134,6 @@ class SyncDialogFragment : BottomSheetDialogFragment() {
         super.onDestroyView()
     }
 
-    fun setHeader(text: String) { tvHeader?.text = text }
-
     fun update(done: Int, total: Int, msg: String?, downloadedBytes: Long = 0L) {
         tvMessage?.text = msg.orEmpty()
         if (total <= 0) {
@@ -154,24 +154,18 @@ class SyncDialogFragment : BottomSheetDialogFragment() {
             tvCounter?.text = String.format(Locale.getDefault(), "Paso %d de %d", pasoActual, totalPasos)
             tvPercent?.text = String.format(Locale.getDefault(), "%.1f%%", percent)
         }
-        val mb = downloadedBytes.coerceAtLeast(0L).toDouble() / (1024.0 * 1024.0)
-        tvBytes?.text = String.format(Locale.getDefault(), "%.2f MB", mb)
+        val kb = downloadedBytes.coerceAtLeast(0L) / 1024.0
+        tvBytes?.text = if (kb < 1024) String.format(Locale.getDefault(), "%.0f KB", kb)
+        else String.format(Locale.getDefault(), "%.1f MB", kb / 1024)
     }
 
     fun dismissWithError(error: Throwable, retry: () -> Unit) {
         runCatching { dismissAllowingStateLoss() }
         val ctx = activity ?: return
-        Log.e("SyncDialogFragment", "Error durante la sincronización: ${error.message}", error)
-        val msg = buildString {
-            appendLine("Ocurrió un error durante la sincronización.")
-            appendLine()
-            appendLine("Detalle:")
-            appendLine(error.message ?: error.toString())
-            error.stackTrace.take(3).forEach { appendLine("at $it") }
-        }
+        ErrorReporter.registrar("diálogo de sincronización", error)
         MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.sync_error_title)
-            .setMessage(msg)
+            .setMessage(R.string.sync_error_mensaje)
             .setPositiveButton(R.string.sync_retry) { _, _ -> retry() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -209,3 +203,8 @@ class SyncDialogFragment : BottomSheetDialogFragment() {
         }
     }
 }
+
+/** Qué hizo la sincronización, en palabras. */
+fun Bajada.resumen(context: Context): String =
+    if (cambios == 0) context.getString(R.string.sync_al_dia)
+    else context.resources.getQuantityString(R.plurals.sync_actualizados, cambios, cambios)

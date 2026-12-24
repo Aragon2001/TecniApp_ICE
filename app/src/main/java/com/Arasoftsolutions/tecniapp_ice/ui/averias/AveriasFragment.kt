@@ -323,12 +323,18 @@ class AveriasFragment : Fragment() {
                         b.tvVacio.visibility = if (state.items.isEmpty() && !state.loading) View.VISIBLE else View.GONE
 
                         val pendingId = pendingDeepLinkCaseId
-                        if (!pendingId.isNullOrBlank() && state.items.isNotEmpty()) {
+                        if (!pendingId.isNullOrBlank() && (state.items.isNotEmpty() || !state.loading)) {
                             pendingDeepLinkCaseId = null
                             val index = state.items.indexOfFirst { it.id == pendingId }
                             if (index >= 0) {
                                 b.recyclerViewAverias.scrollToPosition(index)
                                 b.root.post { if (_b != null && !childFragmentManager.isStateSaved) showDetalle(state.items[index]) }
+                            } else {
+                                // Puede estar fuera del filtro, como un caso de otro mes abierto desde Reportes.
+                                launch {
+                                    val caso = vm.buscarCaso(pendingId)
+                                    if (caso != null && _b != null && !childFragmentManager.isStateSaved) showDetalle(caso)
+                                }
                             }
                         }
                     }

@@ -230,68 +230,7 @@ class JornadaRepository private constructor(private val app: Context) {
         val yo = trabajador() ?: return@withContext
         candado.withLock {
             if (dao.planilla(yo.uid, dia.toString())?.estado == EstadoPlanilla.APROBADA.name) return@withLock
-            val desde = dia.aMillis()
-            val hasta = dia.aMillis(1440)
-            val hechas = if (yo.placa.isBlank()) emptyList() else dao.colaboracionesHechas(yo.placa, desde, hasta - 1)
-            val colaboradas = hechas.map { it.referencia }.toSet()
-
-            val derivados = buildList {
-                dao.averiasAtendidas(yo.uid, yo.cedula, desde, hasta)
-                    // En las que ayudó cuentan las horas de su cuadrilla, no las de quien la invitó.
-                    .filter { it.caseId !in colaboradas && !it.estado.contains("anulada", ignoreCase = true) }
-                    .forEach { a ->
-                        add(
-                            TramoEntity(
-                                id = "AV_" + clave(a.caseId), uid = yo.uid, dia = dia.toString(),
-                                inicio = a.atencionHoraInicioMillis ?: return@forEach,
-                                fin = a.atencionHoraFinalMillis?.takeIf { it > 0 },
-                                tipo = TipoTramo.AVERIA.name, labor = "Atención de avería", referencia = a.caseId,
-                                detalle = a.causa, lugar = a.localizacion ?: a.direccion ?: a.nombreAgencia,
-                                placa = normalizarPlaca(a.vehiculoAsignado).ifBlank { yo.placa },
-                                participantesJson = a.tecnicosAtendieronJson,
-                                kmInicio = a.kilometrajeInicio, kmFin = a.kilometrajeFinal
-                            )
-                        )
-                    }
-                dao.luminariasReparadas(yo.cedula, desde, hasta).forEach { l ->
-                    val fin = l.fechaReparacion ?: return@forEach
-                    add(
-                        TramoEntity(
-                            id = "LU_${l.id}", uid = yo.uid, dia = dia.toString(),
-                            inicio = l.horaInicio ?: fin, fin = fin,
-                            tipo = TipoTramo.LUMINARIA.name, labor = "Reparación de luminaria",
-                            referencia = l.localizacion, detalle = l.observaciones, lugar = l.localizacion,
-                            placa = db.vehiculoDao().buscarPorId(l.vehiculoId)
-                                ?.let { normalizarPlaca(it.placaRaw.ifBlank { it.placa.toString() }) } ?: yo.placa,
-                            participantesJson = l.tecnicosJson
-                                ?: TecnicosSerializer.toJson(listOf(TecnicoAtencion(cedula = l.ejecutorCedula, nombre = l.ejecutorNombre)))
-                        )
-                    )
-                }
-                dao.programacionesAtendidas(yo.uid, desde, hasta).forEach { o ->
-                    add(
-                        TramoEntity(
-                            id = "PR_" + clave(o.programacionId), uid = yo.uid, dia = dia.toString(),
-                            inicio = o.fechaInicioAtencion ?: return@forEach, fin = o.fechaFinalizacion,
-                            tipo = TipoTramo.PROGRAMACION.name, labor = o.actividad, referencia = o.programacionId,
-                            detalle = o.descripcionAtencion, lugar = o.localizacion, placa = normalizarPlaca(o.placa),
-                            participantesJson = o.tecnicosAtendieronJson
-                        )
-                    )
-                }
-                hechas.filter { TecnicosSerializer.fromJson(it.respTecnicosJson).any(yo::es) }.forEach { c ->
-                    add(
-                        TramoEntity(
-                            id = "CO_${c.id}", uid = yo.uid, dia = dia.toString(),
-                            inicio = c.respInicio ?: return@forEach, fin = c.respFin,
-                            tipo = TipoTramo.COLABORACION.name, labor = "Colaboración con cuadrilla ${c.placaOrigen}",
-                            referencia = c.referencia, detalle = c.respDetalle, lugar = c.lugar, placa = c.placaDestino,
-                            participantesJson = c.respTecnicosJson, kmInicio = c.respKmInicio, kmFin = c.respKmFin
-                        )
-                    )
-                }
-            }
-
+            val derivados = derivar(yo, dia, dia)
             val previos = dao.tramosDelDia(yo.uid, dia.toString()).associateBy { it.id }
             val cambiados = derivados.mapNotNull { nuevo ->
                 // Buscar por id y no por día: si se corrigió la hora puede estar en otra fecha.
@@ -315,6 +254,91 @@ class JornadaRepository private constructor(private val app: Context) {
                 marcarCambio(yo.uid, dia.toString())
             }
         }
+    }
+
+    /** El trabajo ya registrado en los demás módulos, como tramos. No guarda nada. */
+    private suspend fun derivar(yo: Trabajador, primero: LocalDate, ultimo: LocalDate): List<TramoEntity> {
+        val desde = primero.aMillis()
+        val hasta = ultimo.aMillis(1440)
+        val hechas = if (yo.placa.isBlank()) emptyList() else dao.colaboracionesHechas(yo.placa, desde, hasta - 1)
+        val colaboradas = hechas.map { it.referencia }.toSet()
+
+        return buildList {
+            dao.averiasAtendidas(yo.uid, yo.cedula, desde, hasta)
+                // En las que ayudó cuentan las horas de su cuadrilla, no las de quien la invitó.
+                .filter { it.caseId !in colaboradas && !it.estado.contains("anulada", ignoreCase = true) }
+                .forEach { a ->
+                    add(
+                        TramoEntity(
+                            id = idTramo("AV", a.caseId), uid = yo.uid, dia = "",
+                            inicio = a.atencionHoraInicioMillis ?: return@forEach,
+                            fin = a.atencionHoraFinalMillis?.takeIf { it > 0 },
+                            tipo = TipoTramo.AVERIA.name, labor = "Atención de avería", referencia = a.caseId,
+                            detalle = a.causa, lugar = a.localizacion ?: a.direccion ?: a.nombreAgencia,
+                            placa = normalizarPlaca(a.vehiculoAsignado).ifBlank { yo.placa },
+                            participantesJson = a.tecnicosAtendieronJson,
+                            kmInicio = a.kilometrajeInicio, kmFin = a.kilometrajeFinal
+                        )
+                    )
+                }
+            dao.luminariasReparadas(yo.cedula, desde, hasta).forEach { l ->
+                val fin = l.fechaReparacion ?: return@forEach
+                add(
+                    TramoEntity(
+                        id = "LU_${l.id}", uid = yo.uid, dia = "",
+                        inicio = l.horaInicio ?: fin, fin = fin,
+                        tipo = TipoTramo.LUMINARIA.name, labor = "Reparación de luminaria",
+                        referencia = l.localizacion, detalle = l.observaciones, lugar = l.localizacion,
+                        placa = db.vehiculoDao().buscarPorId(l.vehiculoId)
+                            ?.let { normalizarPlaca(it.placaRaw.ifBlank { it.placa.toString() }) } ?: yo.placa,
+                        participantesJson = l.tecnicosJson
+                            ?: TecnicosSerializer.toJson(listOf(TecnicoAtencion(cedula = l.ejecutorCedula, nombre = l.ejecutorNombre)))
+                    )
+                )
+            }
+            dao.programacionesAtendidas(yo.uid, desde, hasta).forEach { o ->
+                add(
+                    TramoEntity(
+                        id = idTramo("PR", o.programacionId), uid = yo.uid, dia = "",
+                        inicio = o.fechaInicioAtencion ?: return@forEach, fin = o.fechaFinalizacion,
+                        tipo = TipoTramo.PROGRAMACION.name, labor = o.actividad, referencia = o.programacionId,
+                        detalle = o.descripcionAtencion, lugar = o.localizacion, placa = normalizarPlaca(o.placa),
+                        participantesJson = o.tecnicosAtendieronJson
+                    )
+                )
+            }
+            hechas.filter { TecnicosSerializer.fromJson(it.respTecnicosJson).any(yo::es) }.forEach { c ->
+                add(
+                    TramoEntity(
+                        id = "CO_${c.id}", uid = yo.uid, dia = "",
+                        inicio = c.respInicio ?: return@forEach, fin = c.respFin,
+                        tipo = TipoTramo.COLABORACION.name, labor = "Colaboración con cuadrilla ${c.placaOrigen}",
+                        referencia = c.referencia, detalle = c.respDetalle, lugar = c.lugar, placa = c.placaDestino,
+                        participantesJson = c.respTecnicosJson, kmInicio = c.respKmInicio, kmFin = c.respKmFin
+                    )
+                )
+            }
+        }.map { it.copy(dia = it.inicio.diaCr().toString()) }
+    }
+
+    /**
+     * La planilla de un período tal como quedaría al armar cada día, sin escribir: un reporte no debe
+     * reabrir una planilla firmada.
+     */
+    suspend fun trabajo(primero: LocalDate, ultimo: LocalDate): List<TramoEntity> = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext emptyList()
+        val aprobadas = dao.planillas(yo.uid, primero.toString(), ultimo.toString())
+            .filter { it.estado == EstadoPlanilla.APROBADA.name }.map { it.dia }.toSet()
+        val guardados = dao.tramosYQuitados(yo.uid, primero.toString(), ultimo.toString()).associateBy { it.id }
+        val derivados = derivar(yo, primero, ultimo).associateBy { it.id }
+        val vigentes = guardados.values.filter {
+            !it.eliminado && (it.editado || it.dia in aprobadas || it.tipo == TipoTramo.LABOR.name || it.id in derivados)
+        }.map { if (it.editado || it.dia in aprobadas) it else derivados[it.id] ?: it }
+        val nuevos = derivados.values.filter { d ->
+            val previo = guardados[d.id] ?: dao.tramo(yo.uid, d.id)
+            d.dia !in aprobadas && (previo == null || (!previo.editado && (previo.eliminado || previo.id !in guardados)))
+        }
+        (vigentes + nuevos).sortedBy { it.inicio }
     }
 
     // ─── Colaboración entre cuadrillas ──────────────────────────────────────
@@ -659,6 +683,9 @@ class JornadaRepository private constructor(private val app: Context) {
     }
 
     companion object {
+        /** Identificador de lo que viene de otro módulo. */
+        fun idTramo(prefijo: String, id: String) = "${prefijo}_" + clave(id)
+
         const val URL_PLANILLAS = "https://tecniapp-ice-planilla.firebaseio.com/"
         private const val URL_ORDENES = "https://tecniapp-ice-ordenes.firebaseio.com/"
         private const val PARAMETROS = "parametros"

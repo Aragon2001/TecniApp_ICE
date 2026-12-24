@@ -2,7 +2,7 @@
   "name": "functions",
   "description": "Cloud Functions for Firebase",
   "scripts": {
-    "test": "node --test pruebas/correo.test.js pruebas/averias.test.js",
+    "test": "node --test pruebas/correo.test.js pruebas/averias.test.js pruebas/registro.test.js pruebas/cambios.test.js",
     "serve": "firebase emulators:start --only functions",
     "shell": "firebase functions:shell",
     "start": "npm run shell",

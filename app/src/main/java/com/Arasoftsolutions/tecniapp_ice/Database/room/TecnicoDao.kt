@@ -19,6 +19,13 @@ interface TecnicoDao {
     @Query("SELECT * FROM tecnicos")
     suspend fun observarTecnicosSnapshot(): List<TecnicoEntity>
 
+    @Query("SELECT cedula FROM tecnicos")
+    suspend fun cedulas(): List<String>
+
+    /** SQLite admite como máximo 999 parámetros: llamar por bloques. */
+    @Query("DELETE FROM tecnicos WHERE cedula IN (:cedulas)")
+    suspend fun eliminar(cedulas: List<String>)
+
     @Query("DELETE FROM tecnicos")
     suspend fun limpiarTodo()
 }

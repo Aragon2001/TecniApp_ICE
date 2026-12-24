@@ -1,936 +1,215 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
-import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
-import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
-import android.content.Intent
-import android.graphics.Color
-import android.net.Uri
+import android.content.Context
 import android.os.Bundle
-import android.util.Log
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.TextView
-import androidx.core.content.FileProvider
-import androidx.core.util.Pair
+import androidx.core.util.Pair as Rango
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.Arasoftsolutions.tecniapp_ice.Database.entities.ReporteGeneradoEntity
-import com.Arasoftsolutions.tecniapp_ice.R
 import androidx.navigation.fragment.findNavController
+import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentReportesBinding
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
+import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.reportes.Conteo
+import com.Arasoftsolutions.tecniapp_ice.reportes.Informes
+import com.Arasoftsolutions.tecniapp_ice.reportes.Reporte
+import com.Arasoftsolutions.tecniapp_ice.reportes.TipoPeriodo
+import com.Arasoftsolutions.tecniapp_ice.reportes.Trabajo
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaDeepLink
-import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentReportesBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.SheetReportExportBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.SheetReportHistoryBinding
-import com.Arasoftsolutions.tecniapp_ice.ui.reportes.ExcelReportExporter.ExportPayload
-import com.Arasoftsolutions.tecniapp_ice.ui.reportes.ExcelReportExporter.MIME_TYPE_XLSX
-import com.github.mikephil.charting.charts.BarChart
-import com.github.mikephil.charting.charts.HorizontalBarChart
-import com.github.mikephil.charting.charts.PieChart
-import com.github.mikephil.charting.data.BarData
-import com.github.mikephil.charting.data.BarDataSet
-import com.github.mikephil.charting.data.BarEntry
-import com.github.mikephil.charting.data.PieData
-import com.github.mikephil.charting.data.PieDataSet
-import com.github.mikephil.charting.data.PieEntry
-import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
-import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaDeepLink
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.corta
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.hora
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.icono
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.larga
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionDeepLink
+import com.google.android.material.datepicker.CalendarConstraints
+import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.snackbar.Snackbar
-import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-class ReportesFragment : Fragment() {
+/** Resumen, trabajos, materiales y datos por corregir de un período. Lee solo del teléfono. */
+class ReportesFragment : Fragment(R.layout.fragment_reportes) {
 
-    private var _binding: FragmentReportesBinding? = null
-    private val binding get() = _binding!!
-
-    private val viewModel: ReportesViewModel by viewModels()
-    private lateinit var resumenAdapter: ResumenKpiAdapter
-    private lateinit var misAveriasAdapter: MisAveriasAdapter
-    private lateinit var misLuminariasAdapter: MisLuminariasAdapter
-    private lateinit var inventarioGeneralAdapter: InventarioReporteAdapter
-    private lateinit var inventarioCriticoAdapter: InventarioReporteAdapter
-    private lateinit var inventarioConsumoAdapter: InventarioConsumoAdapter
-    private lateinit var bitacoraAdapter: BitacoraEventosAdapter
-    private lateinit var historyAdapter: ReportHistoryAdapter
-    private val locale = Locale.getDefault()
-
-    private val reportTypes = listOfNotNull(
-        ReportType.MI_RESUMEN,
-        ReportType.MIS_AVERIAS,
-        ReportType.MIS_LUMINARIAS,
-        ReportType.MI_INVENTARIO,
-        ReportType.MI_BITACORA,
-        ReportType.MI_ETM_CAMION.takeIf { RegistroEtm.activo }
-    )
-    private var spinnerSelecting = false
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
-        _binding = FragmentReportesBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    private val vm: ReportesViewModel by viewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        setupAdapters()
-        setupReportTypeSpinner()
-        setupListeners()
-        setupFab()
-        setupCharts()
-        observeState()
-    }
-
-    private fun setupAdapters() {
-        resumenAdapter = ResumenKpiAdapter()
-        binding.recyclerMiResumen.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = resumenAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        misAveriasAdapter = MisAveriasAdapter(
-            onItemClick = { item -> confirmarAbrirAveria(item.caseId) }
+        val b = FragmentReportesBinding.bind(view)
+        val partes = mapOf(
+            R.id.btnResumen to ParteReporte.RESUMEN, R.id.btnTrabajos to ParteReporte.TRABAJOS,
+            R.id.btnMateriales to ParteReporte.MATERIALES, R.id.btnCorregir to ParteReporte.CORREGIR
         )
-        binding.recyclerMisAverias.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = misAveriasAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
+        val adaptador = ReporteAdapter({ b.grupoPartes.check(R.id.btnCorregir) }, ::abrir)
+        b.lista.adapter = adaptador
+        b.lista.itemAnimator = null
+        b.btnAnterior.setOnClickListener { vm.mover(-1) }
+        b.btnSiguiente.setOnClickListener { vm.mover(1) }
+        b.btnPeriodo.setOnClickListener { elegirPeriodo() }
+        b.grupoPartes.addOnButtonCheckedListener { _, id, marcado -> if (marcado) partes[id]?.let(vm::ver) }
+        b.btnInforme.setOnClickListener {
+            if (childFragmentManager.findFragmentByTag("informe") == null) InformeSheet().show(childFragmentManager, "informe")
         }
-
-        misLuminariasAdapter = MisLuminariasAdapter(
-            onItemClick = { item -> confirmarAbrirLuminaria(item.id) }
-        )
-        binding.recyclerMisLuminarias.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = misLuminariasAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        inventarioGeneralAdapter = InventarioReporteAdapter()
-        binding.recyclerInventarioGeneral.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = inventarioGeneralAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        inventarioCriticoAdapter = InventarioReporteAdapter()
-        binding.recyclerInventarioCritico.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = inventarioCriticoAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        inventarioConsumoAdapter = InventarioConsumoAdapter()
-        binding.recyclerInventarioConsumos.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = inventarioConsumoAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        bitacoraAdapter = BitacoraEventosAdapter()
-        binding.recyclerBitacora.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = bitacoraAdapter
-            setHasFixedSize(false)
-            isNestedScrollingEnabled = false
-        }
-
-        historyAdapter = ReportHistoryAdapter(
-            onOpen = { item -> openReportUri(Uri.parse(item.uri)) },
-            onShare = { item -> shareReport(Uri.parse(item.uri)) },
-            onDelete = { item -> confirmarEliminarHistorial(item) }
-        )
-    }
-
-    private fun setupReportTypeSpinner() {
-        val labels = reportTypes.map { getString(it.titleRes) }
-        val adapter = ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, labels)
-        binding.spinnerTipoReporte.setAdapter(adapter)
-        binding.spinnerTipoReporte.setText(getString(viewModel.uiState.value.reporteSeleccionado.titleRes), false)
-
-        binding.spinnerTipoReporte.setOnItemClickListener { _, _, position, _ ->
-            if (spinnerSelecting) return@setOnItemClickListener
-            val tipo = reportTypes.getOrNull(position) ?: return@setOnItemClickListener
-            viewModel.seleccionarTipo(tipo)
-        }
-    }
-
-    private fun syncSpinnerSelection(tipo: ReportType) {
-        val label = getString(tipo.titleRes)
-        if (binding.spinnerTipoReporte.text?.toString() != label) {
-            spinnerSelecting = true
-            binding.spinnerTipoReporte.setText(label, false)
-            spinnerSelecting = false
-        }
-    }
-
-    private fun setupListeners() {
-        binding.btnCambiarFechas.setOnClickListener { mostrarSelectorRango() }
-        binding.btnExportarResumenPdf.setOnClickListener { exportarPdf() }
-        binding.btnGenerarDescargo.setOnClickListener { mostrarDescargoMaterial() }
-    }
-
-    private fun setupFab() {
-        binding.fabExportar.setOnClickListener { mostrarExportSheet() }
-    }
-
-    private fun setupCharts() {
-        setupPieChart(binding.chartAverias)
-        setupPieChart(binding.chartLuminarias)
-        setupBarChart(binding.chartHorasSemanales)
-        setupHorizontalBarChart(binding.chartOrdenes)
-    }
-
-    private fun setupPieChart(chart: PieChart) {
-        chart.apply {
-            setNoDataTextColor(color(R.color.on_surface_variant))
-            setUsePercentValues(false)
-            description.isEnabled = false
-            isDrawHoleEnabled = true
-            holeRadius = 72f
-            transparentCircleRadius = 72f
-            setHoleColor(Color.TRANSPARENT)
-            setTransparentCircleColor(Color.TRANSPARENT)
-            setDrawEntryLabels(false)
-            setCenterTextSize(24f)
-            setCenterTextColor(color(R.color.on_surface))
-            setCenterTextTypeface(ResourcesCompat.getFont(requireContext(), R.font.barlow_semibold))
-            legend.isEnabled = false
-            isRotationEnabled = false
-            setTouchEnabled(false)
-        }
-    }
-
-    private fun color(res: Int) = ContextCompat.getColor(requireContext(), res)
-
-    private fun setupBarChart(chart: BarChart) {
-        chart.apply {
-            description.isEnabled = false
-            setFitBars(true)
-            legend.isEnabled = false
-            axisRight.isEnabled = false
-            axisLeft.apply {
-                setDrawGridLines(true)
-                gridColor = color(R.color.outline_variant)
-                textColor = color(R.color.on_surface_variant)
-                textSize = 13f
-                axisMinimum = 0f
-            }
-            xAxis.apply {
-                position = com.github.mikephil.charting.components.XAxis.XAxisPosition.BOTTOM
-                setDrawGridLines(false)
-                textColor = color(R.color.on_surface_variant)
-                textSize = 13f
-                granularity = 1f
-            }
-            setTouchEnabled(false)
-            animateY(600)
-        }
-    }
-
-    private fun setupHorizontalBarChart(chart: HorizontalBarChart) {
-        chart.apply {
-            description.isEnabled = false
-            legend.isEnabled = false
-            axisRight.isEnabled = false
-            axisLeft.apply {
-                setDrawGridLines(false)
-                axisMinimum = 0f
-                setDrawLabels(false)
-            }
-            xAxis.apply {
-                setDrawGridLines(false)
-                textColor = color(R.color.on_surface_variant)
-                textSize = 10f
-                granularity = 1f
-            }
-            setTouchEnabled(false)
-            animateX(400)
-        }
-    }
-
-    private fun renderizarGraficaAverias(atendidas: Int, pendientes: Int) {
-        binding.tvAveriasAtendidas.text = getString(R.string.reportes_chart_averias_atendidas, atendidas)
-        binding.tvAveriasPendientes.text = getString(R.string.reportes_chart_averias_pendientes, pendientes)
-        pintarAnillo(binding.chartAverias, atendidas to R.color.accent_success, pendientes to R.color.accent_danger)
-    }
-
-    private fun renderizarGraficaLuminarias(reparadas: Int, pendientes: Int) {
-        binding.tvLuminariasReparadas.text = getString(R.string.reportes_chart_luminarias_reparadas, reparadas)
-        binding.tvLuminariasPendientes.text = getString(R.string.reportes_chart_luminarias_pendientes, pendientes)
-        pintarAnillo(binding.chartLuminarias, reparadas to R.color.accent_success, pendientes to R.color.accent_warning)
-    }
-
-    /** El total va al centro; las cantidades, con su color, debajo. */
-    private fun pintarAnillo(chart: PieChart, vararg partes: kotlin.Pair<Int, Int>) {
-        val visibles = partes.filter { it.first > 0 }
-        if (visibles.isEmpty()) {
-            chart.clear()
-            chart.setNoDataText(getString(R.string.reportes_chart_sin_datos))
-            return
-        }
-        chart.data = PieData(PieDataSet(visibles.map { PieEntry(it.first.toFloat()) }, "").apply {
-            colors = visibles.map { color(it.second) }
-            sliceSpace = 2f
-            setDrawValues(false)
-        })
-        chart.centerText = partes.sumOf { it.first }.toString()
-        chart.invalidate()
-    }
-
-    private fun renderizarGraficaHoras(horasPorDia: List<Float>, semanaLabel: String) {
-        val labels = listOf(
-            getString(R.string.dia_lun), getString(R.string.dia_mar), getString(R.string.dia_mie),
-            getString(R.string.dia_jue), getString(R.string.dia_vie), getString(R.string.dia_sab),
-            getString(R.string.dia_dom)
-        )
-        val entries = horasPorDia.take(7).mapIndexed { i, h -> BarEntry(i.toFloat(), h) }
-        val dataSet = BarDataSet(entries, "").apply {
-            color = color(R.color.primary)
-            setDrawValues(true)
-            valueTextSize = 13f
-            valueTextColor = color(R.color.on_surface)
-        }
-        val barData = BarData(dataSet).apply { barWidth = 0.6f }
-        binding.chartHorasSemanales.apply {
-            data = barData
-            xAxis.valueFormatter = IndexAxisValueFormatter(labels)
-            xAxis.labelCount = 7
-            invalidate()
-        }
-        binding.tvSemanaLabel.text = getString(R.string.reportes_chart_semana_label, semanaLabel)
-    }
-
-    private fun renderizarGraficaOrdenes(asignadas: Int, ejecutadas: Int) {
-        val labels = listOf(
-            getString(R.string.reportes_chart_asignadas),
-            getString(R.string.reportes_chart_ejecutadas)
-        )
-        val entries = listOf(
-            BarEntry(0f, asignadas.toFloat()),
-            BarEntry(1f, ejecutadas.toFloat())
-        )
-        val dataSet = BarDataSet(entries, "").apply {
-            colors = listOf(color(R.color.accent_warning), color(R.color.accent_success))
-            setDrawValues(true)
-            valueTextSize = 13f
-            valueTextColor = color(R.color.on_surface)
-        }
-        val barData = BarData(dataSet).apply { barWidth = 0.5f }
-        binding.chartOrdenes.apply {
-            data = barData
-            xAxis.valueFormatter = IndexAxisValueFormatter(labels)
-            xAxis.labelCount = 2
-            invalidate()
-        }
-        binding.tvOrdenesAsignadas.text = getString(R.string.reportes_chart_ordenes_asignadas, asignadas)
-        binding.tvOrdenesEjecutadas.text = getString(R.string.reportes_chart_ordenes_ejecutadas, ejecutadas)
-    }
-
-    private fun mostrarExportSheet() {
-        val dialog = BottomSheetDialog(requireContext())
-        val sheetBinding = SheetReportExportBinding.inflate(layoutInflater)
-        val esMiResumen = viewModel.uiState.value.reporteSeleccionado == ReportType.MI_RESUMEN
-
-        // Mi Resumen solo exporta PDF
-        sheetBinding.actionExportExcel.isVisible = !esMiResumen
-        sheetBinding.actionExportExcel.setOnClickListener {
-            dialog.dismiss()
-            prepararExportacion()
-        }
-        sheetBinding.actionExportPdf.setOnClickListener {
-            dialog.dismiss()
-            exportarPdf()
-        }
-        sheetBinding.actionSendEmail.setOnClickListener {
-            dialog.dismiss()
-            enviarPorCorreo()
-        }
-        sheetBinding.btnVerHistorial.setOnClickListener {
-            dialog.dismiss()
-            mostrarHistorial()
-        }
-
-        dialog.setContentView(sheetBinding.root)
-        dialog.show()
-    }
-
-    private fun observeState() {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    val isProcessing = state.isGlobalLoading || state.isEmailSending || state.loading
-                    binding.progressIndicator.isVisible = isProcessing
-                    binding.btnCambiarFechas.isEnabled = !isProcessing
-                    binding.btnCambiarFechas.text = state.rangoTexto
-
-                    val seleccionado = state.reporteSeleccionado
-                    syncSpinnerSelection(seleccionado)
-
-                    binding.tvResumenTitulo.text = getString(seleccionado.titleRes)
-                    binding.tvResumenRango.text = state.rangoTexto
-
-                    // Gráficas Mi Resumen
-                    val chartData = state.resumenChartData
-                    val mostrarGraficas = seleccionado == ReportType.MI_RESUMEN && chartData != null
-                    binding.containerResumenCharts.isVisible = mostrarGraficas
-                    if (mostrarGraficas) {
-                        renderizarGraficaAverias(chartData.averiasAtendidas, chartData.averiasPendientes)
-                        renderizarGraficaLuminarias(chartData.luminariasReparadas, chartData.luminariasPendientes)
-                        renderizarGraficaHoras(chartData.horasPorDia, chartData.semanaLabel)
-                        renderizarGraficaOrdenes(chartData.ordenesAsignadas, chartData.ordenesEjecutadas)
+                var parte: ParteReporte? = null
+                vm.estado.collect { e ->
+                    val p = e.periodo
+                    b.tvTipoPeriodo.setText(TIPOS.getValue(p.tipo))
+                    b.tvFechas.text = if (p.desde == p.hasta) p.desde.larga() else Informes.periodo(p.desde, p.hasta)
+                    b.btnSiguiente.isEnabled = p.hayPosterior
+                    b.btnSiguiente.alpha = if (p.hayPosterior) 1f else 0.3f
+                    b.btnInforme.isEnabled = e.reporte != null
+                    b.cargando.isVisible = e.cargando && e.reporte == null
+                    val filas = when {
+                        e.reporte != null -> requireContext().filas(e.reporte, e.parte)
+                        e.cargando -> emptyList()
+                        else -> listOf(FilaReporte.Titulo(getString(R.string.reportes_sin_sesion)))
                     }
-
-                    // KPIs header – para Mi Resumen: Averías | Luminarias | Órdenes
-                    actualizarEtiquetasResumen(seleccionado)
-
-                    val resumen = state.resumen
-                    val hasResumen = resumen != null
-                    binding.resumenCardsContainer.isVisible = hasResumen
-                    binding.tvResumenPlaceholder.isVisible = !hasResumen
-                    if (resumen != null) {
-                        binding.tvResumenTotalAverias.text = resumen.totalAverias.toString()
-                        binding.tvResumenTotalMateriales.text = resumen.totalMateriales.toString()
-                        binding.tvResumenTotalCodigos.text = resumen.totalMaterialesDistintos.toString()
-                    }
-
-                    historyAdapter.submitList(state.historialExports)
-
-                    val section: ReportSectionState<*>
-                    val recycler: RecyclerView
-                    val emptyView: TextView
-                    val emptyRes: Int
-
-                    when (seleccionado) {
-                        ReportType.MI_RESUMEN -> {
-                            binding.cardMiResumen.isVisible = true
-                            binding.cardMisAverias.isVisible = false
-                            binding.cardMisLuminarias.isVisible = false
-                            binding.cardMiInventario.isVisible = false
-                            binding.cardMiBitacora.isVisible = false
-                            resumenAdapter.submitList(state.resumenState.items)
-                            section = state.resumenState
-                            recycler = binding.recyclerMiResumen
-                            emptyView = binding.tvMiResumenVacio
-                            emptyRes = R.string.reportes_mi_resumen_vacio
-                            // Mostrar placeholder mientras carga; las gráficas se gestionan arriba
-                            binding.tvMiResumenVacio.isVisible = state.resumenState.isLoading
-                        }
-                        ReportType.MIS_AVERIAS -> {
-                            binding.cardMiResumen.isVisible = false
-                            binding.cardMisAverias.isVisible = true
-                            binding.cardMisLuminarias.isVisible = false
-                            binding.cardMiInventario.isVisible = false
-                            binding.cardMiBitacora.isVisible = false
-                            misAveriasAdapter.submitList(state.misAveriasState.items)
-                            section = state.misAveriasState
-                            recycler = binding.recyclerMisAverias
-                            emptyView = binding.tvMisAveriasVacio
-                            emptyRes = R.string.reportes_mis_averias_vacio
-                        }
-                        ReportType.MIS_LUMINARIAS -> {
-                            binding.cardMiResumen.isVisible = false
-                            binding.cardMisAverias.isVisible = false
-                            binding.cardMisLuminarias.isVisible = true
-                            binding.cardMiInventario.isVisible = false
-                            binding.cardMiBitacora.isVisible = false
-                            misLuminariasAdapter.submitList(state.misLuminariasState.items)
-                            section = state.misLuminariasState
-                            recycler = binding.recyclerMisLuminarias
-                            emptyView = binding.tvMisLuminariasVacio
-                            emptyRes = R.string.reportes_mis_luminarias_vacio
-                        }
-                        ReportType.MI_INVENTARIO -> {
-                            binding.cardMiResumen.isVisible = false
-                            binding.cardMisAverias.isVisible = false
-                            binding.cardMisLuminarias.isVisible = false
-                            binding.cardMiInventario.isVisible = true
-                            binding.cardMiBitacora.isVisible = false
-                            // Título dinámico "Inventario vehículo XXXX"
-                            binding.tvTituloMiInventario.text = if (!state.placaVehiculo.isNullOrBlank()) {
-                                getString(R.string.reportes_inventario_vehiculo_titulo, state.placaVehiculo)
-                            } else {
-                                getString(R.string.reportes_mi_inventario_titulo)
-                            }
-                            inventarioGeneralAdapter.submitList(state.miInventarioState.items)
-                            inventarioCriticoAdapter.submitList(state.miInventarioCriticoState.items)
-                            section = state.miInventarioState
-                            recycler = binding.recyclerInventarioGeneral
-                            emptyView = binding.tvInventarioGeneralVacio
-                            emptyRes = R.string.reportes_mi_inventario_vacio
-                            val movimientos = state.miInventarioMovimientos
-                            inventarioConsumoAdapter.submitList(state.miInventarioConsumos)
-                            binding.tvInventarioMovimientosDetalle.text = if (movimientos != null) {
-                                getString(
-                                    R.string.reportes_inventario_movimientos_resumen,
-                                    movimientos.entradas,
-                                    movimientos.salidas,
-                                    movimientos.neto
-                                )
-                            } else {
-                                getString(R.string.reportes_inventario_movimientos_sin_datos)
-                            }
-                            binding.recyclerInventarioCritico.isVisible = state.miInventarioCriticoState.items.isNotEmpty()
-                            binding.tvInventarioCriticoVacio.isVisible = state.miInventarioCriticoState.items.isEmpty()
-                            binding.recyclerInventarioConsumos.isVisible = state.miInventarioConsumos.isNotEmpty()
-                            binding.tvInventarioConsumosVacio.isVisible = state.miInventarioConsumos.isEmpty()
-                        }
-                        ReportType.MI_BITACORA -> {
-                            binding.cardMiResumen.isVisible = false
-                            binding.cardMisAverias.isVisible = false
-                            binding.cardMisLuminarias.isVisible = false
-                            binding.cardMiInventario.isVisible = false
-                            binding.cardMiBitacora.isVisible = true
-                            binding.tvTituloMiBitacora.text = getString(R.string.reportes_mi_bitacora_titulo)
-                            binding.bitacoraResumenContainer.isVisible = true
-                            bitacoraAdapter.submitList(state.miBitacoraState.items)
-                            section = state.miBitacoraState
-                            recycler = binding.recyclerBitacora
-                            emptyView = binding.tvBitacoraVacio
-                            emptyRes = R.string.reportes_mi_bitacora_vacio
-                            val resumenBitacora = state.miBitacoraResumen
-                            if (resumenBitacora != null) {
-                                binding.tvBitacoraHoras.text = getString(
-                                    R.string.reportes_bitacora_horas,
-                                    resumenBitacora.horasTrabajadas
-                                )
-                                binding.tvBitacoraKm.text = getString(
-                                    R.string.reportes_bitacora_km,
-                                    resumenBitacora.kilometros
-                                )
-                                binding.tvBitacoraAverias.text = getString(
-                                    R.string.reportes_bitacora_averias,
-                                    resumenBitacora.averiasAtendidas
-                                )
-                                binding.tvBitacoraLuminarias.text = getString(
-                                    R.string.reportes_bitacora_luminarias,
-                                    resumenBitacora.luminariasReparadas
-                                )
-                                binding.tvBitacoraLabores.text = getString(
-                                    R.string.reportes_bitacora_labores,
-                                    resumenBitacora.laboresEjecutadas
-                                )
-                                binding.tvBitacoraKmInicial.text = getString(
-                                    R.string.reportes_bitacora_km_inicial,
-                                    resumenBitacora.kilometrajeInicial
-                                )
-                                binding.tvBitacoraKmFinal.text = getString(
-                                    R.string.reportes_bitacora_km_final,
-                                    resumenBitacora.kilometrajeFinal
-                                )
-                                val topMateriales = resumenBitacora.materialTop.joinToString(", ") { it.descripcion }
-                                binding.tvBitacoraMaterial.text = getString(
-                                    R.string.reportes_bitacora_material_top,
-                                    topMateriales.ifBlank { "-" }
-                                )
-                            }
-                        }
-                        ReportType.MI_ETM_CAMION -> {
-                            binding.cardMiResumen.isVisible = false
-                            binding.cardMisAverias.isVisible = false
-                            binding.cardMisLuminarias.isVisible = false
-                            binding.cardMiInventario.isVisible = false
-                            binding.cardMiBitacora.isVisible = true
-                            binding.tvTituloMiBitacora.text = getString(R.string.reportes_mi_etm_camion_titulo)
-                            binding.bitacoraResumenContainer.isVisible = false
-                            bitacoraAdapter.submitList(state.miEtmState.items)
-                            section = state.miEtmState
-                            recycler = binding.recyclerBitacora
-                            emptyView = binding.tvBitacoraVacio
-                            emptyRes = R.string.reportes_mi_etm_camion_vacio
-                        }
-                    }
-
-                    when {
-                        section.isLoading -> {
-                            recycler.isVisible = false
-                            emptyView.isVisible = true
-                            emptyView.setText(R.string.reportes_estado_cargando)
-                        }
-                        section.hasContent -> {
-                            recycler.isVisible = section.items.isNotEmpty()
-                            emptyView.isVisible = section.items.isEmpty()
-                            emptyView.setText(emptyRes)
-                        }
-                        else -> {
-                            recycler.isVisible = false
-                            emptyView.isVisible = true
-                            emptyView.setText(R.string.reportes_estado_pendiente)
-                        }
-                    }
-
-                    binding.fabExportar.isVisible = section.hasContent
+                    val cambio = parte != e.parte
+                    parte = e.parte
+                    adaptador.submitList(filas) { if (cambio && view.isAttachedToWindow) b.lista.scrollToPosition(0) }
                 }
             }
         }
-
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewModel.messages.collect { message ->
-                if (!isAdded) return@collect
-                Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
-            }
-        }
     }
 
-    private fun actualizarEtiquetasResumen(tipo: ReportType) {
-        when (tipo) {
-            ReportType.MI_RESUMEN -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_averias)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_luminarias)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_ordenes)
-            }
-            ReportType.MIS_AVERIAS -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_averias)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_material)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_materiales_distintos)
-            }
-            ReportType.MIS_LUMINARIAS -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_luminarias)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_material)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_pendientes)
-            }
-            ReportType.MI_INVENTARIO -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_items)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_criticos)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_disponibles)
-            }
-            ReportType.MI_BITACORA -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_averias)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_material)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_luminarias)
-            }
-            ReportType.MI_ETM_CAMION -> {
-                binding.tvResumenLabelAverias.text = getString(R.string.reportes_resumen_label_eventos)
-                binding.tvResumenLabelMateriales.text = getString(R.string.reportes_resumen_label_etm_cerrados)
-                binding.tvResumenLabelCodigos.text = getString(R.string.reportes_resumen_label_etm_pendientes)
-            }
-        }
+    override fun onResume() {
+        super.onResume()
+        vm.cargar()
     }
 
-    private fun mostrarSelectorRango() {
-        val state = viewModel.uiState.value
-        val tag = "reportes_rango"
-        if (childFragmentManager.findFragmentByTag(tag) != null) return
+    private fun elegirPeriodo() {
+        val tipos = TIPOS.keys.toList()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.reportes_periodo)
+            .setSingleChoiceItems(tipos.map { getString(TIPOS.getValue(it)) }.toTypedArray(), tipos.indexOf(vm.estado.value.periodo.tipo)) { d, i ->
+                d.dismiss()
+                if (tipos[i] == TipoPeriodo.FECHAS) elegirFechas() else vm.elegir(tipos[i])
+            }
+            .show()
+    }
 
-        val selection = Pair(
-            state.fechaInicio.toUtcStartOfDayMillis(),
-            state.fechaFin.toUtcStartOfDayMillis()
-        )
-
-        val picker = MaterialDatePicker.Builder.dateRangePicker()
-            .setTitleText(getString(R.string.reportes_dialog_rango_titulo))
-            .setSelection(selection)
+    private fun elegirFechas() {
+        fun LocalDate.utc() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        fun Long.dia() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
+        val p = vm.estado.value.periodo
+        MaterialDatePicker.Builder.dateRangePicker()
+            .setTitleText(R.string.reportes_fechas)
+            .setSelection(Rango(p.desde.utc(), p.hasta.utc()))
+            .setCalendarConstraints(CalendarConstraints.Builder().setValidator(DateValidatorPointBackward.now()).build())
             .build()
-
-        picker.addOnPositiveButtonClickListener { range ->
-            val start = range.first
-            val end = range.second
-            if (start != null && end != null) {
-                val inicio = start.toUtcLocalDate()
-                val fin = end.toUtcLocalDate()
-                viewModel.actualizarRangoFechas(inicio, fin)
-            }
-        }
-
-        picker.show(childFragmentManager, tag)
+            .apply { addOnPositiveButtonClickListener { r -> vm.entre(r.first.dia(), r.second.dia()) } }
+            .show(childFragmentManager, "fechas")
     }
 
-    private fun prepararExportacion() {
-        val state = viewModel.uiState.value
-        val tipo = state.reporteSeleccionado
-        val datos = viewModel.obtenerDatosParaExportar(tipo)
-        if (datos == null) {
-            Snackbar.make(binding.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
-            return
+    /** Cada dato se corrige en su propio registro, para que quede bien en todas partes. */
+    private fun abrir(t: Trabajo) {
+        val destino = when (t.tipo) {
+            TipoTramo.AVERIA -> R.id.nav_averias.also { AveriaDeepLink.pendingCaseId = t.referencia }
+            TipoTramo.LUMINARIA -> R.id.nav_luminarias.also { LuminariaDeepLink.pendingLuminariaId = t.id.removePrefix("LU_").toLongOrNull() }
+            TipoTramo.PROGRAMACION -> R.id.nav_programacion.also { ProgramacionDeepLink.pendingProgramacionId = t.referencia }
+            TipoTramo.COLABORACION, TipoTramo.LABOR -> R.id.nav_planillas.also { PlanillaDeepLink.dia = t.inicio.diaCr() }
         }
-        val payload = ExportPayload(tipo = tipo, data = datos, resumen = state.resumen, rango = state.rangoTexto)
-        autoGuardarExcel(tipo, payload)
+        findNavController().navigate(destino)
     }
 
-    private fun autoGuardarExcel(tipo: ReportType, payload: ExportPayload) {
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
-            val subfolder = viewModel.obtenerSubfolder(tipo)
-            val nombre = viewModel.generarNombreArchivoProfesional(tipo, "xlsx", fechaDisplay)
-            val targetDir = requireContext().getExternalFilesDir("Reportes/$subfolder")
-            if (targetDir == null) {
-                Snackbar.make(binding.root, R.string.reportes_export_error, Snackbar.LENGTH_LONG).show()
-                return@launch
-            }
-            targetDir.mkdirs()
-            val file = File(targetDir, nombre)
-
-            val snack = Snackbar.make(binding.root, R.string.reportes_export_progress_preparar, Snackbar.LENGTH_INDEFINITE)
-            snack.show()
-            try {
-                val workbook = withContext(Dispatchers.Default) {
-                    ExcelReportExporter.buildWorkbook(requireContext(), payload) { step ->
-                        val msg = when (step) {
-                            ExcelReportExporter.ExportStep.PREPARAR -> R.string.reportes_export_progress_preparar
-                            ExcelReportExporter.ExportStep.ESCRIBIR -> R.string.reportes_export_progress_escribir
-                            ExcelReportExporter.ExportStep.CERRAR -> R.string.reportes_export_progress_cerrar
-                            ExcelReportExporter.ExportStep.GUARDAR -> R.string.reportes_export_progress_guardar
-                            ExcelReportExporter.ExportStep.INDEXAR -> R.string.reportes_export_progress_indexar
-                        }
-                        snack.setText(msg)
-                    }
-                }
-                withContext(Dispatchers.IO) {
-                    file.outputStream().use { out -> workbook.use { wb -> wb.write(out) } }
-                }
-                snack.dismiss()
-                val uri = FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
-                Snackbar.make(binding.root, getString(R.string.reportes_export_success_file, nombre), Snackbar.LENGTH_LONG)
-                    .setAction(R.string.reportes_export_action_view) { openReportUri(uri) }
-                    .show()
-                ReportDownloadNotifier.show(requireContext(), nombre, uri, ReportDownloadNotifier.buildLocationUriForFile(requireContext(), file))
-                val entidad = ReporteGeneradoEntity(
-                    id = UUID.randomUUID().toString(),
-                    tipoReporte = getString(tipo.titleRes),
-                    formato = "EXCEL",
-                    nombreArchivo = nombre,
-                    rutaLocal = file.absolutePath,
-                    fechaGeneracion = System.currentTimeMillis(),
-                    usuarioUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
-                )
-                viewModel.persistirReporte(entidad)
-            } catch (t: Throwable) {
-                Log.e("ReportesFragment", "Error exportando Excel", t)
-                snack.dismiss()
-                Snackbar.make(binding.root, R.string.reportes_export_error, Snackbar.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun exportarPdf() {
-        val state = viewModel.uiState.value
-        val tipo = state.reporteSeleccionado
-        val datos = viewModel.obtenerDatosParaExportar(tipo)
-        if (datos == null) {
-            Snackbar.make(binding.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
-            return
-        }
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
-            val subfolder = viewModel.obtenerSubfolder(tipo)
-            val fileName = viewModel.generarNombreArchivoProfesional(tipo, "pdf", fechaDisplay)
-            val targetDir = requireContext().getExternalFilesDir("Reportes/$subfolder")
-            if (targetDir == null) {
-                Snackbar.make(binding.root, R.string.reportes_export_error, Snackbar.LENGTH_LONG).show()
-                return@launch
-            }
-            targetDir.mkdirs()
-            val file = File(targetDir, fileName)
-            val payload = PdfReportExporter.ExportPayload(
-                tipo = tipo, data = datos, resumen = state.resumen, rango = state.rangoTexto
-            )
-            if (file.exists()) {
-                MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.reportes_export_reemplazar_titulo)
-                    .setMessage(R.string.reportes_export_reemplazar_mensaje)
-                    .setPositiveButton(R.string.reportes_export_reemplazar_confirmar) { _, _ ->
-                        exportarPdfEnArchivo(file, payload)
-                    }
-                    .setNegativeButton(R.string.reportes_historial_cancelar, null)
-                    .show()
-            } else {
-                exportarPdfEnArchivo(file, payload)
-            }
-        }
-    }
-
-    private fun exportarPdfEnArchivo(file: File, payload: PdfReportExporter.ExportPayload) {
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            try {
-                withContext(Dispatchers.IO) {
-                    PdfReportExporter.export(context = requireContext(), payload = payload, outputFile = file)
-                }
-                val uri = PdfReportExporter.buildContentUri(requireContext(), file)
-                Snackbar.make(binding.root, getString(R.string.reportes_export_success_file, file.name), Snackbar.LENGTH_LONG)
-                    .setAction(R.string.reportes_export_action_view) { openReportUri(uri) }
-                    .show()
-                ReportDownloadNotifier.show(requireContext(), file.name, uri, ReportDownloadNotifier.buildLocationUriForFile(requireContext(), file))
-                val entidad = ReporteGeneradoEntity(
-                    id = UUID.randomUUID().toString(),
-                    tipoReporte = getString(payload.tipo.titleRes),
-                    formato = "PDF",
-                    nombreArchivo = file.name,
-                    rutaLocal = file.absolutePath,
-                    fechaGeneracion = System.currentTimeMillis(),
-                    usuarioUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
-                )
-                viewModel.persistirReporte(entidad)
-            } catch (t: Throwable) {
-                Log.e("ReportesFragment", "Error exportando PDF", t)
-                Snackbar.make(binding.root, R.string.reportes_export_error, Snackbar.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun enviarPorCorreo() {
-        val state = viewModel.uiState.value
-        val tipo = state.reporteSeleccionado
-        val emailDestino = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.takeIf { it.isNotBlank() }
-        if (emailDestino == null) {
-            Snackbar.make(binding.root, R.string.reportes_email_sin_correo, Snackbar.LENGTH_LONG).show()
-            return
-        }
-        val datos = viewModel.obtenerDatosParaExportar(tipo)
-        if (datos == null) {
-            Snackbar.make(binding.root, R.string.reportes_export_no_data, Snackbar.LENGTH_SHORT).show()
-            return
-        }
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val snack = Snackbar.make(binding.root, R.string.reportes_email_preparando, Snackbar.LENGTH_INDEFINITE)
-            snack.show()
-            try {
-                val fechaDisplay = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
-                val nombre = viewModel.generarNombreArchivoProfesional(tipo, "xlsx", fechaDisplay)
-                val payload = ExportPayload(tipo = tipo, data = datos, resumen = state.resumen, rango = state.rangoTexto)
-                val workbook = withContext(Dispatchers.Default) {
-                    ExcelReportExporter.buildWorkbook(requireContext(), payload) {}
-                }
-                val cacheDir = File(requireContext().cacheDir, "reportes").also { it.mkdirs() }
-                val file = File(cacheDir, nombre)
-                withContext(Dispatchers.IO) {
-                    file.outputStream().use { out -> workbook.use { wb -> wb.write(out) } }
-                }
-                val uri = FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
-                snack.dismiss()
-                val subject = getString(R.string.reportes_email_asunto, getString(tipo.titleRes), state.rangoTexto)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = MIME_TYPE_XLSX
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, subject)
-                    putExtra(Intent.EXTRA_EMAIL, arrayOf(emailDestino))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(Intent.createChooser(intent, getString(R.string.reportes_email_chooser_title)))
-            } catch (t: Throwable) {
-                Log.e("ReportesFragment", "Error preparando correo", t)
-                snack.dismiss()
-                Snackbar.make(binding.root, R.string.reportes_export_error, Snackbar.LENGTH_LONG).show()
-            }
-        }
-    }
-
-
-    private fun openReportUri(uri: Uri) {
-        val mimeType = requireContext().contentResolver.getType(uri) ?: MIME_TYPE_XLSX
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching {
-            startActivity(Intent.createChooser(intent, getString(R.string.reportes_export_open_title)))
-        }
-    }
-
-    private fun shareReport(uri: Uri) {
-        val mimeType = requireContext().contentResolver.getType(uri) ?: "*/*"
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(intent, getString(R.string.reportes_export_share_title)))
-    }
-
-    private fun mostrarHistorial() {
-        val dialog = BottomSheetDialog(requireContext())
-        val sheetBinding = SheetReportHistoryBinding.inflate(layoutInflater)
-        sheetBinding.recyclerHistory.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = historyAdapter
-        }
-        val items = viewModel.uiState.value.historialExports
-        historyAdapter.submitList(items)
-        sheetBinding.tvHistoryEmpty.isVisible = items.isEmpty()
-        sheetBinding.btnCloseHistory.setOnClickListener { dialog.dismiss() }
-        dialog.setContentView(sheetBinding.root)
-        dialog.show()
-    }
-
-    private fun confirmarEliminarHistorial(item: ExportHistoryItem) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.reportes_historial_eliminar)
-            .setMessage(R.string.reportes_historial_confirmar_eliminar)
-            .setPositiveButton(R.string.reportes_historial_eliminar) { _, _ ->
-                viewModel.eliminarHistorial(item)
-            }
-            .setNegativeButton(R.string.reportes_historial_cancelar, null)
-            .show()
-    }
-
-    private fun mostrarDescargoMaterial() {
-        if (childFragmentManager.findFragmentByTag("descargo") != null) return
-        DescargoMaterialBottomSheet.newInstance()
-            .show(childFragmentManager, "descargo")
-    }
-
-    private fun confirmarAbrirAveria(caseId: String) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.reportes_deeplink_averia_titulo)
-            .setMessage(getString(R.string.reportes_deeplink_averia_msg, caseId))
-            .setPositiveButton(R.string.reportes_deeplink_abrir) { _, _ ->
-                AveriaDeepLink.pendingCaseId = caseId
-                findNavController().navigate(R.id.nav_averias)
-            }
-            .setNegativeButton(R.string.reportes_historial_cancelar, null)
-            .show()
-    }
-
-    private fun confirmarAbrirLuminaria(luminariaId: Long) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.reportes_deeplink_luminaria_titulo)
-            .setMessage(R.string.reportes_deeplink_luminaria_msg)
-            .setPositiveButton(R.string.reportes_deeplink_abrir) { _, _ ->
-                LuminariaDeepLink.pendingLuminariaId = luminariaId
-                findNavController().navigate(R.id.nav_luminarias)
-            }
-            .setNegativeButton(R.string.reportes_historial_cancelar, null)
-            .show()
-    }
-
-    private fun LocalDate.toUtcStartOfDayMillis(): Long =
-        this.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-
-    private fun Long.toUtcLocalDate(): LocalDate =
-        Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+    companion object {
+        private val TIPOS = linkedMapOf(
+            TipoPeriodo.DIA to R.string.reportes_dia, TipoPeriodo.SEMANA to R.string.reportes_semana, TipoPeriodo.MES to R.string.reportes_mes,
+            TipoPeriodo.ANIO to R.string.reportes_anio, TipoPeriodo.FECHAS to R.string.reportes_fechas
+        )
     }
 }
+
+internal fun Context.filas(r: Reporte, parte: ParteReporte): List<FilaReporte> = when (parte) {
+    ParteReporte.RESUMEN -> resumen(r)
+    ParteReporte.TRABAJOS -> trabajos(r)
+    ParteReporte.MATERIALES -> materiales(r)
+    ParteReporte.CORREGIR -> porCorregir(r)
+}
+
+private fun Context.resumen(r: Reporte): List<FilaReporte> = buildList {
+    val s = r.resumen
+    fun titulo(id: Int, detalle: String? = null) = add(FilaReporte.Titulo(getString(id), detalle))
+    fun renglon(id: Int, valor: String) = add(FilaReporte.Renglon("r_$id", getString(id), valor))
+    fun conteos(id: Int, lista: List<Conteo>) {
+        if (lista.isEmpty()) return
+        titulo(id)
+        lista.take(6).forEach { add(FilaReporte.Renglon("c_${id}_${it.nombre}", it.nombre, "${it.cantidad}", avance = it.cantidad * 100 / lista[0].cantidad)) }
+    }
+
+    if (r.reparos.isNotEmpty()) add(FilaReporte.Aviso(resources.getQuantityString(R.plurals.reportes_aviso, r.reparos.size, r.reparos.size)))
+    if (r.trabajos.isEmpty()) titulo(R.string.reportes_vacio, getString(R.string.reportes_vacio_detalle))
+    else {
+        fun minutos(n: Int?) = n?.let(::duracionTexto) ?: getString(R.string.reportes_sin_datos)
+        add(
+            FilaReporte.Cifras(
+                listOf(
+                    getString(R.string.reportes_horas_trabajadas) to duracionTexto(s.horas.total),
+                    getString(R.string.reportes_terminados) to "${s.terminados.values.sum()}",
+                    getString(R.string.reportes_en_llegar) to minutos(s.minutosEnLlegar),
+                    getString(R.string.reportes_por_averia) to minutos(s.minutosPorAveria)
+                )
+            )
+        )
+        titulo(R.string.reportes_horas)
+        add(FilaReporte.Barras(s.barras, s.horas))
+        titulo(R.string.reportes_trabajo_terminado, s.enCurso.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.reportes_sin_hora_final, it, it) })
+        listOf(
+            TipoTramo.AVERIA to R.string.reportes_averias, TipoTramo.LUMINARIA to R.string.reportes_luminarias, TipoTramo.PROGRAMACION to R.string.reportes_ordenes,
+            TipoTramo.COLABORACION to R.string.reportes_colaboraciones, TipoTramo.LABOR to R.string.reportes_labores
+        ).forEach { (t, id) -> s.terminados[t]?.let { renglon(id, "$it") } }
+        titulo(R.string.reportes_alcance)
+        renglon(R.string.reportes_clientes, "${s.clientes}")
+        renglon(R.string.reportes_kilometros, Informes.cantidad(Math.round(s.kilometros).toDouble()))
+        renglon(R.string.reportes_materiales_distintos, "${r.materiales.size}")
+        conteos(R.string.reportes_causas, s.causas)
+        conteos(R.string.reportes_repetidos, s.repetidos)
+    }
+    val p = r.pendientes
+    titulo(R.string.reportes_por_atender, getString(R.string.reportes_por_atender_detalle))
+    val porAtender = listOf(R.string.reportes_averias to p.averias, R.string.reportes_luminarias to p.luminarias, R.string.reportes_ordenes to p.ordenes)
+    if (porAtender.all { it.second == 0 }) add(FilaReporte.Renglon("nada", getString(R.string.reportes_nada_por_atender), ""))
+    else porAtender.forEach { (id, n) -> add(FilaReporte.Renglon("p_$id", getString(id), "$n")) }
+}
+
+private fun Context.trabajos(r: Reporte): List<FilaReporte> =
+    if (r.trabajos.isEmpty()) listOf(FilaReporte.Titulo(getString(R.string.reportes_vacio), getString(R.string.reportes_vacio_detalle)))
+    else buildList {
+        r.trabajos.sortedByDescending { it.inicio }.groupBy { it.inicio.diaCr() }.forEach { (dia, lista) ->
+            add(FilaReporte.Titulo(dia.larga()))
+            lista.forEach { add(fila(it, listOf(it.lugar, it.detalle, it.tecnicos))) }
+        }
+    }
+
+private fun Context.porCorregir(r: Reporte): List<FilaReporte> =
+    if (r.reparos.isEmpty()) listOf(FilaReporte.Titulo(getString(R.string.reportes_todo_bien), getString(R.string.reportes_todo_bien_detalle)))
+    else listOf(FilaReporte.Titulo(getString(R.string.reportes_corregir), getString(R.string.reportes_corregir_detalle))) +
+        r.reparos.map { fila(it.trabajo, listOf(it.trabajo.inicio.diaCr().corta(), it.trabajo.lugar), it.motivos.joinToString("\n")) }
+
+private fun Context.fila(t: Trabajo, detalle: List<String?>, avisos: String? = null) = FilaReporte.DeTrabajo(
+    t, t.tipo.icono, t.inicio.hora(), t.fin?.hora() ?: "", t.titulo, detalle.filter { !it.isNullOrBlank() }.joinToString(" · "),
+    if (t.terminado) duracionTexto(t.minutos) else getString(R.string.reportes_sin_cerrar), avisos
+)
+
+private fun Context.materiales(r: Reporte): List<FilaReporte> =
+    if (r.materiales.isEmpty()) listOf(FilaReporte.Titulo(getString(R.string.reportes_material_vacio)))
+    else listOf(FilaReporte.Titulo(getString(R.string.reportes_material_usado), getString(R.string.reportes_material_detalle))) + r.materiales.map { m ->
+        val datos = listOfNotNull(
+            m.codigo.ifBlank { null }, resources.getQuantityString(R.plurals.reportes_en_trabajos, m.trabajos, m.trabajos),
+            m.existencia?.let { getString(R.string.reportes_quedan, Informes.cantidad(it)) }
+        )
+        FilaReporte.Renglon("m_${m.codigo}_${m.nombre}", m.nombre, Informes.cantidad(m.cantidad), datos.joinToString(" · "))
+    }

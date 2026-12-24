@@ -22,6 +22,9 @@ interface JornadaDao {
     @Query("SELECT * FROM jornada_tramo WHERE uid = :uid AND dia = :dia ORDER BY inicio")
     suspend fun tramosDelDia(uid: String, dia: String): List<TramoEntity>
 
+    @Query("SELECT * FROM jornada_tramo WHERE uid = :uid AND dia BETWEEN :desde AND :hasta ORDER BY inicio")
+    suspend fun tramosYQuitados(uid: String, desde: String, hasta: String): List<TramoEntity>
+
     @Query("SELECT * FROM jornada_tramo WHERE uid = :uid AND id = :id")
     suspend fun tramo(uid: String, id: String): TramoEntity?
 
@@ -127,4 +130,33 @@ interface JornadaDao {
         """
     )
     suspend fun programacionesAtendidas(uid: String, desde: Long, hasta: Long): List<ProgramacionEntity>
+
+    // Lo que necesitan los reportes. El material y lo pendiente son del vehículo, no de una persona.
+
+    @Query("SELECT * FROM averias WHERE materialesDetalleJson IS NOT NULL AND atencionHoraInicioMillis >= :desde AND atencionHoraInicioMillis < :hasta")
+    suspend fun averiasConMaterial(desde: Long, hasta: Long): List<AveriaEntity>
+
+    @Query(
+        """
+        SELECT * FROM luminaria_reparacion
+        WHERE estado = 'REPARADA' AND materialesJson IS NOT NULL
+          AND COALESCE(horaInicio, fechaReparacion) >= :desde AND COALESCE(horaInicio, fechaReparacion) < :hasta
+        """
+    )
+    suspend fun luminariasConMaterial(desde: Long, hasta: Long): List<LuminariaReparacionEntity>
+
+    @Query("SELECT * FROM programaciones WHERE eliminada = 0 AND materialesJson IS NOT NULL AND fechaInicioAtencion >= :desde AND fechaInicioAtencion < :hasta")
+    suspend fun programacionesConMaterial(desde: Long, hasta: Long): List<ProgramacionEntity>
+
+    @Query("SELECT * FROM averias WHERE lower(estado) LIKE 'asign%' OR lower(estado) LIKE 'en at%'")
+    suspend fun averiasAbiertas(): List<AveriaEntity>
+
+    @Query("SELECT * FROM luminaria_reparacion WHERE estado = 'PENDIENTE'")
+    suspend fun luminariasPendientes(): List<LuminariaReparacionEntity>
+
+    @Query("SELECT * FROM programaciones WHERE eliminada = 0 AND estado IN ('PENDIENTE', 'EN_ATENCION', 'REABIERTA')")
+    suspend fun programacionesAbiertas(): List<ProgramacionEntity>
+
+    @Query("SELECT * FROM luminaria_reparacion WHERE id IN (:ids)")
+    suspend fun luminariasPorId(ids: List<Long>): List<LuminariaReparacionEntity>
 }

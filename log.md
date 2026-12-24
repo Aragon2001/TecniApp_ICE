@@ -1286,3 +1286,13 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - **Funciones:** la base de Planillas nunca detiene los avisos de averías (`conLimite`); una pendiente atrasada más de 2 h por una falla no se avisa de golpe.
 - Dependencias de funciones y web actualizadas: sin vulnerabilidades conocidas en lo que se ejecuta en producción.
 - Verificado con pruebas unitarias, emulador de Android y emulador de Firebase. Sin probar: cuentas reales, correos reales y una capa real de ArcGIS.
+
+## 2026-12-24 — v1.4.2
+
+- **Sincronización manual:** una edición de un medidor hacía bajar otra vez toda la subregión (86 429 filas, unos 18 MB). Ahora baja solo lo que falta o cambió; igual en personal, materiales y calles. Las ediciones anteriores al registro de cambios no se detectan: para eso está «Actualizar catálogo de medidores».
+- **Reportes:** rehecho en la app y en la web con las mismas reglas. Resumen, trabajos, materiales y datos por corregir; siete informes en PDF y Excel.
+- **Abrir un registro desde otra pantalla:** funciona aunque el caso esté fuera del filtro o la lista no haya cargado.
+- **Foto de perfil:** antes de subirla se puede mover, acercar y girar, en la app y en la web.
+- **Medidor y perfil:** íconos y botones corregidos.
+- **Web:** en el teléfono se ve como la app, sugiere instalarse y abre Field Maps, Google Maps y Waze; consulta de medidores corregida; registro de cuentas; avisos.
+- Volver a una pantalla ya abierta en la web no descarga nada (`pruebas/descargas.mjs`).

@@ -25,6 +25,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.AppSyncCoordinator
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.Synchronizer
+import com.Arasoftsolutions.tecniapp_ice.ui.modal.resumen
 import com.Arasoftsolutions.tecniapp_ice.databinding.DialogNotificationFiltersBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentSettingsBinding
 import com.Arasoftsolutions.tecniapp_ice.notifications.SyncStatusNotifications
@@ -450,11 +451,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 ) {
                     synchronizer.syncSubregion(
                         subregion,
-                        onSyncStart = { message ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
-                                if (isAdded) dialog.setHeader(message)
-                            }
-                        },
                         onSyncProgress = { done, total, msg, downloadedBytes ->
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
@@ -469,7 +465,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                                 }
                             }
                         },
-                        onSyncSuccess = {
+                        onSyncSuccess = { bajada ->
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
                                 SyncStatusNotifications.dismissProgress(safeContext)
@@ -486,19 +482,19 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                                 dismissSyncDialog()
                                 Toast.makeText(
                                     safeContext,
-                                    R.string.settings_sync_triggered,
+                                    bajada.resumen(safeContext),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
                         },
-                        onSyncError = { error ->
+                        onSyncError = {
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 val safeContext = context ?: return@launch
                                 SyncStatusNotifications.dismissProgress(safeContext)
                                 dismissSyncDialog()
                                 Toast.makeText(
                                     safeContext,
-                                    error.message ?: getString(R.string.settings_clear_cache_failure),
+                                    R.string.sync_error_mensaje,
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -511,7 +507,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                     context?.let {
                         Toast.makeText(
                             it,
-                            "Ya hay una sincronización manual en curso o fue ejecutada recientemente",
+                            R.string.sync_reciente,
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -519,7 +515,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             } catch (_: Exception) {
                 dismissSyncDialog()
                 context?.let {
-                    Toast.makeText(it, R.string.settings_clear_cache_failure, Toast.LENGTH_LONG).show()
+                    Toast.makeText(it, R.string.sync_error_mensaje, Toast.LENGTH_LONG).show()
                 }
             } finally {
                 setManualSyncInProgress(false)
@@ -630,8 +626,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     /**
      * Botón manual "Actualizar catálogo de medidores". Fuerza la
      * re-descarga completa del catálogo de medidores de la subregión del técnico, saltándose la
-     * compuerta `_meta`. Es una acción de respaldo: normalmente el sync automático ya re-baja los
-     * medidores cuando cambian, así que solo hace falta si Room quedó incompleto o para soporte.
+     * revisión de cambios. Es una acción de respaldo: la sincronización normal ya baja los que
+     * faltan o cambian.
      */
     private fun launchActualizarMedidores() {
         if (manualSyncInProgress || cacheClearInProgress || medidoresUpdateInProgress) return

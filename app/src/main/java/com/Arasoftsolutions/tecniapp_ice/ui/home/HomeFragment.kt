@@ -40,6 +40,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendien
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.AppSyncCoordinator
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.Synchronizer
+import com.Arasoftsolutions.tecniapp_ice.ui.modal.resumen
 import com.Arasoftsolutions.tecniapp_ice.notifications.SyncStatusNotifications
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.google.android.material.button.MaterialButton
@@ -532,11 +533,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 ) {
                     synchronizer.syncSubregion(
                         subregion,
-                        onSyncStart = { message ->
-                            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
-                                if (isAdded) dialog.setHeader(message)
-                            }
-                        },
                         onSyncProgress = { done, total, msg, downloadedBytes ->
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (isAdded) {
@@ -546,11 +542,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                                 }
                             }
                         },
-                        onSyncSuccess = {
+                        onSyncSuccess = { bajada ->
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (!isAdded) return@launch
                                 SyncStatusNotifications.dismissProgress(requireContext())
+                                AveriasSyncWorker.triggerNow(requireContext())
                                 syncStatusText?.text = getString(R.string.home_sync_status_success)
+                                android.widget.Toast.makeText(requireContext(), bajada.resumen(requireContext()), android.widget.Toast.LENGTH_LONG).show()
                                 viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                                     dataStore.markManualSyncNow()
                                 }
@@ -563,10 +561,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main + ErrorReporter.handler) {
                                 if (!isAdded) return@launch
                                 SyncStatusNotifications.dismissProgress(requireContext())
-                                syncStatusText?.text = getString(
-                                    R.string.home_sync_status_error,
-                                    error.message ?: getString(R.string.home_sync_unknown_error)
-                                )
+                                syncStatusText?.text = getString(R.string.sync_error_mensaje)
                                 dialog.dismissWithError(error) {
                                     if (isAdded) sincronizarConModal()
                                 }
@@ -579,7 +574,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     context?.let {
                         android.widget.Toast.makeText(
                             it,
-                            "Ya hay una sincronización en curso o fue ejecutada recientemente",
+                            R.string.sync_reciente,
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -588,10 +583,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             } catch (error: Throwable) {
                 if (isAdded) {
                     SyncStatusNotifications.dismissProgress(requireContext())
-                    syncStatusText?.text = getString(
-                        R.string.home_sync_status_error,
-                        error.message ?: getString(R.string.home_sync_unknown_error)
-                    )
+                    syncStatusText?.text = getString(R.string.sync_error_mensaje)
                     dialog.dismissWithError(error) {
                         if (isAdded) sincronizarConModal()
                     }

@@ -688,6 +688,11 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Un caso guardado en el teléfono, sin importar los filtros. */
+    suspend fun buscarCaso(caseId: String): AveriaUI? = withContext(Dispatchers.IO) {
+        AppDatabase.getInstance(getApplication<Application>()).averiaDao().getByCaseId(caseId)?.let { buildAveriaUi(it, null) }
+    }
+
     private fun buildAveriaUi(entity: AveriaEntity, direccion: String?): AveriaUI {
         val materialesDetalle = MaterialesSerializer.fromJson(entity.materialesDetalleJson)
         val materialesResumen = entity.materialesTexto

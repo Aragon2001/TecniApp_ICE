@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:background="@drawable/bg_bloque"
+    android:backgroundTint="@color/state_warning"
+    android:foreground="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:padding="14dp">
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_warning"
+        app:tint="@color/on_state_warning" />
+    <TextView
+        android:id="@+id/tvTexto"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Tecni.TitleSmall"
+        android:textColor="@color/on_state_warning"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        tools:text="3 trabajos tienen datos que faltan" />
+    <TextView
+        android:id="@+id/tvAccion"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
+        android:textColor="@color/on_state_warning"
+        android:layout_marginStart="12dp"
+        android:text="@string/reportes_corregir_accion" />
+</LinearLayout>

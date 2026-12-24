@@ -4,12 +4,20 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-24 (v1.4.2):**
+- Sincronización: los catálogos (personal, materiales, medidores, calles) bajan solo lo que falta o cambió, con `Database/sync/DescargaIncremental.kt`. Un catálogo nuevo se agrega ahí, no con una descarga completa.
+- Cada `_meta` lleva `lastUpdated`, `desde` y `cambios/{AAAAMMDD}/{clave}`; los escribe `registrarCambio` en `functions/index.js`. **Desplegar las funciones antes que la app.**
+- Reportes rehecho (§5.11). Las reglas están en `reportes/CalculoReportes.kt` y en la web (`src/logica/reportes.ts`): cambiar las dos a la vez.
+- Foto de perfil: `User/FotoSheet` y `EncuadreView`; reglas en `User/Encuadre.kt` y en la web (`src/logica/encuadre.ts`), iguales en las dos.
+- Funciones: 17 (nuevas `registrarCuenta` y `bumpMetaLocalizaciones`).
+- La web en teléfono se ve como la app, se instala y recibe avisos; en computadora conserva su diseño. Sus íconos salen de los de la app con `herramientas/iconos.mjs`.
+
 **Cambios 2026-12-24 (v1.4.1):**
 - Versiones: subir solo el último número (1.4.2, 1.4.3…).
 - Vehículo rehecho (§5.8). ETM en pausa.
 - Roles: siempre con `session/Rol.kt`. Placas: comparar siempre con `mismaPlaca`.
 - Planillas: al bajar se une tramo por tramo (`JornadaRepository.unirRemota`); no se pisa lo pendiente del teléfono.
-- Funciones: 15. Los correos salen de `functions/correo.js`. El cambio de medidor lo avisa el trigger `avisarCambioMedidor`, no la app. `administrarEmpleado` crea, invita y desactiva cuentas.
+- Los correos salen de `functions/correo.js`. El cambio de medidor lo avisa el trigger `avisarCambioMedidor`, no la app. `administrarEmpleado` crea, invita y desactiva cuentas.
 - `syncAveriasYNotificar` corre cada minuto; conserva en memoria el último estado y solo lee la base si otra instancia escribió. Pruebas en `functions/pruebas/` (`npm test`).
 - Al vaciar Room, usar `vaciarSalvoPendientes()` y no `clearAllTables()`. Una tabla nueva con filas por subir se agrega a `LimpiezaLocal.kt`.
 - La web (`Tecniapp web/`) se rehízo y cubre lo mismo que la app, más el panel de jefatura.
@@ -122,6 +130,7 @@ Cloud Firestore ya no lo usa nadie: la web lee las planillas de `tecniapp-ice-pl
 
 ### 3.4 Sincronización
 
+- **Descarga por diferencias:** `DescargaIncremental` lee la hora del último cambio; si es nueva, pide solo las claves cambiadas. Sin registro en el servidor compara claves, como mucho una vez por semana. Baja completo solo si el teléfono no tiene nada.
 - **Módulo principal:** `Synchronizer.syncSubregion(...)` orquesta: técnicos → materiales → `RoomRepository.syncSubregion` (agencias/pueblos/localizaciones/vehículos/medidores por lotes) → inventario del vehículo del usuario → luminarias de la agencia del usuario. Usa `AppSyncCoordinator.runExclusive` para evitar sincronizaciones concurrentes. Push periódico independiente vía `AveriasSyncWorker` (`PeriodicWorkRequestBuilder`, cada 15 min, más disparo manual `triggerNow`).
 - **Realtime listeners:** `RoomRepository.startRealtimeSyncForScope/stopRealtimeSync` — escuchan cambios en vivo de inventario y luminarias del vehículo/agencia del usuario mientras la app está en foreground (`ProcessLifecycleOwner`, registrado en `TecniApp.onCreate`).
 - **Planillas:** `JornadaRepository.sincronizar()` sube lo pendiente y baja lo del trabajador; lo llaman `JornadaWorker.ahora` (al guardar) y `AveriasSyncWorker`.
@@ -212,8 +221,12 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `ColaboracionesDeCaso` — sección "otra cuadrilla" que usa el formulario de averías.
 - `DocumentoPlanilla.kt` — PDF y Excel, y guardado en Descargas. `AvisosPlanilla.kt` — avisos y cronómetro de la labor en curso.
 
-### 5.11 `ui/reportes/`
-`ReportesFragment.kt` (944) / `ReportesViewModel.kt` (1871 líneas — el ViewModel más grande del proyecto) — generación de reportes (KPIs, bitácora de eventos, consumo de inventario, mis averías/luminarias). `ExcelReportExporter.kt` (Apache POI), `PdfReportExporter.kt`, `ReportDownloadNotifier.kt`, `ReportHistoryAdapter.kt`, y ~6 adapters de `ListAdapter` para las distintas secciones del reporte (`BitacoraEventosAdapter`, `DescargoMaterialAdapter`, `InventarioConsumoAdapter`, `InventarioReporteAdapter`, `MisAveriasAdapter`, `MisLuminariasAdapter`, `ResumenKpiAdapter`).
+### 5.11 `reportes/` y `ui/reportes/`
+- `reportes/CalculoReportes.kt` — reglas sin Android: resumen, materiales y `Revision` (qué falta o no cuadra). Un trabajo es un tramo de la planilla y cuenta el día en que empezó, así que las horas de los dos coinciden.
+- `reportes/ReportesRepository.kt` — arma el `Reporte` de un período solo con Room. Nunca escribe ni reabre planillas.
+- `reportes/Informe.kt` y `EscritorInforme.kt` — siete informes en PDF y Excel. `Periodo.kt` — día, semana, mes, año o fechas.
+- `ReportesFragment` (Resumen, Trabajos, Materiales, Por corregir) con `ReporteAdapter`; `InformeSheet` genera y guarda el historial. Tocar un trabajo abre su registro (`AveriaDeepLink`, `LuminariaDeepLink`, `ProgramacionDeepLink`, `PlanillaDeepLink`) para corregirlo allí.
+- `ReportDownloadNotifier.kt` — aviso de descarga del PDF de averías.
 
 ### 5.12 `ui/admin/`
 `AdminManagementFragment.kt` (1483) / `AdminManagementViewModel.kt` (580) — panel de administración (gestión de usuarios/catálogos). `MapCoordinatePickerBottomSheet.kt` — selector de coordenadas en mapa para altas administrativas.
@@ -245,7 +258,7 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 
 ## 6. Firebase Cloud Functions (`functions/`)
 
-Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **15 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
+Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **17 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 4 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
 
 | Función | Trigger | Propósito |
 |---|---|---|

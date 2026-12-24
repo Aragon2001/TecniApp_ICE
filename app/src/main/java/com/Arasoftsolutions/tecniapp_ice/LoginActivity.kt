@@ -201,7 +201,6 @@ class LoginActivity : AppCompatActivity() {
 
     private suspend fun prepararSesion(uid: String, email: String) {
         val dialogo = SyncDialogFragment.show(supportFragmentManager).apply {
-            setHeader("Preparando tu cuenta…")
             update(0, 0, "")
         }
         val subregion = try {
@@ -224,7 +223,6 @@ class LoginActivity : AppCompatActivity() {
         if (!subregion.isNullOrBlank()) {
             synchronizer.syncSubregion(
                 subregion,
-                onSyncStart = { runOnUiThread { dialogo.setHeader(it) } },
                 onSyncProgress = { hecho, total, texto, bytes ->
                     runOnUiThread { dialogo.update(hecho, total, texto.orEmpty(), bytes) }
                 },

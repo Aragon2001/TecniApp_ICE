@@ -56,14 +56,17 @@ internal fun Horas.resumen(): String = listOfNotNull(
 ).joinToString(" y ").ifBlank { "0 min" }
 
 @get:DrawableRes
-internal val TramoEntity.icono: Int
-    get() = when (tipo) {
-        TipoTramo.AVERIA.name -> R.drawable.ic_menu_averias
-        TipoTramo.LUMINARIA.name -> R.drawable.ic_menu_luminarias
-        TipoTramo.PROGRAMACION.name -> R.drawable.ic_menu_programacion
-        TipoTramo.COLABORACION.name -> R.drawable.ic_car
+internal val TipoTramo?.icono: Int
+    get() = when (this) {
+        TipoTramo.AVERIA -> R.drawable.ic_menu_averias
+        TipoTramo.LUMINARIA -> R.drawable.ic_menu_luminarias
+        TipoTramo.PROGRAMACION -> R.drawable.ic_menu_programacion
+        TipoTramo.COLABORACION -> R.drawable.ic_car
         else -> R.drawable.ic_build
     }
+
+@get:DrawableRes
+internal val TramoEntity.icono: Int get() = TipoTramo.values().firstOrNull { it.name == tipo }.icono
 
 internal fun TextView.pintarEstado(estado: EstadoPlanilla) {
     val (texto, fondo, letra) = when (estado) {

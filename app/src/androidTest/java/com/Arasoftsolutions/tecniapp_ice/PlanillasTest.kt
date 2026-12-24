@@ -28,6 +28,12 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.aMillis
+import com.Arasoftsolutions.tecniapp_ice.reportes.InformeExcel
+import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
+import com.Arasoftsolutions.tecniapp_ice.reportes.Informes
+import com.Arasoftsolutions.tecniapp_ice.reportes.ReportesRepository
+import com.Arasoftsolutions.tecniapp_ice.reportes.TipoInforme
+import com.Arasoftsolutions.tecniapp_ice.ui.reportes.ReportesFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDetalleBottomSheet
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaUI
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment
@@ -285,6 +291,105 @@ class PlanillasTest {
                         runBlocking { repo.tramos(UID, dia, dia) })
                 )
             }
+        }
+    }
+
+    /** El reporte sale de los mismos tramos que la planilla: las horas tienen que coincidir. */
+    @Test
+    fun elReporteCoincideConLaPlanillaYSeExporta() {
+        runBlocking {
+            llenar()
+            db.averiaDao().upsertAll(listOf(averia("1", 9 * 60, 10 * 60 + 30).copy(materialesDetalleJson = """[{"codigo":"2001","descripcion":"Fusible 15 A","cantidad":2}]""")))
+            repo.armarDia(dia)
+        }
+        val r = runBlocking { ReportesRepository(app).cargar(dia, dia)!! }
+        val tramos = runBlocking { repo.tramos(UID, dia, dia) }
+        assertEquals(tramos.map { it.id }.toSet(), r.trabajos.map { it.id }.toSet())
+        val planilla = DocumentoPlanilla.de(r.yo, "", "", tramos, r.parametros)
+        assertEquals(planilla.total, r.resumen.horas)
+        assertEquals(2.0, r.materiales.single().cantidad, 0.0)
+        assertTrue(r.reparos.any { "Falta la hora de llegada" in it.motivos })
+        TipoInforme.values().filter { it != TipoInforme.HORAS }.forEach { tipo ->
+            val informe = Informes.armar(tipo, r)
+            val pdf = File(carpeta, "informe_${tipo.name}.pdf")
+            pdf.outputStream().use { InformePdf(app, informe).escribir(it) }
+            PdfRenderer(ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)).use { lector ->
+                lector.openPage(0).use { hoja ->
+                    val imagen = Bitmap.createBitmap(hoja.width * 2, hoja.height * 2, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+                    hoja.render(imagen, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                    guardar("informe_${tipo.name}", imagen)
+                }
+            }
+            val excel = File(carpeta, "informe_${tipo.name}.xlsx")
+            excel.outputStream().use { InformeExcel.escribir(informe, it) }
+            WorkbookFactory.create(excel).use { assertTrue(it.numberOfSheets > 0) }
+        }
+        listOf(false, true).forEach { noche ->
+            val sufijo = if (noche) "_noche" else ""
+            listOf("resumen" to R.id.btnResumen, "trabajos" to R.id.btnTrabajos, "materiales" to R.id.btnMateriales, "corregir" to R.id.btnCorregir).forEach { (nombre, boton) ->
+                abrir(noche, ReportesFragment()) { escenario ->
+                    escenario.onActivity { it.findViewById<View>(boton).performClick() }
+                    Thread.sleep(1200)
+                    escenario.onActivity { a ->
+                        assertTrue("$nombre vacío", a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.lista).adapter!!.itemCount > 0)
+                    }
+                    capturar("r_$nombre$sufijo")
+                    if (nombre == "corregir") {
+                        escenario.onActivity { it.findViewById<View>(R.id.btnInforme).performClick() }
+                        Thread.sleep(1200)
+                        capturar("r_informe$sufijo")
+                        escenario.recreate()
+                        Thread.sleep(500)
+                    }
+                }
+            }
+        }
+        abrir(false, com.Arasoftsolutions.tecniapp_ice.ui.medidor.MedidorFragment()) { escenario ->
+            escenario.onActivity { it.findViewById<View>(R.id.cardResultado).visibility = View.VISIBLE }
+            Thread.sleep(500)
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe 500 1800 500 400 300").close()
+            Thread.sleep(1000)
+            capturar("f_medidor")
+        }
+    }
+
+    /** Arrastrar mueve la foto sin cerrar la hoja, y lo guardado es lo que se ve en el círculo. */
+    @Test
+    fun laFotoDePerfilSeEncuadra() {
+        val archivo = File(app.cacheDir, "foto_prueba.png")
+        Bitmap.createBitmap(1200, 600, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.RED)
+            android.graphics.Canvas(this).drawRect(600f, 0f, 1200f, 600f, android.graphics.Paint().apply { color = android.graphics.Color.BLUE })
+        }.let { imagen -> archivo.outputStream().use { imagen.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        abrir(false, com.Arasoftsolutions.tecniapp_ice.User.UserFragment()) { escenario ->
+            fun hoja(a: RegistroActivity) = a.supportFragmentManager.fragments.first { it is com.Arasoftsolutions.tecniapp_ice.User.UserFragment }
+                .childFragmentManager.findFragmentByTag("foto") as DialogFragment?
+            escenario.onActivity { a ->
+                com.Arasoftsolutions.tecniapp_ice.User.FotoSheet.nueva(android.net.Uri.fromFile(archivo))
+                    .show(a.supportFragmentManager.fragments.first { it is com.Arasoftsolutions.tecniapp_ice.User.UserFragment }.childFragmentManager, "foto")
+            }
+            Thread.sleep(2500)
+            capturar("f_foto")
+            var x = 0; var y = 0
+            escenario.onActivity { a ->
+                val v = hoja(a)!!.requireView().findViewById<com.Arasoftsolutions.tecniapp_ice.User.EncuadreView>(R.id.encuadre)
+                val lugar = IntArray(2).also(v::getLocationOnScreen)
+                x = lugar[0] + v.width / 2; y = lugar[1] + v.height / 2
+                v.recortar(100).let { assertEquals(android.graphics.Color.RED, it.getPixel(5, 50)); assertEquals(android.graphics.Color.BLUE, it.getPixel(95, 50)) }
+            }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input swipe $x ${y - 100} ${x + 600} ${y + 700} 500").close()
+            Thread.sleep(1500)
+            escenario.onActivity { a ->
+                val v = hoja(a)!!.requireView()
+                val vista = v.findViewById<com.Arasoftsolutions.tecniapp_ice.User.EncuadreView>(R.id.encuadre)
+                vista.recortar(100).let { assertEquals(android.graphics.Color.RED, it.getPixel(5, 50)); assertEquals(android.graphics.Color.RED, it.getPixel(95, 50)) }
+                v.findViewById<View>(R.id.btnGirar).performClick()
+                assertEquals(1, vista.encuadre!!.giro)
+                v.findViewById<View>(R.id.btnGuardar).performClick()
+            }
+            Thread.sleep(800)
+            escenario.onActivity { assertEquals(null, hoja(it)) }
+            capturar("f_perfil")
         }
     }
 

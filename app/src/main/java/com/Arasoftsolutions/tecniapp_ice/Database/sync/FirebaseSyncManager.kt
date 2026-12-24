@@ -8,6 +8,7 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
 import com.google.firebase.database.ChildEventListener
@@ -18,9 +19,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Normalizer
+import java.text.SimpleDateFormat
 import java.io.IOException
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Acceso centralizado a Realtime Database en *varios* proyectos.
@@ -427,7 +432,9 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         } ?: return emptyList()
 
         val pueblos = puebloIds.toSet()
-        return snap.children
+        // Al corregir una calle antigua se crea otra fila con "id" propio: esa es la vigente.
+        val (corregidas, antiguas) = snap.children.partition { it.hasChild("id") }
+        return (corregidas + antiguas)
             .flatMap { parseLocalizacionNode(it) }
             .filter { it.calle != 0 && it.pueblo in pueblos }
             .map { it.copy(subregion = canonicalSubregion) }
@@ -1252,57 +1259,66 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return NON_ALNUM_REGEX.replace(sinTildes.lowercase(Locale.getDefault()), "")
     }
 
-    // --- META DE SINCRONIZACIÓN (compuerta de descarga incremental ) ---
-    // Los nodos de técnicos/materiales/medidores NO tienen campo de fecha por registro, así que
-    // no admiten el delta-sync de Averías. En su lugar, una Cloud Function mantiene un
-    // único timestamp pequeño `_meta/lastUpdated` que avanza en cada alta/baja/edición del
-    // catálogo. La app lee ese timestamp (unos bytes) antes de decidir si re-descarga todo el
-    // catálogo. Devuelve null si el nodo `_meta` aún no existe (p. ej. antes de desplegar la
-    // Cloud Function): en ese caso el llamador debe caer al comportamiento de descarga completa.
-    suspend fun obtenerMetaTecnicos(): Long? = leerMetaLastUpdated(dbTecnicos, "personal")
+    // --- CATÁLOGOS QUE SE BAJAN POR DIFERENCIAS (ver [DescargaIncremental]) ---
 
-    suspend fun obtenerMetaMateriales(): Long? = leerMetaLastUpdated(dbMaterialesIce, "materiales")
+    internal fun catalogoTecnicos(): CatalogoRemoto<TecnicoEntity> =
+        Catalogo(dbTecnicos, dbTecnicos.child("_meta")) { listOfNotNull(leerTecnico(it)) }
 
-    /**
-     * Medidores: `_meta` por subregión en un árbol hermano `/Medidores_meta/{claveNormalizada}`.
-     * La Cloud Function escribe la clave como `normalizarClave(nodoSubregionDeMedidores)`; aquí se
-     * prueban las mismas claves normalizadas candidatas que usa [obtenerReferenciaSubregion]
-     * (id canónico y nombre de catálogo) hasta encontrar una que exista. Cada intento es una
-     * lectura mínima de bytes: NO se descarga el árbol `/Medidores` (a diferencia de resolver el
-     * nodo real, que sí lo bajaría completo). Devuelve null si aún no existe `_meta`.
-     */
-    suspend fun obtenerMetaMedidores(subregionId: String, subregionNombre: String? = null): Long? {
-        val storageKey = subregionId.trim().takeIf { it.isNotEmpty() } ?: return null
-        val lookupNombre = subregionNombre?.takeIf { it.isNotBlank() }
-            ?: nombreSubregionDesdeCatalogo(subregionId)
-        val candidatos = buildList {
-            add(storageKey)
-            lookupNombre?.let { add(it) }
-        }.mapNotNull { normalizarClave(it) }.distinct()
-        for (cand in candidatos) {
-            val ts = try {
-                anyToLong(
-                    dbMedidores.child("Medidores_meta").child(cand)
-                        .child("lastUpdated").get().await().value
-                )
-            } catch (e: Exception) {
-                SyncLog.w(TAG, "[SYNC_META][medidores/$cand] no se pudo leer _meta: ${e.message}")
-                null
-            }
-            if (ts != null) return ts
-        }
-        return null
+    internal fun catalogoMateriales(): CatalogoRemoto<MaterialEntity> =
+        Catalogo(dbMaterialesIce, dbMaterialesIce.child("_meta")) { listOfNotNull(leerMaterial(it)) }
+
+    /** `null` si la subregión no tiene medidores en el servidor. */
+    internal suspend fun catalogoMedidores(subregionId: String): CatalogoRemoto<MedidorEntity>? {
+        val nodo = obtenerReferenciaSubregion(subregionId, null, createIfMissing = false) ?: return null
+        // La función escribe las marcas con el nombre real del nodo, no con el id de la subregión.
+        val clave = RtdbNodeResolver.normalizar(nodo.key) ?: return null
+        return Catalogo(nodo, dbMedidores.child("Medidores_meta").child(clave)) { extraerMedidores(it, subregionId) }
     }
 
-    private suspend fun leerMetaLastUpdated(ref: DatabaseReference, etiqueta: String): Long? {
-        return try {
-            val snap = ref.child("_meta").child("lastUpdated").get().await()
-            anyToLong(snap.value)
+    internal suspend fun catalogoCalles(): CatalogoRemoto<LocalizacionesEntity> =
+        Catalogo(localizacionesRoot(), dbLocal.child("Localizaciones_meta")) { parseLocalizacionNode(it) }
+
+    private inner class Catalogo<T : Any>(
+        private val nodo: DatabaseReference,
+        private val meta: DatabaseReference,
+        private val leer: (DataSnapshot) -> List<T>
+    ) : CatalogoRemoto<T> {
+        private val contador = AtomicLong()
+        override val bytes: Long get() = contador.get()
+
+        private suspend fun bajar(consulta: Query): DataSnapshot =
+            consulta.get().awaitRtdb(LECTURA_MS).also { contador.addAndGet(it.value?.toString()?.length?.toLong() ?: 0L) }
+
+        override suspend fun ultimoCambio(): Long? = try {
+            anyToLong(bajar(meta.child("lastUpdated")).value)
         } catch (e: Exception) {
-            SyncLog.w(TAG, "[SYNC_META][$etiqueta] no se pudo leer _meta/lastUpdated: ${e.message}")
+            // Sin permiso equivale a no tener registro; sin red hay que avisar, no decir "al día".
+            if (e.message?.contains("permission", ignoreCase = true) != true) throw e
             null
         }
+
+        override suspend fun cambiosDesde(momento: Long): Set<String>? {
+            val desde = anyToLong(bajar(meta.child("desde")).value) ?: return null
+            if (desde > momento) return null
+            return bajar(meta.child("cambios").orderByKey().startAt(diaUtc(momento))).children
+                .flatMap { dia -> dia.children.filter { (anyToLong(it.value) ?: Long.MAX_VALUE) >= momento } }
+                .mapNotNullTo(HashSet()) { it.key }
+        }
+
+        override suspend fun claves(): Set<String> {
+            val claves = RtdbNodeResolver.claves(nodo) ?: throw IOException("No se pudo consultar el catálogo.")
+            contador.addAndGet(claves.sumOf { it.length + 8L })
+            return claves - "_meta"
+        }
+
+        override suspend fun fila(clave: String): T? = leer(bajar(nodo.child(clave))).firstOrNull()
+
+        override suspend fun rango(desde: String, hasta: String): List<T> =
+            bajar(nodo.orderByKey().startAt(desde).endAt(hasta)).children.flatMap { leer(it) }
     }
+
+    private fun diaUtc(momento: Long): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(momento))
 
     /**
      * Vehículos SÍ tienen `updatedAt` por registro, así que su compuerta no necesita Cloud
@@ -1342,28 +1358,28 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             else -> root
         }
         return nodo.children.mapNotNull { child ->
-            val cedula = child.key?.trim().orEmpty()
-            val nombre = child.child("nombre").value?.toString()?.trim().orEmpty()
-            if (cedula.isBlank() || nombre.isBlank()) return@mapNotNull null
-            TecnicoEntity(cedula = cedula, nombre = nombre)
+            leerTecnico(child)
         }
+    }
+
+    private fun leerTecnico(nodo: DataSnapshot): TecnicoEntity? {
+        val cedula = nodo.key?.trim().orEmpty()
+        val nombre = nodo.child("nombre").value?.toString()?.trim().orEmpty()
+        return if (cedula.isBlank() || nombre.isBlank()) null else TecnicoEntity(cedula = cedula, nombre = nombre)
     }
 
     // --- MATERIALES ---
     suspend fun obtenerMaterialesCatalogo(): List<MaterialEntity> {
         val snap = dbMaterialesIce.get().await()
-        return snap.children.mapNotNull { child ->
-            val codigo = child.key?.trim().orEmpty()
-            val nombre = child.child("Nombre").value?.toString()?.trim().orEmpty()
-            if (codigo.isBlank() || nombre.isBlank()) return@mapNotNull null
-            val unidad = child.child("Unidad").value?.toString()?.trim().orEmpty()
-            MaterialEntity(
-                id = codigo.hashCode().toLong(),
-                codigo = codigo,
-                descripcion = nombre,
-                unidad = unidad
-            )
-        }
+        return snap.children.mapNotNull { leerMaterial(it) }
+    }
+
+    private fun leerMaterial(nodo: DataSnapshot): MaterialEntity? {
+        val codigo = nodo.key?.trim().orEmpty()
+        val nombre = nodo.child("Nombre").value?.toString()?.trim().orEmpty()
+        if (codigo.isBlank() || nombre.isBlank()) return null
+        val unidad = nodo.child("Unidad").value?.toString()?.trim().orEmpty()
+        return MaterialEntity(id = codigo.hashCode().toLong(), codigo = codigo, descripcion = nombre, unidad = unidad)
     }
 
     private fun DataSnapshot.stringChildAny(vararg names: String): String? {
@@ -1528,3 +1544,5 @@ private const val AGRUPAR_CAMBIOS_MS = 250L
 
 /** Límite para catálogos de cerca de 1 MB con señal débil. */
 private const val DESCARGA_GRANDE_MS = 90_000L
+
+private const val LECTURA_MS = 30_000L

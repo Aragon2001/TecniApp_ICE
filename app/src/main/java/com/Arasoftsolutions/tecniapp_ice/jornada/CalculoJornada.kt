@@ -96,7 +96,11 @@ object CalculoJornada {
      * Clasifica el tiempo trabajado. Lo que se solapa se cuenta una sola vez y un tramo que cruza la
      * medianoche se reparte entre los dos días, cada uno con sus propias reglas.
      */
-    fun clasificar(intervalos: List<Intervalo>, p: ParametrosJornada): Horas {
+    fun clasificar(intervalos: List<Intervalo>, p: ParametrosJornada): Horas =
+        porDia(intervalos, p).values.fold(Horas()) { total, h -> total + h }
+
+    /** Lo mismo, separado por día del calendario. */
+    fun porDia(intervalos: List<Intervalo>, p: ParametrosJornada): Map<LocalDate, Horas> {
         // El tiempo en avería pesa más que otra labor en el mismo rato.
         val averias = unir(intervalos.filter { it.esAveria })
         val otras = restar(unir(intervalos.filter { !it.esAveria }), averias)
@@ -115,9 +119,7 @@ object CalculoJornada {
                 }
             }
         }
-        return porDia.values.fold(Horas()) { total, h ->
-            total + if (h.extras < p.extraMinimo) h.copy(extras = 0) else h
-        }
+        return porDia.mapValues { (_, h) -> if (h.extras < p.extraMinimo) h.copy(extras = 0) else h }
     }
 
     private fun enUnDia(dia: LocalDate, desde: Int, hasta: Int, esAveria: Boolean, p: ParametrosJornada): Horas {

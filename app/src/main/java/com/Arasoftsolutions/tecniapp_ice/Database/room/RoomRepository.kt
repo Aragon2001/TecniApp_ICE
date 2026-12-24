@@ -6,7 +6,11 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.Bajada
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.CatalogoLocal
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.DescargaIncremental
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.FirebaseSyncManager
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.Marcas
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SyncLog
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
@@ -723,16 +727,11 @@ class   RoomRepository(context: Context) {
 
     // ----- Sincronización -----
 
-    /**
-     * Compuerta de descarga incremental por catálogo. Decide si hace falta
-     * re-descargar el catálogo completo comparando un timestamp remoto pequeño (`_meta/lastUpdated`
-     * mantenido por Cloud Function, o el max `updatedAt` en vehículos) contra el último aplicado
-     * localmente en DataStore.
-     * - `remoteTs == null`  → el nodo `_meta` aún no existe (CF sin desplegar): descarga siempre
-     *   (comportamiento actual, retrocompatible — no se rompe nada antes del despliegue).
-     * - Room sin datos locales → primera instalación: descarga siempre (seed).
-     * - `remoteTs <= aplicado local` → el catálogo no cambió: se omite la descarga completa.
-     */
+    private val incremental = DescargaIncremental(object : Marcas {
+        override suspend fun leer(nombre: String) = dataStore.getSyncMeta(nombre)
+        override suspend fun poner(nombre: String, valor: Long) = dataStore.setSyncMeta(nombre, valor)
+    })
+
     /** Baja solo los cambios si ya hubo una descarga completa; si no, ejecuta [completa]. */
     private suspend fun descargarVehiculos(
         metaKey: String,
@@ -745,58 +744,34 @@ class   RoomRepository(context: Context) {
         else completa()
     }
 
-    private suspend fun debeDescargarCatalogo(
-        metaName: String,
-        remoteTs: Long?,
-        hayDatosLocales: Boolean
-    ): Boolean {
-        if (remoteTs == null) return true
-        if (!hayDatosLocales) return true
-        return remoteTs > dataStore.getSyncMeta(metaName)
+    /** Los vehículos llevan `updatedAt`: basta comparar el mayor con el último aplicado. */
+    private suspend fun hayVehiculosNuevos(metaName: String, remoteTs: Long?, hayDatosLocales: Boolean): Boolean =
+        remoteTs == null || !hayDatosLocales || remoteTs > dataStore.getSyncMeta(metaName)
+
+    suspend fun syncTecnicos(): Bajada = withContext(Dispatchers.IO) {
+        val dao = db.tecnicoDao()
+        incremental.actualizar("tecnicos", firebase.catalogoTecnicos(), object : CatalogoLocal<TecnicoEntity> {
+            override suspend fun claves() = dao.cedulas().toSet()
+            override suspend fun guardar(filas: List<TecnicoEntity>) = dao.insertAll(filas)
+            override suspend fun quitar(claves: List<String>) = claves.chunked(500).forEach { dao.eliminar(it) }
+        }) {
+            val tecnicos = firebase.obtenerTecnicos()
+            if (tecnicos.isNotEmpty()) dao.insertAll(tecnicos)
+            Bajada(estimateBytes(tecnicos), tecnicos.size)
+        }
     }
 
-    suspend fun syncTecnicos(): Long = withContext(Dispatchers.IO) {
-        val locales = db.tecnicoDao().observarTecnicosSnapshot().associateBy { it.cedula }
-        val remoteTs = firebase.obtenerMetaTecnicos()
-        if (!debeDescargarCatalogo("tecnicos", remoteTs, locales.isNotEmpty())) {
-            SyncLog.i(TAG, "[SYNC_META] tecnicos sin cambios (remoteTs=$remoteTs) — se omite descarga completa")
-            return@withContext 0L
+    suspend fun syncMateriales(): Bajada = withContext(Dispatchers.IO) {
+        val dao = db.materialDao()
+        incremental.actualizar("materiales", firebase.catalogoMateriales(), object : CatalogoLocal<MaterialEntity> {
+            override suspend fun claves() = dao.codigos().toSet()
+            override suspend fun guardar(filas: List<MaterialEntity>) = dao.insertAll(filas)
+            override suspend fun quitar(claves: List<String>) = claves.chunked(500).forEach { dao.eliminar(it) }
+        }) {
+            val materiales = firebase.obtenerMaterialesCatalogo()
+            if (materiales.isNotEmpty()) dao.insertAll(materiales)
+            Bajada(estimateBytes(materiales), materiales.size)
         }
-        val tecnicos = firebase.obtenerTecnicos()
-        val bytes = estimateBytes(tecnicos)
-        if (tecnicos.isEmpty()) return@withContext bytes
-
-        val cambios = tecnicos.filter { remoto ->
-            val local = locales[remoto.cedula]
-            local == null || local != remoto
-        }
-        if (cambios.isNotEmpty()) {
-            db.tecnicoDao().insertAll(cambios)
-        }
-        remoteTs?.let { dataStore.setSyncMeta("tecnicos", it) }
-        bytes
-    }
-
-    suspend fun syncMateriales(): Long = withContext(Dispatchers.IO) {
-        val locales = db.materialDao().observarMaterialesSnapshot().associateBy { it.codigo }
-        val remoteTs = firebase.obtenerMetaMateriales()
-        if (!debeDescargarCatalogo("materiales", remoteTs, locales.isNotEmpty())) {
-            SyncLog.i(TAG, "[SYNC_META] materiales sin cambios (remoteTs=$remoteTs) — se omite descarga completa")
-            return@withContext 0L
-        }
-        val materiales = firebase.obtenerMaterialesCatalogo()
-        val bytes = estimateBytes(materiales)
-        if (materiales.isEmpty()) return@withContext bytes
-
-        val cambios = materiales.filter { remoto ->
-            val local = locales[remoto.codigo]
-            local == null || local != remoto
-        }
-        if (cambios.isNotEmpty()) {
-            db.materialDao().insertAll(cambios)
-        }
-        remoteTs?.let { dataStore.setSyncMeta("materiales", it) }
-        bytes
     }
 
     suspend fun syncInventarioVehiculo(vehiculoId: Int, vehiculoKey: String): Long = withContext(Dispatchers.IO) {
@@ -975,46 +950,64 @@ class   RoomRepository(context: Context) {
     }
 
     /**
-     * Baja pueblos y calles de la subregión, sin tocar medidores ni vehículos. Con [faltante] se
-     * vuelve a bajar aunque esté al día, porque la consulta de un pueblo no encontró calles.
-     * Devuelve los bytes estimados; un fallo de red se propaga y deja intacto lo guardado.
+     * Pone al día pueblos y calles de la subregión, sin tocar medidores ni vehículos. Con [faltante]
+     * se reintenta antes, porque la consulta de un pueblo no encontró calles. Un fallo de red se
+     * propaga y deja intacto lo guardado.
      */
-    suspend fun actualizarPueblosYCalles(subregionId: String, faltante: Boolean = false): Long =
+    suspend fun actualizarPueblosYCalles(subregionId: String, faltante: Boolean = false): Bajada =
         geoMutex.withLock {
             withContext(Dispatchers.IO) {
                 val subregion = SubregionNormalizer.canonicalIdOrSelf(subregionId)
                     ?: throw IllegalArgumentException("Subregión inválida: $subregionId")
                 val metaKey = "geo2_$subregion"
-                val locales = db.puebloDao().obtenerIdsPorSubregion(subregion)
-                val hayLocal = locales.isNotEmpty() && db.localizacionDao().contarPorPueblos(locales) > 0
+                val pueblosLocales = db.puebloDao().obtenerIdsPorSubregion(subregion).toSet()
+                val hayLocal = pueblosLocales.isNotEmpty() && db.localizacionDao().contarPorPueblos(pueblosLocales.toList()) > 0
                 val antiguedad = System.currentTimeMillis() - dataStore.getSyncMeta(metaKey)
-                val vigencia = if (faltante) GEO_REINTENTO_MS else GEO_TTL_MS
-                if (hayLocal && antiguedad in 0..vigencia) return@withContext 0L
+                val remoto = firebase.catalogoCalles()
+                val cambio = remoto.ultimoCambio()
+                val alDia = hayLocal && when {
+                    cambio != null && cambio <= dataStore.getSyncMeta("calles_$subregion") -> true
+                    faltante -> antiguedad in 0..GEO_REINTENTO_MS
+                    // Sin registro de cambios no se sabe si algo cambió sin bajarlo (~1 MB).
+                    cambio == null -> antiguedad in 0..GEO_TTL_MS
+                    else -> false
+                }
+                if (alDia) return@withContext Bajada.NADA
 
-                val pueblos = firebase.obtenerPueblosPorSubregion(subregion)
-                if (pueblos.isNotEmpty()) {
-                    val guardados = db.puebloDao().getAll().associateBy { it.id }
-                    val cambiados = pueblos.filter { guardados[it.id] != it }
-                    if (cambiados.isNotEmpty()) db.puebloDao().insertAll(cambiados)
+                suspend fun completa(): Bajada {
+                    val pueblos = firebase.obtenerPueblosPorSubregion(subregion)
+                    if (pueblos.isNotEmpty()) db.puebloDao().insertAll(pueblos)
+                    val ids = (pueblos.map { it.id } + pueblosLocales).distinct()
+                    val calles = firebase.obtenerLocalizacionesPorPueblos(ids, subregion)
+                    if (calles.isNotEmpty()) {
+                        db.localizacionDao().reemplazar(ids, calles)
+                        dataStore.setSyncMeta(metaKey, System.currentTimeMillis())
+                    }
+                    return Bajada(estimateBytes(pueblos) + estimateBytes(calles), calles.size)
                 }
-                val ids = (pueblos.map { it.id } + locales).distinct()
-                val calles = firebase.obtenerLocalizacionesPorPueblos(ids, subregion)
-                if (calles.isNotEmpty()) {
-                    db.localizacionDao().reemplazar(ids, calles)
-                    dataStore.setSyncMeta(metaKey, System.currentTimeMillis())
+                if (!hayLocal || faltante || cambio == null) return@withContext completa().also {
+                    if (cambio != null && it.cambios > 0) dataStore.setSyncMeta("calles_$subregion", cambio)
                 }
-                SyncLog.i(TAG, "[SYNC_GEO] subregion=$subregion pueblos=${pueblos.size} calles=${calles.size}")
-                estimateBytes(pueblos) + estimateBytes(calles)
+
+                // Las calles antiguas no guardan su clave: un borrado obliga a bajarlas todas.
+                incremental.actualizar("calles_$subregion", remoto, object : CatalogoLocal<LocalizacionesEntity> {
+                    override suspend fun claves() = setOf("hay")
+                    override suspend fun guardar(filas: List<LocalizacionesEntity>) = db.localizacionDao().insertAll(
+                        filas.filter { it.calle != 0 && it.pueblo in pueblosLocales }.map { it.copy(subregion = subregion) }
+                    )
+                    override suspend fun quitar(claves: List<String>) = Unit
+                }, clavesComparables = false) { completa() }
             }
         }
 
     suspend fun syncSubregion(
         subregionId: String,
         progress: (done: Int, total: Int, msg: String?, downloadedBytes: Long) -> Unit = { _, _, _, _ -> }
-    ) = withContext(Dispatchers.IO) {
+    ): Bajada = withContext(Dispatchers.IO) {
         val total = SUBREGION_SYNC_STEPS * 100
         var done = 0
         var downloadedBytes = 0L
+        var cambios = 0
         val syncStartedAt = System.currentTimeMillis()
         SyncLog.i(TAG, "[SYNC_SUBREGION] start subregion=$subregionId totalSteps=$total")
 
@@ -1032,17 +1025,18 @@ class   RoomRepository(context: Context) {
                 val local = localesAgencias[remoto.id]
                 local == null || local != remoto
             }
+            cambios += agenciasNuevasOCambiadas.size
             if (agenciasNuevasOCambiadas.isNotEmpty()) {
                 db.agenciaDao().insertAll(agenciasNuevasOCambiadas)
             }
         }
         done += 100
-        progress(done, total, "Descargando agencias…", downloadedBytes)
+        progress(done, total, "Revisando agencias…", downloadedBytes)
         SyncLog.i(TAG, "[SYNC_SUBREGION] step=$done/$total source=datos_generales/agencias count=${agencias.size} bytes=$downloadedBytes")
 
-        downloadedBytes += actualizarPueblosYCalles(canonicalSubregion)
+        actualizarPueblosYCalles(canonicalSubregion).let { downloadedBytes += it.bytes; cambios += it.cambios }
         done += 200
-        progress(done, total, "Descargando pueblos y calles…", downloadedBytes)
+        progress(done, total, "Revisando pueblos y calles…", downloadedBytes)
 
         // Compuerta incremental de vehículos: solo re-descarga la subregión
         // si el mayor `updatedAt` remoto avanzó desde el último sync. Clave por subregión para no
@@ -1050,58 +1044,54 @@ class   RoomRepository(context: Context) {
         val vehiculoMetaKey = "vehiculos_sub_$canonicalSubregion"
         val vehiculosRemoteTs = firebase.obtenerVehiculosMaxUpdatedAt()
         val hayVehiculosLocales = db.vehiculoDao().getAll().isNotEmpty()
-        if (debeDescargarCatalogo(vehiculoMetaKey, vehiculosRemoteTs, hayVehiculosLocales)) {
+        if (hayVehiculosNuevos(vehiculoMetaKey, vehiculosRemoteTs, hayVehiculosLocales)) {
             val vehiculosRemotos = descargarVehiculos(vehiculoMetaKey, hayVehiculosLocales) {
                 firebase.obtenerVehiculosPorSubregion(canonicalSubregion)
             }
             val vehiculos = deduplicarVehiculos(vehiculosRemotos)
             downloadedBytes += estimateBytes(vehiculos)
             val vehiculosCombinados = combinarVehiculosConLocales(vehiculos)
-            db.vehiculoDao().insertAll(vehiculosCombinados)
+            val vehiculosLocales = db.vehiculoDao().getAll().toSet()
+            val vehiculosCambiados = vehiculosCombinados.filter { it !in vehiculosLocales }
+            if (vehiculosCambiados.isNotEmpty()) db.vehiculoDao().insertAll(vehiculosCambiados)
+            cambios += vehiculosCambiados.size
             vehiculosRemoteTs?.let { dataStore.setSyncMeta(vehiculoMetaKey, it) }
             SyncLog.i(TAG, "[SYNC_SUBREGION] step=vehiculos source=datos_generales/vehiculos count=${vehiculosCombinados.size} bytes=$downloadedBytes")
         } else {
             SyncLog.i(TAG, "[SYNC_META] vehiculos subregion=$canonicalSubregion sin cambios (remoteTs=$vehiculosRemoteTs) — se omite descarga")
         }
         done += 100
-        progress(done, total, "Descargando vehículos…", downloadedBytes)
+        progress(done, total, "Revisando vehículos…", downloadedBytes)
 
-        // Compuerta incremental de MEDIDORES — el mayor consumo del proyecto
-        // fuera de Averías. Antes se borraba y re-descargaba TODA la subregión en cada sync. Ahora
-        // solo se re-descarga si el `_meta` de la subregión avanzó (lo mantiene una Cloud Function
-        // en cada alta/baja/edición de medidor), o si Room no tiene medidores para la subregión
-        // (seed). El botón "Actualizar catálogo de medidores" fuerza la descarga por separado
-        // (ver [actualizarCatalogoMedidores]). Retrocompatible: si `_meta` aún no existe (CF sin
-        // desplegar), remoteTs es null → se descarga completo como hasta ahora.
-        val medidoresMetaKey = "medidores_$canonicalSubregion"
-        val medidoresRemoteTs = firebase.obtenerMetaMedidores(canonicalSubregion)
-        val hayMedidoresLocales = db.medidorDao().contarPorSubregion(canonicalSubregion) > 0
-        if (debeDescargarCatalogo(medidoresMetaKey, medidoresRemoteTs, hayMedidoresLocales)) {
-            val (bytes, medidoresTotal) = descargarMedidoresSubregion(
-                canonicalSubregion,
-                downloadedBytes
-            ) { mTotal, objetivo, elapsed, b ->
-                progress(
-                    done + progressUnitsForMedidores(mTotal, objetivo),
-                    total,
-                    "Descargando medidores… ($mTotal/$objetivo) · $elapsed",
-                    b
-                )
+        // Los medidores son lo más pesado (18 MB en Guápiles): solo se bajan los nuevos y los que
+        // cambiaron. "Actualizar catálogo de medidores" fuerza la descarga completa.
+        progress(done, total, "Revisando medidores…", downloadedBytes)
+        val medidores = firebase.catalogoMedidores(canonicalSubregion)?.let { remoto ->
+            val dao = db.medidorDao()
+            incremental.actualizar("medidores_$canonicalSubregion", remoto, object : CatalogoLocal<MedidorEntity> {
+                override suspend fun claves() = dao.obtenerNumerosPorSubregion(canonicalSubregion).toSet()
+                override suspend fun guardar(filas: List<MedidorEntity>) = dao.insertAll(filas)
+                override suspend fun quitar(claves: List<String>) = claves.chunked(500).forEach { dao.eliminarPorNumeros(it) }
+            }, avance = { hechas, objetivo, b ->
+                progress(done + progressUnitsForMedidores(hechas, objetivo), total, "Medidores que faltaban: $hechas de $objetivo", downloadedBytes + b)
+            }) {
+                val (b, cantidad) = descargarMedidoresSubregion(canonicalSubregion, 0L) { mTotal, objetivo, _, b ->
+                    progress(done + progressUnitsForMedidores(mTotal, objetivo), total, "Primera descarga de medidores: $mTotal de $objetivo", downloadedBytes + b)
+                }
+                Bajada(b, cantidad)
             }
-            downloadedBytes = bytes
-            medidoresRemoteTs?.let { dataStore.setSyncMeta(medidoresMetaKey, it) }
-            SyncLog.i(TAG, "[SYNC_SUBREGION] source=medidores/medidores count=$medidoresTotal bytes=$downloadedBytes")
-        } else {
-            SyncLog.i(TAG, "[SYNC_META] medidores subregion=$canonicalSubregion sin cambios (remoteTs=$medidoresRemoteTs, locales=$hayMedidoresLocales) — se omite descarga")
-        }
+        } ?: Bajada.NADA
+        downloadedBytes += medidores.bytes
+        cambios += medidores.cambios
         done += 100
-        progress(done, total, "Descargando medidores…", downloadedBytes)
-        SyncLog.i(TAG, "[SYNC_SUBREGION] completed subregion=$canonicalSubregion totalBytes=$downloadedBytes tookMs=${System.currentTimeMillis()-syncStartedAt}")
+        progress(done, total, "Revisando medidores…", downloadedBytes)
+        SyncLog.i(TAG, "[SYNC_SUBREGION] completed subregion=$canonicalSubregion cambios=$cambios totalBytes=$downloadedBytes tookMs=${System.currentTimeMillis()-syncStartedAt}")
+        Bajada(downloadedBytes, cambios)
     }
 
     /**
      * Descarga forzada (borra local + re-baja por lotes) del catálogo de medidores de una
-     * subregión. Compartida por [syncSubregion] (dentro de su compuerta `_meta`) y por el botón
+     * subregión. La usan la primera descarga de [syncSubregion] y el botón
      * manual [actualizarCatalogoMedidores]. Devuelve (bytesAcumulados, cantidadDeMedidores).
      * [onBatchProgress] recibe (medidoresTotal, objetivo, elapsedText, bytesAcumulados) por lote.
      */
@@ -1153,7 +1143,7 @@ class   RoomRepository(context: Context) {
 
     /**
      * Botón "Actualizar catálogo de medidores": fuerza la re-descarga
-     * completa del catálogo de medidores de la subregión, IGNORANDO la compuerta `_meta`. Debe
+     * completa del catálogo de medidores de la subregión, aunque nada haya cambiado. Debe
      * dispararse solo desde una acción explícita del usuario, nunca desde el sync general.
      * Devuelve los bytes descargados. Tras forzar, alinea el `_meta` local con el remoto para no
      * volver a descargar de inmediato en el siguiente sync automático.
@@ -1166,7 +1156,7 @@ class   RoomRepository(context: Context) {
             ?: throw IllegalArgumentException("Subregión inválida: $subregionId")
         SyncLog.i(TAG, "[MEDIDORES_MANUAL] start subregion=$canonicalSubregion")
         // Se lee antes de descargar: un cambio ocurrido durante la descarga se verá en la próxima.
-        val metaAntes = firebase.obtenerMetaMedidores(canonicalSubregion)
+        val metaAntes = firebase.catalogoMedidores(canonicalSubregion)?.ultimoCambio()
         val (bytes, medidoresTotal) = descargarMedidoresSubregion(
             canonicalSubregion,
             0L
@@ -1239,7 +1229,7 @@ class   RoomRepository(context: Context) {
         // completo), independiente de la clave por subregión de syncSubregion.
         val vehiculosRemoteTs = firebase.obtenerVehiculosMaxUpdatedAt()
         val hayVehiculosLocales = db.vehiculoDao().getAll().isNotEmpty()
-        if (debeDescargarCatalogo("vehiculos_all", vehiculosRemoteTs, hayVehiculosLocales)) {
+        if (hayVehiculosNuevos("vehiculos_all", vehiculosRemoteTs, hayVehiculosLocales)) {
             val vehiculosRemotos = descargarVehiculos("vehiculos_all", hayVehiculosLocales) { firebase.obtenerVehiculos() }
             val vehiculos = deduplicarVehiculos(vehiculosRemotos)
             downloadedBytes += estimateBytes(vehiculos)

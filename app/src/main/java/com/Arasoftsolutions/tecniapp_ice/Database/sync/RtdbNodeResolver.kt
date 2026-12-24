@@ -175,5 +175,17 @@ internal object RtdbNodeResolver {
     internal fun elegirClave(claves: Collection<String>, objetivosNormalizados: List<String>): String? =
         objetivosNormalizados.firstNotNullOfOrNull { objetivo ->
             claves.firstOrNull { normalizar(it) == objetivo }
+        } ?: objetivosNormalizados.firstNotNullOfOrNull { objetivo ->
+            // "S.GUAPILES" y "SubRegion Guapiles" son la misma.
+            claves.firstOrNull { normalizar(it)?.let(::sinPrefijo) == sinPrefijo(objetivo) }
         }
+
+    private fun sinPrefijo(normalizada: String): String =
+        if (normalizada.startsWith("subregion")) normalizada.removePrefix("subregion") else PREFIJOS_S[normalizada] ?: normalizada
+
+    /** Ya sin puntos no se distingue la "s" de "S.GUAPILES" de la de "Siquirres". */
+    private val PREFIJOS_S = mapOf(
+        "sguapiles" to "guapiles", "ssiquirres" to "siquirres", "slimontalamanca" to "limontalamanca",
+        "sslimontalamanca" to "limontalamanca", "sturrialba" to "turrialba"
+    )
 }

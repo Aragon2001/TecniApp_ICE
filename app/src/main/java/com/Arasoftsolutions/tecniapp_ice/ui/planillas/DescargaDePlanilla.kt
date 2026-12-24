@@ -1,6 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.net.Uri
 import android.view.View
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -11,46 +13,57 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
-/** Genera el archivo, lo deja en Descargas y pregunta si abrirlo o compartirlo. */
+/** Un archivo por generar. */
+internal class Descarga(val nombre: String, val tipo: String, val escribir: (OutputStream) -> Unit)
+
+internal fun descargaDePlanillas(app: Context, lista: List<DocumentoPlanilla>, excel: Boolean): Descarga {
+    val base = if (lista.size == 1) lista[0].nombreArchivo else "planillas_equipo_${lista[0].periodo.paraBuscar().replace(' ', '_')}"
+    return if (excel) Descarga("$base.xlsx", DescargaPlanilla.EXCEL) { PlanillaExcel.escribir(lista, it) }
+    else Descarga("$base.pdf", DescargaPlanilla.PDF) { PlanillaPdf.escribir(app, lista, it) }
+}
+
 internal fun Fragment.descargarPlanilla(boton: View, excel: Boolean, documentos: suspend () -> List<DocumentoPlanilla>) {
+    val app = requireContext().applicationContext
+    descargar(boton) { documentos().takeIf { it.isNotEmpty() }?.let { descargaDePlanillas(app, it, excel) } }
+}
+
+/** Genera el archivo, lo deja en Descargas y pregunta si abrirlo o compartirlo. Nulo: no hay nada que exportar. */
+internal fun Fragment.descargar(boton: View, alGuardar: suspend (Descarga, Uri) -> Unit = { _, _ -> }, preparar: suspend () -> Descarga?) {
     val app = requireContext().applicationContext
     boton.isEnabled = false
     viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
         try {
-            val lista = documentos()
-            if (lista.isEmpty()) {
+            val d = preparar()
+            if (d == null) {
                 MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.planilla_nada_que_exportar)
                     .setPositiveButton(android.R.string.ok, null).show()
                 return@launch
             }
-            val tipo = if (excel) DescargaPlanilla.EXCEL else DescargaPlanilla.PDF
-            val base = if (lista.size == 1) lista[0].nombreArchivo else "planillas_equipo_${lista[0].periodo.paraBuscar().replace(' ', '_')}"
-            val nombre = base + if (excel) ".xlsx" else ".pdf"
-            val uri = withContext(Dispatchers.IO) {
-                DescargaPlanilla.guardar(app, nombre, tipo) { salida ->
-                    if (excel) PlanillaExcel.escribir(lista, salida) else PlanillaPdf.escribir(app, lista, salida)
-                }
-            }
+            val uri = withContext(Dispatchers.IO) { DescargaPlanilla.guardar(app, d.nombre, d.tipo, d.escribir) }
+            alGuardar(d, uri)
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.planilla_guardado_titulo)
-                .setMessage(getString(R.string.planilla_guardado_en, nombre))
-                .setNegativeButton(R.string.planilla_compartir) { _, _ -> startActivity(DescargaPlanilla.compartir(uri, tipo)) }
-                .setPositiveButton(R.string.planilla_abrir) { _, _ ->
-                    try {
-                        startActivity(DescargaPlanilla.abrir(uri, tipo))
-                    } catch (_: ActivityNotFoundException) {
-                        startActivity(DescargaPlanilla.compartir(uri, tipo))
-                    }
-                }.show()
+                .setMessage(getString(R.string.planilla_guardado_en, d.nombre))
+                .setNegativeButton(R.string.planilla_compartir) { _, _ -> startActivity(DescargaPlanilla.compartir(uri, d.tipo)) }
+                .setPositiveButton(R.string.planilla_abrir) { _, _ -> abrirArchivo(uri, d.tipo) }
+                .show()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ErrorReporter.registrar("exportar planilla", e)
+            ErrorReporter.registrar("exportar", e)
             MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.planilla_error_exportar)
                 .setPositiveButton(android.R.string.ok, null).show()
         } finally {
             boton.isEnabled = true
         }
     }
+}
+
+/** Sin una app que lo abra, ofrece compartirlo. */
+internal fun Fragment.abrirArchivo(uri: Uri, tipo: String) = try {
+    startActivity(DescargaPlanilla.abrir(uri, tipo))
+} catch (_: ActivityNotFoundException) {
+    startActivity(DescargaPlanilla.compartir(uri, tipo))
 }

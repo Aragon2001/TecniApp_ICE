@@ -174,6 +174,13 @@
     <string name="averia_tecnico_autocomplete_hint">Buscar técnico</string>
     <string name="averia_materiales_usados">Materiales usados</string>
     <string name="sync_error_title">Error de sincronización</string>
+    <string name="sync_error_mensaje">No se pudo conectar con el servidor. Lo que ya tienes en el teléfono sigue guardado.</string>
+    <string name="sync_al_dia">Todo está al día. No había nada que descargar.</string>
+    <string name="sync_reciente">Acabas de sincronizar. Espera unos segundos.</string>
+    <plurals name="sync_actualizados">
+        <item quantity="one">Se actualizó 1 registro.</item>
+        <item quantity="other">Se actualizaron %1$d registros.</item>
+    </plurals>
     <string name="sync_retry">Reintentar</string>
     <string name="averia_exito_asignada_cuadrilla">Avería asignada al camión %1$s.</string>
     <string name="averia_channel_nueva_name">Averías — Nuevas alertas</string>
@@ -377,7 +384,6 @@
     <string name="settings_update_medidores_failure">No fue posible actualizar el catálogo de medidores. Inténtalo más tarde.</string>
     <string name="settings_last_sync_never">Última sincronización manual: nunca</string>
     <string name="settings_last_sync_format">Última sincronización manual: %1$s</string>
-    <string name="settings_sync_triggered">Sincronización solicitada</string>
     <string name="settings_sync_in_progress_title">Sincronizando datos</string>
     <string name="settings_sync_in_progress_message">Sincronizando con la base global. Esto puede tardar unos segundos…</string>
     <string name="settings_sync_in_progress_button">Sincronizando…</string>
@@ -452,6 +458,12 @@
     <string name="profile_password_required">Ingresa la nueva contraseña para continuar.</string>
     <string name="profile_save_success">Perfil actualizado</string>
     <string name="profile_save_error">No se pudo guardar los cambios.%1$s</string>
+    <string name="profile_photo_frame">Encuadra tu foto</string>
+    <string name="profile_photo_frame_help">Arrastra para moverla y usa dos dedos para acercarla.</string>
+    <string name="profile_photo_zoom">Acercar o alejar</string>
+    <string name="profile_photo_rotate">Girar</string>
+    <string name="profile_photo_use">Usar foto</string>
+    <string name="profile_photo_unreadable">No se pudo abrir esa imagen. Prueba con otra.</string>
     <string name="profile_photo_updated">Foto de perfil actualizada</string>
     <string name="profile_photo_update_error">No se pudo actualizar la foto.%1$s</string>
     <string name="profile_vehicle_format">%1$s • %2$s</string>
@@ -459,7 +471,7 @@
     <string name="profile_error_user_not_found">No se encontró la información del usuario.</string>
 
     <!-- Medidores -->
-    <string name="medidor_copy">Copiar Detalles</string>
+    <string name="medidor_copy">Copiar</string>
     <string name="medidor_dialog_consulta_icon">Consulta en la nube</string>
     <string name="medidor_numero_hint">Número de medidor</string>
     <string name="medidor_consulta_title">Consulta de medidores</string>
@@ -576,176 +588,15 @@
     <string name="localizacion_ocultar_calles">Ocultar calles</string>
     <string name="localizacion_marker_poste_unico">Poste %1$d</string>
     <!-- Reportes -->
-    <string name="reportes_action_export_excel">Exportar Excel</string>
-    <string name="reportes_action_export_pdf">Exportar PDF</string>
-    <string name="reportes_action_fab">Acciones de reportes</string>
-    <string name="reportes_btn_rango">Cambiar rango</string>
-    <string name="reportes_selector_titulo">¿Qué reporte necesitas revisar?</string>
-    <string name="reportes_tipo_mi_resumen">Mi resumen</string>
-    <string name="reportes_tipo_mis_averias">Mis averías</string>
-    <string name="reportes_tipo_mis_luminarias">Mis luminarias</string>
-    <string name="reportes_tipo_mi_inventario">Mi inventario</string>
-    <string name="reportes_tipo_mi_bitacora">Mi bitácora</string>
-    <string name="reportes_tipo_mi_etm_camion">ETM camión</string>
-    <string name="reportes_fab_correo">Enviar por correo</string>
-    <string name="reportes_resumen_empty">Genera un reporte para ver el resumen del periodo.</string>
-    <string name="reportes_mi_resumen_titulo">Indicadores rápidos</string>
-    <string name="reportes_mis_averias_titulo">Mis averías</string>
-    <string name="reportes_mis_luminarias_titulo">Mis luminarias</string>
-    <string name="reportes_mi_inventario_titulo">Mi inventario (camión)</string>
-    <string name="reportes_mi_bitacora_titulo">Mi bitácora</string>
-    <string name="reportes_mi_resumen_vacio">No hay indicadores para el rango seleccionado.</string>
-    <string name="reportes_mis_averias_vacio">No hay averías registradas en el rango seleccionado.</string>
-    <string name="reportes_mis_luminarias_vacio">No hay luminarias registradas en el rango seleccionado.</string>
-    <string name="reportes_mi_inventario_vacio">No hay inventario disponible para este rango.</string>
-    <string name="reportes_mi_bitacora_vacio">No hay eventos para la bitácora en este rango.</string>
-    <string name="reportes_mi_etm_camion_titulo">ETM del camión</string>
-    <string name="reportes_mi_etm_camion_vacio">No hay registros ETM del camión en este rango.</string>
-    <string name="reportes_estado_pendiente">Selecciona el reporte y toca "Generar" para ver los datos.</string>
-    <string name="reportes_estado_cargando">Generando reporte…</string>
-    <string name="reportes_dialog_rango_titulo">Selecciona el rango de fechas</string>
-    <string name="reportes_error_carga">No se pudo generar el reporte.</string>
-    <string name="reportes_material_desconocido">Material sin descripción</string>
-    <string name="reportes_item_caso">Caso %1$s</string>
-    <string name="reportes_item_nise_label">NISE</string>
-    <string name="reportes_item_ubicacion_label">Ubicación</string>
-    <string name="reportes_item_materiales_label">Materiales usados</string>
-    <string name="reportes_item_cantidad_label">Existencias</string>
-    <string name="reportes_item_origen_label">Origen</string>
-    <string name="reportes_item_ver_mas">Ver más</string>
-    <string name="reportes_item_ver_menos">Ver menos</string>
-    <string name="reportes_item_fecha_compacto">%1$s</string>
-    <string name="reportes_item_estado">Estado: %1$s</string>
-    <string name="reportes_item_vehiculo">Vehículo: %1$s</string>
-    <string name="reportes_item_comunidad">Comunidad/Zona: %1$s</string>
-    <string name="reportes_item_materiales_mis_averias">Material usado: %1$d ítems · %2$s</string>
-    <string name="reportes_item_materiales_resumen">Material usado: %1$s</string>
-    <string name="reportes_item_fechas">Reporte: %1$s · Atención: %2$s</string>
-    <string name="reportes_item_materiales_sin">Sin materiales registrados</string>
-    <string name="reportes_item_localizacion">Localización #%1$s</string>
-    <string name="reportes_estado_luminaria_pendiente">Pendiente</string>
-    <string name="reportes_estado_luminaria_reparada">Reparada</string>
-    <string name="reportes_export_no_data">Genera el reporte antes de exportarlo.</string>
-    <string name="reportes_export_success_file">Reporte descargado: %1$s</string>
-    <string name="reportes_export_action_view">Abrir archivo</string>
-    <string name="reportes_export_open_title">Abrir reporte</string>
-    <string name="reportes_export_share_title">Compartir reporte</string>
-    <string name="reportes_export_error">No se pudo exportar el archivo.</string>
-    <string name="reportes_export_progress_preparar">Preparando reporte…</string>
-    <string name="reportes_export_progress_escribir">Escribiendo datos…</string>
-    <string name="reportes_export_progress_cerrar">Cerrando archivo…</string>
-    <string name="reportes_export_progress_guardar">Guardando archivo…</string>
-    <string name="reportes_export_progress_indexar">Indexando reporte…</string>
-    <string name="reportes_export_reemplazar_titulo">Reemplazar archivo</string>
-    <string name="reportes_export_reemplazar_mensaje">Ya existe un reporte con este nombre. ¿Deseas reemplazarlo?</string>
-    <string name="reportes_export_reemplazar_confirmar">Reemplazar</string>
     <string name="reportes_download_notification_title">Reporte descargado</string>
     <string name="reportes_download_notification_text">Archivo: %1$s</string>
     <string name="reportes_download_action_view">Ver archivo</string>
     <string name="reportes_download_action_location">Abrir ubicación</string>
     <string name="reportes_download_channel_name">Descargas de reportes</string>
     <string name="reportes_download_channel_description">Notificaciones cuando se descargan reportes.</string>
-    <string name="reportes_historial_titulo">Historial de reportes</string>
-    <string name="reportes_historial_subtitulo">Últimos archivos generados en este dispositivo.</string>
-    <string name="reportes_historial_vacio">Sin reportes generados todavía.</string>
-    <string name="reportes_historial_meta">%1$s · %2$s · %3$s</string>
-    <string name="reportes_historial_tipo_excel">Excel</string>
-    <string name="reportes_historial_tipo_pdf">PDF</string>
-    <string name="reportes_historial_ok">OK</string>
-    <string name="reportes_historial_error">Falló</string>
-    <string name="reportes_historial_abrir">Abrir</string>
-    <string name="reportes_historial_compartir">Compartir</string>
-    <string name="reportes_historial_eliminar">Eliminar</string>
-    <string name="reportes_historial_confirmar_eliminar">¿Eliminar este reporte del historial?</string>
-    <string name="reportes_historial_cancelar">Cancelar</string>
-    <string name="reportes_export_sheet_titulo">Exportar reporte</string>
-    <string name="reportes_export_sheet_subtitulo">Elige cómo compartir el reporte generado</string>
-    <string name="reportes_action_export_excel_desc">Hoja de cálculo · formato .xlsx</string>
-    <string name="reportes_action_export_pdf_desc">Documento imprimible · formato .pdf</string>
-    <string name="reportes_action_send_email_desc">Envío directo sin guardar en disco</string>
-    <string name="reportes_email_preparando">Preparando reporte para correo…</string>
-    <string name="reportes_email_asunto">Reporte TecniApp: %1$s · %2$s</string>
-    <string name="reportes_email_chooser_title">Enviar reporte por correo</string>
-    <string name="reportes_ver_historial">Ver historial de exportaciones</string>
-    <string name="reportes_pdf_title">Reporte TecniApp ICE</string>
-    <string name="reportes_pdf_rango">Rango: %1$s</string>
-    <string name="reportes_pdf_seccion_resumen">Resumen</string>
-    <string name="reportes_pdf_seccion_averias">Mis averías</string>
-    <string name="reportes_pdf_seccion_luminarias">Mis luminarias</string>
-    <string name="reportes_pdf_seccion_inventario">Inventario</string>
-    <string name="reportes_pdf_seccion_bitacora">Bitácora</string>
-    <string name="reportes_pdf_seccion_etm">ETM del camión</string>
-    <string name="reportes_pdf_footer">Arasoft Solutions / TecniApp ICE</string>
 
-    <string name="reportes_excel_resumen_sheet">Resumen</string>
-    <string name="reportes_excel_resumen_tipo">Tipo de reporte</string>
-    <string name="reportes_excel_resumen_rango">Rango seleccionado</string>
-    <string name="reportes_excel_resumen_total_averias">Total de averías</string>
-    <string name="reportes_excel_resumen_total_materiales">Unidades de material</string>
-    <string name="reportes_excel_resumen_total_codigos">Códigos de material</string>
-    <string name="reportes_excel_resumen_sin_datos">No se ha generado información para este rango.</string>
-    <string name="reportes_excel_mi_resumen_sheet">Mi resumen</string>
-    <string name="reportes_excel_mis_averias_sheet">Mis averías</string>
-    <string name="reportes_excel_mis_luminarias_sheet">Mis luminarias</string>
-    <string name="reportes_excel_mi_inventario_sheet">Inventario</string>
-    <string name="reportes_excel_mi_inventario_critico_sheet">Stock crítico</string>
-    <string name="reportes_excel_mi_inventario_mov_sheet">Movimientos del periodo</string>
-    <string name="reportes_excel_mi_inventario_consumo_sheet">Materiales gastados</string>
-    <string name="reportes_excel_mi_bitacora_sheet">Bitácora (detalle)</string>
-    <string name="reportes_excel_mi_bitacora_resumen_sheet">Bitácora (resumen)</string>
-    <string name="reportes_excel_mi_etm_sheet">ETM camión (detalle)</string>
-    <string name="reportes_excel_col_case">Caso</string>
-    <string name="reportes_excel_col_fecha">Fecha</string>
-    <string name="reportes_excel_col_fecha_reporte">Fecha reporte</string>
-    <string name="reportes_excel_col_fecha_atencion">Fecha atención</string>
-    <string name="reportes_excel_col_agencia">Agencia</string>
-    <string name="reportes_excel_col_estado">Estado</string>
-    <string name="reportes_excel_col_atendido">Atendido por</string>
-    <string name="reportes_excel_col_vehiculo">Vehículo</string>
-    <string name="reportes_excel_col_comunidad">Comunidad/Zona</string>
-    <string name="reportes_excel_col_material_resumen">Materiales resumen</string>
-    <string name="reportes_excel_col_material_total">Unidades</string>
     <string name="reportes_excel_col_localizacion">Localización</string>
-    <string name="reportes_excel_col_nise">NISE</string>
-    <string name="reportes_excel_col_region">Región</string>
-    <string name="reportes_excel_col_provincia">Provincia</string>
-    <string name="reportes_excel_col_cliente">Cliente</string>
-    <string name="reportes_excel_col_causa">Causa</string>
-    <string name="reportes_excel_col_observaciones">Observaciones</string>
-    <string name="reportes_excel_col_direccion">Dirección</string>
-    <string name="reportes_excel_col_tipo_afectacion">Tipo afectación</string>
-    <string name="reportes_excel_col_numero_medidor">N° medidor</string>
-    <string name="reportes_excel_col_medidor_referencia">Referencia medidor</string>
-    <string name="reportes_excel_col_clientes_afectados">Clientes afectados</string>
-    <string name="reportes_excel_col_tecnico_asignado">Técnico asignado</string>
-    <string name="reportes_excel_col_fecha_llegada">Fecha llegada</string>
-    <string name="reportes_excel_col_km_inicio">Km inicio</string>
-    <string name="reportes_excel_col_km_llegada">Km llegada</string>
 
-    <string name="reportes_excel_col_ubicacion">Ubicación</string>
-    <string name="reportes_excel_col_kpi">Indicador</string>
-    <string name="reportes_excel_col_valor">Valor</string>
-    <string name="reportes_excel_col_detalle">Detalle</string>
-    <string name="reportes_excel_col_unidad">Unidad</string>
-    <string name="reportes_excel_col_mov_entradas">Entradas</string>
-    <string name="reportes_excel_col_mov_salidas">Salidas</string>
-    <string name="reportes_excel_col_mov_neto">Neto</string>
-    <string name="reportes_excel_col_consumo_fecha">Fecha</string>
-    <string name="reportes_excel_col_consumo_material">Material</string>
-    <string name="reportes_excel_col_consumo_cantidad">Cantidad</string>
-    <string name="reportes_excel_col_consumo_uso">En qué</string>
-    <string name="reportes_excel_col_consumo_donde">En dónde</string>
-    <string name="reportes_excel_col_consumo_cuando">Cuándo</string>
-    <string name="reportes_excel_col_horas">Horas trabajadas</string>
-    <string name="reportes_excel_col_kilometros">Kilómetros</string>
-    <string name="reportes_excel_col_luminarias">Luminarias reparadas</string>
-    <string name="reportes_excel_col_labores">Labores ejecutadas</string>
-    <string name="reportes_excel_col_km_inicial">Kilometraje inicial</string>
-    <string name="reportes_excel_col_km_final">Kilometraje final</string>
-    <string name="reportes_excel_col_tipo">Tipo</string>
-    <string name="reportes_excel_col_referencia">Referencia</string>
-    <string name="reportes_excel_col_descripcion">Descripción</string>
-    <string name="reportes_excel_col_cantidad">Cantidad</string>
     <string name="luminarias_importar_excel">Cargar XLSX de luminarias</string>
     <string name="luminarias_descargar_machote">Descargar machote de luminarias</string>
     <string name="luminarias_menu_reportes">Opciones de luminarias</string>
@@ -784,119 +635,23 @@
     <string name="inventario_confirmar_eliminar_si">Sí, eliminar</string>
     <string name="inventario_confirmar_eliminar_no">Cancelar</string>
     <string name="inventario_error_seleccionar_camion">Selecciona un camión para cargar el inventario.</string>
-    <string name="reportes_excel_col_codigo">Código</string>
-    <string name="reportes_excel_col_averias">Averías</string>
 
-    <string name="reportes_resumen_label_averias">Averías</string>
-    <string name="reportes_resumen_label_material">Materiales</string>
-    <string name="reportes_resumen_label_luminarias">Luminarias</string>
-    <string name="reportes_resumen_label_materiales_distintos">Códigos usados</string>
-    <string name="reportes_resumen_label_pendientes">Pendientes</string>
-    <string name="reportes_resumen_label_items">Ítems</string>
-    <string name="reportes_resumen_label_criticos">Críticos</string>
-    <string name="reportes_resumen_label_disponibles">Disponibles</string>
-    <string name="reportes_resumen_label_eventos">Eventos</string>
-    <string name="reportes_resumen_label_etm_cerrados">ETM cerrados</string>
-    <string name="reportes_resumen_label_etm_pendientes">ETM pendientes</string>
-    <string name="reportes_resumen_label_ordenes">Órdenes ejec.</string>
 
-    <!-- Deep-links desde reportes -->
-    <string name="reportes_deeplink_averia_titulo">¿Abrir esta avería?</string>
-    <string name="reportes_deeplink_averia_msg">Caso %1$s · Se abrirá el módulo de averías en este registro.</string>
-    <string name="reportes_deeplink_luminaria_titulo">¿Abrir este reporte?</string>
-    <string name="reportes_deeplink_luminaria_msg">Se abrirá el módulo de luminarias en este reporte.</string>
-    <string name="reportes_deeplink_abrir">Abrir</string>
 
     <!-- Descargo de material -->
-    <string name="descargo_titulo">Descargo de material</string>
-    <string name="descargo_subtitulo_vehiculo">Vehículo %1$s</string>
-    <string name="descargo_cargando">Generando descargo…</string>
-    <string name="descargo_vacio">No se encontraron materiales usados en el período seleccionado.</string>
 
     <!-- Orígenes -->
-    <string name="descargo_origen_luminaria">Luminaria</string>
-    <string name="descargo_origen_averia">Avería</string>
-    <string name="descargo_origen_programacion">Programación</string>
 
     <!-- Filtros -->
-    <string name="descargo_filtro_todos">Todos</string>
 
     <!-- IDs por origen -->
-    <string name="descargo_id_luminaria">Luminaria #%1$s</string>
-    <string name="descargo_id_averia">Caso %1$s</string>
-    <string name="descargo_id_programacion">Orden %1$s</string>
 
     <!-- Exportar -->
-    <string name="descargo_excel_hoja_resumen">Resumen</string>
-    <string name="descargo_excel_hoja_detalle">Detalle materiales</string>
 
     <!-- Columnas Excel/PDF -->
-    <string name="descargo_col_origen">Origen</string>
-    <string name="descargo_col_id">ID / Referencia</string>
-    <string name="descargo_col_localizacion">Localización</string>
-    <string name="descargo_col_pueblo">Pueblo</string>
-    <string name="descargo_col_cliente">Cliente</string>
-    <string name="descargo_col_agencia">Agencia</string>
-    <string name="descargo_col_fecha_atencion">Fecha atención</string>
-    <string name="descargo_col_fecha_resolucion">Fecha resolución</string>
-    <string name="descargo_col_material">Material</string>
-    <string name="descargo_col_cantidad">Cantidad</string>
-    <string name="descargo_col_tecnico">Técnico</string>
-    <string name="descargo_col_observaciones">Observaciones</string>
 
-    <string name="reportes_kpi_averias_atendidas">Averías atendidas</string>
-    <string name="reportes_kpi_averias_pendientes">Pendientes</string>
-    <string name="reportes_kpi_luminarias_reparadas">Luminarias reparadas</string>
-    <string name="reportes_kpi_luminarias_pendientes">Luminarias pendientes</string>
-    <string name="reportes_kpi_material_consumido">Material consumido (unidades)</string>
-    <string name="reportes_kpi_horas_trabajadas">Horas trabajadas</string>
-    <string name="reportes_kpi_horas_trabajadas_sin_datos">Sin horas registradas</string>
-    <string name="reportes_kpi_detalle_rango">En el rango seleccionado</string>
-    <string name="reportes_kpi_detalle_pendientes">En mis asignaciones actuales</string>
-    <string name="reportes_kpi_detalle_luminarias">Cierres confirmados</string>
-    <string name="reportes_kpi_detalle_luminarias_pendientes">Pendientes de cierre</string>
-    <string name="reportes_kpi_detalle_material">Averías + luminarias</string>
-    <string name="reportes_kpi_detalle_horas">Sumatoria de atención</string>
 
-    <string name="reportes_inventario_critico_titulo">Stock crítico</string>
-    <string name="reportes_inventario_general_titulo">Inventario general</string>
-    <string name="reportes_inventario_movimientos_titulo">Movimientos del periodo</string>
-    <string name="reportes_inventario_movimientos_resumen">Entradas: %1$.1f · Salidas: %2$.1f · Neto: %3$.1f</string>
-    <string name="reportes_inventario_movimientos_sin_datos">Sin movimientos registrados</string>
-    <string name="reportes_inventario_consumos_titulo">Descargo de materiales (gastados)</string>
-    <string name="reportes_inventario_consumos_vacio">No hay consumos en el rango seleccionado.</string>
-    <string name="reportes_inventario_consumo_meta">Fecha: %1$s · Cantidad: %2$.1f</string>
-    <string name="reportes_inventario_consumo_uso">En: %1$s</string>
-    <string name="reportes_inventario_consumo_donde">Dónde: %1$s</string>
-    <string name="reportes_inventario_unidad_default">Und</string>
-    <string name="reportes_inventario_codigo">Código: %1$s</string>
-    <string name="reportes_inventario_cantidad">Existencias: %1$.2f %2$s</string>
-    <string name="reportes_inventario_origen_sin">Sin origen</string>
-    <string name="reportes_inventario_estado_ok">Disponible</string>
-    <string name="reportes_inventario_estado_bajo">Stock bajo</string>
-    <string name="reportes_inventario_actualizado_placeholder">Última actualización: sin datos</string>
-    <string name="reportes_inventario_critico_vacio">Sin alertas de stock crítico.</string>
-    <string name="reportes_inventario_general_vacio">No hay materiales registrados.</string>
 
-    <string name="reportes_bitacora_horas">Horas trabajadas: %1$s</string>
-    <string name="reportes_bitacora_km">Km: %1$s</string>
-    <string name="reportes_bitacora_averias">Averías atendidas: %1$d</string>
-    <string name="reportes_bitacora_luminarias">Luminarias reparadas: %1$d</string>
-    <string name="reportes_bitacora_labores">Labores ejecutadas: %1$d</string>
-    <string name="reportes_bitacora_km_inicial">Kilometraje inicial: %1$s</string>
-    <string name="reportes_bitacora_km_final">Kilometraje final: %1$s</string>
-    <string name="reportes_bitacora_material_top">Material top 5: %1$s</string>
-    <string name="reportes_bitacora_tipo_averia">Avería</string>
-    <string name="reportes_bitacora_tipo_luminaria">Luminaria</string>
-    <string name="reportes_bitacora_tipo_material">Material</string>
-    <string name="reportes_bitacora_tipo_programacion">Programación</string>
-    <string name="reportes_bitacora_tipo_etm">ETM camión</string>
-    <string name="reportes_bitacora_etm_cerrado">ETM cerrado</string>
-    <string name="reportes_bitacora_etm_pendiente">ETM pendiente</string>
-    <string name="reportes_bitacora_etm_sin_detalle">Registro ETM sin detalle</string>
-    <string name="reportes_bitacora_etm_lecturas">Inicial: %1$s • Final: %2$s • Recorrido: %3$s</string>
-    <string name="reportes_bitacora_sin_descripcion">Sin descripción</string>
-    <string name="reportes_bitacora_material_cantidad">Material consumido: %1$d</string>
 
     <!-- Administración -->
     <string name="menu_admin">Administración</string>
@@ -1108,28 +863,9 @@
     <string name="averia_pdf_no_evidencias">Sin evidencias fotográficas</string>
 
     <!-- Gráficas Mi Resumen -->
-    <string name="reportes_chart_averias_titulo">Averías</string>
-    <string name="reportes_chart_luminarias_titulo">Luminarias</string>
-    <string name="reportes_chart_horas_titulo">Horas trabajadas (semana actual)</string>
-    <string name="reportes_chart_ordenes_titulo">Órdenes de trabajo</string>
-    <string name="reportes_chart_asignadas">Asignadas</string>
-    <string name="reportes_chart_ejecutadas">Ejecutadas</string>
-    <string name="reportes_chart_averias_atendidas">%1$d Atendidas</string>
-    <string name="reportes_chart_averias_pendientes">%1$d Pendientes</string>
-    <string name="reportes_chart_luminarias_reparadas">%1$d Reparadas</string>
-    <string name="reportes_chart_luminarias_pendientes">%1$d Pendientes</string>
-    <string name="reportes_chart_ordenes_asignadas">%1$d Asignadas</string>
-    <string name="reportes_chart_ordenes_ejecutadas">%1$d Ejecutadas</string>
-    <string name="reportes_chart_semana_label">Semana: %1$s</string>
-    <string name="reportes_chart_sin_datos">Sin datos</string>
-    <string name="reportes_btn_exportar_pdf_resumen">Exportar resumen en PDF</string>
 
-    <!-- Historial de reportes (Room) -->
-    <string name="reportes_email_sin_correo">No se encontró un correo registrado para este usuario. Actualice su perfil antes de enviar reportes.</string>
 
     <!-- Inventario vehículo -->
-    <string name="reportes_inventario_vehiculo_titulo">Inventario vehículo %1$s</string>
-    <string name="reportes_inventario_generar_descargo">Generar descargo de material</string>
 
     <!-- Días de la semana (gráfica horas) -->
     <string name="dia_lun">Lun</string>
@@ -1167,14 +903,6 @@
     <string name="progreso_atencion">En atención</string>
     <string name="progreso_resuelta">Resuelta</string>
     <string name="progreso_descripcion">Paso %1$d de 4: %2$s</string>
-    <string name="reportes_pdf_pagina">Página %1$d</string>
-    <string name="reportes_pdf_sin_datos">Sin registros en este periodo.</string>
-    <string name="reportes_pdf_kpi_averias">Averías atendidas</string>
-    <string name="reportes_pdf_kpi_materiales">Materiales usados</string>
-    <string name="reportes_pdf_kpi_codigos">Códigos distintos</string>
-    <string name="descargo_excel">Excel</string>
-    <string name="descargo_pdf">PDF</string>
-    <string name="descargo_programacion_corto">Agenda</string>
     <string name="averia_medidor_guardar_corto">Guardar</string>
     <string name="averia_medidor_seccion_nuevo">Medidor instalado</string>
     <string name="averia_medidor_seccion_retirado">Medidor retirado</string>
@@ -1202,10 +930,76 @@
     <string name="programacion_cancelar">Cancelar orden</string>
     <string name="programacion_motivo_eliminacion">Motivo de la eliminación</string>
     <string name="programacion_eliminar">Eliminar orden</string>
-    <string name="descargo_luminarias">Luminarias</string>
-    <string name="descargo_averias">Averías</string>
     <string name="bitacora_registrado">Registrado</string>
     <string name="inventario_disponibles">disponibles</string>
     <string name="averia_pdf_pagina">Página %1$d</string>
     <string name="accion_reintentar">Reintentar</string>
+    <!-- Reportes -->
+    <string name="reportes_resumen">Resumen</string>
+    <string name="reportes_trabajos">Trabajos</string>
+    <string name="reportes_materiales">Materiales</string>
+    <string name="reportes_corregir">Por corregir</string>
+    <string name="reportes_corregir_accion">Corregir</string>
+    <string name="reportes_generar">Generar informe</string>
+    <string name="reportes_periodo">Período</string>
+    <string name="reportes_periodo_anterior">Período anterior</string>
+    <string name="reportes_periodo_siguiente">Período siguiente</string>
+    <string name="reportes_dia">Un día</string>
+    <string name="reportes_semana">Una semana</string>
+    <string name="reportes_mes">Un mes</string>
+    <string name="reportes_anio">Un año</string>
+    <string name="reportes_fechas">Elegir fechas</string>
+    <string name="reportes_sin_sesion">Inicia sesión para ver tus reportes.</string>
+    <string name="reportes_vacio">Sin trabajo registrado en este período</string>
+    <string name="reportes_vacio_detalle">Elige otras fechas para ver un reporte.</string>
+    <string name="reportes_horas_trabajadas">Horas trabajadas</string>
+    <string name="reportes_terminados">Trabajos terminados</string>
+    <string name="reportes_en_llegar">En llegar, promedio</string>
+    <string name="reportes_por_averia">Por avería, promedio</string>
+    <string name="reportes_sin_datos">Sin datos</string>
+    <string name="reportes_horas">Horas</string>
+    <string name="reportes_ordinarias">Ordinarias</string>
+    <string name="reportes_extras">Extras</string>
+    <string name="reportes_feriado">Feriado o descanso</string>
+    <string name="reportes_trabajo_terminado">Trabajo terminado</string>
+    <string name="reportes_averias">Averías</string>
+    <string name="reportes_luminarias">Luminarias</string>
+    <string name="reportes_ordenes">Órdenes</string>
+    <string name="reportes_colaboraciones">Colaboraciones</string>
+    <string name="reportes_labores">Labores</string>
+    <string name="reportes_alcance">Alcance</string>
+    <string name="reportes_clientes">Clientes afectados</string>
+    <string name="reportes_kilometros">Kilómetros recorridos</string>
+    <string name="reportes_materiales_distintos">Materiales distintos usados</string>
+    <string name="reportes_causas">Causas de las averías</string>
+    <string name="reportes_repetidos">Lugares con más de una avería</string>
+    <string name="reportes_por_atender">Por atender ahora</string>
+    <string name="reportes_por_atender_detalle">Lo asignado en este momento, sin importar las fechas.</string>
+    <string name="reportes_nada_por_atender">No hay trabajo asignado.</string>
+    <string name="reportes_sin_cerrar">Sin cerrar</string>
+    <string name="reportes_material_vacio">No se usó material en este período</string>
+    <string name="reportes_material_usado">Material usado</string>
+    <string name="reportes_material_detalle">Lo que salió del vehículo en averías, luminarias, órdenes y colaboraciones.</string>
+    <string name="reportes_quedan">quedan %1$s</string>
+    <string name="reportes_todo_bien">Todo está completo</string>
+    <string name="reportes_todo_bien_detalle">Ningún trabajo del período tiene datos que falten o no cuadren.</string>
+    <string name="reportes_corregir_detalle">Toca un trabajo y corrige lo indicado. El reporte y la planilla se actualizan solos.</string>
+    <string name="reportes_excel">Excel</string>
+    <string name="reportes_pdf">PDF</string>
+    <string name="reportes_historial">Informes generados</string>
+    <string name="reportes_quitar">Quitar de la lista</string>
+    <string name="reportes_archivo_ausente">Ese archivo ya no está en el teléfono.</string>
+    <string name="reportes_barras">Horas trabajadas en el período: %1$s</string>
+    <plurals name="reportes_sin_hora_final">
+        <item quantity="one">Uno sigue sin hora final.</item>
+        <item quantity="other">%1$d siguen sin hora final.</item>
+    </plurals>
+    <plurals name="reportes_en_trabajos">
+        <item quantity="one">en 1 trabajo</item>
+        <item quantity="other">en %1$d trabajos</item>
+    </plurals>
+    <plurals name="reportes_aviso">
+        <item quantity="one">Un trabajo tiene datos que faltan o no cuadran</item>
+        <item quantity="other">%1$d trabajos tienen datos que faltan o no cuadran</item>
+    </plurals>
 </resources>
