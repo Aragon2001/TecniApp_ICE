@@ -4,76 +4,11 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <com.google.android.gms.maps.StreetViewPanoramaView
-        android:id="@+id/streetViewPanorama"
+    <com.Arasoftsolutions.tecniapp_ice.ui.mapa.PuntoFijoView
+        android:id="@+id/puntoFijo"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <!-- Top gradient overlay with location address + code chip -->
-    <LinearLayout
-        android:id="@+id/svInfoOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_streetview_top_gradient"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="22dp"
-        android:gravity="center_vertical">
-
-        <ImageView
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:src="@drawable/ic_location"
-            android:importantForAccessibility="no"
-            app:tint="@color/on_hero" />
-
-        <TextView
-            android:id="@+id/svAddressText"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:textColor="@color/on_hero"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:text="" />
-
-        <TextView
-            android:id="@+id/svCodeChip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_streetview_chip"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:textColor="@color/on_hero"
-            android:textSize="13sp"
-            android:fontFamily="monospace"
-            android:text="" />
-    </LinearLayout>
-
-    <!--
-        Pin objetivo aproximado dentro de la panorámica 3D. NO es un anclaje 3D real (la API
-        pública de StreetViewPanoramaView no lo soporta) — se posiciona por proyección de
-        rumbo/FOV vía actualizarPinObjetivoEnStreetView() en LocalizacionFragment.kt, moviéndose
-        horizontalmente (translationX) según hacia dónde mira la cámara. Oculto por defecto;
-        solo aparece cuando el objetivo cae dentro del campo de visión estimado.
-    -->
-    <ImageView
-        android:id="@+id/svTargetPin"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:layout_gravity="center"
-        android:layout_marginBottom="60dp"
-        android:src="@drawable/ic_location"
-        app:tint="@color/on_state_danger"
-        android:visibility="gone"
-        android:elevation="0dp"
-        android:contentDescription="@string/localizacion_street_view_target_pin_desc" />
+        android:layout_height="match_parent"
+        android:contentDescription="@string/vista_calle_ver_punto" />
 
     <!-- Heading compass indicator (bottom-right corner) -->
     <com.google.android.material.card.MaterialCardView

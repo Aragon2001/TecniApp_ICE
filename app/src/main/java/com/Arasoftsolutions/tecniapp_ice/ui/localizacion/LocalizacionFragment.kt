@@ -29,6 +29,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -40,6 +42,8 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentLocalizacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
 import com.Arasoftsolutions.tecniapp_ice.ui.common.BuscadorAdapter
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.PuntoFijoView
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.VistaCalleActivity
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
@@ -60,15 +64,15 @@ import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.StreetViewPanoramaLocation
 import com.google.android.gms.maps.model.MarkerOptions
-import com.google.android.gms.maps.model.StreetViewPanoramaCamera
+import com.google.android.gms.maps.model.StreetViewSource
+import com.google.android.gms.maps.model.JointType
+import com.google.android.gms.maps.model.PolylineOptions
 import com.google.android.gms.tasks.CancellationTokenSource
 import java.lang.Math.toDegrees
-import java.lang.Math.toRadians
+import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -117,17 +121,17 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private var locationUpdatesActive = false
     private var infoWindowAdapterConfigured = false
     private var mostrarCalles = true
-    private var calleMarkerDescriptor: BitmapDescriptor? = null
+    private val marcadoresDeCalle = mutableMapOf<Int, BitmapDescriptor>()
+    private val coloresDeCalle = intArrayOf(
+        R.color.calle_1, R.color.calle_2, R.color.calle_3, R.color.calle_4,
+        R.color.calle_5, R.color.calle_6, R.color.calle_7, R.color.calle_8
+    )
+    private var buscandoCercana = false
+    private var ultimaUbicacion: Coordenada? = null
     private val selectedPinCache = mutableMapOf<Int, BitmapDescriptor>()
     private var streetViewPegmanMarker: Marker? = null
-    private var svAddressText: TextView? = null
-    private var svCodeChip: TextView? = null
     private var svHeadingArrow: ImageView? = null
-    // Pin flotante que aproxima, por proyección de rumbo (NO anclaje 3D real — el SDK de
-    // StreetViewPanorama no expone eso), hacia dónde queda la localización objetivo mientras
-    // el usuario gira la vista panorámica. Ver actualizarPinObjetivoEnStreetView().
-    private var svTargetPin: ImageView? = null
-    private var streetViewOwnPosition: LatLng? = null
+    private var puntoFijo: PuntoFijoView? = null
     private var lastStreetViewCameraUpdate = 0L
     private val mapLayers = intArrayOf(GoogleMap.MAP_TYPE_NORMAL, GoogleMap.MAP_TYPE_SATELLITE, GoogleMap.MAP_TYPE_HYBRID)
     private var currentMapLayerIndex = 0
@@ -274,6 +278,10 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         viewModel.localizacion.observe(viewLifecycleOwner) { loc ->
             if (loc == null) return@observe
 
+            // También se elige desde el mapa, sin pasar por las listas.
+            binding.selectorPueblo.setText(viewModel.puebloElegido?.toString().orEmpty(), false)
+            binding.selectorCalle.setText(viewModel.calleElegida?.toString().orEmpty(), false)
+            actualizarBotonCalles()
             val codigoPueblo = viewModel.puebloElegido?.id?.toString()
             if (!isValidCoordinate(loc.latitud, loc.longitud)) {
                 limpiarCamposDeTexto()
@@ -305,11 +313,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                 loc.delPoste,
                 loc.direccion.ifBlank { getString(R.string.localizacion_overlay_title) }
             )
-            binding.locationCoordinates.text = getString(
-                R.string.localizacion_coordenadas_format,
-                loc.latitud,
-                loc.longitud
-            )
+            binding.locationCoordinates.text = textoDeUbicacion(loc)
+            actualizarVecinos()
             binding.actionStreetView.isEnabled = streetViewDisponible
             binding.actionCopy.isEnabled = true
             binding.actionCenter.isEnabled = true
@@ -349,11 +354,13 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private fun encuadrarCalles(calles: List<LocalizacionViewModel.MarcadorCalle>) {
         val map = mapaGoogle ?: return
         if (calles.isEmpty() || viewModel.localizacion.value != null) return
+        // Si no, la siguiente lectura del GPS se lleva el mapa a donde está la persona.
+        followLocationEnabled = false
         val limites = LatLngBounds.builder()
-            .apply { calles.forEach { include(LatLng(it.latitud, it.longitud)) } }
+            .apply { calles.forEach { include(it.tramo.punto.enMapa()) } }
             .build()
         binding.mapView.post {
-            if (_binding == null || binding.mapView.width == 0) return@post
+            if (_binding == null || binding.mapView.width == 0 || viewModel.localizacion.value != null) return@post
             runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(limites, (48 * resources.displayMetrics.density).toInt())) }
         }
     }
@@ -378,6 +385,13 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             gpsActivarPromptShown = false  // permitir prompt si GPS sigue apagado
             solicitarUbicacionActual(force = true)
         }
+        binding.fabCercana.setOnClickListener {
+            buscandoCercana = true
+            gpsActivarPromptShown = false
+            if (locationUpdatesActive) solicitarUbicacionActual(force = true) else verificarPermisosUbicacion()
+        }
+        binding.btnAnterior.setOnClickListener { irAlVecino(-1) }
+        binding.btnSiguiente.setOnClickListener { irAlVecino(1) }
         binding.fabZoomIn.setOnClickListener {
             mapaGoogle?.animateCamera(CameraUpdateFactory.zoomIn())
         }
@@ -435,6 +449,31 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         })
     }
 
+    private fun textoDeUbicacion(loc: LocalizacionViewModel.Localizacion): String {
+        val codigo = "%04d-%03d-%03d-00".format(Locale.ROOT, viewModel.puebloElegido?.id ?: 0, loc.calleValor, loc.delPoste)
+        val distancia = ultimaUbicacion?.let { RedDeCalles.metros(it, Coordenada(loc.latitud, loc.longitud)) }?.takeIf { it < 100_000 }
+        return codigo + distancia?.let { " · a ${RedDeCalles.textoDistancia(it)} de ti" }.orEmpty() + "\n" +
+            getString(R.string.localizacion_coordenadas_format, loc.latitud, loc.longitud)
+    }
+
+    private fun actualizarVecinos() {
+        val id = viewModel.calleElegida?.entidad?.id
+        val tramos = viewModel.tramos()
+        val hay = id != null && tramos.any { it.id == id }
+        binding.btnAnterior.isVisible = hay
+        binding.btnSiguiente.isVisible = hay
+        if (id == null) return
+        binding.btnAnterior.isEnabled = RedDeCalles.vecino(tramos, id, -1) != null
+        binding.btnSiguiente.isEnabled = RedDeCalles.vecino(tramos, id, 1) != null
+    }
+
+    private fun irAlVecino(paso: Int) {
+        val id = viewModel.calleElegida?.entidad?.id ?: return
+        RedDeCalles.vecino(viewModel.tramos(), id, paso)?.let { viewModel.elegirPorId(it.id) }
+    }
+
+    private fun Coordenada.enMapa() = LatLng(lat, lng)
+
     private fun abrirStreetView() {
 
         val target = getStreetViewTargetOrNull()
@@ -448,6 +487,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             return
         }
 
+        if (!VistaCalleActivity.contar(requireContext())) {
+            startActivity(VistaCalleActivity.enGoogleMaps(target.latitude, target.longitude))
+            return
+        }
+
         // Reducir opacidad del mapa para dejar ver Street View, pero suficiente para ver el marcador
         binding.mapView.animate()
             .alpha(0.45f)
@@ -457,6 +501,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         pendingStreetViewLatLng = target
         streetViewRequestedTarget = target
         mapaGoogle?.mapType = GoogleMap.MAP_TYPE_NORMAL
+        currentMapLayerIndex = 0
 
         addOrUpdateStreetViewPegman(target)
         ensureStreetViewInflatedAndInitialized()
@@ -515,15 +560,17 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private fun ensureStreetViewInflatedAndInitialized() {
         val target = getStreetViewTargetOrNull() ?: return
 
+        if (streetViewContainer == null) {
+            streetViewContainer = binding.streetViewStub.inflate() as? FrameLayout
+        }
         if (streetViewPanoramaView == null) {
-            // OOM prevention: StreetView solo se infla cuando el usuario realmente abre el sheet.
-            val inflated = binding.streetViewStub.inflate()
-            streetViewContainer = inflated as? FrameLayout
-            streetViewPanoramaView = streetViewContainer?.findViewById(R.id.streetViewPanorama)
-            svAddressText = streetViewContainer?.findViewById(R.id.svAddressText)
-            svCodeChip = streetViewContainer?.findViewById(R.id.svCodeChip)
+            // Se crea al abrir y se destruye al cerrar; una vista destruida no se puede volver a usar.
+            streetViewPanoramaView = StreetViewPanoramaView(requireContext()).also {
+                streetViewContainer?.addView(it, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            streetViewContainer?.isVisible = true
             svHeadingArrow = streetViewContainer?.findViewById(R.id.svHeadingArrow)
-            svTargetPin = streetViewContainer?.findViewById(R.id.svTargetPin)
+            puntoFijo = streetViewContainer?.findViewById(R.id.puntoFijo)
         }
 
         val panoramaView = streetViewPanoramaView ?: return
@@ -532,6 +579,10 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             streetViewSavedState = null
             streetViewCreated = true
             panoramaView.getStreetViewPanoramaAsync { panorama ->
+                // La hoja pudo cerrarse antes de que Google respondiera.
+                if (_binding == null || streetViewPanoramaView !== panoramaView) return@getStreetViewPanoramaAsync
+                puntoFijo?.usar(panorama)
+                puntoFijo?.marcar(target)
                 streetViewPanorama = panorama.apply {
                     setUserNavigationEnabled(true)
                     setPanningGesturesEnabled(true)
@@ -544,9 +595,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                             svHeadingArrow?.rotation = camera.bearing
                             streetViewPegmanMarker?.rotation = camera.bearing
                         }
-                        // El pin objetivo se actualiza en cada evento (sin throttle) para que
-                        // el movimiento se vea fluido mientras el usuario arrastra la vista.
-                        actualizarPinObjetivoEnStreetView(camera)
+                        puntoFijo?.invalidate()
                     }
                     setOnStreetViewPanoramaChangeListener { location: StreetViewPanoramaLocation? ->
                         if (location == null) {
@@ -580,21 +629,14 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                         streetViewUnavailableTarget = null
                         binding.actionStreetView.isEnabled = true
                         streetViewContainer?.isVisible = true
-                        streetViewOwnPosition = location.position
                         addOrUpdateStreetViewPegman(location.position)
+                        puntoFijo?.alCambiarFoto()
                         actualizarStreetViewEstadoDesdeSheet()
                         actualizarStreetViewUi()
                     }
                 }
-               streetViewLoading = true
-               panorama.setPosition(target)
-
-               val camera = StreetViewPanoramaCamera.Builder()
-                   .zoom(0f)
-                   .tilt(0f)
-                   .bearing(0f)
-                   .build()
-               panorama.animateTo(camera, 800)
+                streetViewLoading = true
+                panorama.setPosition(target, VistaCalleActivity.RADIO_FOTO, StreetViewSource.OUTDOOR)
             }
         }
 
@@ -614,11 +656,9 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         val panorama = streetViewPanorama
         panorama?.setOnStreetViewPanoramaChangeListener(null)
         panorama?.setOnStreetViewPanoramaCameraChangeListener(null)
-        svAddressText = null
-        svCodeChip = null
         svHeadingArrow = null
-        svTargetPin = null
-        streetViewOwnPosition = null
+        puntoFijo?.usar(null)
+        puntoFijo = null
 
         streetViewPanorama = null
         streetViewHasPanorama = false
@@ -642,7 +682,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
         // OOM prevention: destruimos el renderer de Street View al cerrar el sheet,
         // evitando que MapView + StreetView mantengan buffers pesados en paralelo.
-        streetViewPanoramaView?.isVisible = false
+        streetViewContainer?.removeView(panoramaView)
+        streetViewPanoramaView = null
     }
 
     private fun actualizarStreetViewEstadoDesdeSheet() {
@@ -681,6 +722,9 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private fun limpiarCamposDeTexto() {
         binding.locationTitle.text = getString(R.string.localizacion_overlay_title)
         binding.locationCoordinates.text = getString(R.string.localizacion_placeholder_coordenadas)
+        binding.btnAnterior.isVisible = false
+        binding.btnSiguiente.isVisible = false
+        binding.actionShare.isEnabled = false
         centrarMapaEnCostaRica()
         hasCenteredOnUser = false
         binding.actionStreetView.isEnabled = false
@@ -743,9 +787,9 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         configurarInteraccionMarcadores()
         setupCameraListeners()        // mueve/idle centralizado
         verificarPermisosUbicacion()  // si ya hay permiso, activa myLocation + updates
+        centrarMapaEnCostaRica()
         renderizarMarcadoresCalles(viewModel.marcadoresCalles.value.orEmpty())
         encuadrarCalles(viewModel.marcadoresCalles.value.orEmpty())
-        centrarMapaEnCostaRica()
     }
 
     // Listener único para coordinar gestos (move started), movimiento (move) y fin (idle)
@@ -937,75 +981,6 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         return normalizeBearing(adjusted)
     }
 
-    /**
-     * Rumbo inicial (forward azimuth) en grados [0, 360) desde [desde] hacia [hacia].
-     * Fórmula estándar de navegación esférica (great-circle initial bearing).
-     */
-    private fun calcularBearing(desde: LatLng, hacia: LatLng): Float {
-        val lat1 = toRadians(desde.latitude)
-        val lat2 = toRadians(hacia.latitude)
-        val dLng = toRadians(hacia.longitude - desde.longitude)
-        val y = sin(dLng) * cos(lat2)
-        val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
-        val bearingRad = atan2(y, x)
-        return normalizeBearing(toDegrees(bearingRad).toFloat())
-    }
-
-    /**
-     * Aproximación EMPÍRICA del campo de visión horizontal (en grados) de la cámara del
-     * Street View panorama según su nivel de zoom. Google no publica una fórmula oficial
-     * para StreetViewPanoramaCamera (a diferencia de GoogleMap, que sí tiene proyección
-     * consultable). Este valor es un punto de partida razonable (a zoom 1f ~ 90°, a mayor
-     * zoom el FOV se estrecha) pero DEBE calibrarse en un dispositivo real comparando el
-     * pin proyectado contra la posición visual real en la panorámica.
-     */
-    private fun estimarFovHorizontalGrados(zoom: Float): Float {
-        val zoomSeguro = zoom.coerceIn(0f, 5f)
-        return (90f / 2.0.pow(zoomSeguro.toDouble())).toFloat().coerceIn(15f, 120f)
-    }
-
-    /**
-     * Aproxima, mediante proyección de rumbo, dónde debería verse el pin de la localización
-     * objetivo dentro de la vista panorámica 3D mientras el usuario gira la cámara.
-     *
-     * IMPORTANTE — esto NO es un anclaje 3D real (el SDK público de StreetViewPanorama no
-     * expone ninguna API de overlay/marker dentro del panorama, a diferencia de GoogleMap).
-     * Es una aproximación 2D: se calcula el rumbo desde la posición real del panorama hacia
-     * el punto objetivo, se compara contra hacia dónde apunta la cámara ahora mismo
-     * (camera.bearing), y si la diferencia angular cae dentro del campo de visión estimado,
-     * se traduce a un desplazamiento horizontal proporcional en pantalla. No hay profundidad
-     * ni oclusión: el pin se ve "flotando" a la altura fija que definamos en el layout, no
-     * pegado al piso/pared real como en Google Maps nativo.
-     */
-    private fun actualizarPinObjetivoEnStreetView(camera: StreetViewPanoramaCamera) {
-        val pin = svTargetPin ?: return
-        val origen = streetViewOwnPosition
-        val destino = getStreetViewTargetOrNull()
-        if (origen == null || destino == null) {
-            pin.visibility = View.GONE
-            return
-        }
-        val bearingHaciaDestino = calcularBearing(origen, destino)
-        val diferencia = deltaBearing(camera.bearing, bearingHaciaDestino)
-        val fovHorizontal = estimarFovHorizontalGrados(camera.zoom)
-        val mitadFov = fovHorizontal / 2f
-
-        if (abs(diferencia) > mitadFov) {
-            pin.visibility = View.GONE
-            return
-        }
-
-        val contenedor = streetViewContainer
-        val anchoContenedor = contenedor?.width?.takeIf { it > 0 } ?: pin.rootView.width
-        // Proporción [-1, 1] de dónde cae el objetivo dentro del FOV actual, 0 = centro.
-        val proporcion = (diferencia / mitadFov).coerceIn(-1f, 1f)
-        val offsetX = (proporcion * (anchoContenedor / 2f))
-
-        pin.visibility = View.VISIBLE
-        pin.translationX = offsetX
-        pin.translationY = 0f
-    }
-
     private fun configurarInfoWindowPersonalizadoSiHaceFalta() {
         if (infoWindowAdapterConfigured) return
         mapaGoogle?.setInfoWindowAdapter(object : GoogleMap.InfoWindowAdapter {
@@ -1028,18 +1003,18 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         }
         cerrarStreetView()
         mapaGoogle?.mapType = GoogleMap.MAP_TYPE_HYBRID
+        currentMapLayerIndex = mapLayers.indexOf(GoogleMap.MAP_TYPE_HYBRID)
         centrarMapaEnLocalizacion()
     }
 
     private fun configurarInteraccionMarcadores() {
         mapaGoogle?.setOnMarkerClickListener { marker ->
             val id = marker.tag as? Int ?: return@setOnMarkerClickListener false
-            val calle = viewModel.calles.value.orEmpty().firstOrNull { it.entidad.id == id }
-                ?: return@setOnMarkerClickListener false
-            binding.selectorCalle.setText(calle.toString(), false)
-            viewModel.elegirCalle(calle)
+            viewModel.elegirPorId(id)
             true
         }
+        // Tocar el mapa elige la localización registrada más cercana al dedo.
+        mapaGoogle?.setOnMapClickListener { viewModel.elegirCercana(it.latitude, it.longitude, ALCANCE_TOQUE) {} }
     }
 
     private fun renderizarMarcadoresCalles(markers: List<LocalizacionViewModel.MarcadorCalle>) {
@@ -1049,14 +1024,21 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         streetViewPegmanMarker = null  // map.clear() elimina todos los marcadores
 
         if (mostrarCalles) {
-            markers.take(250).forEach { marker ->
+            RedDeCalles.trazos(markers.map { it.tramo }).forEach { linea ->
+                map.addPolyline(
+                    PolylineOptions().addAll(linea.puntos.map { it.enMapa() }).width(5 * resources.displayMetrics.density)
+                        .color(ColorUtils.setAlphaComponent(colorDeCalle(linea.calle), 180)).jointType(JointType.ROUND)
+                )
+            }
+            markers.take(MAXIMO_MARCADORES).forEach { marker ->
                 map.addMarker(
                     MarkerOptions()
-                        .position(LatLng(marker.latitud, marker.longitud))
-                        .icon(getCalleMarkerDescriptor())
-                        .title(getString(R.string.localizacion_marker_poste_unico, marker.delPoste))
+                        .position(marker.tramo.punto.enMapa())
+                        .anchor(0.5f, 0.5f)
+                        .icon(marcadorDeCalle(marker.tramo.calle))
+                        .title(getString(R.string.localizacion_marker_poste_unico, marker.tramo.poste))
                         .snippet(marker.snippet)
-                )?.tag = marker.id
+                )?.tag = marker.tramo.id
             }
         }
 
@@ -1132,24 +1114,24 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         return current.latitude == other.latitude && current.longitude == other.longitude
     }
 
-    /** Punto azul pequeño para marcadores de calles en el mapa de overview. */
-    private fun getCalleMarkerDescriptor(): BitmapDescriptor {
-        calleMarkerDescriptor?.let { return it }
-        val density = resources.displayMetrics.density
-        val sizePx = (13f * density).toInt()
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val cx = sizePx / 2f
-        val r = cx - density
-        paint.color = android.graphics.Color.parseColor("#005DAA")
-        canvas.drawCircle(cx, cx, r, paint)
-        paint.color = android.graphics.Color.WHITE
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = density * 1.5f
-        canvas.drawCircle(cx, cx, r - paint.strokeWidth / 2f, paint)
-        calleMarkerDescriptor = BitmapDescriptorFactory.fromBitmap(bitmap)
-        return calleMarkerDescriptor!!
+    private fun colorDeCalle(calle: Int) =
+        ContextCompat.getColor(requireContext(), coloresDeCalle[RedDeCalles.indiceDeColor(calle, coloresDeCalle.size)])
+
+    /** Punto pequeño del color de su calle. */
+    private fun marcadorDeCalle(calle: Int): BitmapDescriptor {
+        val color = colorDeCalle(calle)
+        return marcadoresDeCalle.getOrPut(color) {
+            val density = resources.displayMetrics.density
+            val lado = (15f * density).toInt()
+            val bitmap = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            paint.color = android.graphics.Color.WHITE
+            canvas.drawCircle(lado / 2f, lado / 2f, lado / 2f, paint)
+            paint.color = color
+            canvas.drawCircle(lado / 2f, lado / 2f, lado / 2f - 2 * density, paint)
+            BitmapDescriptorFactory.fromBitmap(bitmap)
+        }
     }
 
     /** Pin ICE azul con el número de poste — para la localización seleccionada. */
@@ -1269,8 +1251,6 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         val codigoCalle = loc.calleValor.toString().padStart(3, '0')
         val posteNum = loc.delPoste.toString().padStart(3, '0')
         val codeText = "$codigoPueblo-$codigoCalle-$posteNum"
-        svAddressText?.text = addressText
-        svCodeChip?.text = codeText
         _binding?.streetViewAddressText?.text = addressText
         if (codeText.isNotBlank() && codeText != "0000-000-000") {
             _binding?.streetViewCodeBadge?.text = codeText
@@ -1353,7 +1333,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             context = requireContext(),
             lat = lat,
             lng = lng,
-            label = ""// o null si no tenés nombre
+            label = "Poste ${loc.delPoste} · ${loc.direccion}"
         ) {
             Snackbar.make(binding.root, getString(R.string.localizacion_toast_sin_apps_mapa), Snackbar.LENGTH_LONG).show()
         }
@@ -1505,13 +1485,10 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         streetViewPanorama = null
         streetViewPegmanMarker?.remove()
         streetViewPegmanMarker = null
-        calleMarkerDescriptor = null
+        marcadoresDeCalle.clear()
         selectedPinCache.clear()
-        svAddressText = null
-        svCodeChip = null
         svHeadingArrow = null
-        svTargetPin = null
-        streetViewOwnPosition = null
+        streetViewContainer = null
         _binding = null
         mapaGoogle = null
         marcador = null
@@ -1543,7 +1520,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         streetViewLoading = true
         viewModel.actualizarStreetViewEstado(LocalizacionViewModel.StreetViewState.LOADING)
         actualizarStreetViewUi()
-        panorama.setPosition(target)
+        puntoFijo?.marcar(target)
+        panorama.setPosition(target, VistaCalleActivity.RADIO_FOTO, StreetViewSource.OUTDOOR)
     }
 
     private fun actualizarStreetViewUi() {
@@ -1627,6 +1605,19 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         if (!isAdded || view == null) return
         lastLocationReceivedAt = SystemClock.elapsedRealtime()
         ocultarIndicadorGps()
+        ultimaUbicacion = Coordenada(location.latitude, location.longitude)
+        if (buscandoCercana) {
+            buscandoCercana = false
+            followLocationEnabled = false
+            viewModel.elegirCercana(location.latitude, location.longitude, ALCANCE_CERCANA) { metros ->
+                val raiz = _binding?.root ?: return@elegirCercana
+                if (metros == null) moverCamaraAUbicacion(location, animate = true)
+                val texto = metros?.let { getString(R.string.localizacion_cercana_a, RedDeCalles.textoDistancia(it)) }
+                    ?: getString(R.string.localizacion_sin_cercanas)
+                Snackbar.make(raiz, texto, Snackbar.LENGTH_LONG).show()
+            }
+            return
+        }
         if (followLocationEnabled && !userIsInteracting) {
             moverCamaraAUbicacion(location, animate = hasCenteredOnUser)
             hasCenteredOnUser = true
@@ -1668,5 +1659,12 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
     private fun ocultarIndicadorGps() {
         _binding?.gpsStatusRow?.isVisible = false
+    }
+
+    private companion object {
+        /** Metros a los que se busca al tocar el mapa y al pedir la más cercana. */
+        const val ALCANCE_TOQUE = 400.0
+        const val ALCANCE_CERCANA = 5000.0
+        const val MAXIMO_MARCADORES = 1500
     }
 }

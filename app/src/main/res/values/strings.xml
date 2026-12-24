@@ -155,7 +155,7 @@
     <string name="averia_ver_mapa">Ver mapa</string>
     <string name="averia_error_sin_coordenadas">Esta avería no tiene coordenadas registradas.</string>
     <string name="averia_error_app_mapa">Instala una aplicación de mapas para continuar.</string>
-    <string name="averia_map_select_app">Abrir con</string>
+    <string name="averia_map_select_app">Abrir ubicación con</string>
     <string name="averias_vacio">No hay averías con los filtros actuales.</string>
     <string name="averia_error_region_diferente">Solo puedes gestionar averías de tu región.</string>
     <string name="estado_pendiente">Pendiente</string>
@@ -569,7 +569,14 @@
     <string name="localizacion_map_layer_satellite">Capa satélite</string>
     <string name="localizacion_map_layer_hybrid">Capa híbrida</string>
     <string name="localizacion_street_view_unavailable_toast">Street View no está disponible en esta ubicación.</string>
-    <string name="localizacion_street_view_target_pin_desc">Dirección aproximada de la localización seleccionada</string>
+    <string name="vista_calle_ver_punto">Ver el punto</string>
+    <string name="vista_calle_navegar">Cómo llegar</string>
+    <string name="accion_volver">Volver</string>
+    <string name="localizacion_anterior">Localización anterior</string>
+    <string name="localizacion_siguiente">Localización siguiente</string>
+    <string name="localizacion_cercana">La más cercana a mí</string>
+    <string name="localizacion_cercana_a">La más cercana está a %1$s.</string>
+    <string name="localizacion_sin_cercanas">No hay localizaciones registradas cerca de ti.</string>
     <string name="localizacion_gps_no_disponible">Sin señal GPS</string>
     <string name="localizacion_gps_reintentar">Activar</string>
     <string name="localizacion_fab_reubicar">Mi ubicación</string>

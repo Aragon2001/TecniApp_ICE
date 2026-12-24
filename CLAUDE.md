@@ -4,6 +4,15 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Mapas 2026-12-24 (v1.4.3):**
+- Street View con el punto fijo: `ui/mapa/PuntoFijoView` (lo coloca `orientationToPoint`) y `VistaCalleActivity`, que sirve para cualquier coordenada. Una `StreetViewPanoramaView` destruida no se reutiliza: se crea otra.
+- Abrir una coordenada: siempre con `AveriaMapLauncher` (web: `ui/ComoLlegar.tsx`), con las mismas opciones. Field Maps exige `itemID` junto con `center`; si el ICE cambia de mapa, cambiar `MAPA_FIELD_MAPS` en los dos.
+- Reglas del mapa de localizaciones en `ui/localizacion/RedDeCalles.kt` y en la web (`src/logica/calles.ts`): cambiar las dos a la vez.
+- Imagen de una avería: se espera el mapa antes de dibujarla.
+- Google cobra Street View desde 5.000 al mes: 12 vistas por teléfono al día; las demás abren Google Maps.
+- La web usa Google Maps con `VITE_GOOGLE_MAPS_KEY` (clave propia, restringida al dominio; no usar la de Android). Sin clave o si falla, OpenStreetMap.
+- Prueba: `MapasTest` (androidTest, necesita internet).
+
 **Cambios 2026-12-24 (v1.4.2):**
 - Sincronización: los catálogos (personal, materiales, medidores, calles) bajan solo lo que falta o cambió, con `Database/sync/DescargaIncremental.kt`. Un catálogo nuevo se agrega ahí, no con una descarga completa.
 - Cada `_meta` lleva `lastUpdated`, `desde` y `cambios/{AAAAMMDD}/{clave}`; los escribe `registrarCambio` en `functions/index.js`. **Desplegar las funciones antes que la app.**

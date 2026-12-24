@@ -66,6 +66,12 @@
             android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />
 
+        <activity
+            android:name=".ui.mapa.VistaCalleActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.TecniAppICE" />
+
         <!-- Registro Activity -->
         <activity
             android:name=".RegistroActivity"

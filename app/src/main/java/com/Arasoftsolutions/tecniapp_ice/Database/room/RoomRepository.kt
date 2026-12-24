@@ -316,6 +316,10 @@ class   RoomRepository(context: Context) {
     suspend fun obtenerCallesPorPueblo(puebloId: Int): List<LocalizacionesEntity> =
         db.localizacionDao().obtenerPorPueblo(puebloId)
 
+    /** Localizaciones a [grados] o menos de un punto (0.01 son 1,1 km). */
+    suspend fun obtenerLocalizacionesCerca(lat: Double, lng: Double, grados: Double): List<LocalizacionesEntity> =
+        db.localizacionDao().obtenerEnZona(lat - grados, lat + grados, lng - grados, lng + grados)
+
     suspend fun obtenerLocalizacionPorId(id: Long): LocalizacionesEntity? =
         db.localizacionDao().buscarPorId(id)
 

@@ -20,6 +20,10 @@ interface LocalizacionDao {
     @Query("SELECT * FROM localizaciones WHERE pueblo = :puebloId")
     suspend fun obtenerPorPueblo(puebloId: Int): List<LocalizacionesEntity>
 
+    /** Las que caen dentro de un cuadro de coordenadas. */
+    @Query("SELECT * FROM localizaciones WHERE latitud BETWEEN :sur AND :norte AND longitud BETWEEN :oeste AND :este")
+    suspend fun obtenerEnZona(sur: Double, norte: Double, oeste: Double, este: Double): List<LocalizacionesEntity>
+
     @Query("SELECT * FROM localizaciones")
     fun observarTodas(): Flow<List<LocalizacionesEntity>>
 

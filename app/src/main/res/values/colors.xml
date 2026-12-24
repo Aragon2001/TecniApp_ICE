@@ -194,4 +194,14 @@
     <color name="paisaje_sombra">#9FB4C6</color>
     <color name="paisaje_apagado">#2B4A66</color>
     <color name="paisaje_cable">#8FB7DA</color>
+
+    <!-- Calles en el mapa; el mapa de fondo es el mismo de día y de noche. -->
+    <color name="calle_1">#005DAA</color>
+    <color name="calle_2">#B3261E</color>
+    <color name="calle_3">#1C6B34</color>
+    <color name="calle_4">#8A3FFC</color>
+    <color name="calle_5">#C2410C</color>
+    <color name="calle_6">#007A87</color>
+    <color name="calle_7">#A21C6B</color>
+    <color name="calle_8">#5B6B00</color>
 </resources>

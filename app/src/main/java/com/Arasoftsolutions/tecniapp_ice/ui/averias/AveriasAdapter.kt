@@ -16,11 +16,19 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.chip.Chip
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.text.DateFormat
@@ -430,49 +438,71 @@ class AveriasAdapter(
             }
         }
 
+        /** Llena una copia de la tarjeta, con todos los datos y sin botones, para compartirla. */
+        fun dibujar(item: AveriaUI, ancho: Int, mapa: Bitmap?, padre: ViewGroup): Bitmap {
+            // Tiene que pertenecer a la ventana para medirse con su tema y su letra.
+            padre.overlay.add(itemView)
+            bind(item)
+            containerDetalle.isVisible = true
+            btnCompartir.isVisible = false
+            itemView.findViewById<View>(R.id.buttonsLayout).isVisible = false
+            btnVerMapa.isVisible = false
+            btnMasDatos.isVisible = false
+            mapContainer.isVisible = mapa != null
+            mapa?.let(imgMapa::setImageBitmap)
+            itemView.measure(
+                View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            itemView.layout(0, 0, itemView.measuredWidth, itemView.measuredHeight)
+            chipEstado.onPreDraw() // coloca el texto centrado; en pantalla lo hace el sistema
+            val imagen = Bitmap.createBitmap(itemView.width.coerceAtLeast(1), itemView.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(imagen)
+            canvas.drawColor(MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorSurface))
+            itemView.draw(canvas)
+            padre.overlay.remove(itemView)
+            return imagen
+        }
+
         private fun shareCard(item: AveriaUI) {
             val context = itemView.context
-            try {
-                // La imagen compartida lleva todos los datos aunque la tarjeta esté resumida.
-                mostrarDetalle(item, true)
-                itemView.measure(
-                    View.MeasureSpec.makeMeasureSpec(itemView.width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-                )
-                itemView.layout(0, 0, itemView.measuredWidth, itemView.measuredHeight)
-                val bitmap = Bitmap.createBitmap(
-                    itemView.measuredWidth.coerceAtLeast(1),
-                    itemView.measuredHeight.coerceAtLeast(1),
-                    Bitmap.Config.ARGB_8888
-                )
-                val canvas = Canvas(bitmap)
-                itemView.draw(canvas)
-
-                val shareDir = File(context.cacheDir, "share")
-                shareDir.mkdirs()
-                val safeName = item.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-                val file = File(shareDir, "averia_$safeName.png")
-                FileOutputStream(file).use { fos ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 90, fos)
+            val padre = itemView.parent as? ViewGroup ?: return
+            val ancho = itemView.width
+            val alcance = itemView.findViewTreeLifecycleOwner()?.lifecycleScope ?: return
+            btnCompartir.isEnabled = false
+            alcance.launch(ErrorReporter.handler) {
+                try {
+                    val conPunto = item.lat != 0.0 && item.lng != 0.0
+                    // Hay que esperar el mapa: si se dibuja antes de que baje, la imagen sale sin él.
+                    val mapa = if (!conPunto) null else withContext(Dispatchers.IO) {
+                        val url = AveriaStaticMapProvider.buildUrl(context, item.lat, item.lng, item.agencia)
+                        AveriaStaticMapProvider.bitmapOrNull(context, url, aunqueHayaTope = true)
+                    }
+                    val imagen = onCreateViewHolder(padre, 0).dibujar(item, ancho, mapa, padre)
+                    val archivo = withContext(Dispatchers.IO) {
+                        val carpeta = File(context.cacheDir, "share").apply { mkdirs() }
+                        File(carpeta, "averia_${item.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.png").also { f ->
+                            FileOutputStream(f).use { imagen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            imagen.recycle()
+                        }
+                    }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", archivo)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, item.descripcion)
+                        if (conPunto) putExtra(Intent.EXTRA_TEXT, "${item.descripcion}\nhttps://maps.google.com/?q=${item.lat},${item.lng}")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Compartir avería"))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ErrorReporter.registrar("averías: compartir", e)
+                    Toast.makeText(context, "No se pudo compartir", Toast.LENGTH_SHORT).show()
+                } finally {
+                    btnCompartir.isEnabled = true
                 }
-                bitmap.recycle()
-                mostrarDetalle(item, item.id in expandidas)
-                itemView.requestLayout()
-
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    file
-                )
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "image/png"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, item.descripcion)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Compartir avería"))
-            } catch (_: Exception) {
-                Toast.makeText(context, "No se pudo compartir", Toast.LENGTH_SHORT).show()
             }
         }
     }

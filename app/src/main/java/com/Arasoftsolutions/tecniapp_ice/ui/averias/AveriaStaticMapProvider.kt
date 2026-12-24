@@ -35,12 +35,14 @@ object AveriaStaticMapProvider {
             .into(imageView)
     }
 
-    fun bitmapOrNull(context: Context, url: String?): Bitmap? {
-        if (url == null || !permitido(context, url)) return null
+    /** Espera la imagen. [aunqueHayaTope] es para lo que la persona pide a mano, como compartir. */
+    fun bitmapOrNull(context: Context, url: String?, aunqueHayaTope: Boolean = false): Bitmap? {
+        if (url == null || (!permitido(context, url) && !aunqueHayaTope)) return null
         return runCatching {
-            Glide.with(context).asBitmap().load(url)
+            // Un mapa de bits de hardware no se puede dibujar en la imagen que se comparte.
+            Glide.with(context.applicationContext).asBitmap().disallowHardwareConfig().load(url)
                 .submit(DEFAULT_WIDTH, DEFAULT_HEIGHT)
-                .get(6, TimeUnit.SECONDS)
+                .get(8, TimeUnit.SECONDS)
         }.getOrNull()
     }
 

@@ -145,7 +145,8 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         return subregion?.ifBlank { null }
     }
 
-    fun elegirPueblo(pueblo: OpcionPueblo) {
+    /** [calleId] deja elegida esa calle en cuanto cargue el pueblo. */
+    fun elegirPueblo(pueblo: OpcionPueblo, calleId: Int? = null) {
         puebloElegido = pueblo
         calleElegida = null
         _localizacion.value = null
@@ -161,6 +162,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
                 calles = repository.obtenerCallesPorPueblo(pueblo.id)
             }
             _calles.value = OpcionCalle.desde(calles)
+            calleId?.let { id -> calles.firstOrNull { it.id == id } }?.let(::elegirEntidad)
             _marcadoresCalles.value = marcadores(calles)
             when {
                 calles.isEmpty() -> error(R.string.localizacion_estado_sin_calles)
@@ -170,6 +172,39 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun elegirEntidad(entidad: LocalizacionesEntity) =
+        elegirCalle(_calles.value.orEmpty().firstOrNull { it.entidad.id == entidad.id } ?: OpcionCalle(entidad, conPostes = true))
+
+    fun elegirPorId(id: Int) {
+        viewModelScope.launch(ErrorReporter.handler) { repository.obtenerLocalizacionPorId(id.toLong())?.let(::elegirEntidad) }
+    }
+
+    /** Elige la localización registrada más cercana a un punto. [alTerminar] recibe la distancia, o `null` si no hay. */
+    fun elegirCercana(lat: Double, lng: Double, alcance: Double, alTerminar: (Double?) -> Unit) {
+        viewModelScope.launch(ErrorReporter.handler) {
+            val punto = Coordenada(lat, lng)
+            val pueblos = _pueblos.value.orEmpty().associateBy { it.id }
+            var cercana: Pair<Tramo, Double>? = null
+            for (grados in listOf(0.005, 0.05)) {
+                val zona = repository.obtenerLocalizacionesCerca(lat, lng, grados).filter { it.pueblo in pueblos }
+                cercana = RedDeCalles.masCercano(zona.map(::tramo), punto)
+                if (cercana != null) break
+            }
+            val (tramo, metros) = cercana?.takeIf { it.second <= alcance } ?: return@launch alTerminar(null)
+            if (puebloElegido?.id == tramo.pueblo && !_calles.value.isNullOrEmpty()) {
+                repository.obtenerLocalizacionPorId(tramo.id.toLong())?.let(::elegirEntidad)
+            } else {
+                elegirPueblo(pueblos.getValue(tramo.pueblo), tramo.id)
+            }
+            alTerminar(metros)
+        }
+    }
+
+    /** Tramos con ubicación del pueblo elegido. */
+    fun tramos(): List<Tramo> = _marcadoresCalles.value.orEmpty().map { it.tramo }
+
+    private fun tramo(e: LocalizacionesEntity) = Tramo(e.id, e.pueblo, e.calle, e.delPoste, Coordenada(e.latitud, e.longitud))
 
     fun elegirCalle(calle: OpcionCalle) {
         calleElegida = calle
@@ -209,7 +244,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 "Poste ${calle.delPoste}"
             }
-            MarcadorCalle(calle.id, calle.latitud, calle.longitud, calle.delPoste, "$codigo\n$postes")
+            MarcadorCalle(tramo(calle), "$codigo\n$postes")
         }
 
     data class Localizacion(
@@ -222,10 +257,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     data class MarcadorCalle(
-        val id: Int,
-        val latitud: Double,
-        val longitud: Double,
-        val delPoste: Int,
+        val tramo: Tramo,
         val snippet: String,
     )
 
