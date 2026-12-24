@@ -33,9 +33,7 @@ import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.SyncDialogFragment
-import com.Arasoftsolutions.tecniapp_ice.update.GithubUpdateChecker
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateCheckResult
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
+import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -65,7 +63,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     private val synchronizer by lazy { Synchronizer(roomRepository) }
     private var availableNotificationAgencies: List<String> = emptyList()
     private var userRegionNameForNotifications: String? = null
-    private val updateDownloadManager by lazy { UpdateDownloadManager(requireContext()) }
     private var manualSyncInProgress = false
     private var cacheClearInProgress = false
     private var medidoresUpdateInProgress = false
@@ -206,29 +203,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun setupUpdateSection() {
-        binding.btnCheckUpdates.setOnClickListener {
-            binding.btnCheckUpdates.isEnabled = false
-            Toast.makeText(requireContext(), R.string.update_checking, Toast.LENGTH_SHORT).show()
-            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                val checker = GithubUpdateChecker(BuildConfig.UPDATE_JSON_URL)
-                val result = checker.checkForUpdate(BuildConfig.VERSION_CODE)
-                binding.btnCheckUpdates.isEnabled = true
-                when (result) {
-                    is UpdateCheckResult.UpdateAvailable -> {
-                        dataStore.setPendingUpdateInfo(result.info)
-                        Toast.makeText(requireContext(), R.string.update_download_started, Toast.LENGTH_SHORT).show()
-                        updateDownloadManager.downloadAndInstall(result.info, requireActivity())
-                    }
-                    UpdateCheckResult.UpToDate -> {
-                        dataStore.setPendingUpdateInfo(null)
-                        Toast.makeText(requireContext(), R.string.update_no_update, Toast.LENGTH_LONG).show()
-                    }
-                    is UpdateCheckResult.Error -> {
-                        Toast.makeText(requireContext(), R.string.update_check_failed, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
+        binding.btnCheckUpdates.setOnClickListener { ActualizacionSheet.mostrar(parentFragmentManager) }
     }
 
     private fun setupLegalSection() {

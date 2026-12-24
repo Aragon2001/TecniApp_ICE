@@ -1296,3 +1296,10 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - **Medidor y perfil:** íconos y botones corregidos.
 - **Web:** en el teléfono se ve como la app, sugiere instalarse y abre Field Maps, Google Maps y Waze; consulta de medidores corregida; registro de cuentas; avisos.
 - Volver a una pantalla ya abierta en la web no descarga nada (`pruebas/descargas.mjs`).
+
+## 2026-12-24 — v1.4.4
+- Avisos con ícono y color propios, iguales en la app y la web.
+- La actualización muestra qué está pasando y reanuda la descarga cortada.
+- Programación: reglas de la base versionadas; una orden rechazada se deshace y se avisa.
+- Avisos por agencia: las de varias palabras no coincidían con la avería y nunca avisaban.
+- Web: Vehículo, Inicio y Perfil como en la app; páginas nuevas de Ajustes, Acerca de y Políticas; PDF iguales.

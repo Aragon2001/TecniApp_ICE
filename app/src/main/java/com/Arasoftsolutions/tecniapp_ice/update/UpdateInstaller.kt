@@ -8,21 +8,10 @@ import android.os.Build
 import android.util.Log
 import java.io.File
 
-/**
- * Instalación de la actualización usando la API [PackageInstaller].
- *
- * A diferencia del antiguo `ACTION_VIEW`, permite disparar la instalación desde segundo plano
- * (el worker de actualización) sin una `Activity`: el sistema entrega el resultado a
- * [UpdateInstallReceiver] vía `IntentSender`, y ese receiver muestra el único prompt de
- * confirmación que el OS exige para apps sideload (protección de seguridad no evitable sin
- * Device Owner / Play Store).
- */
+/** Entrega el APK al instalador del sistema; la respuesta llega a [UpdateInstallReceiver]. */
 object UpdateInstaller {
 
     const val ACTION_INSTALL_STATUS = "com.Arasoftsolutions.tecniapp_ice.update.INSTALL_STATUS"
-    const val EXTRA_VERSION_NAME = "extra_version_name"
-    const val EXTRA_APK_PATH = "extra_apk_path"
-
     private const val TAG = "UpdateInstaller"
 
     /**
@@ -34,13 +23,9 @@ object UpdateInstaller {
         return context.packageManager.canRequestPackageInstalls()
     }
 
-    /**
-     * Escribe el APK en una sesión de [PackageInstaller] y la confirma. El resultado (incluido el
-     * prompt de confirmación) llega a [UpdateInstallReceiver]. Devuelve `true` si la sesión se creó
-     * y confirmó correctamente (no implica que la instalación haya terminado — eso es asíncrono).
-     */
+    /** `true` si el sistema recibió la instalación, no que haya terminado. [alAbrir] recibe la sesión antes de enviarla. */
     @Synchronized
-    fun install(context: Context, apk: File, info: UpdateInfo): Boolean {
+    fun install(context: Context, apk: File, alAbrir: (Int) -> Unit): Boolean {
         val appContext = context.applicationContext
         val installer = appContext.packageManager.packageInstaller
 
@@ -58,6 +43,10 @@ object UpdateInstaller {
             setAppPackageName(appContext.packageName)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 runCatching { setInstallReason(PackageManager.INSTALL_REASON_USER) }
+            }
+            // Desde Android 12 una app puede actualizarse a sí misma sin confirmar; si el sistema no lo admite, pregunta.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
         }
 
@@ -77,8 +66,7 @@ object UpdateInstaller {
 
                 val statusIntent = Intent(appContext, UpdateInstallReceiver::class.java).apply {
                     action = ACTION_INSTALL_STATUS
-                    putExtra(EXTRA_VERSION_NAME, info.versionName)
-                    putExtra(EXTRA_APK_PATH, apk.absolutePath)
+                    setPackage(appContext.packageName)
                 }
                 val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -92,6 +80,7 @@ object UpdateInstaller {
                     statusIntent,
                     flags
                 )
+                alAbrir(sessionId)
                 session.commit(pendingIntent.intentSender)
             }
             true

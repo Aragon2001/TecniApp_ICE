@@ -146,6 +146,7 @@
     <color name="averia_notification_accent">#7CBDF5</color>
     <color name="averia_notification_resolved">#98DBA8</color>
     <color name="averia_notification_pending">#FFB0A8</color>
+    <color name="averia_notification_alerta">#FFD56B</color>
     <color name="averia_notification_chip_text">#E3F2FD</color>
 
     <!-- Helpers -->

@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "programaciones": {
+      "$sub": {
+        ".read": "auth != null",
+        "$vehiculo": {
+          "$id": {
+            ".write": "auth != null && newData.exists() && (data.exists() ? newData.child('supervisorId').val() === data.child('supervisorId').val() : newData.child('supervisorId').val() === auth.uid)",
+            ".validate": "newData.child('programacionId').val() === $id && newData.hasChildren(['vehiculoId', 'localizacion', 'estado', 'supervisorId', 'fechaAsignacion', 'updatedAt']) && newData.child('updatedAt').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}

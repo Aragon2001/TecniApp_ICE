@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.fcm
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
 import android.util.Log
@@ -51,15 +52,17 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             ProgramacionNotifications.notifyAsignada(
                 this,
                 programacionId = programacionId,
-                actividad = data["actividad"],
-                placa = data["placa"]
+                datos = data
             )
             return
         }
 
         // Aviso de planillas: otra cuadrilla pide datos o la jefatura revisó una planilla.
         if (data["type"] == "PLANILLA") {
-            AvisosPlanilla.mostrar(this, data["id"].orEmpty().hashCode(), data["titulo"].orEmpty(), data["texto"].orEmpty())
+            AvisosPlanilla.mostrar(
+                this, data["id"].orEmpty().hashCode(), TipoAviso.dePlanilla(data["clase"]),
+                data["titulo"].orEmpty(), data["texto"].orEmpty()
+            )
             JornadaWorker.ahora(this)
             return
         }

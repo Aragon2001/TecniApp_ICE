@@ -48,7 +48,8 @@ import com.Arasoftsolutions.tecniapp_ice.fcm.TokenAvisos
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.faltaRegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
-import com.Arasoftsolutions.tecniapp_ice.update.UpdateDownloadManager
+import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
+import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.first
@@ -62,7 +63,6 @@ class ActivityMain : AppCompatActivity() {
     private lateinit var auth: FirebaseAuth
     private lateinit var repository: RoomRepository
     private val dataStore by lazy { DataStoreManager.getInstance(applicationContext) }
-    private val updateDownloadManager by lazy { UpdateDownloadManager(this) }
     private lateinit var permissionInitializer: PermissionInitializer
 
 
@@ -176,6 +176,13 @@ class ActivityMain : AppCompatActivity() {
 
     private fun handleIntentNavigation(intent: Intent?) {
         if (intent == null) return
+
+        if (intent.getBooleanExtra(UpdateNotifications.EXTRA_ABRIR, false)) {
+            intent.removeExtra(UpdateNotifications.EXTRA_ABRIR)
+            actualizacionMostrada = true
+            window.decorView.post { ActualizacionSheet.mostrar(supportFragmentManager) }
+            return
+        }
 
         // Acción "Abrir mapa" de la notificación: muestra el mismo diálogo de apps de
         // mapa que el detalle (Field Maps / Google Maps / Waze / Navegar).
@@ -312,10 +319,10 @@ class ActivityMain : AppCompatActivity() {
                 dataStore.setPendingUpdateInfo(null)
                 return@launch
             }
-            // Actualización automática: descarga en segundo plano e inicia la instalación sin
-            // pedirle nada al usuario más allá del prompt final del sistema (obligatorio en apps
-            // sideload). Si el APK ya lo bajó el worker, esto solo dispara la instalación.
-            updateDownloadManager.downloadAndInstall(info, this@ActivityMain)
+            // Una vez por arranque: girar la pantalla no la vuelve a mostrar.
+            if (actualizacionMostrada) return@launch
+            actualizacionMostrada = true
+            ActualizacionSheet.mostrar(supportFragmentManager)
         }
     }
 
@@ -426,5 +433,9 @@ class ActivityMain : AppCompatActivity() {
                 finishAffinity()
             }
             .show()
+    }
+
+    private companion object {
+        var actualizacionMostrada = false
     }
 }

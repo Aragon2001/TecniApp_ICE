@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.notifications.tipo
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,10 +45,11 @@ object ProgramacionNotifications {
     fun notifyAsignada(
         context: Context,
         programacionId: String,
-        actividad: String?,
-        placa: String?
+        datos: Map<String, String>
     ) {
         ensureChannel(context)
+        fun dato(campo: String) = datos[campo]?.trim()?.ifEmpty { null }
+        val actividad = dato("actividad")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -69,22 +72,43 @@ object ProgramacionNotifications {
         )
 
         val cuerpo = buildString {
-            appendLine("Nueva orden de trabajo para tu cuadrilla.")
-            actividad?.takeIf { it.isNotBlank() }?.let { appendLine("Labor: $it") }
-            placa?.takeIf { it.isNotBlank() }?.let { appendLine("Camión: $it") }
-            append("Toca para ver el detalle.")
-        }
+            actividad?.let { appendLine("Labor: $it") }
+            dato("localizacion")?.let { appendLine("Localización: ${LocalizacionUtils.formatearParaMostrar(it)}") }
+            dato("cuenta")?.let { appendLine("Cuenta: $it") }
+            dato("placa")?.let { appendLine("Camión: $it") }
+            dato("descripcion")?.takeIf { it != actividad }?.let { appendLine("Detalle: $it") }
+            dato("supervisor")?.let { appendLine("Asignada por: $it") }
+        }.trimEnd().ifEmpty { "Nueva orden de trabajo" }
+        val lat = dato("lat")?.toDoubleOrNull() ?: 0.0
+        val lng = dato("lng")?.toDoubleOrNull() ?: 0.0
+        val mapa = if (lat == 0.0 || lng == 0.0) null else PendingIntent.getActivity(
+            context,
+            programacionId.hashCode() + 1,
+            Intent(context, ActivityMain::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("openMapOptions", true)
+                putExtra("mapLat", lat)
+                putExtra("mapLng", lng)
+                putExtra("mapLabel", actividad)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .tipo(context, TipoAviso.PROGRAMACION)
             .setContentTitle("Programación asignada a tu cuadrilla")
-            .setContentText(actividad?.takeIf { it.isNotBlank() } ?: "Nueva orden de trabajo")
+            .setContentText(
+                listOfNotNull(actividad, dato("localizacion")?.let(LocalizacionUtils::formatearParaMostrar))
+                    .joinToString(" · ").ifEmpty { "Nueva orden de trabajo" }
+            )
             .setStyle(NotificationCompat.BigTextStyle().bigText(cuerpo))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(R.drawable.ic_aviso_programacion, "Ver orden", pendingIntent)
+            .apply { if (mapa != null) addAction(R.drawable.ic_location, "Abrir mapa", mapa) }
             .build()
 
         NotificationManagerCompat.from(context).notify(programacionId.hashCode(), notification)

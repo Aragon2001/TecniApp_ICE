@@ -230,12 +230,16 @@ function hasMeaningfulChanges(existing, payload) {
 }
 
 function userWantsThisAveria(user, averiaAgencyTag, averiaRegionTag) {
+  // La app guarda las agencias sin espacios ("puertoviejo") y la avería trae "PUERTO_VIEJO": se comparan
+  // sin separadores y con la misma holgura que `shouldNotifyForAgency` en la app.
+  const compacta = (v) => normTag(v).replace(/_/g, "");
   const agencyList = toStringArray(user?.notificationAgencies)
-    .map(normTag)
+    .map(compacta)
     .filter(Boolean);
 
   if (agencyList.length > 0) {
-    return agencyList.includes(averiaAgencyTag);
+    const deLaAveria = compacta(averiaAgencyTag);
+    return Boolean(deLaAveria) && agencyList.some((a) => deLaAveria.includes(a) || a.includes(deLaAveria));
   }
 
   const userRegionTag = normTag(user?.region || user?.regionId || "");
@@ -352,6 +356,9 @@ function toMillisCR(v) {
  * `urgente` lo despierta; se reserva para lo que muestra un aviso con sonido. Pasado `horas`, el
  * mensaje ya no se entrega: avisar de madrugada una avería de ayer solo confunde.
  */
+/** Los avisos admiten 4 KB en total: un detalle largo no debe impedir que salgan. */
+const corto = (v) => String(v ?? "").trim().slice(0, 300);
+
 async function sendFcmChunked(tokens, data, tokenToUid, dbU, { urgente = true, horas = 12 } = {}) {
   const CHUNK = 500;
   let totalOk = 0;
@@ -588,7 +595,7 @@ exports.syncAveriasYNotificar = onSchedule(
           agencia: String(agencia || ""),
           nombreAgencia: String(nombreAgencia || ""),
           region: String(region || ""),
-          descripcion: String(a.observaciones || ""),
+          descripcion: corto(a.observaciones),
           localizacion: "",
           nise: String(a.nise || ""),
           causa: String(a.causa || ""),
@@ -1009,6 +1016,13 @@ exports.notifyProgramacionAssigned = onValueCreated(
         programacionId,
         actividad,
         placa: placaLabel,
+        descripcion: corto(data.descripcion),
+        localizacion: corto(data.localizacionNormalizada || data.localizacion),
+        cuenta: corto(data.cuenta),
+        supervisor: corto(data.supervisorNombre),
+        lat: corto(data.lat),
+        lng: corto(data.lng),
+        ts: corto(data.fechaAsignacion),
       };
 
       const { totalOk, totalFail } = await sendFcmChunked(tokens, payload, tokenToUid, dbUsers);
@@ -1042,11 +1056,11 @@ exports.notifyAveriaAsignada = onValueWritten(
 
       const data = { evento: "averia_asignada", caseId };
       for (const campo of [
-        "estado", "estadoClor", "agencia", "nombreAgencia", "region", "localizacion", "nise",
+        "estado", "estadoClor", "agencia", "nombreAgencia", "region", "localizacion", "direccion", "nise",
         "clientesAfectados", "lat", "lng", "agenciaTag", "fechaInicioMillis", "lastUpdated",
         "vehiculoAsignado", "tecnicoAsignadoNombre",
       ]) data[campo] = String(a[campo] ?? "");
-      data.descripcion = String(a.observacionesClor || a.observaciones || "");
+      data.descripcion = corto(a.observacionesClor || a.observaciones);
       data.causa = String(a.causaClor || "");
       await sendFcmChunked([...tokenToUid.keys()], data, tokenToUid, dbUsers);
     } catch (e) {
@@ -1059,14 +1073,14 @@ exports.notifyAveriaAsignada = onValueWritten(
 // ─── PLANILLAS ──────────────────────────────────
 
 /** Envía un aviso de planillas; la app lo muestra y sincroniza. */
-async function avisarPlanilla(destinatarios, id, titulo, texto) {
+async function avisarPlanilla(destinatarios, id, clase, titulo, texto, dia = "") {
   const recipients = destinatarios.flatMap(({ uid, user }) =>
     extractUserTokens(user).map((token) => ({ uid, token }))
   );
   if (!recipients.length) return;
   await sendFcmChunked(
     [...new Set(recipients.map((r) => r.token))],
-    { type: "PLANILLA", id: String(id), titulo, texto },
+    { type: "PLANILLA", id: String(id), clase, titulo, texto, dia },
     new Map(recipients.map((r) => [r.token, r.uid])),
     dbUsers
   );
@@ -1088,13 +1102,13 @@ exports.notifyColaboracion = onValueWritten(
           .filter(([, u]) => u && normalizarPlacaCuadrilla(u.placaVehiculo) === placa)
           .map(([uid, user]) => ({ uid, user }));
         await avisarPlanilla(
-          cuadrilla, id, `La cuadrilla ${c.placaOrigen} trabajó contigo`,
+          cuadrilla, id, "COLABORACION", `La cuadrilla ${c.placaOrigen} trabajó contigo`,
           `${c.titulo || "Trabajo compartido"}. Completa las horas y los datos de tu cuadrilla.`
         );
       } else {
         const user = (await dbUsers.ref(`usuarios/${c.origenUid}`).get()).val();
         await avisarPlanilla(
-          [{ uid: c.origenUid, user: user || {} }], id,
+          [{ uid: c.origenUid, user: user || {} }], id, "COLABORACION",
           estado === "COMPLETADA" ? `La cuadrilla ${placa} completó sus datos` : `La cuadrilla ${placa} indicó que no participó`,
           String(c.titulo || "Trabajo compartido")
         );
@@ -1116,9 +1130,10 @@ exports.notifyPlanillaRevisada = onValueWritten(
       const user = (await dbUsers.ref(`usuarios/${uid}`).get()).val();
       const fecha = dia.split("-").reverse().join("/");
       await avisarPlanilla(
-        [{ uid, user: user || {} }], `rev_${dia}`,
+        [{ uid, user: user || {} }], `rev_${dia}`, r.estado === "APROBADA" ? "PLANILLA_APROBADA" : "PLANILLA_DEVUELTA",
         r.estado === "APROBADA" ? `Planilla del ${fecha} aprobada` : `Planilla del ${fecha} devuelta`,
-        String(r.comentario || (r.estado === "APROBADA" ? `Revisada por ${r.por || "la jefatura"}.` : "Ábrela para corregirla."))
+        String(r.comentario || (r.estado === "APROBADA" ? `Revisada por ${r.por || "la jefatura"}.` : "Ábrela para corregirla.")),
+        dia
       );
     } catch (e) {
       console.error("notifyPlanillaRevisada error", e);

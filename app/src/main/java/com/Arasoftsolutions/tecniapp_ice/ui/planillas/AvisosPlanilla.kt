@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.notifications.tipo
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -22,17 +24,17 @@ internal object AvisosPlanilla {
     private const val CANAL = "planillas"
     private const val CANAL_EN_CURSO = "labor_en_curso"
 
-    fun mostrar(context: Context, id: Int, titulo: String, texto: String) =
-        publicar(context, id, base(context, CANAL, titulo, texto).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
+    fun mostrar(context: Context, id: Int, tipo: TipoAviso, titulo: String, texto: String) =
+        publicar(context, id, base(context, CANAL, tipo, titulo, texto).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
 
     fun enCurso(context: Context, id: Int, titulo: String, desde: Long) = publicar(
         context, id,
-        base(context, CANAL_EN_CURSO, titulo, context.getString(R.string.planilla_aviso_en_curso))
+        base(context, CANAL_EN_CURSO, TipoAviso.LABOR_EN_CURSO, titulo, context.getString(R.string.planilla_aviso_en_curso))
             .setOngoing(true).setSilent(true).setWhen(desde).setShowWhen(true).setUsesChronometer(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
     )
 
-    private fun base(context: Context, canal: String, titulo: String, texto: String): NotificationCompat.Builder {
+    private fun base(context: Context, canal: String, tipo: TipoAviso, titulo: String, texto: String): NotificationCompat.Builder {
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannels(
             listOf(
                 NotificationChannel(CANAL, context.getString(R.string.planilla_canal), NotificationManager.IMPORTANCE_HIGH),
@@ -43,7 +45,7 @@ internal object AvisosPlanilla {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_ABRIR, true)
         return NotificationCompat.Builder(context, canal)
-            .setSmallIcon(R.drawable.ic_notification)
+            .tipo(context, tipo)
             .setContentTitle(titulo)
             .setContentText(texto)
             .setStyle(NotificationCompat.BigTextStyle().bigText(texto))

@@ -15,6 +15,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotifications
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.ui.common.NetworkAlertManager
+import com.Arasoftsolutions.tecniapp_ice.update.Actualizador
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.worker.VehiculoReminderWorker
@@ -52,6 +53,7 @@ class TecniApp : Application() {
         android.util.Log.d("TecniApp", "Application onCreate() ejecutado")
         AveriaNotifications.ensureChannel(this)
         UpdateNotifications.ensureChannel(this)
+        Actualizador.iniciar(this)
         networkAlertManager.start()
         NetworkHealthMonitor.getInstance(this)
         enableFirebasePersistence()

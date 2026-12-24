@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.notifications.tipo
 import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
@@ -87,29 +89,13 @@ object AveriaNotificationDispatcher {
             averia.lat != 0.0 && averia.lng != 0.0
 
         // ── Colores y texto según tipo ──────────────────────────────────────
-        val (colorRes, smallIconRes, titulo, subtitulo) = when (type) {
-            NotifType.NEW -> Quad(
-                R.color.averia_notification_pending,
-                R.drawable.ic_notification_bolt,
-                "Nueva avería reportada",
-                buildShortline(averia)
-            )
-            NotifType.ASSIGNED -> Quad(
-                R.color.averia_notification_accent,
-                R.drawable.ic_outage_assign,
-                "Avería asignada a su cuadrilla",
-                buildShortline(averia)
-            )
-            NotifType.RESOLVED -> Quad(
-                R.color.averia_notification_resolved,
-                R.drawable.ic_notification,
-                "Avería resuelta",
-                buildShortline(averia)
-            )
+        val (tipo, titulo) = when (type) {
+            NotifType.NEW -> TipoAviso.AVERIA_NUEVA to "Nueva avería reportada"
+            NotifType.ASSIGNED -> TipoAviso.AVERIA_ASIGNADA to "Avería asignada a su cuadrilla"
+            NotifType.RESOLVED -> TipoAviso.AVERIA_RESUELTA to "Avería resuelta"
         }
-
-        val accentColor = ContextCompat.getColor(context, colorRes)
-        val cuerpo = buildBody(averia)
+        val subtitulo = buildShortline(averia)
+        val cuerpo = buildBody(averia, type)
 
         // ── Intents ─────────────────────────────────────────────────────────
         val openAveriaIntent = buildOpenAveriaIntent(context, averia)
@@ -128,11 +114,9 @@ object AveriaNotificationDispatcher {
         }
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(smallIconRes)
+            .tipo(context, tipo)
             .setContentTitle(titulo)
             .setContentText(subtitulo)
-            .setColor(accentColor)
-            .setColorized(true)
             .setPriority(if (isResolved) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setSilent(isResolved)
             .setCategory(
@@ -147,7 +131,7 @@ object AveriaNotificationDispatcher {
         // Añadir acción Ver avería
         builder.addAction(
             NotificationCompat.Action.Builder(
-                smallIconRes,
+                tipo.icono,
                 "Ver avería",
                 openAveriaIntent
             ).build()
@@ -157,7 +141,7 @@ object AveriaNotificationDispatcher {
         if (mapOptionsIntent != null) {
             builder.addAction(
                 NotificationCompat.Action.Builder(
-                    R.drawable.ic_map_placeholder,
+                    R.drawable.ic_location,
                     "Abrir mapa",
                     mapOptionsIntent
                 ).build()
@@ -300,14 +284,17 @@ object AveriaNotificationDispatcher {
      * emojis. Orden pedido: caso, estado, agencia, dirección, localización (SIEMPRE,
      * aunque esté vacía), NISE, descripción, hora de reporte. Vacíos muestran "—".
      */
-    private fun buildBody(averia: AveriaEntity): String = buildString {
+    private fun buildBody(averia: AveriaEntity, type: NotifType): String = buildString {
         appendLine("N.° de caso: ${averia.caseId}")
         appendLine("Estado: ${ov(averia.estado)}")
         appendLine("Agencia: ${ov(agenciaDe(averia))}")
         appendLine("Dirección: ${ov(averia.direccion)}")
         appendLine("Localización: ${ov(averia.localizacion)}")
         appendLine("NISE: ${ov(averia.nise)}")
+        averia.clientesAfectados?.takeIf { it.isNotBlank() && it != "0" }?.let { appendLine("Clientes afectados: $it") }
         appendLine("Descripción: ${ov(averia.observaciones)}")
+        if (type == NotifType.RESOLVED) averia.causa?.takeIf { it.isNotBlank() }?.let { appendLine("Causa: $it") }
+        if (type == NotifType.ASSIGNED) averia.vehiculoAsignado?.let { appendLine("Vehículo: $it") }
         appendLine("Hora de reporte: ${ov(horaReporte(averia))}")
     }.trimEnd()
 
@@ -348,6 +335,4 @@ object AveriaNotificationDispatcher {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
-
-    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 }

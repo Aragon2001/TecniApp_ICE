@@ -188,6 +188,9 @@ interface ProgramacionDao {
     @Query("SELECT EXISTS(SELECT 1 FROM programacion_fotos WHERE programacionId = :programacionId LIMIT 1)")
     fun observeTieneFotos(programacionId: String): Flow<Boolean>
 
+    @Query("DELETE FROM programaciones WHERE programacionId = :programacionId")
+    suspend fun borrar(programacionId: String)
+
     @Query("DELETE FROM programacion_fotos WHERE programacionId = :programacionId")
     suspend fun deleteFotosByProgramacion(programacionId: String)
 

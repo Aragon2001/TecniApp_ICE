@@ -1,113 +1,128 @@
 package com.Arasoftsolutions.tecniapp_ice.update
 
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.Mutex
 import android.content.Context
-import android.util.Log
+import androidx.annotation.StringRes
+import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 
-/**
- * Descarga silenciosa del APK de actualización a `getExternalFilesDir("updates")` y verificación de
- * integridad (SHA-256). Pensado para correr en segundo plano desde [UpdateWorker] — sin UI ni
- * `DownloadManager` (que mostraba notificación y requería un flujo con `Activity`).
- */
+sealed interface Descarga {
+    data class Lista(val apk: File) : Descarga
+    data class Fallo(@StringRes val motivo: Int) : Descarga
+}
+
+/** Descarga el APK a `getExternalFilesDir("updates")` y comprueba que sea el publicado (SHA-256). */
 object UpdateDownloader {
 
-    private const val TAG = "UpdateDownloader"
-    private const val UPDATES_DIR = "updates"
+    private const val CARPETA = "updates"
+    private const val CADA_MS = 200L
 
-    /** El worker y la pantalla principal pueden pedir el mismo APK a la vez. */
+    /** El trabajo en segundo plano y la pantalla pueden pedir el mismo APK a la vez. */
     private val mutex = Mutex()
 
-    /**
-     * Devuelve el APK ya verificado. Si el archivo ya existe y su SHA-256 coincide, no vuelve a
-     * descargar (evita gastar datos en cada ciclo del worker). Devuelve `null` si no se pudo
-     * descargar o la verificación falló.
-     */
+    /** No vuelve a descargar lo que ya está, y una descarga cortada sigue donde quedó. */
     suspend fun ensureDownloaded(
         context: Context,
         info: UpdateInfo,
-        client: OkHttpClient = OkHttpClient()
-    ): File? = mutex.withLock { descargar(context, info, client) }
-
-    private suspend fun descargar(
-        context: Context,
-        info: UpdateInfo,
-        client: OkHttpClient
-    ): File? = withContext(Dispatchers.IO) {
-        val dir = context.getExternalFilesDir(UPDATES_DIR) ?: run {
-            Log.e(TAG, "Sin directorio de updates disponible")
-            return@withContext null
+        client: OkHttpClient = OkHttpClient(),
+        alComprobar: () -> Unit = {},
+        avance: (bajado: Long, total: Long) -> Unit = { _, _ -> }
+    ): Descarga = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val dir = context.getExternalFilesDir(CARPETA) ?: return@withContext Descarga.Fallo(R.string.update_falla_espacio)
+            descargar(dir, info, client, alComprobar, avance)
         }
-        if (!dir.exists()) dir.mkdirs()
+    }
 
-        val target = File(dir, "tecniapp-ice-${info.versionName}.apk")
-
-        if (target.exists() && verify(target, info.sha256)) {
-            return@withContext target
+    internal suspend fun descargar(
+        dir: File, info: UpdateInfo, client: OkHttpClient, alComprobar: () -> Unit, avance: (Long, Long) -> Unit
+    ): Descarga {
+        dir.mkdirs()
+        val apk = File(dir, "tecniapp-ice-${info.versionName}.apk")
+        if (apk.exists()) {
+            alComprobar()
+            if (coincide(apk, info.sha256)) return Descarga.Lista(apk)
         }
-        // Versiones anteriores y descargas a medias: decenas de MB cada una.
-        dir.listFiles()?.forEach { it.delete() }
+        // Se descarga aparte y se renombra al final: `apk` siempre es un archivo completo.
+        val parcial = File(dir, "${apk.name}.part")
+        // Versiones anteriores: decenas de MB cada una.
+        dir.listFiles()?.filter { it != parcial }?.forEach { it.delete() }
 
-        // Se descarga aparte y se renombra al final: `target` siempre es un APK completo.
-        val parcial = File(dir, "${target.name}.part")
-        val request = Request.Builder().url(info.apkUrl).get().build()
-        val downloaded = runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.e(TAG, "Descarga no exitosa: ${response.code}")
-                    return@use false
+        val completo = try {
+            bajar(info.apkUrl, parcial, client, avance)
+        } catch (e: IOException) {
+            ErrorReporter.registrar("actualizacion", e)
+            return Descarga.Fallo(if (dir.usableSpace < ESPACIO_MINIMO) R.string.update_falla_espacio else R.string.update_download_failed)
+        }
+        if (!completo) return Descarga.Fallo(R.string.update_download_failed)
+
+        alComprobar()
+        if (!coincide(parcial, info.sha256)) {
+            parcial.delete()
+            return Descarga.Fallo(R.string.update_falla_archivo)
+        }
+        return if (parcial.renameTo(apk)) Descarga.Lista(apk) else Descarga.Fallo(R.string.update_falla_espacio)
+    }
+
+    private suspend fun bajar(url: String, parcial: File, client: OkHttpClient, avance: (Long, Long) -> Unit): Boolean {
+        val previo = parcial.length()
+        val pedido = Request.Builder().url(url).apply { if (previo > 0) header("Range", "bytes=$previo-") }.build()
+        return client.newCall(pedido).execute().use { r ->
+            // Lo que había ya no sirve para continuar: se empieza de cero la próxima vez.
+            if (r.code == 416) { parcial.delete(); return@use false }
+            val cuerpo = r.body
+            if (!r.isSuccessful || cuerpo == null) return@use false
+            val sigue = r.code == 206
+            var bajado = if (sigue) previo else 0L
+            val total = cuerpo.contentLength().let { if (it > 0) it + bajado else 0L }
+            var ultimo = 0L
+            avance(bajado, total)
+            FileOutputStream(parcial, sigue).use { salida ->
+                cuerpo.byteStream().use { entrada ->
+                    val bloque = ByteArray(64 * 1024)
+                    while (true) {
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        val n = entrada.read(bloque)
+                        if (n < 0) break
+                        salida.write(bloque, 0, n)
+                        bajado += n
+                        val ahora = System.nanoTime() / 1_000_000
+                        if (ahora - ultimo >= CADA_MS) { ultimo = ahora; avance(bajado, total) }
+                    }
                 }
-                val body = response.body ?: return@use false
-                parcial.outputStream().use { output ->
-                    body.byteStream().use { input -> input.copyTo(output) }
-                }
-                true
             }
-        }.getOrElse { error ->
-            Log.e(TAG, "Error descargando APK", error)
-            false
+            avance(bajado, total)
+            true
         }
-
-        if (!downloaded) {
-            parcial.delete()
-            return@withContext null
-        }
-
-        if (!verify(parcial, info.sha256)) {
-            Log.e(TAG, "SHA-256 del APK descargado no coincide")
-            parcial.delete()
-            return@withContext null
-        }
-        if (!parcial.renameTo(target)) {
-            Log.e(TAG, "No se pudo guardar el APK descargado")
-            parcial.delete()
-            return@withContext null
-        }
-
-        target
     }
 
-    private fun verify(file: File, expectedSha256: String?): Boolean {
-        if (expectedSha256.isNullOrBlank()) return true
-        return computeSha256(file).equals(expectedSha256, ignoreCase = true)
-    }
-
-    private fun computeSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            var read = input.read(buffer)
-            while (read >= 0) {
-                if (read > 0) digest.update(buffer, 0, read)
-                read = input.read(buffer)
+    private fun coincide(archivo: File, esperado: String?): Boolean {
+        if (esperado.isNullOrBlank()) return true
+        val suma = MessageDigest.getInstance("SHA-256")
+        archivo.inputStream().use { entrada ->
+            val bloque = ByteArray(64 * 1024)
+            while (true) {
+                val n = entrada.read(bloque)
+                if (n < 0) break
+                suma.update(bloque, 0, n)
             }
         }
-        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+        return suma.digest().joinToString("") { "%02x".format(it) }.equals(esperado, ignoreCase = true)
     }
+
+    fun limpiar(context: Context) {
+        context.getExternalFilesDir(CARPETA)?.listFiles()?.forEach { it.delete() }
+    }
+
+    private const val ESPACIO_MINIMO = 20L * 1024 * 1024
 }

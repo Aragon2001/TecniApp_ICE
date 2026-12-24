@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.reportes
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.notifications.tipo
 import android.annotation.SuppressLint
 import android.Manifest
 import android.app.NotificationChannel
@@ -56,19 +58,19 @@ object ReportDownloadNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_bolt)
+            .tipo(context, TipoAviso.INFORME)
             .setContentTitle(context.getString(R.string.reportes_download_notification_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setAutoCancel(true)
             .setContentIntent(viewPending)
             .addAction(
-                R.drawable.ic_notification_bolt,
+                R.drawable.ic_aviso_informe,
                 context.getString(R.string.reportes_download_action_view),
                 viewPending
             )
             .addAction(
-                R.drawable.ic_notification_bolt,
+                R.drawable.ic_aviso_informe,
                 context.getString(R.string.reportes_download_action_location),
                 locationPending
             )

@@ -4,6 +4,16 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-24 (v1.4.4):**
+- Avisos: ícono y color salen de `notifications/TipoAviso.kt` (`ic_aviso_*`). La web usa los mismos: `public/avisos-sw.js` (datos) y `node herramientas/avisos.mjs` (imágenes). Cambiar los dos a la vez.
+- Actualización: `update/Actualizador` lleva el avance (`Paso`) y lo muestran `ActualizacionSheet` y la barra de avisos; `UpdateDownloadManager` ya no existe. Sin pantallas abiertas pide instalar sin confirmar (Android 12+); aun así Play Protect detiene la primera instalación de cada versión que no conoce y ofrece analizarla (comprobado con Android 16). Eso solo se evita distribuyendo por Google.
+- La web tiene las mismas pantallas de Perfil, Ajustes, Acerca de y Políticas. Los textos legales salen de `res/xml` con `node herramientas/textos.mjs`: al cambiarlos, volver a generarlos.
+- Agencias favoritas (`notificationAgencies`): se guardan sin espacios ni tildes; `userWantsThisAveria` compara igual que `shouldNotifyForAgency`.
+- Pruebas: `AvisosTest`, `InstalacionTest` (androidTest) y `DescargaActualizacionTest`.
+- Reglas de `tecniapp-ice-programacion` en `firebase/rules/programacion.json`. Esa base no puede comprobar el rol: exige sesión, orden a nombre propio y que nadie la borre.
+- Una orden que el servidor rechaza ya no queda `PENDING` en silencio: se deshace y se avisa (`ProgramacionRepository.subir`).
+- Los PDF existen en los dos lados: `PdfGenerator`, `DocumentoPlanilla` y `EscritorInforme` ↔ `src/logica/pdf.ts` en la web. Cambiarlos a la vez. Igual las reglas de programación, medidor e inventario (`src/logica/programacion.ts`, `medidor.ts`, `inventario.ts`).
+
 **Mapas 2026-12-24 (v1.4.3):**
 - Street View con el punto fijo: `ui/mapa/PuntoFijoView` (lo coloca `orientationToPoint`) y `VistaCalleActivity`, que sirve para cualquier coordenada. Una `StreetViewPanoramaView` destruida no se reutiliza: se crea otra.
 - Abrir una coordenada: siempre con `AveriaMapLauncher` (web: `ui/ComoLlegar.tsx`), con las mismas opciones. Field Maps exige `itemID` junto con `center`; si el ICE cambia de mapa, cambiar `MAPA_FIELD_MAPS` en los dos.

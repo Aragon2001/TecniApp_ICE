@@ -69,3 +69,14 @@ test("con Planillas desactivada los avisos salen igual, y lo atrasado no llega d
   assert.ok(bases[averias].v.averias_last_snapshot["2026-5"].lastNotifiedAt);
   colgada = null;
 });
+
+test("agencias favoritas de varias palabras: la app las guarda sin espacios", async () => {
+  const usuarios = "https://tecniapp-ice-user.firebaseio.com", u = bases[usuarios].v.usuarios.u1;
+  const de = (n, agencia) => ({ ...caso(n), agencia, nombreAgencia: agencia });
+  u.notificationAgencies = ["puertoviejo"];
+  await ciclo([de(21, "PUERTO VIEJO")]);
+  assert.equal(avisos.length, 1, "avisa de la agencia elegida");
+  await ciclo([de(22, "GUAPILES")]);
+  assert.equal(avisos.length, 0, "no avisa de las demás");
+  delete u.notificationAgencies;
+});

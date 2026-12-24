@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.notifications.tipo
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -108,9 +110,8 @@ object AveriaNotifications {
         } else {
             context.getString(R.string.averia_notification_pref_disabled_body)
         }
-        val smallIcon = if (enabled) R.drawable.ic_notification_bolt else R.drawable.ic_notification_off
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_NUEVA)
-            .setSmallIcon(smallIcon)
+            .tipo(context, if (enabled) TipoAviso.AVISOS_ACTIVADOS else TipoAviso.AVISOS_APAGADOS)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)

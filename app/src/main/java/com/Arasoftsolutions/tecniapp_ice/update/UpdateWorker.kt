@@ -11,10 +11,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.Arasoftsolutions.tecniapp_ice.BuildConfig
-import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 class UpdateWorker(
@@ -22,41 +18,11 @@ class UpdateWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val checker = GithubUpdateChecker(BuildConfig.UPDATE_JSON_URL)
-        val dataStore = DataStoreManager.getInstance(applicationContext)
-
-        when (val result = checker.checkForUpdate(BuildConfig.VERSION_CODE)) {
-            is UpdateCheckResult.UpdateAvailable -> {
-                dataStore.setPendingUpdateInfo(result.info)
-                handleAutoUpdate(result.info)
-                Result.success()
-            }
-            UpdateCheckResult.UpToDate -> {
-                dataStore.setPendingUpdateInfo(null)
-                Result.success()
-            }
-            is UpdateCheckResult.Error -> Result.retry()
-        }
-    }
-
-    /**
-     * Descarga el APK en segundo plano y dispara la instalación vía [PackageInstaller]. La
-     * confirmación final la ofrece [UpdateInstallReceiver] como notificación de un toque (el OS no
-     * permite instalar apps sideload en total silencio sin Device Owner / Play Store).
-     */
-    private suspend fun handleAutoUpdate(info: UpdateInfo) {
-        val apk = UpdateDownloader.ensureDownloaded(applicationContext, info) ?: return
-
-        if (!UpdateInstaller.canInstall(applicationContext)) {
-            UpdateNotifications.notifyInstallPermissionRequired(applicationContext)
-            return
-        }
-
-        UpdateInstaller.install(applicationContext, apk, info)
-    }
+    override suspend fun doWork(): Result =
+        if (Actualizador.revisar(applicationContext) || runAttemptCount >= MAX_INTENTOS) Result.success() else Result.retry()
 
     companion object {
+        private const val MAX_INTENTOS = 4
         private const val MIN_INTERVALO_MS = 60 * 60_000L
         private const val UNIQUE_WORK = "update_check_daily"
         private const val UNIQUE_WORK_NOW = "update_check_now"

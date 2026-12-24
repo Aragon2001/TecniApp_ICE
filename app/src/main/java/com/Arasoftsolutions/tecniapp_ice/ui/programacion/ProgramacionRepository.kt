@@ -66,7 +66,10 @@ class ProgramacionRepository(private val db: AppDatabase) {
                 ProgramacionFotoEntity(UUID.randomUUID().toString(), input.programacionId, it, FOTO_TIPO_ASIGNACION)
             })
         }
-        subir(orden)
+        if (subir(orden) == Subida.RECHAZADA) {
+            dao.borrar(orden.programacionId)
+            error(SIN_PERMISO)
+        }
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -96,7 +99,10 @@ class ProgramacionRepository(private val db: AppDatabase) {
         val orden = dao.getById(id)
         // Las consultas exigen un estado previo válido; si no se cumple no modifican nada.
         if (orden == null || orden.updatedAt != ahora) error("La orden ya cambió. Actualiza la lista e inténtalo de nuevo.")
-        subir(orden)
+        if (subir(orden) == Subida.RECHAZADA) {
+            dao.upsert(antes)
+            error(SIN_PERMISO)
+        }
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -104,20 +110,23 @@ class ProgramacionRepository(private val db: AppDatabase) {
         Result.failure(e)
     }
 
-    private suspend fun subir(orden: ProgramacionEntity): Boolean = try {
+    private enum class Subida { HECHA, EN_ESPERA, RECHAZADA }
+
+    /** Sin señal queda en espera; un rechazo del servidor no se arregla esperando y hay que decirlo. */
+    private suspend fun subir(orden: ProgramacionEntity): Subida = try {
         ordenRef(orden).updateChildren(orden.camposParaSubir()).awaitRtdb(8_000L)
         dao.marcarSubida(orden.programacionId, orden.updatedAt)
-        true
+        Subida.HECHA
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "Orden ${orden.programacionId} pendiente de subir: ${e.message}")
-        false
+        if (e.message.orEmpty().contains("permission denied", ignoreCase = true)) Subida.RECHAZADA else Subida.EN_ESPERA
     }
 
-    /** Sube los cambios hechos sin conexión. Se detiene al primer fallo. */
+    /** Sube los cambios hechos sin conexión. Una orden rechazada no detiene a las demás. */
     suspend fun subirPendientes() {
-        for (orden in dao.getPendingSync()) if (!subir(orden)) return
+        for (orden in dao.getPendingSync()) if (subir(orden) == Subida.EN_ESPERA) return
     }
 
     suspend fun iniciarAtencion(id: String, uid: String, nombre: String): Result<Unit> =
@@ -254,6 +263,7 @@ class ProgramacionRepository(private val db: AppDatabase) {
 
     companion object {
         private const val TAG = "ProgramacionRepo"
+        private const val SIN_PERMISO = "El servidor no permitió guardar la orden. Avísale a administración."
         const val ESTADO_PENDIENTE = "PENDIENTE"
         const val ESTADO_EN_ATENCION = "EN_ATENCION"
         const val ESTADO_ATENDIDA = "ATENDIDA"

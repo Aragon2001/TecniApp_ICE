@@ -31,7 +31,7 @@ object SyncStatusNotifications {
         val progressText = message?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.sync_notification_progress_default)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_bolt)
+            .tipo(context, TipoAviso.SINCRONIZANDO)
             .setContentTitle(context.getString(R.string.sync_notification_progress_title))
             .setContentText(progressText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(progressText))
@@ -55,7 +55,7 @@ object SyncStatusNotifications {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(context, 0, intent, flags)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_bolt)
+            .tipo(context, TipoAviso.LISTO)
             .setContentTitle(context.getString(R.string.sync_notification_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
