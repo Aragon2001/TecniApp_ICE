@@ -1,5 +1,11 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
+import com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.SelectorTecnicos
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirHora
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
@@ -504,6 +510,7 @@ class LuminariasFragment : Fragment() {
         val puedeEditarEstado = !soloVer && !esGestor
         binding.tilEstadoLuminaria.isVisible = puedeEditarEstado
         binding.actEstadoLuminaria.isEnabled = puedeEditarEstado
+        if (esAtenderPendiente) binding.tilEstadoLuminaria.isVisible = false
 
         val estadosLabel = listOf("Pendiente", "Reparada")
         val estadosAdapterDialog = ArrayAdapter(
@@ -561,11 +568,65 @@ class LuminariasFragment : Fragment() {
         binding.actEjecutorLuminaria.isEnabled = puedeEditarEjecutor
 
         binding.actEjecutorLuminaria.setText(
-            reparacion?.ejecutorNombre ?: estadoUi.ejecutorNombre, false
+            reparacion?.ejecutorNombre?.ifBlank { null } ?: estadoUi.ejecutorNombre, false
         )
         binding.actEjecutorLuminaria.doAfterTextChanged {
             if (esRegistro) viewModel.actualizarEjecutor(it?.toString().orEmpty())
             binding.tilEjecutorLuminaria.error = null
+        }
+
+        // ── Horas y compañeros: con esto la reparación entra sola en la planilla de cada uno ──
+        val zona = java.time.ZoneId.systemDefault()
+        fun minutoDe(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zona).let { it.hour * 60 + it.minute }
+        val finPrevio = reparacion?.fechaReparacion
+        var minutoFin = minutoDe(finPrevio ?: System.currentTimeMillis())
+        var minutoInicio: Int? = reparacion?.horaInicio?.let(::minutoDe)
+        val companeros = SelectorTecnicos(binding.chipsCompanerosLuminaria, binding.actCompaneroLuminaria)
+        binding.bloqueAtencionLuminaria.isVisible = puedeEditarEjecutor
+        fun pintarHoras() {
+            binding.etInicioLuminaria.setText(minutoInicio?.let(::horaTexto).orEmpty())
+            binding.etFinLuminaria.setText(horaTexto(minutoFin))
+        }
+        if (puedeEditarEjecutor) {
+            pintarHoras()
+            binding.etInicioLuminaria.setOnClickListener {
+                elegirHora(minutoInicio ?: minutoFin, getString(R.string.planilla_hora_inicio)) {
+                    minutoInicio = it
+                    binding.tilInicioLuminaria.error = null
+                    pintarHoras()
+                }
+            }
+            binding.etFinLuminaria.setOnClickListener {
+                elegirHora(minutoFin, getString(R.string.planilla_hora_fin)) {
+                    minutoFin = it
+                    binding.tilFinLuminaria.error = null
+                    pintarHoras()
+                }
+            }
+            companeros.preparar(tecnicosCatalogo.map { TecnicoAtencion(cedula = it.cedula, nombre = it.nombre) })
+            TecnicosSerializer.fromJson(reparacion?.tecnicosJson)
+                .filter { it.cedula != reparacion?.ejecutorCedula }
+                .forEach(companeros::agregar)
+        }
+
+        /** Nulo si falta algo; el campo correspondiente ya muestra el motivo. */
+        fun leerAtencion(ejecutorNombre: String, ejecutorCedula: String?): AtencionLuminaria? {
+            val minuto = minutoInicio
+            if (minuto == null) {
+                binding.tilInicioLuminaria.error = getString(R.string.averia_error_hora_inicio_requerida)
+                binding.tilInicioLuminaria.requestFocus()
+                return null
+            }
+            val ahora = System.currentTimeMillis()
+            val inicio = HorasDeCaso.inicio(minuto, reparacion?.horaInicio ?: finPrevio, ahora, zona)
+            val fin = HorasDeCaso.posterior(minutoFin, inicio, ahora, zona)?.takeIf { it > inicio }
+            if (fin == null) {
+                binding.tilFinLuminaria.error = getString(R.string.averia_error_hora_final_menor)
+                return null
+            }
+            val todos = (listOf(TecnicoAtencion(cedula = ejecutorCedula, nombre = ejecutorNombre)) + companeros.lista)
+                .distinctBy { it.cedula?.ifBlank { null } ?: it.nombre }
+            return AtencionLuminaria(inicio, fin, TecnicosSerializer.toJson(todos))
         }
 
         // ── Localización ──────────────────────────────────────────────────────
@@ -623,7 +684,7 @@ class LuminariasFragment : Fragment() {
             soloVer -> "Cerrar"
             esRegistro && !esGestor -> "Registrar atención"
             esRegistro && esGestor -> "Registrar caso"
-            esAtenderPendiente -> "Guardar atención"
+            esAtenderPendiente -> "Guardar y cerrar caso"
             esEditarGestorPendiente -> "Actualizar reporte"
             esEditarTecnicoReparada -> "Actualizar reparación"
             else -> "Guardar"
@@ -637,11 +698,11 @@ class LuminariasFragment : Fragment() {
 
             // Determinar estado seleccionado
             val estadoSeleccionado = when {
+                esAtenderPendiente -> LuminariaEstado.REPARADA // atender es cerrar el caso
                 puedeEditarEstado -> obtenerEstado(binding.actEstadoLuminaria)
                 else -> LuminariaEstado.PENDIENTE // gestor siempre guarda como PENDIENTE
             }
 
-            // Validación crítica: técnico NO puede guardar dejando en PENDIENTE
             if (!esGestor && estadoSeleccionado == LuminariaEstado.PENDIENTE && !esEditarTecnicoReparada) {
                 mostrarDialogoEstadoPendiente()
                 return@setOnClickListener
@@ -660,8 +721,12 @@ class LuminariasFragment : Fragment() {
                 }
                 val ejecutorNombre = binding.actEjecutorLuminaria.text?.toString().orEmpty()
                 if (!validarCamposObligatorios(binding, ejecutorNombre, estadoSeleccionado, esGestor)) return@setOnClickListener
+                val cedula = tecnicosCatalogo.firstOrNull { it.nombre.equals(ejecutorNombre, ignoreCase = true) }?.cedula
+                val atencion = if (estadoSeleccionado == LuminariaEstado.REPARADA) {
+                    leerAtencion(ejecutorNombre, cedula) ?: return@setOnClickListener
+                } else null
                 viewModel.actualizarEstado(estadoSeleccionado)
-                viewModel.registrarReparacion()
+                viewModel.registrarReparacion(atencion)
                 onDone()
             } else {
                 // Actualización de existente
@@ -689,6 +754,9 @@ class LuminariasFragment : Fragment() {
                     }
                 }
                 if (!validarCamposObligatorios(binding, ejecutorNombre, estadoSeleccionado, esGestor)) return@setOnClickListener
+                val atencion = if (!esGestor && estadoSeleccionado == LuminariaEstado.REPARADA) {
+                    leerAtencion(ejecutorNombre, ejecutorCedula) ?: return@setOnClickListener
+                } else null
                 val placaSeleccionada = binding.actVehiculoLuminaria.text?.toString().orEmpty()
                 val vehiculoSeleccionado = vehiculosDisponibles
                     .firstOrNull { it.placa.toString() == placaSeleccionada }?.id
@@ -705,7 +773,8 @@ class LuminariasFragment : Fragment() {
                     vehiculoSeleccionado,
                     clienteFinal,
                     contactoFinal,
-                    observacionesFinal
+                    observacionesFinal,
+                    atencion
                 )
                 onDone()
             }

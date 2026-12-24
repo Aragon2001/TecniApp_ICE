@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -26,6 +27,7 @@ object AveriaNotificationPreferences {
     private const val LEGACY_PREFS = "averia_notification_prefs"
     private const val KEY_ENABLED = "notifications_enabled"
     private const val KEY_AGENCIES = "notifications_agencies"
+    private const val KEY_SOLO_GUARDIA = "solo_en_guardia"
     private const val KEY_HAS_EXPLICIT_DATA = "has_explicit_data"
 
     private const val TAG = "AveriaNotifPrefs"
@@ -65,6 +67,22 @@ object AveriaNotificationPreferences {
 
     fun areNotificationsEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_ENABLED, true)
+
+    fun soloEnGuardia(context: Context): Boolean = prefs(context).getBoolean(KEY_SOLO_GUARDIA, false)
+
+    fun fijarSoloEnGuardia(context: Context, activo: Boolean) {
+        prefs(context).edit { putBoolean(KEY_SOLO_GUARDIA, activo) }
+        val uid = currentUid() ?: return
+        // La función que envía los avisos también lo consulta.
+        FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).getReference("avisos").child(uid)
+            .setValue(mapOf("soloGuardia" to activo))
+            .addOnFailureListener { Log.e(TAG, "No se pudo guardar soloGuardia", it) }
+    }
+
+    /** De guardia se avisa siempre; fuera de ella manda lo que eligió la persona. */
+    suspend fun debeAvisar(context: Context): Boolean =
+        JornadaRepository.getInstance(context).enGuardia() ||
+            (areNotificationsEnabled(context) && !soloEnGuardia(context))
 
     fun setNotificationsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit {

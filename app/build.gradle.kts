@@ -34,6 +34,8 @@ val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntO
 val appVersionName = (project.findProperty("appVersionName") as String?) ?: "1.0-dev"
 
 android {
+    // La prueba de migración lee los esquemas exportados por Room.
+    sourceSets.getByName("androidTest").assets.directories.add("schemas")
     namespace = "com.Arasoftsolutions.tecniapp_ice"
     compileSdk = 34
 
@@ -230,6 +232,7 @@ dependencies {
     testImplementation(libs.junit)
     // android.jar solo trae un JSONObject vacío para las pruebas locales.
     testImplementation("org.json:json:20240303")
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }

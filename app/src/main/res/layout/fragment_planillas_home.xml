@@ -1,274 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:layout_width="match_parent">
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/grupoSecciones"
+        android:layout_marginTop="8dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        app:singleSelection="true"
+        app:selectionRequired="true"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:title="Planillas"
-        app:titleCentered="true" />
-
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-        android:id="@+id/swipeRefresh"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginTop="56dp"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
-
-        <androidx.core.widget.NestedScrollView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fillViewport="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <com.google.android.material.search.SearchBar
-                    android:id="@+id/searchBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="Buscar técnico u orden" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/dateFilterButton"
-                        style="@style/Tecni.Button.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Fecha" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        app:singleSelection="false">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/circuitoChip"
-                            android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                            style="@style/Tecni.Chip"
-                            android:text="Circuito" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/agenciaChip"
-                            android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                            style="@style/Tecni.Chip"
-                            android:text="Agencia" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/moduloChip"
-                            android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                            style="@style/Tecni.Chip"
-                            android:text="Módulo" />
-                    </com.google.android.material.chip.ChipGroup>
-                </LinearLayout>
-
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/segmentedGroup"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/segmentedPersona"
-                        android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                        style="@style/Tecni.Button.Segmento"
-                        android:text="Persona" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/segmentedCuadrilla"
-                        android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                        style="@style/Tecni.Button.Segmento"
-                        android:text="Cuadrilla" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/segmentedTodas"
-                        android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                        style="@style/Tecni.Button.Segmento"
-                        android:text="Todas" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/resumenCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Resumen del día"
-                            android:textStyle="bold" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Horas" />
-
-                            <TextView
-                                android:id="@+id/resumenHoras"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="0" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Grupos de trabajo" />
-
-                            <TextView
-                                android:id="@+id/resumenGroups"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="0" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Confirmados" />
-
-                            <TextView
-                                android:id="@+id/resumenConfirmados"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="0%" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="Planillas del día"
-                    android:textStyle="bold" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/planillasRecycler"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false" />
-
-                <LinearLayout
-                    android:id="@+id/activityGroupsSection"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Grupos de trabajo"
-                        android:textStyle="bold" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/activityGroupsRecycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:nestedScrollingEnabled="false" />
-                </LinearLayout>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/emptyState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:text="No hay planillas para esta fecha." />
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/offlineState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:text="Sin conexión: se muestran los datos guardados." />
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/errorState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:text="No se pudieron cargar las planillas. Desliza hacia abajo para reintentar." />
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/generatePdfButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:text="Generar PDF"
-        app:icon="@drawable/ic_pdf" />
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Segmento"
+            android:id="@+id/btnMiDia"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/planilla_tab_dia"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Segmento"
+            android:id="@+id/btnGuardia"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/planilla_tab_guardia"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Segmento"
+            android:id="@+id/btnEquipo"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/planilla_tab_equipo"
+            android:visibility="gone"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/contenedorPlanillas"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:layout_width="match_parent" />
+</LinearLayout>

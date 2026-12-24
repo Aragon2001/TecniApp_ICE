@@ -1,7 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
-import android.animation.ObjectAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -64,7 +63,6 @@ class MedidorFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         viewModel.initialize()
         configurarUi()
-        iniciarAnimacionHero()
         observarEstado()
     }
 
@@ -103,26 +101,6 @@ class MedidorFragment : Fragment() {
                 registro.tilRegistroSubregion.error = null
             }
         }
-    }
-
-    // ─────────────────────────────────────────────────────────────
-    //  Animación del ícono hero (pulso suave e infinito)
-    // ─────────────────────────────────────────────────────────────
-
-    private fun iniciarAnimacionHero() {
-        val iconContainer = binding.heroIconContainer
-        val scaleX = ObjectAnimator.ofFloat(iconContainer, "scaleX", 1f, 1.06f, 1f).apply {
-            duration = 2400
-            repeatCount = ObjectAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-        val scaleY = ObjectAnimator.ofFloat(iconContainer, "scaleY", 1f, 1.06f, 1f).apply {
-            duration = 2400
-            repeatCount = ObjectAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-        scaleX.start()
-        scaleY.start()
     }
 
     // ─────────────────────────────────────────────────────────────

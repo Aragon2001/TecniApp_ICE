@@ -1245,9 +1245,6 @@
     <string name="programacion_eliminar">Eliminar orden</string>
     <string name="descargo_luminarias">Luminarias</string>
     <string name="descargo_averias">Averías</string>
-    <string name="planilla_ver_pdf">Ver PDF</string>
-    <string name="planilla_compartir">Compartir</string>
-    <string name="planilla_reintentar">Reintentar envío</string>
     <string name="bitacora_registrado">Registrado</string>
     <string name="horas_titulo">Editar horas</string>
     <string name="horas_entrada">Entrada (HH:mm)</string>

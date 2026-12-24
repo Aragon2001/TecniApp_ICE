@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.ColaboracionesDeCaso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
@@ -461,6 +464,18 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.actvTecnico.isFocusable = true
         b.actvTecnico.isFocusableInTouchMode = true
 
+
+        val colaboraciones = ColaboracionesDeCaso(this, TipoTramo.AVERIA, item.id)
+        colaboraciones.mostrarEn(b.listaColaboraciones)
+        b.btnInvitarCuadrilla.setOnClickListener {
+            val datos = collectFormData() ?: return@setOnClickListener
+            colaboraciones.invitar(
+                titulo = getString(R.string.planilla_colab_averia, item.id),
+                lugar = datos.localizacion?.ifBlank { null } ?: item.direccion ?: item.agencia,
+                inicio = datos.horaInicioMillis ?: item.horaAtencionInicio?.takeIf { it > 0 },
+                fin = datos.horaFinalMillis ?: item.horaAtencionFinal?.takeIf { it > 0 }
+            )
+        }
 
         renderState()
 
@@ -1123,6 +1138,7 @@ private fun applyInputStateForRules(
     b.actvTecnico.isEnabled = puedeEditarCompleto
     b.actvMaterial.isEnabled = puedeEditarCompleto
     b.chipGroupTecnicos.isEnabled = puedeEditarCompleto
+    b.btnInvitarCuadrilla.isVisible = showCompleto && puedeEditarCompleto
     b.chipGroupMateriales.isEnabled = puedeEditarCompleto
     b.btnAgregarEvidencia.isEnabled = puedeEditarCompleto
 
@@ -1813,19 +1829,12 @@ private fun configureButtonsForRules(
     private fun formatHora(millis: Long?): String =
         millis?.takeIf { it > 0 }?.let { horaFormatter.format(it) } ?: ""
 
-    private fun parseHora(texto: String?, onError: (String) -> Unit): Long? {
+    /** Minuto del día escrito en el campo. */
+    private fun parseHora(texto: String?, onError: (String) -> Unit): Int? {
         if (texto.isNullOrBlank()) return null
         return try {
-            val parsed = horaFormatter.parse(texto)
-            val base = Calendar.getInstance()
-            val hora = Calendar.getInstance().apply {
-                if (parsed != null) time = parsed
-            }
-            base.set(Calendar.HOUR_OF_DAY, hora.get(Calendar.HOUR_OF_DAY))
-            base.set(Calendar.MINUTE, hora.get(Calendar.MINUTE))
-            base.set(Calendar.SECOND, 0)
-            base.set(Calendar.MILLISECOND, 0)
-            base.timeInMillis
+            val hora = Calendar.getInstance().apply { time = requireNotNull(horaFormatter.parse(texto)) }
+            hora.get(Calendar.HOUR_OF_DAY) * 60 + hora.get(Calendar.MINUTE)
         } catch (ex: ParseException) {
             onError(getString(R.string.averia_error_hora_formato))
             null
@@ -1854,18 +1863,26 @@ private fun configureButtonsForRules(
         val horaLlegadaTexto = b.etHoraLlegada.text?.toString()?.trim()
         val horaInicioTexto = b.etHoraInicio.text?.toString()?.trim()
         val horaFinalTexto = b.etHoraFin.text?.toString()?.trim()
-        val horaLlegada = parseHora(horaLlegadaTexto) { error -> b.tilHoraLlegada.error = error }
-        val horaInicio = parseHora(horaInicioTexto) { error -> b.tilHoraInicio.error = error }
-        val horaFinal = parseHora(horaFinalTexto) { error -> b.tilHoraFinal.error = error }
+        val minutoLlegada = parseHora(horaLlegadaTexto) { error -> b.tilHoraLlegada.error = error }
+        val minutoInicio = parseHora(horaInicioTexto) { error -> b.tilHoraInicio.error = error }
+        val minutoFinal = parseHora(horaFinalTexto) { error -> b.tilHoraFinal.error = error }
 
-        if (!horaLlegadaTexto.isNullOrBlank() && horaLlegada == null) return null
-        if (!horaInicioTexto.isNullOrBlank() && horaInicio == null) return null
-        if (!horaFinalTexto.isNullOrBlank() && horaFinal == null) return null
-        if (horaInicio != null && horaFinal != null && horaFinal <= horaInicio) {
+        if (!horaLlegadaTexto.isNullOrBlank() && minutoLlegada == null) return null
+        if (!horaInicioTexto.isNullOrBlank() && minutoInicio == null) return null
+        if (!horaFinalTexto.isNullOrBlank() && minutoFinal == null) return null
+
+        val ahora = System.currentTimeMillis()
+        val zona = java.time.ZoneId.systemDefault()
+        val previo = item.horaAtencionInicio?.takeIf { it > 0 }
+        val horaInicio = minutoInicio?.let { HorasDeCaso.inicio(it, previo, ahora, zona) }
+        val desde = horaInicio ?: previo ?: ahora
+        val horaLlegada = minutoLlegada?.let { HorasDeCaso.posterior(it, desde, ahora, zona) }
+        val horaFinal = minutoFinal?.let { HorasDeCaso.posterior(it, desde, ahora, zona) }
+        if (minutoFinal != null && (horaFinal == null || horaFinal == horaInicio)) {
             b.tilHoraFinal.error = getString(R.string.averia_error_hora_final_menor)
             return null
         }
-        if (horaLlegada != null && horaInicio != null && horaLlegada < horaInicio) {
+        if (minutoLlegada != null && (horaLlegada == null || (horaFinal != null && horaLlegada > horaFinal))) {
             b.tilHoraLlegada.error = getString(R.string.averia_error_hora_llegada_menor)
             return null
         }

@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.fcm
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
 import android.content.Context
 import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
@@ -73,6 +75,13 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             return
         }
 
+        // Aviso de planillas: otra cuadrilla pide datos o la jefatura revisó una planilla.
+        if (data["type"] == "PLANILLA") {
+            AvisosPlanilla.mostrar(this, data["id"].orEmpty().hashCode(), data["titulo"].orEmpty(), data["texto"].orEmpty())
+            JornadaWorker.ahora(this)
+            return
+        }
+
         val caseId = data["caseId"]
         if (caseId.isNullOrBlank()) {
             Log.w(TAG, "Mensaje ignorado: caseId faltante")
@@ -115,7 +124,7 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         }
 
         // Verificar preferencias del usuario
-        if (!AveriaNotificationPreferences.areNotificationsEnabled(this)) {
+        if (!runBlocking { AveriaNotificationPreferences.debeAvisar(this@TecniAppMessagingService) }) {
             Log.d(TAG, "Notificaciones desactivadas por usuario")
             return
         }

@@ -4,6 +4,14 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Planillas 2026-12-23 (v1.4.0):** el módulo se rehízo desde cero; el paquete `pm/` y `PmDatabase` ya no existen. Ver §5.4 y §5.10.
+- Room `AppDatabase` v32 (tablas `jornada_*`, y `horaInicio`/`tecnicosJson` en luminarias).
+- La planilla se arma sola con averías, luminarias, programaciones y labores. Lo corregido a mano (`editado`) no se vuelve a pisar.
+- Horas escritas en un caso: siempre con `HorasDeCaso` (conserva el día del caso y admite cruzar la medianoche).
+- `enGuardia` existe en Kotlin (`Guardia`) y en `functions/index.js`: cambiar las dos a la vez.
+- Reglas de `tecniapp-ice-planilla` versionadas en `firebase/rules/planilla.json`. Las demás bases siguen sin versionar.
+- Pruebas: `CalculoJornadaTest` (cálculo) y `PlanillasTest` (androidTest, con datos locales; se salta si hay sesión iniciada).
+
 **Rediseño 2026-12-23 (v1.3.0):** navegación y sistema visual nuevos.
 - Navegación: `barra_navegacion` (Inicio, Averías, Mapa, Vehículo, Más) abajo en vertical y riel lateral en horizontal o tableta. **Ya no hay menú lateral.** `ui/mas/MasFragment` da acceso a los demás módulos.
 - Averías en dos paneles (lista y caso) desde 720 dp de ancho: `values/dos_paneles.xml` y `values-w720dp/`.
@@ -23,7 +31,7 @@
 - Toda corrutina de UI lleva `ErrorReporter.handler`.
 - Cloud Functions **desplegadas el 2026-12-23** (9 funciones) con topes: 256 MiB, concurrencia 1, `minInstances: 0`, `maxInstances: 3` (1 en las programadas, sin reintentos). No subir esos valores sin revisar el consumo.
 
-Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 31` (este documento corrige la versión v27 que aparecía en la versión anterior de este archivo — ver `AUDITORIA.md` §Hallazgo A1). Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
+Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 32`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
 ---
 
@@ -36,7 +44,7 @@ TecniApp ICE es la app Android de campo para cuadrillas técnicas del ICE (Insti
 3. **Luminarias** — reparación de alumbrado público (registro, materiales consumidos, machote de reporte).
 4. **Inventario** — stock de materiales por vehículo, con ajustes por consumo.
 5. **Vehículos** — bitácora (kilometraje, mantenimientos, registros diarios ETM).
-6. **Programación / Planillas (módulo "PM")** — asignación de trabajo diario y generación de planillas en PDF. **Este módulo está incompleto/desconectado — ver `AUDITORIA.md` §Hallazgo A2.**
+6. **Programación y Planillas** — asignación de trabajo diario, y planilla de horas con guardias, colaboración entre cuadrillas y revisión de la jefatura.
 
 Es un proyecto **single-module** (`:app`), Kotlin, `compileSdk 34`, `minSdk 26`, JDK 17, sin arquitectura multi-módulo ni Hilt/Dagger (DI manual por singletons).
 
@@ -48,10 +56,10 @@ Es un proyecto **single-module** (`:app`), Kotlin, `compileSdk 34`, `minSdk 26`,
 |---|---|
 | Lenguaje | Kotlin (con algo de Java heredado en tests) |
 | UI | Android Views + ViewBinding + DataBinding, Fragments + Jetpack Navigation (no Compose) |
-| Persistencia local | Room (2 bases de datos independientes, ver §3) |
+| Persistencia local | Room (una base, ver §3) |
 | Backend | Firebase: **12 instancias separadas de Realtime Database** (¡no 9! ver `log.md` §A4) + 1 Firestore + Cloud Functions (Node.js) + FCM + Auth. **Nota:** al 2026-07-08 el usuario planea eliminar y re-subir todas las RTDB para rediseñar reglas/estructura. |
 | Concurrencia | Coroutines (`viewModelScope`, `applicationScope`, `Dispatchers.IO`), `StateFlow`/`LiveData` |
-| Background work | WorkManager (`AveriasSyncWorker`, `PmSyncWorker`, `UpdateWorker`, `VehiculoReminderWorker`) |
+| Background work | WorkManager (`AveriasSyncWorker`, `JornadaWorker`, `UpdateWorker`, `VehiculoReminderWorker`) |
 | Mapas/ubicación | Google Play Services Maps + Location |
 | Documentos | Apache POI (Excel), PdfBox-Android / `PdfDocument` nativo (PDF) |
 | Red HTTP | OkHttp + Moshi, solo para `update.json` y la descarga del APK. La API del ICE la consulta la Cloud Function, no la app. |
@@ -68,17 +76,16 @@ UI (Fragment/Activity, ViewBinding)
    ↕ StateFlow / LiveData
 ViewModel (viewModelScope)
    ↕ suspend fun
-Repository (RoomRepository / AveriasRepository / ProgramacionRepository / OperacionRepository)
+Repository (RoomRepository / AveriasRepository / ProgramacionRepository / JornadaRepository)
    ↕                                  ↕
 Room (SQLite local)          FirebaseSyncManager (Realtime DB, por dominio)
 ```
 
-Es "offline-first" **en la lectura** (Room siempre es la fuente de UI) pero la escritura es mayormente **online-first en el mismo hilo de la operación**: cada `RoomRepository.guardarX(...)` escribe primero a Firebase y luego a Room (o viceversa según el método), sin una cola de reintentos centralizada para el módulo principal (sí existe una cola para el módulo PM, ver 3.4).
+Es "offline-first" **en la lectura** (Room siempre es la fuente de UI) pero la escritura es mayormente **online-first en el mismo hilo de la operación**: cada `RoomRepository.guardarX(...)` escribe primero a Firebase y luego a Room (o viceversa según el método), sin una cola de reintentos centralizada para el módulo principal (Planillas marca cada fila con `sincronizado` y `JornadaWorker` reintenta).
 
-### 3.2 Dos bases de datos Room independientes
+### 3.2 Base de datos Room
 
-- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 31`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Migraciones explícitas 24→31; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
-- **`PmDatabase`** (`pm/room/PmDatabase.kt`) — `version = 1`, **sin migraciones** (proyecto nuevo, sin historial de esquema todavía). Entidades: `OrdenSapEntity`, `CatalogSyncMetaEntity`, `ActivityGroupEntity`, `WorkLogEntity`, `PlanillaEntity`, `SyncQueueEntity`, `SyncErrorLogEntity`. **No tiene un singleton `getInstance()` como `AppDatabase`** — se instancia con `Room.databaseBuilder(...).build()` directamente dentro de `PmSyncWorker` cada vez que corre el worker (ver `AUDITORIA.md` §Hallazgo B4).
+- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 32`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→32; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
 
 ### 3.3 Topología multi-base de datos de Firebase (CRÍTICO para el proyecto web)
 
@@ -95,9 +102,10 @@ La app **no usa una sola Realtime Database**: usa una instancia separada por dom
 | `tecniapp-ice-averias` | Casos de avería | `AveriasRepository`/`AveriasSyncWorker`, Cloud Functions `syncAveriasYNotificar` |
 | (nodo `/luminarias` en RTDB, ruta específica por agencia) | Reparaciones de luminarias | `FirebaseSyncManager.guardarReparacionLuminaria` |
 | (nodo `/inventario`) | Inventario por vehículo | `FirebaseSyncManager` realtime listeners |
-| `tecniapp-ice-planilla` (`https://tecniapp-ice-planilla.firebaseio.com/`) | Módulo PM (grupos de actividad, worklogs, planillas) — **Realtime Database**, no Firestore | `OperacionRepository` |
+| `tecniapp-ice-planilla` | Planillas: `planillas/{sub}/{dia}/{uid}/{datos,revision}`, `cuadrillas/{placa}/{dia}`, `colaboraciones/{placa}/{id}`, `guardias/{placa}`, `parametros/{sub}`, `labores/{sub}`, `avisos/{uid}`, `roles/{uid}` (espejo que escriben las funciones) | `JornadaRepository`, Cloud Functions |
+| `tecniapp-ice-ordenes` | Catálogo de órdenes SAP y actividades (solo lectura, una descarga al mes) | `JornadaRepository.actualizarCatalogo` |
 
-Además existe **Cloud Firestore** (`projectId` del mismo proyecto Firebase) usado únicamente por el módulo PM según el `CLAUDE.md` anterior — pero la evidencia real en código Android (`OperacionRepository`) muestra que el módulo PM en Android escribe a **Realtime Database** (`pm_operacion/...`), no a Firestore. Firestore solo aparece consumido desde el lado **web** (`pm_planillas`). Esto es una inconsistencia real entre plataformas — ver `AUDITORIA.md` §Hallazgo A3 (el hallazgo más grave del proyecto).
+Además existe **Cloud Firestore**, que solo usa la página web de planillas (`pm_planillas`). Android no lo usa: la web todavía no lee las planillas nuevas.
 
 **Reglas de seguridad:** solo hay UN archivo `database.rules.json` en el repo, aplicado a 2 de los ~9 targets (`default` y `localizaciones`) según `firebase.json`. Las reglas de las otras ~7 bases (`user`, `datosgenerales`, `personal`, `materiales`, `averias`, `planilla`, y los nodos de inventario/luminarias si viven en bases propias) **no están versionadas en este repositorio**. Ver `AUDITORIA.md` §Hallazgo A4 (seguridad).
 
@@ -105,7 +113,7 @@ Además existe **Cloud Firestore** (`projectId` del mismo proyecto Firebase) usa
 
 - **Módulo principal:** `Synchronizer.syncSubregion(...)` orquesta: técnicos → materiales → `RoomRepository.syncSubregion` (agencias/pueblos/localizaciones/vehículos/medidores por lotes) → inventario del vehículo del usuario → luminarias de la agencia del usuario. Usa `AppSyncCoordinator.runExclusive` para evitar sincronizaciones concurrentes. Push periódico independiente vía `AveriasSyncWorker` (`PeriodicWorkRequestBuilder`, cada 15 min, más disparo manual `triggerNow`).
 - **Realtime listeners:** `RoomRepository.startRealtimeSyncForScope/stopRealtimeSync` — escuchan cambios en vivo de inventario y luminarias del vehículo/agencia del usuario mientras la app está en foreground (`ProcessLifecycleOwner`, registrado en `TecniApp.onCreate`).
-- **Módulo PM:** cola propia (`SyncQueueEntity` con índice único `(type, entityId)`, `SyncStatus` PENDING/SYNCING/SYNCED/ERROR) + `RetryPolicy` (backoff exponencial con jitter, base 5s, máx 10 min) + `PmSyncManager.processQueue` ejecutado por `PmSyncWorker` (encolado por `PmSyncScheduler.enqueue`, con restricción de red). **Esta cola nunca se dispara en la práctica — ver `AUDITORIA.md` §Hallazgo A2.**
+- **Planillas:** `JornadaRepository.sincronizar()` sube lo pendiente y baja lo del trabajador; lo llaman `JornadaWorker.ahora` (al guardar) y `AveriasSyncWorker`.
 - Existe también `Database/sync/SyncWorker.kt`, una clase de Worker que **no se usa en ningún lugar del código** (código muerto, reemplazado por `AveriasSyncWorker`).
 
 ### 3.5 Repositorios — mapa de responsabilidades
@@ -116,8 +124,7 @@ Además existe **Cloud Firestore** (`projectId` del mismo proyecto Firebase) usa
 | `FirebaseSyncManager` | `Database/sync/FirebaseSyncManager.kt` (1944 líneas) | Toda la I/O contra Firebase Realtime Database (multi-instancia) | Clase más grande del proyecto; mezcla parsing de snapshots, normalización de claves y lógica de negocio |
 | `AveriasRepository` | `ui/averias/AveriasRepository.kt` (1535 líneas) | CRUD y consultas de averías sobre Room | Independiente de `RoomRepository` |
 | `ProgramacionRepository` | `ui/programacion/ProgramacionRepository.kt` | CRUD de programaciones sobre Room | |
-| `OperacionRepository` | `pm/repository/OperacionRepository.kt` | CRUD + fan-out a Firebase RTDB del módulo PM (grupos de actividad, worklogs, planillas PDF) | Usado solo por `PmSyncWorker`; sin consumidor de UI real |
-| `CatalogRepository` | `pm/repository/CatalogRepository.kt` | Catálogos del módulo PM (órdenes SAP, etc.) | |
+| `JornadaRepository` | `jornada/JornadaRepository.kt` | Planillas, guardias, colaboraciones, catálogo de labores y revisión de la jefatura | Room primero, luego RTDB |
 
 ---
 
@@ -151,20 +158,11 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `SyncStatus.kt` — constantes de estado de sync usadas por el módulo principal (`"PENDING"`, `"SYNCED"`, etc. como strings, no enum — inconsistente con el enum `SyncStatus` del módulo `pm`).
 - `SyncWorker.kt` — **código muerto** (ver §3.4).
 
-### 5.4 `pm/` — módulo Programación (PM)
-- `model/` — `ActivityGroupInput`, `WorkLogInput` (inputs de UI/casos de uso), `RoomConverters` (TypeConverters de Room para el enum `SyncStatus`/`SyncQueueType`), `SyncQueueType` (enum: GROUP, WORKLOG, PLANILLA_PDF), `SyncStatus` (enum: PENDING/SYNCING/SYNCED/ERROR).
-- `model/dto/` — `ActivityGroupDto`, `PlanillaDto`, `WorkLogDto` — forma serializada para el fan-out a Firebase RTDB.
-- `model/entities/` — `ActivityGroupEntity`, `CatalogSyncMetaEntity`, `OrdenSapEntity`, `PlanillaEntity`, `SyncErrorLogEntity`, `SyncQueueEntity`, `WorkLogEntity` — tablas de `PmDatabase`.
-- `model/mappers/PmMappers.kt` — `toDto()` extension functions entidad → DTO.
-- `repository/CatalogRepository.kt` — catálogo de órdenes SAP.
-- `repository/OperacionRepository.kt` — ver §3.5; genera PDFs de planilla con `PdfDocument` nativo (layout muy básico, texto plano) y sube el archivo vía `PlanillaStorageUploader` — cuya única implementación real en el repo es `FakePlanillaStorageUploader`, que **no sube nada a ningún storage**, solo devuelve la ruta local como si fuera una URL (`file://...`). Ver `AUDITORIA.md` §Hallazgo A2.
-- `repository/PlanillaStorageUploader.kt` — interfaz + fake.
-- `room/PmDatabase.kt`, `room/dao/*` — ver §3.2.
-- `sync/PmSyncManager.kt` — procesa la cola por tipo (GROUP, WORKLOG, PLANILLA_PDF), marca error + backoff con `RetryPolicy` y registra en `SyncErrorLogEntity`.
-- `sync/PmSyncScheduler.kt` — encola `PmSyncWorker` único (`enqueueUniqueWork`, `ExistingWorkPolicy.KEEP`). **Nunca invocado** desde ningún otro archivo del proyecto.
-- `sync/PmSyncWorker.kt` — `CoroutineWorker` que abre una instancia nueva de `PmDatabase` (no singleton) en cada ejecución y la cierra al final.
-- `sync/RetryPolicy.kt` — backoff exponencial `5s * 2^min(retry,6)` + jitter aleatorio 0–2s, tope 10 min.
-- `util/IdGenerator.kt` — IDs determinísticos (hash de campos concatenados) para evitar duplicados al reintentar.
+### 5.4 `jornada/` — lógica de Planillas
+- `CalculoJornada.kt` — sin dependencias de Android: `ParametrosJornada`, `CalculoJornada` (clasifica en ordinarias, extras y feriado, cuenta los cruces una sola vez y detecta huecos), `Feriados`, `Guardia` (rotación) y `HorasDeCaso`.
+- `JornadaEntities.kt`, `JornadaDao.kt`, `JornadaMapeo.kt` — tablas y conversión a RTDB; `Firma` guarda los trazos como texto.
+- `JornadaRepository.kt` — ver §3.5. Estados: ABIERTA → ENVIADA → APROBADA o DEVUELTA. Editar una enviada la reabre y borra la firma; una revisión solo vale para la versión que se revisó (`version == updatedAt`).
+- `JornadaWorker.kt` — sincroniza al guardar, con red.
 
 ### 5.5 `ui/averias/` — módulo de averías (el más grande y más maduro)
 - `AveriasFragment.kt` (957) / `AveriasViewModel.kt` (1458) / `AveriasRepository.kt` (1535) — listado, filtros por fecha/estado, StateFlow de UI.
@@ -191,10 +189,13 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 `MiVehiculoFragment/ViewModel` — bitácora del vehículo del usuario (kilometraje, mantenimientos, registros diarios ETM). `FirebaseVehicleDataSource.kt` — acceso directo a Firebase para pull de vehículo (usado por `RoomRepository.syncVehiculoDesdeFirebase`). `EtmRegistroRules.kt`, `RegistroDiarioVehiculo.kt`, `VehiculoRegistrosModels.kt`, `TipoVehiculo.kt` (enum con flags `usaKilometraje`/`usaOrimetro`), `VehiculoPlacaUtils.kt` (parseo de placa string↔long), `VehiculoSyncService.kt`, `RegistroVehiculoDialogFragment.kt` + `RegistroVehiculoPendienteDialogExt.kt`. `worker/VehiculoReminderWorker.kt` — recordatorio diario de registro (`scheduleDaily`).
 
 ### 5.9 `ui/programacion/`
-`ProgramacionFragment/ViewModel/Repository/Adapter`, `NuevaProgramacionFragment.kt`, `ProgramacionDetalleBottomSheet.kt`, `LocalizacionUtils.kt`, `SimpleItemSelectedListener.kt`. **Nota:** este es el módulo "programación" del `AppDatabase` (v26+), **distinto** del módulo `pm/ui/planillas` (ver 5.10) — dos sistemas de programación de trabajo coexisten en el proyecto con nombres parecidos, ver `AUDITORIA.md`.
+`ProgramacionFragment/ViewModel/Repository/Adapter`, `NuevaProgramacionFragment.kt`, `ProgramacionDetalleBottomSheet.kt`, `LocalizacionUtils.kt`, `SimpleItemSelectedListener.kt`. No confundir con Planillas (§5.10): aquí se asigna el trabajo; allá se registran las horas.
 
-### 5.10 `ui/planillas/` — capa de UI del módulo PM
-`ActivityGroupsManagerFragment.kt`, `PlanillaDetailFragment.kt`, `PlanillasHomeFragment.kt`, `WorkLogsDetailFragment.kt`, `sheets/WorkLogEditBottomSheet.kt`, `adapter/{ActivityGroupsAdapter,PlanillasAdapter,WorkLogsAdapter}.kt`, `model/PlanillasUiModels.kt`, `viewmodel/PlanillasViewModel.kt`. **Todos sus métodos de negocio son cuerpos vacíos con comentario `// TODO`** — no hay una sola llamada real a `OperacionRepository` desde esta capa. Nav graph propio: `res/navigation/nav_planillas.xml`.
+### 5.10 `ui/planillas/` — Planillas
+- `PlanillasHomeFragment` con tres partes: `MiDiaFragment`, `GuardiaFragment` y `EquipoFragment` (solo jefatura). `PlanillasViewModel` compartido.
+- Hojas (heredan de `HojaPlanilla`): `TramoSheet`, `ColaboracionSheet`, `FirmaSheet`, `GuardiaSheet`, `ParametrosSheet` (reglas y carga del catálogo desde Excel o CSV), `RevisionSheet`.
+- `ColaboracionesDeCaso` — sección "otra cuadrilla" que usa el formulario de averías.
+- `DocumentoPlanilla.kt` — PDF y Excel, y guardado en Descargas. `AvisosPlanilla.kt` — avisos y cronómetro de la labor en curso.
 
 ### 5.11 `ui/reportes/`
 `ReportesFragment.kt` (944) / `ReportesViewModel.kt` (1871 líneas — el ViewModel más grande del proyecto) — generación de reportes (KPIs, bitácora de eventos, consumo de inventario, mis averías/luminarias). `ExcelReportExporter.kt` (Apache POI), `PdfReportExporter.kt`, `ReportDownloadNotifier.kt`, `ReportHistoryAdapter.kt`, y ~6 adapters de `ListAdapter` para las distintas secciones del reporte (`BitacoraEventosAdapter`, `DescargoMaterialAdapter`, `InventarioConsumoAdapter`, `InventarioReporteAdapter`, `MisAveriasAdapter`, `MisLuminariasAdapter`, `ResumenKpiAdapter`).
@@ -229,7 +230,7 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 
 ## 6. Firebase Cloud Functions (`functions/`)
 
-Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **9 funciones exportadas**: las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
+Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **12 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 3 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
 
 | Función | Trigger | Propósito |
 |---|---|---|
@@ -267,8 +268,8 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 - **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `UPDATE_JSON_URL` (hardcodeado en `build.gradle.kts`, no en `local.properties`).
 - **Setup local no versionado:** `local.properties` (con `sdk.dir` y `MAPS_API_KEY`), `app/google-services.json` (Firebase) — **este último SÍ está commiteado en git** (`git ls-files` lo confirma), ver `AUDITORIA.md`.
-- **Room:** migraciones explícitas 24→31 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`). `PmDatabase` en v1 sin historial de migración todavía.
-- **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`, grafo propio de planillas `nav_planillas.xml`.
+- **Room:** migraciones explícitas 24→32 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
+- **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`.
 - **Layouts:** `layout/` (default) + `layout-sw600dp/` (tablets); `values`, `values-land`, `values-night`, `values-w600dp`, `values-w1240dp` para variantes de tamaño/tema.
 - **ViewBinding:** patrón `_binding` nullable + limpieza en `onDestroyView` (estándar en todos los Fragments).
 - **Serialización:** Moshi + KSP para `update.json`; JSON manual (`org.json.JSONObject`) para los payloads embebidos en Room (`payloadJson` de `VehiculoLogEntity`, `materialesJson` de luminarias, etc.) y para los nodos de Firebase.
@@ -281,7 +282,7 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 Ambos proyectos deben leer/escribir **las mismas instancias de Firebase Realtime Database** descritas en §3.3 (son **12**, no 9 — ver `log.md` §A4), más el mismo proyecto de Firebase Auth. Puntos de fricción detectados (detalle completo en `AUDITORIA.md`):
 
-- El módulo de Planillas/PM **no comparte tecnología de base de datos** entre plataformas (Android → RTDB `pm_operacion`; Web → Firestore `pm_planillas`) y, además, en Android está desconectado de su propia UI.
+- La página de planillas de la web lee Firestore (`pm_planillas`); Android escribe en la RTDB `tecniapp-ice-planilla`. Falta adaptar la web.
 - El panel de administración web (`Admin.tsx`) muestra una versión de Android hardcodeada (`2.7.0 (schema v27)`) que ya no corresponde al schema real (v31).
 - El árbol de directorios `Tecniapp web/` estuvo históricamente commiteado **dentro de este mismo repositorio Git** (ver historial `git log` y `git status`), y solo después se separó a una carpeta hermana en disco — pero sin repositorio Git propio hoy. Ver `AUDITORIA.md` §Hallazgo A7.
 
@@ -291,10 +292,10 @@ Ambos proyectos deben leer/escribir **las mismas instancias de Firebase Realtime
 
 | Quiero... | Empezar por |
 |---|---|
-| Entender el modelo de datos completo | `Database/entities/*`, `pm/model/entities/*`, `app/schemas/*.json` |
+| Entender el modelo de datos completo | `Database/entities/*`, `jornada/JornadaEntities.kt`, `app/schemas/*.json` |
 | Tocar sync de averías | `ui/averias/AveriasSyncWorker.kt` → `AveriasRepository.kt` → `Database/sync/FirebaseSyncManager.kt` |
 | Tocar sync general (medidores/vehículos/etc.) | `Database/sync/Synchronizer.kt` → `Database/room/RoomRepository.kt` |
-| Arreglar/completar el módulo Planillas | `pm/repository/OperacionRepository.kt` (lógica ya existe) + `ui/planillas/viewmodel/PlanillasViewModel.kt` (hay que conectarlo) |
+| Tocar Planillas | `jornada/CalculoJornada.kt` (reglas) → `jornada/JornadaRepository.kt` → `ui/planillas/` |
 | Cambiar reglas de seguridad de Firebase | Pendiente de rediseño tras el rebuild de RTDB (ver `log.md` §A4). `database.rules.json` fue **eliminado** (era huérfano). Las reglas se re-versionarán por instancia en `firebase.json`/`.firebaserc`. |
 | Cambiar Cloud Functions | `functions/index.js` (`functions/mail/mailer.js` fue **eliminado**, era código muerto) |
 | Entender el sistema de notificaciones push | `fcm/TecniAppMessagingService.kt` + `ui/averias/AveriaNotification*.kt` + `functions/index.js` |

@@ -59,6 +59,11 @@ const personalApp = admin.initializeApp({ databaseURL: DB_PERSONAL_URL }, "perso
 const materialesApp = admin.initializeApp({ databaseURL: DB_MATERIALES_URL }, "materiales");
 const medidoresApp = admin.initializeApp({ databaseURL: DB_MEDIDORES_URL }, "medidores");
 
+// Planillas, guardias y colaboraciones entre cuadrillas.
+const DB_PLANILLA_URL = "https://tecniapp-ice-planilla.firebaseio.com";
+const planillaApp = admin.initializeApp({ databaseURL: DB_PLANILLA_URL }, "planilla");
+const dbPlanilla = admin.database(planillaApp);
+
 const dbPersonal = admin.database(personalApp);
 const dbMateriales = admin.database(materialesApp);
 const dbMedidores = admin.database(medidoresApp);
@@ -296,6 +301,31 @@ function userWantsThisAveria(user, averiaAgencyTag, averiaRegionTag) {
   }
 
   return true;
+}
+
+/* =========================================================
+   GUARDIAS
+   Misma cuenta que `Guardia` en CalculoJornada.kt: si cambia una, cambiar la otra.
+   ========================================================= */
+const DIA_MS = 86400000;
+
+function enGuardia(guardia, ahora) {
+  if (!guardia) return false;
+  // Costa Rica es UTC-6 todo el año.
+  const inicio = Date.parse(`${guardia.inicio}T00:00:00-06:00`);
+  if (!Number.isFinite(inicio)) return false;
+  const relevo = Number(guardia.relevo ?? 420) * 60000;
+  const ciclo = Math.max(Number(guardia.cadaSemanas) || 1, 1) * 7;
+  const dias = Math.min(Math.max(Number(guardia.dias) || 7, 1), ciclo);
+  const transcurridos = Math.floor((ahora - inicio - relevo) / DIA_MS);
+  return ((transcurridos % ciclo) + ciclo) % ciclo < dias;
+}
+
+/** De guardia se avisa siempre; fuera de ella manda la preferencia de cada persona. */
+function debeAvisar(uid, user, guardias, avisos, ahora) {
+  if (enGuardia(guardias[normalizarPlacaCuadrilla(user.placaVehiculo)], ahora)) return true;
+  if (avisos[uid]?.soloGuardia === true) return false;
+  return toBooleanOrDefault(user.notificationEnabled, true);
 }
 
 function shouldNotify(prevEstado, newEstado, existingIsNew, existingHasBeenNotified) {
@@ -792,13 +822,29 @@ exports.syncAveriasYNotificar = onSchedule(
       const usersSnap = await dbU.ref("usuarios").get();
       const users = usersSnap.exists() ? usersSnap.val() : {};
 
+      // Los perfiles ya están leídos: se aprovecha para dejar al día los roles de Planillas.
+      const roles = Object.fromEntries(
+        Object.entries(users).map(([uid, u]) => [uid, rolPlanilla(u)]).filter(([, rol]) => rol)
+      );
+      await dbPlanilla.ref("roles").set(roles).catch((e) => console.error("No se pudieron copiar roles", e));
+
+      // Si no se pueden leer las guardias, los avisos salen igual con la preferencia de cada quien.
+      const [guardias, avisos] = await Promise.all(
+        ["guardias", "avisos"].map((nodo) =>
+          dbPlanilla.ref(nodo).get().then((s) => s.val() || {}).catch((e) => {
+            console.error(`No se pudo leer ${nodo}`, e);
+            return {};
+          })
+        )
+      );
+
       for (const item of toNotify) {
         const recipients = [];
 
         for (const uid of Object.keys(users)) {
           const u = users[uid];
           if (!u) continue;
-          if (!toBooleanOrDefault(u.notificationEnabled, true)) continue;
+          if (!debeAvisar(uid, u, guardias, avisos, now)) continue;
 
           const userTokens = extractUserTokens(u);
           if (!userTokens.length) continue;
@@ -1298,6 +1344,95 @@ exports.notifyProgramacionAssigned = onValueCreated(
     } catch (e) {
       console.error("notifyProgramacionAssigned error", e);
     }
+  }
+);
+
+// ─── PLANILLAS ──────────────────────────────────
+
+/** Envía un aviso de planillas; la app lo muestra y sincroniza. */
+async function avisarPlanilla(destinatarios, id, titulo, texto) {
+  const recipients = destinatarios.flatMap(({ uid, user }) =>
+    extractUserTokens(user).map((token) => ({ uid, token }))
+  );
+  if (!recipients.length) return;
+  await sendFcmChunked(
+    [...new Set(recipients.map((r) => r.token))],
+    { type: "PLANILLA", id: String(id), titulo, texto },
+    new Map(recipients.map((r) => [r.token, r.uid])),
+    dbUsers
+  );
+}
+
+// Una cuadrilla enlazó a otra (se avisa a la invitada) o la invitada respondió (se avisa a quien enlazó).
+exports.notifyColaboracion = onValueWritten(
+  { region: "us-central1", ref: "/colaboraciones/{placa}/{id}/estado", instance: "tecniapp-ice-planilla" },
+  async (event) => {
+    const estado = event.data.after.val();
+    if (!estado || estado === event.data.before.val()) return null;
+    try {
+      const { placa, id } = event.params;
+      const c = (await dbPlanilla.ref(`colaboraciones/${placa}/${id}`).get()).val();
+      if (!c) return null;
+      if (estado === "PENDIENTE") {
+        const users = (await dbUsers.ref("usuarios").get()).val() || {};
+        const cuadrilla = Object.entries(users)
+          .filter(([, u]) => u && normalizarPlacaCuadrilla(u.placaVehiculo) === placa)
+          .map(([uid, user]) => ({ uid, user }));
+        await avisarPlanilla(
+          cuadrilla, id, `La cuadrilla ${c.placaOrigen} trabajó contigo`,
+          `${c.titulo || "Trabajo compartido"}. Completa las horas y los datos de tu cuadrilla.`
+        );
+      } else {
+        const user = (await dbUsers.ref(`usuarios/${c.origenUid}`).get()).val();
+        await avisarPlanilla(
+          [{ uid: c.origenUid, user: user || {} }], id,
+          estado === "COMPLETADA" ? `La cuadrilla ${placa} completó sus datos` : `La cuadrilla ${placa} indicó que no participó`,
+          String(c.titulo || "Trabajo compartido")
+        );
+      }
+    } catch (e) {
+      console.error("notifyColaboracion error", e);
+    }
+    return null;
+  }
+);
+
+exports.notifyPlanillaRevisada = onValueWritten(
+  { region: "us-central1", ref: "/planillas/{sub}/{dia}/{uid}/revision", instance: "tecniapp-ice-planilla" },
+  async (event) => {
+    const r = event.data.after.val();
+    if (!r) return null;
+    try {
+      const { uid, dia } = event.params;
+      const user = (await dbUsers.ref(`usuarios/${uid}`).get()).val();
+      const fecha = dia.split("-").reverse().join("/");
+      await avisarPlanilla(
+        [{ uid, user: user || {} }], `rev_${dia}`,
+        r.estado === "APROBADA" ? `Planilla del ${fecha} aprobada` : `Planilla del ${fecha} devuelta`,
+        String(r.comentario || (r.estado === "APROBADA" ? `Revisada por ${r.por || "la jefatura"}.` : "Ábrela para corregirla."))
+      );
+    } catch (e) {
+      console.error("notifyPlanillaRevisada error", e);
+    }
+    return null;
+  }
+);
+
+/** Las reglas de una base no pueden leer otra: el rol se copia a la de planillas. */
+function rolPlanilla(user) {
+  const rol = String(user?.rol || "").toLowerCase();
+  return rol.includes("super") || rol.includes("admin") ? "jefatura" : null;
+}
+
+exports.copiarRolAPlanillas = onValueWritten(
+  { region: "us-central1", ref: "/usuarios/{uid}/rol", instance: "tecniapp-ice-user" },
+  async (event) => {
+    try {
+      await dbPlanilla.ref(`roles/${event.params.uid}`).set(rolPlanilla({ rol: event.data.after.val() }));
+    } catch (e) {
+      console.error("copiarRolAPlanillas error", e);
+    }
+    return null;
   }
 );
 

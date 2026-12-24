@@ -1,0 +1,189 @@
+package com.Arasoftsolutions.tecniapp_ice.ui.planillas
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.ColaboracionEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
+import com.Arasoftsolutions.tecniapp_ice.jornada.Guardia
+import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
+import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.jornada.ParametrosJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaDiaEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.jornada.Trabajador
+import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class EstadoMiDia(
+    val yo: Trabajador? = null,
+    val dia: LocalDate = JornadaRepository.hoy(),
+    val tramos: List<TramoEntity> = emptyList(),
+    val planilla: PlanillaDiaEntity? = null,
+    val solicitudes: List<ColaboracionEntity> = emptyList(),
+    val parametros: ParametrosJornada = ParametrosJornada(),
+    val ahora: Long = System.currentTimeMillis()
+) {
+    val horas: Horas = CalculoJornada.clasificar(tramos.map { it.intervalo(ahora) }, parametros)
+    val huecos: List<Intervalo> = CalculoJornada.huecos(dia, tramos.map { it.intervalo(ahora) }, parametros, ahora)
+    val estado: EstadoPlanilla =
+        EstadoPlanilla.values().firstOrNull { it.name == planilla?.estado } ?: EstadoPlanilla.ABIERTA
+    val laborEnCurso: TramoEntity? = tramos.lastOrNull { it.fin == null && it.tipo == TipoTramo.LABOR.name }
+
+    fun seCruza(t: TramoEntity): Boolean {
+        val a = t.intervalo(ahora)
+        return tramos.any { o -> o.id != t.id && o.intervalo(ahora).let { it.inicio < a.fin && it.fin > a.inicio } }
+    }
+}
+
+data class EstadoGuardia(
+    val yo: Trabajador? = null,
+    val guardia: Guardia? = null,
+    val periodo: Intervalo? = null,
+    val tramos: List<TramoEntity> = emptyList(),
+    val horas: Horas = Horas(),
+    val parametros: ParametrosJornada = ParametrosJornada()
+) {
+    val atenciones: Int get() = tramos.size
+}
+
+data class EstadoEquipo(
+    val dia: LocalDate = JornadaRepository.hoy(),
+    val cargando: Boolean = false,
+    val sinConexion: Boolean = false,
+    val planillas: List<PlanillaEquipo> = emptyList()
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
+
+    val repo = JornadaRepository.getInstance(app)
+    val trabajador: StateFlow<Trabajador?> =
+        repo.observarTrabajador().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val parametros = repo.observarParametros()
+
+    /** Mantiene al día el tiempo de lo que sigue en curso. */
+    private val minutero: Flow<Long> = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(60_000)
+        }
+    }
+
+    // ─── Mi día ───
+
+    private val dia = MutableStateFlow(JornadaRepository.hoy())
+    private val _sincronizando = MutableStateFlow(false)
+    val sincronizando: StateFlow<Boolean> = _sincronizando
+
+    val miDia: StateFlow<EstadoMiDia> = combine(trabajador, dia, ::Pair).flatMapLatest { (yo, fecha) ->
+        if (yo == null) return@flatMapLatest flowOf(EstadoMiDia(dia = fecha))
+        combine(
+            repo.observarTramos(yo.uid, fecha, fecha), repo.observarPlanilla(yo.uid, fecha),
+            repo.observarSolicitudes(yo.placa), parametros, minutero
+        ) { tramos, planilla, solicitudes, p, ahora -> EstadoMiDia(yo, fecha, tramos, planilla, solicitudes, p, ahora) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoMiDia())
+
+    fun irA(fecha: LocalDate) {
+        dia.value = minOf(fecha, JornadaRepository.hoy())
+        refrescar()
+    }
+
+    fun moverDia(dias: Long) = irA(dia.value.plusDays(dias))
+
+    fun refrescar() {
+        val fecha = dia.value
+        viewModelScope.launch(ErrorReporter.handler) {
+            // Primero lo que ya está en el teléfono; la red puede tardar o no estar.
+            repo.armarDia(fecha)
+            _sincronizando.value = true
+            try {
+                repo.sincronizar(listOf(fecha))
+                repo.actualizarCatalogo()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Sin red se sigue trabajando con lo local; quedó registrado en el repositorio.
+            } finally {
+                _sincronizando.value = false
+            }
+        }
+    }
+
+    // ─── Guardia ───
+
+    private val vueltas = MutableStateFlow(0)
+
+    val guardia: StateFlow<EstadoGuardia> = combine(trabajador, vueltas, ::Pair).flatMapLatest { (yo, n) ->
+        if (yo == null) return@flatMapLatest flowOf(EstadoGuardia())
+        repo.observarGuardia(yo.placa).flatMapLatest { g ->
+            if (g == null) return@flatMapLatest flowOf(EstadoGuardia(yo))
+            val periodo = g.desplazar(g.actualOSiguiente(System.currentTimeMillis()), n)
+            combine(repo.observarTramos(yo.uid, periodo.inicio.diaCr(), periodo.fin.diaCr()), parametros) { todos, p ->
+                val tramos = todos.filter { it.esAtencion && it.inicio >= periodo.inicio && it.inicio < periodo.fin }
+                val ahora = System.currentTimeMillis()
+                EstadoGuardia(yo, g, periodo, tramos, CalculoJornada.clasificar(tramos.map { it.intervalo(ahora) }, p), p)
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoGuardia())
+
+    fun moverGuardia(n: Int) {
+        vueltas.value += n
+    }
+
+    /** Arma los días del período visto, por si no se abrió la planilla en alguno. */
+    fun armarPeriodo(periodo: Intervalo) {
+        viewModelScope.launch(ErrorReporter.handler) {
+            var d = periodo.inicio.diaCr()
+            val hasta = minOf(periodo.fin.diaCr(), JornadaRepository.hoy())
+            while (d <= hasta) {
+                repo.armarDia(d)
+                d = d.plusDays(1)
+            }
+        }
+    }
+
+    // ─── Equipo ───
+
+    private val _equipo = MutableStateFlow(EstadoEquipo())
+    val equipo: StateFlow<EstadoEquipo> = _equipo
+    private var cargaEquipo: Job? = null
+
+    fun cargarEquipo(fecha: LocalDate = _equipo.value.dia) {
+        cargaEquipo?.cancel()
+        _equipo.value = EstadoEquipo(minOf(fecha, JornadaRepository.hoy()), cargando = true)
+        cargaEquipo = viewModelScope.launch(ErrorReporter.handler) {
+            val f = _equipo.value.dia
+            _equipo.value = try {
+                EstadoEquipo(f, planillas = repo.equipo(f, f))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                EstadoEquipo(f, sinConexion = true)
+            }
+        }
+    }
+}
+
+/** Averías, propias o en colaboración: lo que cuenta en una guardia. */
+val TramoEntity.esAtencion: Boolean
+    get() = tipo == TipoTramo.AVERIA.name || tipo == TipoTramo.COLABORACION.name

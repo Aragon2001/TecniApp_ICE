@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:background="@drawable/bg_aviso_info"
+    android:padding="16dp"
+    android:layout_marginTop="10dp"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_outage_assign"
+            app:tint="@color/on_state_info"
+            android:importantForAccessibility="no" />
+        <TextView
+            android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+            android:textColor="@color/on_state_info"
+            android:id="@+id/tvTituloSolicitud"
+            android:layout_marginStart="10dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <TextView
+        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+        android:textColor="@color/on_state_info"
+        android:id="@+id/tvDatosSolicitud"
+        android:layout_marginTop="6dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.button.MaterialButton
+        style="@style/Tecni.Button.Siguiente"
+        android:id="@+id/btnCompletar"
+        android:layout_marginTop="14dp"
+        android:text="@string/planilla_completar_datos"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

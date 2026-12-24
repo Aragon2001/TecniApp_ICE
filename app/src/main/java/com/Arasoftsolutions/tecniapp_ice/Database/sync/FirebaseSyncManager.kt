@@ -739,7 +739,9 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "ejecutorCedula" to reparacion.ejecutorCedula,
             "fechaRegistro" to reparacion.fechaRegistro,
             "fechaCarga" to reparacion.fechaCarga,
-            "fechaReparacion" to reparacion.fechaReparacion
+            "fechaReparacion" to reparacion.fechaReparacion,
+            "horaInicio" to reparacion.horaInicio,
+            "tecnicosJson" to reparacion.tecnicosJson
         )
         val estado = LuminariaEstado.fromRaw(reparacion.estado)
         val destino = if (estado == LuminariaEstado.PENDIENTE) "pendientes" else "reparadas"
@@ -1156,7 +1158,9 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             ejecutorCedula = ejecutorCedula,
             fechaRegistro = fechaRegistro,
             fechaCarga = fechaCarga,
-            fechaReparacion = fechaReparacion
+            fechaReparacion = fechaReparacion,
+            horaInicio = snapshot.longChildAny("horaInicio"),
+            tecnicosJson = snapshot.stringChildAny("tecnicosJson")
         )
     }
 

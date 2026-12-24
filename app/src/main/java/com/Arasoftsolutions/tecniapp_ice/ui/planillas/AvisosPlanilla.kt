@@ -1,0 +1,69 @@
+package com.Arasoftsolutions.tecniapp_ice.ui.planillas
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.Arasoftsolutions.tecniapp_ice.ActivityMain
+import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
+
+/** Avisos que abren Planillas. */
+internal object AvisosPlanilla {
+    const val EXTRA_ABRIR = "abrir_planillas"
+    private const val CANAL = "planillas"
+    private const val CANAL_EN_CURSO = "labor_en_curso"
+
+    fun mostrar(context: Context, id: Int, titulo: String, texto: String) =
+        publicar(context, id, base(context, CANAL, titulo, texto).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
+
+    fun enCurso(context: Context, id: Int, titulo: String, desde: Long) = publicar(
+        context, id,
+        base(context, CANAL_EN_CURSO, titulo, context.getString(R.string.planilla_aviso_en_curso))
+            .setOngoing(true).setSilent(true).setWhen(desde).setShowWhen(true).setUsesChronometer(true)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+    )
+
+    private fun base(context: Context, canal: String, titulo: String, texto: String): NotificationCompat.Builder {
+        context.getSystemService(NotificationManager::class.java)?.createNotificationChannels(
+            listOf(
+                NotificationChannel(CANAL, context.getString(R.string.planilla_canal), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CANAL_EN_CURSO, context.getString(R.string.planilla_canal_en_curso), NotificationManager.IMPORTANCE_LOW)
+            )
+        )
+        val abrir = Intent(context, ActivityMain::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_ABRIR, true)
+        return NotificationCompat.Builder(context, canal)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(titulo)
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setContentIntent(
+                PendingIntent.getActivity(context, 7_310, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun publicar(context: Context, id: Int, aviso: NotificationCompat.Builder) {
+        val permitido = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (permitido) NotificationManagerCompat.from(context).notify(id, aviso.build())
+    }
+}
+
+/** Cronómetro en la barra de estado mientras una labor sigue abierta. */
+internal object AvisoLaborEnCurso {
+    private const val ID = 7_311
+
+    fun mostrar(context: Context, t: TramoEntity) = AvisosPlanilla.enCurso(context, ID, t.labor, t.inicio)
+    fun quitar(context: Context) = NotificationManagerCompat.from(context).cancel(ID)
+}

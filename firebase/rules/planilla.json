@@ -1,0 +1,76 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "parametros": {
+      "$sub": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+      }
+    },
+    "labores": {
+      "$sub": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+      }
+    },
+    "guardias": {
+      "$placa": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['inicio', 'cadaSemanas', 'dias', 'relevo']) && newData.child('cadaSemanas').isNumber() && newData.child('dias').isNumber()"
+      }
+    },
+    "avisos": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "roles": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "cuadrillas": {
+      "$placa": {
+        "$dia": {
+          ".read": "auth != null",
+          "$tramo": {
+            ".write": "auth != null && $tramo.beginsWith('LA_' + auth.uid + '_')"
+          }
+        }
+      }
+    },
+    "colaboraciones": {
+      "$placa": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "updatedAt"
+        ],
+        "$id": {
+          ".write": "auth != null && newData.exists()",
+          ".validate": "newData.child('placaDestino').val() === $placa && newData.hasChildren(['id', 'estado', 'referencia', 'inicio', 'origenUid', 'updatedAt'])"
+        }
+      }
+    },
+    "planillas": {
+      "$sub": {
+        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        "$dia": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            "datos": {
+              ".write": "auth != null && auth.uid === $uid && (data.parent().child('revision/estado').val() !== 'APROBADA' || data.parent().child('revision/version').val() !== data.child('updatedAt').val())",
+              ".validate": "newData.hasChildren(['estado', 'updatedAt'])"
+            },
+            "revision": {
+              ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+              ".validate": "newData.child('porUid').val() === auth.uid && (newData.child('estado').val() === 'APROBADA' || newData.child('estado').val() === 'DEVUELTA')"
+            }
+          }
+        }
+      }
+    }
+  }
+}

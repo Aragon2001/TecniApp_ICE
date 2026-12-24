@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:layout_width="match_parent">
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/refrescarDia"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_width="match_parent">
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollDia"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:layout_width="match_parent">
+            <LinearLayout
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="16dp"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Paso"
+                        android:id="@+id/btnAnteriorDia"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        app:icon="@drawable/ic_arrow_back"
+                        android:contentDescription="@string/planilla_anterior" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvFechaDia"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:minHeight="56dp"
+                        android:gravity="center"
+                        android:background="?attr/selectableItemBackground"
+                        tools:text="Lunes 9 de noviembre"
+                        android:layout_height="wrap_content" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Paso"
+                        android:id="@+id/btnSiguienteDia"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        app:icon="@drawable/ic_arrow_back"
+                        android:rotation="180"
+                        android:contentDescription="@string/planilla_siguiente" />
+                </LinearLayout>
+                <LinearLayout
+                    android:background="@drawable/bg_bloque"
+                    android:padding="18dp"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <LinearLayout
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            android:textAppearance="@style/TextAppearance.Tecni.Cantidad"
+                            android:textColor="?attr/colorOnSurface"
+                            android:id="@+id/tvTotal"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="0 h"
+                            android:layout_height="wrap_content" />
+                        <TextView
+                            android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
+                            android:textColor="?attr/colorOnSurface"
+                            android:id="@+id/tvEstado"
+                            android:layout_width="wrap_content"
+                            android:background="@drawable/bg_chip_estado"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="7dp"
+                            tools:text="Abierta"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout
+                        android:orientation="horizontal"
+                        android:layout_marginTop="14dp"
+                        android:gravity="top"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_height="wrap_content">
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                                android:textColor="?attr/colorOnSurface"
+                                android:id="@+id/tvOrdinarias"
+                                android:text="0 h"
+                                tools:text="8 h 30 min"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:text="@string/planilla_ordinarias"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_height="wrap_content">
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                                android:textColor="?attr/colorOnSurface"
+                                android:id="@+id/tvExtras"
+                                android:text="0 h"
+                                tools:text="8 h 30 min"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:text="@string/planilla_extras"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:layout_height="wrap_content">
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                                android:textColor="?attr/colorOnSurface"
+                                android:id="@+id/tvFeriado"
+                                android:text="0 h"
+                                tools:text="8 h 30 min"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                            <TextView
+                                android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:text="@string/planilla_feriado"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:id="@+id/tvAvisoDia"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/listaSolicitudes"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <LinearLayout
+                    android:id="@+id/listaTramos"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:id="@+id/tvVacio"
+                    android:gravity="center"
+                    android:paddingVertical="32dp"
+                    android:paddingHorizontal="24dp"
+                    android:visibility="gone"
+                    android:text="@string/planilla_dia_vacio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    <LinearLayout
+        android:orientation="horizontal"
+        android:id="@+id/barraDia"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:background="@color/surface"
+        android:gravity="center_vertical"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Secondary"
+            android:id="@+id/btnAgregarLabor"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/planilla_agregar"
+            app:icon="@drawable/ic_add"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Primary"
+            android:id="@+id/btnAccionDia"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:text="@string/planilla_enviar"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</LinearLayout>

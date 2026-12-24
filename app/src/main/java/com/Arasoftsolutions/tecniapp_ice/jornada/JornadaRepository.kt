@@ -1,0 +1,661 @@
+package com.Arasoftsolutions.tecniapp_ice.jornada
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import androidx.room.withTransaction
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioItemEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
+import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.clave
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.largo
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.texto
+import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialesSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCatalogo
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCuadrilla.normalizarPlaca
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.FirebaseDatabase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** Quién registra: lo mínimo del perfil que usan las planillas. */
+data class Trabajador(
+    val uid: String,
+    val cedula: String,
+    val nombre: String,
+    val placa: String,
+    val agencia: String,
+    val subregion: String,
+    val region: String,
+    val esSupervisor: Boolean
+) {
+    fun es(t: TecnicoAtencion): Boolean =
+        t.uid == uid || (cedula.isNotBlank() && t.cedula?.trim() == cedula)
+
+    fun comoTecnico() = TecnicoAtencion(uid = uid, cedula = cedula, nombre = nombre)
+}
+
+data class Cuadrilla(val placa: String, val texto: String)
+
+/** Planilla de otra persona, tal como la ve la jefatura. */
+data class PlanillaEquipo(
+    val uid: String,
+    val dia: LocalDate,
+    val nombre: String,
+    val cedula: String,
+    val placa: String,
+    val agencia: String,
+    val estado: EstadoPlanilla,
+    val firma: String?,
+    val comentario: String?,
+    val revisadoPor: String?,
+    val updatedAt: Long,
+    val tramos: List<TramoEntity>
+)
+
+/**
+ * Jornada, guardias y colaboraciones.
+ *
+ * Todo se guarda primero en Room y se sube después. La planilla de cada día es un solo documento, y
+ * la mayor parte se arma sola a partir de las averías, luminarias y órdenes ya registradas.
+ */
+class JornadaRepository private constructor(private val app: Context) {
+
+    private val db = AppDatabase.getInstance(app)
+    private val dao = db.jornadaDao()
+    private val remoto by lazy { FirebaseDatabase.getInstance(URL_PLANILLAS).reference }
+    private val candado = Mutex()
+
+    /** Se puede sustituir en las pruebas, que corren sin iniciar sesión. */
+    @VisibleForTesting
+    internal var sesion: () -> String? = { FirebaseAuth.getInstance().currentUser?.uid }
+
+    // ─── Quién y con qué reglas ─────────────────────────────────────────────
+
+    suspend fun trabajador(): Trabajador? {
+        val uid = sesion() ?: return null
+        return db.usuarioDao().getByUid(uid)?.aTrabajador()
+    }
+
+    fun observarTrabajador(): Flow<Trabajador?> {
+        val uid = sesion() ?: return flowOf(null)
+        return db.usuarioDao().observeByUid(uid).map { it?.aTrabajador() }.distinctUntilChanged()
+    }
+
+    suspend fun tecnicos(): List<TecnicoAtencion> =
+        db.tecnicoDao().observarTecnicosSnapshot().map { TecnicoAtencion(cedula = it.cedula, nombre = it.nombre) }.sortedBy { it.nombre }
+
+    /** Vehículos con que se puede compartir trabajo, sin el propio. */
+    suspend fun cuadrillas(): List<Cuadrilla> {
+        val yo = trabajador()
+        return db.vehiculoDao().getAll()
+            .map { v ->
+                val placa = v.placaRaw.ifBlank { v.placa.toString() }
+                Cuadrilla(normalizarPlaca(placa), listOf(placa, v.agencia).filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            .filter { it.placa.isNotBlank() && it.placa != yo?.placa }
+            .distinctBy { it.placa }.sortedBy { it.texto }
+    }
+
+    suspend fun materialesDelVehiculo(placa: String): List<InventarioItemEntity> {
+        val vehiculo = db.vehiculoDao().getAll()
+            .firstOrNull { normalizarPlaca(it.placaRaw.ifBlank { it.placa.toString() }) == placa } ?: return emptyList()
+        return db.inventarioDao().obtenerPorVehiculo(vehiculo.id)
+    }
+
+    private fun UserEntity.aTrabajador(): Trabajador {
+        val sub = subregionNombre?.takeIf { it.isNotBlank() } ?: subregion
+        val rolLimpio = rol.orEmpty().lowercase()
+        return Trabajador(
+            uid = uid,
+            cedula = cedula?.trim().orEmpty(),
+            nombre = listOfNotNull(nombre, apellidosCompletos).joinToString(" ").trim().ifBlank { "Sin nombre" },
+            placa = normalizarPlaca(placaVehiculo),
+            agencia = agencia?.trim().orEmpty(),
+            subregion = RtdbNodeResolver.normalizar(SubregionNormalizer.canonicalIdOrSelf(sub)) ?: "sin_subregion",
+            region = RtdbNodeResolver.normalizar(regionNombre?.takeIf { it.isNotBlank() } ?: region).orEmpty(),
+            esSupervisor = "super" in rolLimpio || "admin" in rolLimpio
+        )
+    }
+
+    suspend fun parametros(): ParametrosJornada = JornadaMapeo.parametros(dao.config(PARAMETROS)?.json)
+
+    fun observarParametros(): Flow<ParametrosJornada> =
+        dao.observarConfig(PARAMETROS).map { JornadaMapeo.parametros(it?.json) }
+
+    suspend fun guardarParametros(p: ParametrosJornada) =
+        dao.guardarConfig(ConfigJornadaEntity(PARAMETROS, JornadaMapeo.json(p), pendiente = true))
+
+    suspend fun guardia(placa: String): Guardia? = JornadaMapeo.guardia(dao.config(GUARDIA + placa)?.json)
+
+    fun observarGuardia(placa: String): Flow<Guardia?> =
+        dao.observarConfig(GUARDIA + placa).map { JornadaMapeo.guardia(it?.json) }
+
+    suspend fun guardarGuardia(placa: String, g: Guardia) {
+        require(placa.isNotBlank()) { "Asigna un vehículo a tu perfil para configurar la guardia." }
+        dao.guardarConfig(ConfigJornadaEntity(GUARDIA + placa, JornadaMapeo.json(g), pendiente = true))
+    }
+
+    suspend fun enGuardia(ahora: Long = System.currentTimeMillis()): Boolean =
+        trabajador()?.placa?.takeIf { it.isNotBlank() }?.let { guardia(it) }?.enGuardia(ahora) == true
+
+    // ─── Planilla del día ───────────────────────────────────────────────────
+
+    fun observarTramos(uid: String, desde: LocalDate, hasta: LocalDate) =
+        dao.observarTramos(uid, desde.toString(), hasta.toString())
+
+    suspend fun tramos(uid: String, desde: LocalDate, hasta: LocalDate) =
+        dao.tramos(uid, desde.toString(), hasta.toString())
+
+    fun observarPlanilla(uid: String, dia: LocalDate) = dao.observarPlanilla(uid, dia.toString())
+
+    suspend fun planillas(uid: String, desde: LocalDate, hasta: LocalDate) =
+        dao.planillas(uid, desde.toString(), hasta.toString())
+
+    suspend fun enCurso(): TramoEntity? = trabajador()?.let { dao.enCurso(it.uid) }
+
+    /** Guarda un tramo hecho a mano o corregido. Con [paraCompaneros] lo comparte con quienes participaron. */
+    suspend fun guardarTramo(tramo: TramoEntity) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión para guardar.")
+        val previo = dao.tramo(yo.uid, tramo.id)
+        candado.withLock {
+            // Al cambiar la hora de inicio el tramo puede pasar a otro día.
+            val dias = setOfNotNull(previo?.dia, tramo.dia)
+            dias.forEach { exigirAbierta(yo.uid, it) }
+            db.withTransaction {
+                val nuevo = tramo.copy(uid = yo.uid, placa = tramo.placa ?: yo.placa, updatedAt = System.currentTimeMillis())
+                dao.guardarTramos(listOf(nuevo))
+                dias.forEach { marcarCambio(yo.uid, it) }
+                if (!nuevo.eliminado && nuevo.labor.isNotBlank()) dao.marcarUso(nuevo.labor, nuevo.updatedAt)
+            }
+        }
+        JornadaWorker.ahora(app)
+    }
+
+    suspend fun eliminarTramo(tramo: TramoEntity) = guardarTramo(tramo.copy(eliminado = true, editado = true))
+
+    suspend fun enviarPlanilla(dia: LocalDate, firma: String) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión para enviar.")
+        candado.withLock {
+            exigirAbierta(yo.uid, dia.toString())
+            check(dao.tramos(yo.uid, dia.toString(), dia.toString()).none { it.fin == null }) {
+                "Hay una actividad en curso. Finalízala antes de enviar."
+            }
+            dao.guardarPlanilla(
+                (dao.planilla(yo.uid, dia.toString()) ?: PlanillaDiaEntity(yo.uid, dia.toString())).copy(
+                    estado = EstadoPlanilla.ENVIADA.name, firma = firma, comentario = null,
+                    pendiente = true, updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        JornadaWorker.ahora(app)
+    }
+
+    private suspend fun exigirAbierta(uid: String, dia: String) =
+        check(dao.planilla(uid, dia)?.estado != EstadoPlanilla.APROBADA.name) {
+            "La planilla de ese día ya fue aprobada y no se puede cambiar."
+        }
+
+    /** Un cambio deja sin efecto la firma y el envío: lo revisado debe ser lo que se firmó. */
+    private suspend fun marcarCambio(uid: String, dia: String) {
+        val actual = dao.planilla(uid, dia) ?: PlanillaDiaEntity(uid, dia)
+        val estado = if (actual.estado == EstadoPlanilla.ENVIADA.name) EstadoPlanilla.ABIERTA.name else actual.estado
+        dao.guardarPlanilla(
+            actual.copy(estado = estado, firma = null, pendiente = true, updatedAt = System.currentTimeMillis())
+        )
+    }
+
+    /** Trae a la planilla el trabajo registrado en los demás módulos. Repetirlo no duplica nada. */
+    suspend fun armarDia(dia: LocalDate) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext
+        candado.withLock {
+            if (dao.planilla(yo.uid, dia.toString())?.estado == EstadoPlanilla.APROBADA.name) return@withLock
+            val desde = dia.aMillis()
+            val hasta = dia.aMillis(1440)
+            val hechas = if (yo.placa.isBlank()) emptyList() else dao.colaboracionesHechas(yo.placa, desde, hasta - 1)
+            val colaboradas = hechas.map { it.referencia }.toSet()
+
+            val derivados = buildList {
+                dao.averiasAtendidas(yo.uid, yo.cedula, desde, hasta)
+                    // En las que ayudó cuentan las horas de su cuadrilla, no las de quien la invitó.
+                    .filter { it.caseId !in colaboradas && !it.estado.contains("anulada", ignoreCase = true) }
+                    .forEach { a ->
+                        add(
+                            TramoEntity(
+                                id = "AV_" + clave(a.caseId), uid = yo.uid, dia = dia.toString(),
+                                inicio = a.atencionHoraInicioMillis ?: return@forEach,
+                                fin = a.atencionHoraFinalMillis?.takeIf { it > 0 },
+                                tipo = TipoTramo.AVERIA.name, labor = "Atención de avería", referencia = a.caseId,
+                                detalle = a.causa, lugar = a.localizacion ?: a.direccion ?: a.nombreAgencia,
+                                placa = normalizarPlaca(a.vehiculoAsignado).ifBlank { yo.placa },
+                                participantesJson = a.tecnicosAtendieronJson,
+                                kmInicio = a.kilometrajeInicio, kmFin = a.kilometrajeFinal
+                            )
+                        )
+                    }
+                dao.luminariasReparadas(yo.cedula, desde, hasta).forEach { l ->
+                    val fin = l.fechaReparacion ?: return@forEach
+                    add(
+                        TramoEntity(
+                            id = "LU_${l.id}", uid = yo.uid, dia = dia.toString(),
+                            inicio = l.horaInicio ?: fin, fin = fin,
+                            tipo = TipoTramo.LUMINARIA.name, labor = "Reparación de luminaria",
+                            referencia = l.localizacion, detalle = l.observaciones, lugar = l.localizacion,
+                            placa = db.vehiculoDao().buscarPorId(l.vehiculoId)
+                                ?.let { normalizarPlaca(it.placaRaw.ifBlank { it.placa.toString() }) } ?: yo.placa,
+                            participantesJson = l.tecnicosJson
+                                ?: TecnicosSerializer.toJson(listOf(TecnicoAtencion(cedula = l.ejecutorCedula, nombre = l.ejecutorNombre)))
+                        )
+                    )
+                }
+                dao.programacionesAtendidas(yo.uid, desde, hasta).forEach { o ->
+                    add(
+                        TramoEntity(
+                            id = "PR_" + clave(o.programacionId), uid = yo.uid, dia = dia.toString(),
+                            inicio = o.fechaInicioAtencion ?: return@forEach, fin = o.fechaFinalizacion,
+                            tipo = TipoTramo.PROGRAMACION.name, labor = o.actividad, referencia = o.programacionId,
+                            detalle = o.descripcionAtencion, lugar = o.localizacion, placa = normalizarPlaca(o.placa),
+                            participantesJson = o.tecnicosAtendieronJson
+                        )
+                    )
+                }
+                hechas.filter { TecnicosSerializer.fromJson(it.respTecnicosJson).any(yo::es) }.forEach { c ->
+                    add(
+                        TramoEntity(
+                            id = "CO_${c.id}", uid = yo.uid, dia = dia.toString(),
+                            inicio = c.respInicio ?: return@forEach, fin = c.respFin,
+                            tipo = TipoTramo.COLABORACION.name, labor = "Colaboración con cuadrilla ${c.placaOrigen}",
+                            referencia = c.referencia, detalle = c.respDetalle, lugar = c.lugar, placa = c.placaDestino,
+                            participantesJson = c.respTecnicosJson, kmInicio = c.respKmInicio, kmFin = c.respKmFin
+                        )
+                    )
+                }
+            }
+
+            val previos = dao.tramosDelDia(yo.uid, dia.toString()).associateBy { it.id }
+            val cambiados = derivados.mapNotNull { nuevo ->
+                // Buscar por id y no por día: si se corrigió la hora puede estar en otra fecha.
+                val previo = previos[nuevo.id] ?: dao.tramo(yo.uid, nuevo.id)
+                when {
+                    previo == null -> nuevo
+                    // Lo que quitó la persona lleva `editado`; lo retirado solo puede volver.
+                    previo.editado -> null
+                    previo == nuevo.copy(updatedAt = previo.updatedAt) -> null
+                    else -> nuevo
+                }
+            }
+            // Lo que ya no existe en su módulo (caso revertido, técnico quitado) sale de la planilla.
+            val vigentes = derivados.map { it.id }.toSet()
+            val sobrantes = previos.values.filter {
+                !it.editado && !it.eliminado && it.id !in vigentes && it.tipo != TipoTramo.LABOR.name
+            }.map { it.copy(eliminado = true, editado = false, updatedAt = System.currentTimeMillis()) }
+            if (cambiados.isEmpty() && sobrantes.isEmpty()) return@withLock
+            db.withTransaction {
+                dao.guardarTramos(cambiados + sobrantes)
+                marcarCambio(yo.uid, dia.toString())
+            }
+        }
+    }
+
+    // ─── Colaboración entre cuadrillas ──────────────────────────────────────
+
+    fun observarSolicitudes(placa: String) = dao.observarSolicitudes(placa)
+    fun observarColaboraciones(referencia: String) = dao.observarColaboraciones(referencia)
+    suspend fun colaboracion(id: String) = dao.colaboracion(id)
+
+    suspend fun invitarCuadrilla(
+        tipo: TipoTramo, referencia: String, titulo: String, lugar: String?,
+        placaDestino: String, inicio: Long, fin: Long?, pideKm: Boolean, pideMateriales: Boolean
+    ) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión.")
+        val destino = normalizarPlaca(placaDestino)
+        require(destino.isNotBlank()) { "Elige la cuadrilla que colaboró." }
+        require(destino != yo.placa) { "Esa es tu propia cuadrilla: agrega a tus compañeros en Técnicos." }
+        // El id sale del caso y las dos placas: invitar dos veces no duplica la solicitud.
+        val id = "${clave(referencia)}_${yo.placa}_$destino"
+        check(dao.colaboracion(id)?.estado != EstadoColaboracion.COMPLETADA.name) { "Esa cuadrilla ya completó sus datos." }
+        dao.guardarColaboracion(
+            ColaboracionEntity(
+                id = id, tipo = tipo.name, referencia = referencia, titulo = titulo, lugar = lugar,
+                placaOrigen = yo.placa, placaDestino = destino, origenUid = yo.uid, origenNombre = yo.nombre,
+                inicio = inicio, fin = fin, pideKm = pideKm, pideMateriales = pideMateriales
+            )
+        )
+        JornadaWorker.ahora(app)
+    }
+
+    suspend fun responderColaboracion(
+        id: String, inicio: Long, fin: Long, kmInicio: Double?, kmFin: Double?,
+        tecnicos: List<TecnicoAtencion>, materiales: List<MaterialUso>, detalle: String
+    ) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión.")
+        val previa = dao.colaboracion(id) ?: error("La solicitud ya no existe.")
+        check(previa.estado == EstadoColaboracion.PENDIENTE.name) { "Otro integrante ya completó estos datos." }
+        dao.guardarColaboracion(
+            previa.copy(
+                estado = EstadoColaboracion.COMPLETADA.name, respInicio = inicio, respFin = fin,
+                respKmInicio = kmInicio, respKmFin = kmFin, respTecnicosJson = TecnicosSerializer.toJson(tecnicos),
+                respMaterialesJson = MaterialesSerializer.toJson(materiales), respDetalle = detalle.ifBlank { null },
+                respNombre = yo.nombre, pendiente = true, updatedAt = System.currentTimeMillis()
+            )
+        )
+        AveriasRepository(db).consumirEnColaboracion(previa.referencia, previa.placaDestino, materiales, yo.uid, yo.nombre)
+        armarDia(inicio.diaCr())
+        JornadaWorker.ahora(app)
+    }
+
+    suspend fun rechazarColaboracion(id: String) {
+        val previa = dao.colaboracion(id) ?: return
+        dao.guardarColaboracion(
+            previa.copy(
+                estado = EstadoColaboracion.RECHAZADA.name, respNombre = trabajador()?.nombre,
+                pendiente = true, updatedAt = System.currentTimeMillis()
+            )
+        )
+        JornadaWorker.ahora(app)
+    }
+
+    // ─── Catálogo de labores ────────────────────────────────────────────────
+
+    suspend fun labores(): List<LaborEntity> {
+        val guardadas = dao.labores()
+        if (guardadas.any { it.id.startsWith("base_") }) return guardadas
+        dao.agregarLabores(ProgramacionCatalogo.TIPOS_LABOR.map { LaborEntity("base_" + clave(it), it, "General") })
+        return dao.labores()
+    }
+
+    /** Órdenes SAP y labores propias de la subregión. Pesa unos 160 KB: se baja una vez al mes. */
+    suspend fun actualizarCatalogo(forzar: Boolean = false): Int = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext 0
+        val preferencias = DataStoreManager.getInstance(app)
+        val ultima = preferencias.getSyncMeta(META_CATALOGO)
+        if (!forzar && System.currentTimeMillis() - ultima < CATALOGO_VIGENCIA_MS) return@withContext 0
+        val nuevas = mutableListOf<LaborEntity>()
+
+        val raiz = FirebaseDatabase.getInstance(URL_ORDENES).reference.child("pm_catalogos")
+        val region = RtdbNodeResolver.claves(raiz)?.firstOrNull { RtdbNodeResolver.normalizar(it) == yo.region }
+        val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) }.orEmpty()
+        // Un mismo catálogo puede cubrir varias subregiones de la región.
+        val sub = subs.firstOrNull { RtdbNodeResolver.normalizar(it).orEmpty() in yo.subregion } ?: subs.firstOrNull()
+        if (region != null && sub != null) {
+            raiz.child(region).child(sub).child("ordenesSap").get().awaitRtdb(CATALOGO_ESPERA_MS).children.forEach { o ->
+                val orden = o.child("ordenSap").value?.toString() ?: return@forEach
+                val nombre = o.texto("nombreSap")?.replace(Regex("\\s+"), " ")?.enOracion() ?: return@forEach
+                nuevas += LaborEntity(
+                    "sap_" + clave(orden), nombre, categoria(o.texto("categoriaId")), orden, o.texto("agenciaId")
+                )
+            }
+        }
+        remoto.child("labores").child(yo.subregion).get().awaitRtdb(CATALOGO_ESPERA_MS).children.forEach { l ->
+            nuevas += LaborEntity("propia_${l.key}", l.texto("nombre") ?: return@forEach, l.texto("categoria").orEmpty(), l.texto("ordenSap"))
+        }
+        dao.agregarLabores(nuevas)
+        preferencias.setSyncMeta(META_CATALOGO, System.currentTimeMillis())
+        nuevas.size
+    }
+
+    /** Publica el catálogo que carga la jefatura para toda la subregión. */
+    suspend fun importarLabores(labores: List<LaborEntity>) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión.")
+        val cambios = labores.associate { l ->
+            idPropia(l) to mapOf("nombre" to l.nombre, "categoria" to l.categoria, "ordenSap" to l.ordenSap)
+        }
+        remoto.child("labores").child(yo.subregion).updateChildren(cambios).awaitRtdb()
+        dao.agregarLabores(labores.map { it.copy(id = "propia_" + idPropia(it)) })
+    }
+
+    private fun idPropia(l: LaborEntity): String =
+        RtdbNodeResolver.normalizar(l.nombre + l.ordenSap.orEmpty())?.take(120) ?: "sin_nombre"
+
+    private fun categoria(id: String?) = when (id) {
+        "alumbrado_publico" -> "Alumbrado público"
+        "redes_mt_bt" -> "Redes MT/BT"
+        "inspeccion_control" -> "Inspección y control"
+        "administrativo" -> "Administrativo"
+        "comercial" -> "Comercial"
+        else -> id.orEmpty()
+    }
+
+    private fun String.enOracion() = lowercase(java.util.Locale("es", "CR")).replaceFirstChar { it.titlecase() }
+
+    // ─── Sincronización ─────────────────────────────────────────────────────
+
+    /** Sube lo pendiente, baja lo que afecta a esta persona y rearma los [dias] indicados. */
+    suspend fun sincronizar(dias: Collection<LocalDate> = listOf(hoy(), hoy().minusDays(1))) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext
+        val fallos = mutableListOf<Exception>()
+        // Cada paso por separado: que falle uno no debe dejar la planilla sin armar ni subir.
+        suspend fun paso(bloque: suspend () -> Unit) {
+            try {
+                bloque()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fallos += e
+            }
+        }
+        paso { sincronizarConfig(yo) }
+        paso { sincronizarColaboraciones(yo) }
+        dias.distinct().forEach { dia ->
+            paso { restaurar(yo, dia) }
+            paso { recibirCompartidos(yo, dia) }
+            paso { armarDia(dia) }
+        }
+        paso { subirPlanillas(yo) }
+        paso { bajarRevisiones(yo) }
+        fallos.firstOrNull()?.let {
+            ErrorReporter.registrar("planillas", it)
+            throw it
+        }
+    }
+
+    private suspend fun sincronizarConfig(yo: Trabajador) {
+        dao.configPorSubir().forEach { c ->
+            val ref = if (c.clave == PARAMETROS) remoto.child("parametros").child(yo.subregion)
+            else remoto.child("guardias").child(c.clave.removePrefix(GUARDIA))
+            ref.setValue(JornadaMapeo.mapa(c.json)).awaitRtdb()
+            dao.guardarConfig(c.copy(pendiente = false))
+        }
+        JornadaMapeo.texto(remoto.child("parametros").child(yo.subregion).get().awaitRtdb())
+            ?.let { dao.guardarConfig(ConfigJornadaEntity(PARAMETROS, it)) }
+        if (yo.placa.isNotBlank()) {
+            JornadaMapeo.texto(remoto.child("guardias").child(yo.placa).get().awaitRtdb())
+                ?.let { dao.guardarConfig(ConfigJornadaEntity(GUARDIA + yo.placa, it)) }
+        }
+    }
+
+    private suspend fun sincronizarColaboraciones(yo: Trabajador) {
+        val nodo = remoto.child("colaboraciones")
+        dao.colaboracionesPorSubir().forEach { c ->
+            nodo.child(c.placaDestino).child(c.id).updateChildren(JornadaMapeo.mapa(c)).awaitRtdb()
+            dao.marcarColaboracionSubida(c.id, c.updatedAt)
+        }
+        val desde = (System.currentTimeMillis() - COLABORACION_VENTANA_MS).toDouble()
+        if (yo.placa.isNotBlank()) {
+            nodo.child(yo.placa).orderByChild("updatedAt").startAt(desde).get().awaitRtdb().children.forEach { recibir(it) }
+        }
+        dao.colaboracionesEsperando(yo.uid, desde.toLong()).forEach { c ->
+            recibir(nodo.child(c.placaDestino).child(c.id).get().awaitRtdb())
+            val actual = dao.colaboracion(c.id) ?: return@forEach
+            if (actual.estado == EstadoColaboracion.COMPLETADA.name) {
+                if (actual.tipo == TipoTramo.AVERIA.name) {
+                    AveriasRepository(db).sumarTecnicos(actual.referencia, TecnicosSerializer.fromJson(actual.respTecnicosJson))
+                }
+                dao.guardarColaboracion(actual.copy(aplicada = true))
+            }
+        }
+    }
+
+    private suspend fun recibir(s: DataSnapshot) {
+        val remota = JornadaMapeo.colaboracion(s) ?: return
+        val local = dao.colaboracion(remota.id)
+        if (local == null || (!local.pendiente && remota.updatedAt > local.updatedAt)) {
+            dao.guardarColaboracion(remota.copy(aplicada = local?.aplicada ?: false))
+        }
+    }
+
+    /** Labores que un compañero de cuadrilla registró indicando que trabajaron juntos. */
+    private suspend fun recibirCompartidos(yo: Trabajador, dia: LocalDate) {
+        if (yo.placa.isBlank()) return
+        val recibidos = remoto.child("cuadrillas").child(yo.placa).child(dia.toString()).get().awaitRtdb().children
+            .mapNotNull { JornadaMapeo.tramo(it, yo.uid) }
+            // Si el autor quitó a esta persona, para ella el tramo deja de existir.
+            .map { t -> if (TecnicosSerializer.fromJson(t.participantesJson).any(yo::es)) t else t.copy(eliminado = true) }
+        candado.withLock {
+            if (dao.planilla(yo.uid, dia.toString())?.estado == EstadoPlanilla.APROBADA.name) return
+            val nuevos = recibidos.filter { r ->
+                val local = dao.tramo(yo.uid, r.id)
+                if (local == null) !r.eliminado else !local.editado && r.updatedAt > local.updatedAt
+            }
+            if (nuevos.isEmpty()) return
+            db.withTransaction {
+                dao.guardarTramos(nuevos.map { it.copy(editado = false) })
+                marcarCambio(yo.uid, dia.toString())
+            }
+        }
+    }
+
+    /** En un teléfono nuevo, recupera lo que esta persona ya había registrado ese día. */
+    private suspend fun restaurar(yo: Trabajador, dia: LocalDate) {
+        if (dao.planilla(yo.uid, dia.toString()) != null) return
+        val s = remoto.child("planillas").child(yo.subregion).child(dia.toString()).child(yo.uid).get().awaitRtdb()
+        val remota = aPlanillaEquipo(s, dia) ?: return
+        candado.withLock {
+            if (dao.planilla(yo.uid, dia.toString()) != null) return
+            db.withTransaction {
+                dao.guardarTramos(remota.tramos)
+                dao.guardarPlanilla(
+                    PlanillaDiaEntity(
+                        yo.uid, dia.toString(), remota.estado.name, remota.firma, remota.comentario,
+                        remota.revisadoPor, pendiente = false, updatedAt = remota.updatedAt
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun subirPlanillas(yo: Trabajador) {
+        val p = parametros()
+        dao.planillasPorSubir(yo.uid).forEach { planilla ->
+            val todos = dao.tramosDelDia(yo.uid, planilla.dia)
+            val vigentes = todos.filter { !it.eliminado }
+            val horas = CalculoJornada.clasificar(vigentes.filter { it.fin != null }.map { it.intervalo(0) }, p)
+            val datos = mapOf(
+                "nombre" to yo.nombre, "cedula" to yo.cedula, "placa" to yo.placa, "agencia" to yo.agencia,
+                "estado" to planilla.estado, "firma" to planilla.firma,
+                "ordinarias" to horas.ordinarias, "extras" to horas.extras, "feriado" to horas.feriado,
+                "updatedAt" to planilla.updatedAt,
+                "tramos" to vigentes.associate { it.id to JornadaMapeo.mapa(it) }
+            )
+            val cambios = HashMap<String, Any?>()
+            cambios["planillas/${yo.subregion}/${planilla.dia}/${yo.uid}/datos"] = datos
+            if (yo.placa.isNotBlank()) {
+                // Solo las labores escritas por uno mismo; lo recibido ya lo compartió su autor.
+                todos.filter { it.id.startsWith("LA_${yo.uid}_") }
+                    .filter { it.eliminado || TecnicosSerializer.fromJson(it.participantesJson).any { t -> !yo.es(t) } }
+                    .forEach { cambios["cuadrillas/${yo.placa}/${planilla.dia}/${it.id}"] = JornadaMapeo.mapa(it) }
+            }
+            remoto.updateChildren(cambios).awaitRtdb()
+            dao.marcarSubida(yo.uid, planilla.dia, planilla.updatedAt)
+        }
+    }
+
+    private suspend fun bajarRevisiones(yo: Trabajador) {
+        dao.planillasEnRevision(yo.uid).forEach { p ->
+            val r = remoto.child("planillas").child(yo.subregion).child(p.dia).child(yo.uid).child("revision").get().awaitRtdb()
+            if (r.largo("version") != p.updatedAt) return@forEach
+            val estado = r.texto("estado") ?: return@forEach
+            if (estado != EstadoPlanilla.APROBADA.name && estado != EstadoPlanilla.DEVUELTA.name) return@forEach
+            candado.withLock {
+                // Si entretanto se editó, la revisión corresponde a una versión que ya no existe.
+                if (dao.planilla(yo.uid, p.dia)?.updatedAt != p.updatedAt) return@withLock
+                dao.guardarPlanilla(
+                    p.copy(estado = estado, comentario = r.texto("comentario"), revisadoPor = r.texto("por"), revisadoEn = r.largo("en"))
+                )
+            }
+        }
+    }
+
+    // ─── Jefatura ───────────────────────────────────────────────────────────
+
+    /** Planillas de la subregión entre dos fechas, incluidas. */
+    suspend fun equipo(desde: LocalDate, hasta: LocalDate): List<PlanillaEquipo> = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext emptyList()
+        remoto.child("planillas").child(yo.subregion).orderByKey()
+            .startAt(desde.toString()).endAt(hasta.toString()).get().awaitRtdb(CATALOGO_ESPERA_MS).children
+            .flatMap { dia ->
+                val fecha = JornadaMapeo.fecha(dia.key) ?: return@flatMap emptyList()
+                dia.children.mapNotNull { aPlanillaEquipo(it, fecha) }
+            }
+            .sortedWith(compareBy({ it.dia }, { it.nombre }))
+    }
+
+    private fun aPlanillaEquipo(s: DataSnapshot, dia: LocalDate): PlanillaEquipo? {
+        val uid = s.key ?: return null
+        val d = s.child("datos")
+        val r = s.child("revision")
+        val version = d.largo("updatedAt") ?: return null
+        val revisada = r.largo("version") == version
+        val estado = if (revisada) r.texto("estado") else d.texto("estado")
+        return PlanillaEquipo(
+            uid = uid, dia = dia, nombre = d.texto("nombre").orEmpty(), cedula = d.texto("cedula").orEmpty(),
+            placa = d.texto("placa").orEmpty(), agencia = d.texto("agencia").orEmpty(),
+            estado = EstadoPlanilla.values().firstOrNull { it.name == estado } ?: EstadoPlanilla.ABIERTA,
+            firma = d.texto("firma"), comentario = r.texto("comentario").takeIf { revisada },
+            revisadoPor = r.texto("por").takeIf { revisada }, updatedAt = version,
+            tramos = d.child("tramos").children.mapNotNull { JornadaMapeo.tramo(it, uid) }.sortedBy { it.inicio }
+        )
+    }
+
+    suspend fun revisar(planillas: List<PlanillaEquipo>, estado: EstadoPlanilla, comentario: String?) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión.")
+        check(yo.esSupervisor) { "Solo la jefatura puede revisar planillas." }
+        remoto.updateChildren(planillas.associate { p ->
+            "planillas/${yo.subregion}/${p.dia}/${p.uid}/revision" to mapOf(
+                "estado" to estado.name, "comentario" to comentario, "por" to yo.nombre, "porUid" to yo.uid,
+                "en" to System.currentTimeMillis(), "version" to p.updatedAt
+            )
+        }).awaitRtdb()
+    }
+
+    companion object {
+        const val URL_PLANILLAS = "https://tecniapp-ice-planilla.firebaseio.com/"
+        private const val URL_ORDENES = "https://tecniapp-ice-ordenes.firebaseio.com/"
+        private const val PARAMETROS = "parametros"
+        private const val GUARDIA = "guardia:"
+        private const val META_CATALOGO = "labores"
+        private const val CATALOGO_VIGENCIA_MS = 30 * 24 * 3_600_000L
+        private const val CATALOGO_ESPERA_MS = 45_000L
+        private const val COLABORACION_VENTANA_MS = 30 * 24 * 3_600_000L
+
+        fun hoy(): LocalDate = System.currentTimeMillis().diaCr()
+
+        /** El autor va en el id para distinguir lo propio de lo que comparte un compañero. */
+        fun nuevoIdLabor(uid: String): String = "LA_${uid}_${System.currentTimeMillis()}"
+
+        @Volatile
+        private var instancia: JornadaRepository? = null
+
+        fun getInstance(context: Context): JornadaRepository = instancia ?: synchronized(this) {
+            instancia ?: JornadaRepository(context.applicationContext).also { instancia = it }
+        }
+    }
+}

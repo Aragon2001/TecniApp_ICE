@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:layout_width="match_parent">
+    <LinearLayout
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="24dp"
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <LinearLayout
+            android:id="@+id/bloqueGuardia"
+            android:background="@drawable/bg_bloque_hero"
+            android:padding="20dp"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
+                android:textColor="@color/on_hero_soft"
+                android:id="@+id/tvGuardiaEstado"
+                tools:text="En guardia"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
+                android:textColor="@color/on_hero"
+                android:id="@+id/tvGuardiaPeriodo"
+                android:layout_marginTop="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                android:textColor="@color/on_hero_soft"
+                android:id="@+id/tvGuardiaNota"
+                android:layout_marginTop="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout
+            android:orientation="horizontal"
+            android:id="@+id/filaPeriodo"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButton
+                style="@style/Tecni.Button.Paso"
+                android:id="@+id/btnGuardiaAnterior"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                app:icon="@drawable/ic_arrow_back"
+                android:contentDescription="@string/planilla_guardia_anterior" />
+            <TextView
+                android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
+                android:id="@+id/tvGuardiaVista"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButton
+                style="@style/Tecni.Button.Paso"
+                android:id="@+id/btnGuardiaSiguiente"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                app:icon="@drawable/ic_arrow_back"
+                android:rotation="180"
+                android:contentDescription="@string/planilla_guardia_siguiente" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/bloqueCifras"
+            android:background="@drawable/bg_bloque"
+            android:padding="18dp"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.Cantidad"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvAtenciones"
+                        android:text="0"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="@string/planilla_atenciones"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.Cantidad"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvHorasGuardia"
+                        android:text="0 h"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="@string/planilla_horas_disponibilidad"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:orientation="horizontal"
+                android:layout_marginTop="14dp"
+                android:gravity="top"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvGOrdinarias"
+                        android:text="0 h"
+                        tools:text="8 h 30 min"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="@string/planilla_ordinarias"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvGExtras"
+                        android:text="0 h"
+                        tools:text="8 h 30 min"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="@string/planilla_extras"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                        android:textColor="?attr/colorOnSurface"
+                        android:id="@+id/tvGFeriado"
+                        android:text="0 h"
+                        tools:text="8 h 30 min"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                    <TextView
+                        android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="@string/planilla_feriado"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:orientation="horizontal"
+            android:id="@+id/filaDescarga"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButton
+                style="@style/Tecni.Button.Primary"
+                android:id="@+id/btnGuardiaPdf"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/planilla_descargar_pdf"
+                app:icon="@drawable/ic_pdf"
+                android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButton
+                style="@style/Tecni.Button.Secondary"
+                android:id="@+id/btnGuardiaExcel"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:text="@string/planilla_descargar_excel"
+                app:icon="@drawable/ic_excel"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/listaGuardia"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:id="@+id/tvGuardiaVacia"
+            android:gravity="center"
+            android:padding="24dp"
+            android:visibility="gone"
+            android:text="@string/planilla_guardia_sin_atenciones"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swSoloGuardia"
+            android:text="@string/planilla_solo_guardia"
+            android:minHeight="56dp"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:text="@string/planilla_solo_guardia_nota"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Secondary"
+            android:id="@+id/btnConfigurarGuardia"
+            android:layout_marginTop="14dp"
+            android:text="@string/planilla_configurar_guardia"
+            app:icon="@drawable/ic_calendar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

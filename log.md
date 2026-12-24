@@ -1254,3 +1254,14 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Cloud Functions: primer despliegue rechazado por facturación; activada después y desplegadas 9 funciones con topes de instancias y memoria. ✅
 - Modales, hojas, registro e inventario rehechos; PDF de avería compacto, con salto de página correcto a partir de la quinta foto y fotos reducidas al abrirlas. ✅
 - Limpieza: recursos, clases, dependencias y comentarios sin uso eliminados. El módulo Planillas se conserva (1.4.0). ✅
+
+---
+
+## 2026-12-23 — Planillas v1.4.0
+
+- `pm/` eliminado; `jornada/` y `ui/planillas/` nuevos. Room v32.
+- Planilla armada desde averías, luminarias, programaciones y labores; guardias por rotación; colaboración entre cuadrillas; firma; revisión de la jefatura; PDF y Excel.
+- Averías: las horas ya no pasan al día de hoy al editar un caso anterior, y una atención puede cruzar la medianoche.
+- Luminarias: hora inicial, hora final y compañeros.
+- Funciones nuevas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`. `syncAveriasYNotificar` tiene en cuenta la guardia.
+- Reglas de `tecniapp-ice-planilla` en `firebase/rules/planilla.json`, probadas en el emulador de RTDB (25 casos).

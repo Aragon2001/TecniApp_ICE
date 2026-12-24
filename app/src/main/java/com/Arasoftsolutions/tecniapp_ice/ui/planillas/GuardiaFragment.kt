@@ -1,0 +1,93 @@
+package com.Arasoftsolutions.tecniapp_ice.ui.planillas
+
+import android.os.Bundle
+import android.view.View
+import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentGuardiaBinding
+import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
+import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Disponibilidad: cuándo toca, qué se atendió y el formato con las horas. */
+class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
+
+    private val vm: PlanillasViewModel by viewModels({ requireParentFragment() })
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val b = FragmentGuardiaBinding.bind(view)
+        b.btnGuardiaAnterior.setOnClickListener { vm.moverGuardia(-1) }
+        b.btnGuardiaSiguiente.setOnClickListener { vm.moverGuardia(1) }
+        b.btnConfigurarGuardia.setOnClickListener { GuardiaSheet().show(childFragmentManager, "guardia") }
+        b.btnGuardiaPdf.setOnClickListener { descargarPlanilla(it, excel = false) { documento() } }
+        b.btnGuardiaExcel.setOnClickListener { descargarPlanilla(it, excel = true) { documento() } }
+        b.swSoloGuardia.isChecked = AveriaNotificationPreferences.soloEnGuardia(requireContext())
+        b.swSoloGuardia.setOnCheckedChangeListener { _, activo ->
+            AveriaNotificationPreferences.fijarSoloEnGuardia(requireContext(), activo)
+        }
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { vm.guardia.collect { pintar(b, it) } }
+                launch { vm.guardia.map { it.periodo }.filterNotNull().distinctUntilChanged().collect(vm::armarPeriodo) }
+            }
+        }
+    }
+
+    private fun pintar(b: FragmentGuardiaBinding, e: EstadoGuardia) {
+        val ahora = System.currentTimeMillis()
+        val periodo = e.periodo
+        listOf(b.filaPeriodo, b.bloqueCifras, b.filaDescarga).forEach { it.isVisible = periodo != null }
+        b.btnConfigurarGuardia.isEnabled = e.yo?.placa?.isNotBlank() == true
+        b.swSoloGuardia.isEnabled = e.guardia != null
+        if (e.guardia == null || periodo == null) {
+            b.tvGuardiaEstado.setText(R.string.planilla_guardia_sin_configurar)
+            b.tvGuardiaPeriodo.setText(R.string.planilla_guardia_configura)
+            b.tvGuardiaNota.setText(
+                if (e.yo?.placa.isNullOrBlank()) R.string.planilla_guardia_sin_vehiculo else R.string.planilla_guardia_explica
+            )
+            b.tvGuardiaVacia.isVisible = false
+            b.listaGuardia.removeAllViews()
+            return
+        }
+        val actual = e.guardia.periodo(ahora)
+        val proxima = actual ?: e.guardia.actualOSiguiente(ahora)
+        b.tvGuardiaEstado.setText(if (actual != null) R.string.planilla_en_guardia else R.string.planilla_proxima_guardia)
+        b.tvGuardiaPeriodo.text = proxima.texto()
+        b.tvGuardiaNota.text = getString(
+            if (actual != null) R.string.planilla_guardia_hasta else R.string.planilla_guardia_desde,
+            (if (actual != null) proxima.fin else proxima.inicio).let { "${it.diaCr().larga().lowercase(ES_CR)} a las ${it.hora()}" }
+        )
+        b.tvGuardiaVista.text = periodo.texto()
+        b.btnGuardiaSiguiente.isEnabled = periodo.inicio < proxima.inicio
+        b.tvAtenciones.text = e.atenciones.toString()
+        b.tvHorasGuardia.text = duracionTexto(e.horas.fueraDeJornada)
+        b.tvGOrdinarias.text = duracionTexto(e.horas.ordinarias)
+        b.tvGExtras.text = duracionTexto(e.horas.extras)
+        b.tvGFeriado.text = duracionTexto(e.horas.feriado)
+        b.listaGuardia.removeAllViews()
+        e.tramos.forEach { filaTramo(b.listaGuardia, it, e.parametros, ahora, mostrarDia = true) }
+        b.tvGuardiaVacia.isVisible = e.tramos.isEmpty()
+        b.filaDescarga.isVisible = e.tramos.isNotEmpty()
+    }
+
+    private fun documento(): List<DocumentoPlanilla> {
+        val e = vm.guardia.value
+        val yo = e.yo ?: return emptyList()
+        val periodo = e.periodo ?: return emptyList()
+        return listOf(DocumentoPlanilla.de(yo, getString(R.string.planilla_doc_guardia), periodo.texto(), e.tramos, e.parametros))
+    }
+}
+
+internal fun Intervalo.texto(): String = "${inicio.diaCr().corta()} al ${fin.diaCr().corta()}"

@@ -1,6 +1,7 @@
 // ui/averias/AveriasSyncWorker.kt
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionRepository
 import kotlinx.coroutines.CancellationException
 import android.content.Context
@@ -72,7 +73,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 pullResult.error?.let { throw it }
 
                 if (pullResult.newCases.isNotEmpty() && !AveriasForegroundTracker.isAveriasVisible &&
-                    AveriaNotificationPreferences.areNotificationsEnabled(applicationContext)
+                    AveriaNotificationPreferences.debeAvisar(applicationContext)
                 ) {
                     val agencyFilters = AveriaNotificationPreferences.normalizedAgencies(applicationContext)
                     val toNotify = if (agencyFilters.isEmpty()) pullResult.newCases
@@ -85,6 +86,13 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 val uid = auth.currentUser?.uid
                 if (!uid.isNullOrBlank()) {
                     RoomRepository.getInstance(applicationContext).upsertUserFromFirebase(uid)
+                    try {
+                        JornadaRepository.getInstance(applicationContext).sincronizar()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Ya quedó registrado; las planillas no deben hacer repetir la de averías.
+                    }
                 }
             }
         }.onFailure {

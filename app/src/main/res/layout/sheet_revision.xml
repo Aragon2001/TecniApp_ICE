@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:fillViewport="true"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="24dp"
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_bottom_sheet_handle"
+            android:layout_marginTop="10dp" />
+        <TextView
+            android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
+            android:textColor="?attr/colorOnSurface"
+            android:id="@+id/tvTitulo"
+            android:text=""
+            android:layout_marginTop="14dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:id="@+id/tvSubtitulo"
+            android:layout_marginTop="4dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <LinearLayout
+            android:orientation="horizontal"
+            android:gravity="top"
+            android:background="@drawable/bg_bloque"
+            android:padding="16dp"
+            android:layout_marginTop="14dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:id="@+id/tvOrdinarias"
+                    android:text="0 h"
+                    tools:text="8 h 30 min"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:text="@string/planilla_ordinarias"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:id="@+id/tvExtras"
+                    android:text="0 h"
+                    tools:text="8 h 30 min"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:text="@string/planilla_extras"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    android:id="@+id/tvFeriado"
+                    android:text="0 h"
+                    tools:text="8 h 30 min"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:text="@string/planilla_feriado"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/listaTramos"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.Arasoftsolutions.tecniapp_ice.ui.planillas.FirmaView
+            android:id="@+id/firma"
+            android:layout_height="110dp"
+            android:layout_marginTop="14dp"
+            android:visibility="gone"
+            android:contentDescription="@string/planilla_firma_de"
+            android:layout_width="match_parent" />
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilComentario"
+            style="@style/Tecni.TextInput.Outlined"
+            android:hint="@string/planilla_comentario"
+            android:layout_marginTop="14dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etComentario"
+                android:inputType="textCapSentences|textMultiLine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Primary"
+            android:id="@+id/btnAprobar"
+            android:layout_marginTop="18dp"
+            android:text="@string/planilla_aprobar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Danger"
+            android:id="@+id/btnDevolver"
+            android:layout_marginTop="8dp"
+            android:text="@string/planilla_devolver"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Secondary"
+            android:id="@+id/btnPdf"
+            android:layout_marginTop="8dp"
+            android:text="@string/planilla_descargar_pdf"
+            app:icon="@drawable/ic_pdf"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

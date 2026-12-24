@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.room
 
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.AtencionLuminaria
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.inferirTipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
@@ -653,11 +654,12 @@ class   RoomRepository(context: Context) {
         ejecutorCedula: String?,
         cliente: String? = null,
         contacto: String? = null,
-        observaciones: String? = null
+        observaciones: String? = null,
+        atencion: AtencionLuminaria? = null
     ) = withContext(Dispatchers.IO) {
         val ahora = System.currentTimeMillis()
         val fechaReparacion = if (estado == com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.REPARADA) {
-            ahora
+            atencion?.fin ?: ahora
         } else {
             null
         }
@@ -675,7 +677,9 @@ class   RoomRepository(context: Context) {
             ejecutorCedula = ejecutorCedula,
             fechaRegistro = ahora,
             fechaCarga = ahora,
-            fechaReparacion = fechaReparacion
+            fechaReparacion = fechaReparacion,
+            horaInicio = atencion?.inicio,
+            tecnicosJson = atencion?.tecnicosJson
         )
         luminariaReparacionDao.insertar(reparacion)
         val agencia = db.vehiculoDao().buscarPorId(vehiculoId)?.agencia
@@ -767,7 +771,9 @@ class   RoomRepository(context: Context) {
             estado = com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.PENDIENTE.name,
             materialesJson = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
                 .toJson(emptyList()),
-            fechaReparacion = null
+            fechaReparacion = null,
+            horaInicio = null,
+            tecnicosJson = null
         )
         luminariaReparacionDao.actualizar(actualizado)
         val agencia = db.vehiculoDao().buscarPorId(reparacion.vehiculoId)?.agencia
@@ -808,7 +814,8 @@ class   RoomRepository(context: Context) {
         nuevoEjecutorCedula: String?,
         nuevoCliente: String? = null,
         nuevoContacto: String? = null,
-        nuevasObservaciones: String? = null
+        nuevasObservaciones: String? = null,
+        atencion: AtencionLuminaria? = null
     ) = withContext(Dispatchers.IO) {
         val reparacion = luminariaReparacionDao.obtenerPorId(id) ?: return@withContext
         val materialesPrevios = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
@@ -817,7 +824,7 @@ class   RoomRepository(context: Context) {
         val mapNuevo = nuevosMateriales.associateBy({ it.codigo }, { it })
         val todosCodigos = (mapPrevio.keys + mapNuevo.keys).toSet()
         val fechaReparacion = if (nuevoEstado == com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.REPARADA) {
-            reparacion.fechaReparacion ?: System.currentTimeMillis()
+            atencion?.fin ?: reparacion.fechaReparacion ?: System.currentTimeMillis()
         } else {
             reparacion.fechaReparacion
         }
@@ -832,7 +839,9 @@ class   RoomRepository(context: Context) {
             estado = nuevoEstado.name,
             ejecutorNombre = nuevoEjecutorNombre,
             ejecutorCedula = nuevoEjecutorCedula,
-            fechaReparacion = fechaReparacion
+            fechaReparacion = fechaReparacion,
+            horaInicio = atencion?.inicio ?: reparacion.horaInicio,
+            tecnicosJson = atencion?.tecnicosJson ?: reparacion.tecnicosJson
         )
         luminariaReparacionDao.actualizar(entidadActualizada)
         firebase.guardarReparacionLuminaria(entidadActualizada, agencia)

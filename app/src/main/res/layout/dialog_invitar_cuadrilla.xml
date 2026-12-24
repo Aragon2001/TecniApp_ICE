@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="8dp"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <TextView
+        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:text="@string/planilla_invitar_ayuda"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/tilCuadrilla"
+        style="@style/Tecni.TextInput.Outlined.Dropdown"
+        android:hint="@string/planilla_vehiculo_cuadrilla"
+        app:startIconDrawable="@drawable/ic_car"
+        android:layout_marginTop="14dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+            android:id="@+id/actCuadrilla"
+            android:inputType="text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swPideKm"
+        android:text="@string/planilla_pedir_km"
+        android:minHeight="56dp"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+        android:checked="true"
+        android:layout_marginTop="6dp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swPideMateriales"
+        android:text="@string/planilla_pedir_materiales"
+        android:minHeight="56dp"
+        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+        android:checked="true"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

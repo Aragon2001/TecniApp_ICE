@@ -2,6 +2,8 @@
 
 **TecniApp** — desarrollado por **Arasoft Solutions** para el **Instituto Costarricense de Electricidad (ICE)**.
 
+> **2026-12-23 (v1.4.0):** los hallazgos A2 y A3 (módulo PM desconectado) y B4 quedan cerrados: `pm/` se eliminó y Planillas se rehízo (ver `CLAUDE.md` §5.4 y §5.10). De A3 queda pendiente la página web, que aún lee Firestore.
+
 ## 0. Re-auditoría completa y plan de estabilización — 2026-12-23 (v1.2.0)
 
 Recorrido por pantallas, sincronización, base local, Cloud Functions, manifiesto y publicación. Los hallazgos salen de leer el código; el estado indica si la corrección está en v1.2.0. Las secciones siguientes son el historial anterior.

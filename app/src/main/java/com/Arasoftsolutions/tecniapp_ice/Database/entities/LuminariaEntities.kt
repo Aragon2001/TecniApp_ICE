@@ -28,7 +28,10 @@ data class LuminariaReparacionEntity(
     val ejecutorCedula: String? = null,
     val fechaRegistro: Long = System.currentTimeMillis(),
     val fechaCarga: Long = System.currentTimeMillis(),
-    val fechaReparacion: Long? = null
+    val fechaReparacion: Long? = null,
+    /** Inicio de la reparación; [fechaReparacion] es el final. */
+    val horaInicio: Long? = null,
+    val tecnicosJson: String? = null
 )
 
 enum class LuminariaEstado {

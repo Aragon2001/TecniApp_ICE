@@ -1127,6 +1127,33 @@ class AveriasRepository(private val db: AppDatabase) {
      * cantidad usada borraba la unidad del material y obligaba a todos los teléfonos a volver a
      * descargarlo. El consumo ya viaja en `materialesDetalleJson` de la avería.
      */
+    /** Agrega al caso los técnicos de la cuadrilla que colaboró. */
+    suspend fun sumarTecnicos(caseId: String, tecnicos: List<TecnicoAtencion>) = withContext(Dispatchers.IO) {
+        guardadoMutex.withLock {
+            val base = dao.getByCaseId(caseId) ?: return@withContext
+            val previos = TecnicosSerializer.fromJson(base.tecnicosAtendieronJson)
+            val todos = mergeTecnicosAtendieron(previos, tecnicos)
+            if (todos.size == previos.size) return@withContext
+            dao.upsertAll(
+                listOf(
+                    base.copy(
+                        tecnicosAtendieronJson = TecnicosSerializer.toJson(todos),
+                        isSynced = false,
+                        lastUpdated = System.currentTimeMillis()
+                    )
+                )
+            )
+        }
+        syncSingle(caseId)
+    }
+
+    /** Descuenta del vehículo invitado el material que gastó en el caso de otra cuadrilla. */
+    suspend fun consumirEnColaboracion(
+        caseId: String, placa: String, materiales: List<MaterialUso>, uid: String, nombre: String
+    ) = withContext(Dispatchers.IO) {
+        guardadoMutex.withLock { aplicarConsumo(caseId, placa, emptyList(), materiales, uid, nombre) }
+    }
+
     private suspend fun aplicarConsumo(
         caseId: String,
         vehiculo: String?,

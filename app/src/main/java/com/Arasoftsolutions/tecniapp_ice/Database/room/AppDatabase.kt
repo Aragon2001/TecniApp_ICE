@@ -1,5 +1,11 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.room
 
+import com.Arasoftsolutions.tecniapp_ice.jornada.ColaboracionEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.ConfigJornadaEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaDao
+import com.Arasoftsolutions.tecniapp_ice.jornada.LaborEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaDiaEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -28,6 +34,11 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.*
         ProgramacionEntity::class,
         ProgramacionFotoEntity::class,
         ReporteGeneradoEntity::class,
+        TramoEntity::class,
+        PlanillaDiaEntity::class,
+        ColaboracionEntity::class,
+        LaborEntity::class,
+        ConfigJornadaEntity::class,
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -50,9 +61,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun luminariaReparacionDao(): LuminariaReparacionDao
     abstract fun programacionDao(): ProgramacionDao
     abstract fun reporteGeneradoDao(): ReporteGeneradoDao
+    abstract fun jornadaDao(): JornadaDao
 
     companion object {
-        const val SCHEMA_VERSION = 31
+        const val SCHEMA_VERSION = 32
 
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -242,6 +254,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_tramo` (`id` TEXT NOT NULL, `uid` TEXT NOT NULL, `dia` TEXT NOT NULL, `inicio` INTEGER NOT NULL, `fin` INTEGER, `tipo` TEXT NOT NULL, `labor` TEXT NOT NULL, `ordenSap` TEXT, `referencia` TEXT, `detalle` TEXT, `lugar` TEXT, `placa` TEXT, `participantesJson` TEXT, `kmInicio` REAL, `kmFin` REAL, `editado` INTEGER NOT NULL, `eliminado` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`uid`, `id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jornada_tramo_uid_dia` ON `jornada_tramo` (`uid`, `dia`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_planilla` (`uid` TEXT NOT NULL, `dia` TEXT NOT NULL, `estado` TEXT NOT NULL, `firma` TEXT, `comentario` TEXT, `revisadoPor` TEXT, `revisadoEn` INTEGER, `pendiente` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`uid`, `dia`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_colaboracion` (`id` TEXT NOT NULL, `tipo` TEXT NOT NULL, `referencia` TEXT NOT NULL, `titulo` TEXT NOT NULL, `lugar` TEXT, `placaOrigen` TEXT NOT NULL, `placaDestino` TEXT NOT NULL, `origenUid` TEXT NOT NULL, `origenNombre` TEXT NOT NULL, `inicio` INTEGER NOT NULL, `fin` INTEGER, `pideKm` INTEGER NOT NULL, `pideMateriales` INTEGER NOT NULL, `estado` TEXT NOT NULL, `respInicio` INTEGER, `respFin` INTEGER, `respKmInicio` REAL, `respKmFin` REAL, `respTecnicosJson` TEXT, `respMaterialesJson` TEXT, `respDetalle` TEXT, `respNombre` TEXT, `aplicada` INTEGER NOT NULL, `pendiente` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jornada_colaboracion_referencia` ON `jornada_colaboracion` (`referencia`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jornada_colaboracion_placaDestino` ON `jornada_colaboracion` (`placaDestino`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_labor` (`id` TEXT NOT NULL, `nombre` TEXT NOT NULL, `categoria` TEXT NOT NULL, `ordenSap` TEXT, `agencia` TEXT, `ultimoUso` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jornada_labor_nombre` ON `jornada_labor` (`nombre`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_config` (`clave` TEXT NOT NULL, `json` TEXT NOT NULL, `pendiente` INTEGER NOT NULL, PRIMARY KEY(`clave`))")
+                db.execSQL("ALTER TABLE luminaria_reparacion ADD COLUMN horaInicio INTEGER")
+                db.execSQL("ALTER TABLE luminaria_reparacion ADD COLUMN tecnicosJson TEXT")
+            }
+        }
+
         val MIGRATION_30_31 = object : Migration(30, 31) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -279,7 +307,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
                         MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                        MIGRATION_30_31
+                        MIGRATION_30_31,
+                        MIGRATION_31_32
                     )
                     .fallbackToDestructiveMigrationFrom(true, 23)
                     .fallbackToDestructiveMigrationOnDowngrade(true)

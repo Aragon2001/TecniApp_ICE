@@ -564,6 +564,22 @@
                         android:paddingStart="16dp"
                         android:paddingEnd="0dp" />
                 </com.google.android.material.textfield.TextInputLayout>
+
+                <LinearLayout
+                    android:id="@+id/listaColaboraciones"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnInvitarCuadrilla"
+                    style="@style/Tecni.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/planilla_agregar_cuadrilla"
+                    app:icon="@drawable/ic_car" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

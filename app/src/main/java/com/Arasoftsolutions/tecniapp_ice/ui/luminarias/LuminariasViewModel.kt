@@ -66,6 +66,9 @@ data class LuminariaUiState(
     val isProcessing: Boolean = false
 )
 
+/** Cuándo se reparó y quiénes participaron. */
+data class AtencionLuminaria(val inicio: Long, val fin: Long, val tecnicosJson: String?)
+
 data class LuminariaMaterialSeleccionado(
     val codigo: String,
     val descripcion: String,
@@ -289,7 +292,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(materialesSeleccionados = materiales)
     }
 
-    fun registrarReparacion() {
+    fun registrarReparacion(atencion: AtencionLuminaria? = null) {
         val estadoUi = _uiState.value
         val vehiculoId = (estadoUi.vehiculoRegistroId ?: estadoUi.vehiculoUsuarioId) ?: run {
             _mensaje.value = LuminariaMensaje.Error("No se encontró un vehículo asignado al usuario")
@@ -327,7 +330,8 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                 ejecutorCedula = estadoUi.ejecutorCedula,
                 cliente = estadoUi.clienteRegistro.trim().ifBlank { null },
                 contacto = estadoUi.contactoRegistro.trim().ifBlank { null },
-                observaciones = estadoUi.observacionesRegistro.trim().ifBlank { null }
+                observaciones = estadoUi.observacionesRegistro.trim().ifBlank { null },
+                atencion = atencion
             )
             _uiState.value = _uiState.value.copy(
                 isProcessing = false,
@@ -371,7 +375,8 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         vehiculoIdSeleccionado: Int? = null,
         cliente: String? = null,
         contacto: String? = null,
-        observaciones: String? = null
+        observaciones: String? = null,
+        atencion: AtencionLuminaria? = null
     ) {
         val localizacionNormalizada = normalizarLocalizacion(nuevaLocalizacion)
         if (localizacionNormalizada.isBlank()) {
@@ -396,7 +401,8 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                 ejecutorCedula,
                 nuevoCliente = cliente,
                 nuevoContacto = contacto,
-                nuevasObservaciones = observaciones
+                nuevasObservaciones = observaciones,
+                atencion = atencion
             )
             _mensaje.value = LuminariaMensaje.Exito("Reparación actualizada")
         }
