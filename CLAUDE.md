@@ -4,6 +4,13 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-24 (v1.4.5):**
+- Unión de averías (`mergeBloque`): si el teléfono no tiene nada sin subir, manda el servidor, también con estados anteriores y datos vacíos. Prueba: `UnionAveriasTest` (androidTest).
+- El formulario de una avería se abre con todo lo del caso: lo que falte al guardar es porque se quitó, no se rellena. Los técnicos quitados viajan en `tecnicosQuitados`; los que sumó otra cuadrilla se conservan (web: `conLosQueSeSumaron`).
+- Inventario: siempre se suma o resta (`sumarInventario` / `ajustesDe`), nunca se escribe el total. Al cambiar el vehículo de un caso, el material vuelve al anterior.
+- Registro: el código se comprueba y la cuenta se crea en `registrarCuenta` (`comprobar: true` solo revisa el código).
+- `syncAveriasYNotificar` no cierra por CLOR lo que ya resolvió un técnico (`resueltasPorTecnico`). Una persona suspendida no recibe avisos ni conserva su rol en Planillas.
+
 **Cambios 2026-12-24 (v1.4.4):**
 - Avisos: ícono y color salen de `notifications/TipoAviso.kt` (`ic_aviso_*`). La web usa los mismos: `public/avisos-sw.js` (datos) y `node herramientas/avisos.mjs` (imágenes). Cambiar los dos a la vez.
 - Actualización: `update/Actualizador` lleva el avance (`Paso`) y lo muestran `ActualizacionSheet` y la barra de avisos; `UpdateDownloadManager` ya no existe. Sin pantallas abiertas pide instalar sin confirmar (Android 12+); aun así Play Protect detiene la primera instalación de cada versión que no conoce y ofrece analizarla (comprobado con Android 16). Eso solo se evita distribuyendo por Google.

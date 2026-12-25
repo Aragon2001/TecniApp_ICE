@@ -18,11 +18,10 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.RegistroActivity
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import java.util.Locale
 import android.os.Bundle
 
 // hereda de BaseRegistroFragment
@@ -52,11 +51,6 @@ class Paso2Fragment : BaseRegistroFragment() {
     private val maxResendAttempts = 3
     private var cooldownTimer: CountDownTimer? = null
     private val resendCooldownMillis = 60_000L
-
-    private fun emailKey(email: String): String =
-        email.trim().lowercase(Locale.ROOT)
-            .replace(".", ",").replace("#", "_").replace("$", "_")
-            .replace("[", "_").replace("]", "_")
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val view = inflater.inflate(R.layout.fragment_paso_2, container, false)
@@ -115,64 +109,22 @@ class Paso2Fragment : BaseRegistroFragment() {
     private fun verifyCode(emailCode: String) {
         val email = getEmailOrShowError() ?: return
 
-        val ref = FirebaseDatabase
-            .getInstance("https://tecniapp-ice-user.firebaseio.com/")
-            .reference.child("verificationCodes")
-            .child(emailKey(email))
-
         setVerifying(true)
-
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
-                val snap = ref.get().await()
-
-                if (!snap.exists()) {
-                    if (!isFragmentAlive()) return@launch
-                    tvVerificationError.text = "No se encontró el código de verificación."
-                    tvVerificationError.visibility = View.VISIBLE
-                    return@launch
-                }
-
-                val now = System.currentTimeMillis()
-                val hasCodeChild = snap.child("code").exists()
-                val serverCode: String?
-                val expiresAt: Long
-
-                if (hasCodeChild) {
-                    serverCode = snap.child("code").getValue(String::class.java)
-                    expiresAt = snap.child("expiresAt").getValue(Long::class.java) ?: Long.MAX_VALUE
-                } else {
-                    serverCode = runCatching { snap.getValue(String::class.java) }.getOrNull()
-                    expiresAt = Long.MAX_VALUE
-                }
-
+                functions.getHttpsCallable("registrarCuenta")
+                    .call(mapOf("email" to email, "codigo" to emailCode, "comprobar" to true)).await()
                 if (!isFragmentAlive()) return@launch
-
-                if (serverCode.isNullOrBlank()) {
-                    tvVerificationError.text = "Código de verificación inválido."
-                    tvVerificationError.visibility = View.VISIBLE
-                    return@launch
-                }
-
-                if (now > expiresAt) {
-                    tvVerificationError.text = "El código ha expirado. Reenviá el código."
-                    tvVerificationError.visibility = View.VISIBLE
-                    return@launch
-                }
-
-                if (emailCode == serverCode) {
-                    ref.setValue(null)
-                    tvVerificationError.visibility = View.GONE
-                    (activity as? RegistroActivity)?.goToNextStep(2)
-                } else {
-                    tvVerificationError.text = "El código de verificación es incorrecto."
-                    tvVerificationError.visibility = View.VISIBLE
-                }
-            } catch (t: Throwable) {
-                Log.e("Paso2Fragment", "Error verificando código", t)
-                if (!isFragmentAlive()) return@launch
-                showToast("Error al verificar el código. Intente nuevamente.")
+                viewModel.codigo = emailCode
                 tvVerificationError.visibility = View.GONE
+                (activity as? RegistroActivity)?.goToNextStep(2)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Paso2Fragment", "Código no aceptado", e)
+                if (!isFragmentAlive()) return@launch
+                tvVerificationError.text = mensajeDeRegistro(e, "No se pudo comprobar el código. Revisa tu conexión e inténtalo de nuevo.")
+                tvVerificationError.visibility = View.VISIBLE
             } finally {
                 if (isFragmentAlive()) setVerifying(false)
             }

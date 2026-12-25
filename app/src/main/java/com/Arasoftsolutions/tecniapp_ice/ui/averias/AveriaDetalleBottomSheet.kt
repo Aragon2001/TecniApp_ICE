@@ -79,6 +79,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private val materialesSeleccionados = linkedMapOf<String, MaterialUso>()
     private var tecnicosCatalogo: List<TecnicoEntity> = emptyList()
     private val tecnicosSeleccionados = linkedMapOf<String, TecnicoAtencion>()
+    private val tecnicosQuitados = mutableSetOf<String>()
     private val horaFormatter = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { isLenient = false }
     private var inputsEditable = true
     private var finalInputsEnabled = false
@@ -378,18 +379,21 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         setupMedidorBusqueda()
 
         materialesSeleccionados.clear()
-        val materialesIniciales = draft?.materiales?.takeIf { it.isNotEmpty() } ?: item.materialesDetalle
+        val materialesIniciales = draft?.materiales ?: item.materialesDetalle
         materialesIniciales.forEach { materialesSeleccionados[it.codigo] = it }
         renderMateriales()
 
         tecnicosSeleccionados.clear()
-        val tecnicosIniciales = draft?.tecnicos?.takeIf { it.isNotEmpty() } ?: item.tecnicosAtendieron
+        tecnicosQuitados.clear()
+        tecnicosQuitados += draft?.tecnicosQuitados.orEmpty()
+        // Quien se sumó al caso después de guardar el borrador también aparece.
+        val tecnicosIniciales = item.tecnicosAtendieron + draft?.tecnicos.orEmpty()
         (tecnicosIniciales as List<*>).forEach { rawTecnico ->
             val tecnico = rawTecnico as? TecnicoAtencion ?: return@forEach
             val cedula = tecnico.cedula?.trim().orEmpty()
             val nombre = tecnico.nombre.trim()
             val key = cedula.takeIf { it.isNotBlank() } ?: nombre
-            if (key.isNotBlank()) {
+            if (key.isNotBlank() && key !in tecnicosQuitados) {
                 tecnicosSeleccionados[key] = tecnico.copy(nombre = nombre)
             }
         }
@@ -928,7 +932,8 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         return copy(
             materiales = materiales.sortedBy { it.codigo },
             tecnicos = tecnicos.sortedWith(compareBy(TecnicoAtencion::cedula, TecnicoAtencion::nombre)),
-            evidencias = evidencias.sortedBy { it.uri }
+            evidencias = evidencias.sortedBy { it.uri },
+            tecnicosQuitados = emptySet()
         )
     }
 
@@ -1715,6 +1720,7 @@ private fun configureButtonsForRules(
     private fun agregarTecnico(t: TecnicoEntity) {
         val key = if (t.cedula.isNotBlank()) t.cedula else t.nombre
         if (key.isBlank()) return
+        tecnicosQuitados.remove(key)
         tecnicosSeleccionados[key] = TecnicoAtencion(cedula = t.cedula, nombre = t.nombre, fuente = "app")
         renderTecnicos()
         refreshResolvedEditionState()
@@ -1749,6 +1755,7 @@ private fun configureButtonsForRules(
                 if (editable) {
                     setOnCloseIconClickListener {
                         tecnicosSeleccionados.remove(key)
+                        tecnicosQuitados += key
                         renderTecnicos()
                         refreshResolvedEditionState()
                     }
@@ -2007,7 +2014,8 @@ private fun configureButtonsForRules(
             medidorPueblo = medidorPueblo,
             medidorMetros = medidorMetros,
             medidorPoste = medidorPoste,
-            evidencias = evidencias.toList()
+            evidencias = evidencias.toList(),
+            tecnicosQuitados = tecnicosQuitados.toSet()
         )
     }
 
@@ -2145,7 +2153,8 @@ private fun configureButtonsForRules(
             cliente = clienteSeleccionado,
             materiales = materiales,
             tecnicos = tecnicos,
-            evidencias = evidencias.toList()
+            evidencias = evidencias.toList(),
+            tecnicosQuitados = tecnicosQuitados.toSet()
         )
     }
 

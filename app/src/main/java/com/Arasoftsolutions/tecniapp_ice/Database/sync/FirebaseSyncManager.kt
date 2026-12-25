@@ -763,6 +763,21 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         root.child(vehiculoKey).child(codigo).setValue(payload).encolar()
     }
 
+    /**
+     * Suma o resta al inventario. Como suma y no como total: los teléfonos de una misma cuadrilla
+     * descuentan a la vez o sin señal, y el total de uno borraba lo que gastó el otro.
+     */
+    suspend fun sumarInventario(vehiculoKey: String, item: InventarioItemEntity, delta: Double) {
+        inventarioRoot().child(vehiculoKey).child(item.codigoMaterial.trim()).updateChildren(
+            mapOf(
+                "vehiculoId" to item.vehiculoId,
+                "codigoMaterial" to item.codigoMaterial,
+                "descripcionMaterial" to item.descripcionMaterial,
+                "cantidadDisponible" to ServerValue.increment(delta)
+            )
+        ).encolar()
+    }
+
     suspend fun eliminarInventarioItem(vehiculoKey: String, codigoMaterial: String) {
         val codigo = codigoMaterial.trim()
         if (codigo.isEmpty()) return

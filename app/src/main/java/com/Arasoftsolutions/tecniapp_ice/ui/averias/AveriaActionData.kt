@@ -29,7 +29,10 @@ data class TecnicoAtencion(
     val rol: String? = null,
     val timestamp: Long? = null,
     val fuente: String? = null
-) : Serializable
+) : Serializable {
+    /** Con lo que se reconoce a la misma persona en la lista del caso. */
+    val clave: String get() = cedula?.trim().orEmpty().ifEmpty { nombre.trim() }
+}
 
 data class EvidenciaFoto(
     val uri: String,
@@ -119,7 +122,9 @@ data class AveriaActionData(
     val medidorPueblo: String?,
     val medidorMetros: String?,
     val medidorPoste: String?,
-    val evidencias: List<EvidenciaFoto>
+    val evidencias: List<EvidenciaFoto>,
+    /** Claves de los técnicos que la persona sacó del caso; los que falten por otra razón se conservan. */
+    val tecnicosQuitados: Set<String> = emptySet()
 )
 
 /**

@@ -1303,3 +1303,12 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Programación: reglas de la base versionadas; una orden rechazada se deshace y se avisa.
 - Avisos por agencia: las de varias palabras no coincidían con la avería y nunca avisaban.
 - Web: Vehículo, Inicio y Perfil como en la app; páginas nuevas de Ajustes, Acerca de y Políticas; PDF iguales.
+
+## 2026-12-24 — v1.4.5
+- Un caso devuelto, reasignado o corregido se actualiza en todos los teléfonos.
+- Quitar técnicos, materiales, fotos o el medidor de un caso ya surte efecto.
+- Dos teléfonos de la misma cuadrilla ya no se pisan el inventario; sin señal la web también descuenta.
+- El cierre del ICE no reemplaza la resolución del técnico.
+- Registro en la app con comprobación en el servidor, sin bajar la lista de personal.
+- Acceso suspendido: sin avisos, y la web explica el motivo.
+- Web: un cambio rechazado se deshace en pantalla; lector de PDF actualizado por seguridad.

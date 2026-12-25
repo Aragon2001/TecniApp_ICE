@@ -13,6 +13,9 @@ class RegistroViewModel : ViewModel() {
     private var telefono: String? = null
     private var password: String? = null
 
+    /** El que llegó al correo, ya comprobado; el servidor lo vuelve a exigir al crear la cuenta. */
+    var codigo: String = ""
+
     // Datos personales
     private var nombre: String? = null
     private var primerApellido: String? = null

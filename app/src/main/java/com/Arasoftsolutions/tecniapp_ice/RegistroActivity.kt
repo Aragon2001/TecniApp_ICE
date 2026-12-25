@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice
 
 import android.content.Intent
+import com.google.firebase.auth.FirebaseAuth
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -28,6 +29,12 @@ class RegistroActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             loadFragment(Paso1Fragment())
         }
+    }
+
+    /** Una cuenta creada cuyo perfil no se terminó no debe quedar con la sesión abierta. */
+    override fun finish() {
+        FirebaseAuth.getInstance().signOut()
+        super.finish()
     }
 
     private fun loadFragment(fragment: Fragment) {

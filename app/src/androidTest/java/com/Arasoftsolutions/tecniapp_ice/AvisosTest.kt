@@ -20,6 +20,7 @@ import com.Arasoftsolutions.tecniapp_ice.update.Actualizador
 import com.Arasoftsolutions.tecniapp_ice.update.Paso
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,8 +101,12 @@ class AvisosTest {
             capturar("paso_final")
             (final as? Paso.Lista)?.let { p ->
                 Actualizador.instalar(app, p.info)
-                Thread.sleep(8_000)
+                // El sistema copia y revisa el APK antes de responder; el tiempo depende del equipo.
+                val tope = System.currentTimeMillis() + 60_000
+                Thread.sleep(500)
+                while (Actualizador.paso.value is Paso.Instalando && System.currentTimeMillis() < tope) Thread.sleep(250)
                 capturar("paso_rechazada")
+                assumeFalse("Play Protect espera a que una persona responda", Actualizador.paso.value is Paso.Instalando)
                 assertTrue("${Actualizador.paso.value}", (Actualizador.paso.value as? Paso.Lista)?.aviso != null)
             }
         }

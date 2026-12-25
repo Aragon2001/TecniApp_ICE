@@ -261,9 +261,9 @@ class Paso3Fragment : BaseRegistroFragment() {
         setLoading(true)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
-                val root = personalDb.get().await()
-                val base = if (root.hasChild("personal")) root.child("personal") else root
-                val person = base.child(cedula)
+                // Solo la ficha de esa cédula: antes se bajaba la lista completa del personal.
+                val person = personalDb.child(cedula).get().await().takeIf { it.exists() }
+                    ?: personalDb.child("personal").child(cedula).get().await()
                 if (!isFragmentAlive()) return@launch
                 if (!person.exists()) {
                     personalData = null

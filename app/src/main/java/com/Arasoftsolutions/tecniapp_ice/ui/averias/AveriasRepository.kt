@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CancellationException
@@ -494,6 +495,7 @@ class AveriasRepository(private val db: AppDatabase) {
             observacionesClor = map["observacionesClor"].asStringOrNull(),
             medidorPoste = map["medidorPoste"].asStringOrNull(),
             evidenciasJson = map["evidenciasJson"].asStringOrNull(),
+            cambioMedidorJson = map["cambioMedidorJson"].asStringOrNull(),
             isSynced = true,
             lastUpdated = map["lastUpdated"].asLongOrNull() ?: 0L
         )
@@ -822,6 +824,7 @@ class AveriasRepository(private val db: AppDatabase) {
         val principalPresent = data.atendidoPorUid?.isNotBlank() == true || data.atendidoPorNombre?.isNotBlank() == true
         Log.i(TAG, "[AVERIA_TECNICOS][PRINCIPAL_ENSURE] input=${data.tecnicos.size} output=${tecnicosEntrada.size} principal_present=$principalPresent")
         val tecnicosExistentes = TecnicosSerializer.fromJson(base?.tecnicosAtendieronJson)
+            .filter { it.clave !in data.tecnicosQuitados }
         val tecnicosMergeados = mergeTecnicosAtendieron(tecnicosExistentes, tecnicosEntrada)
         Log.i(TAG, "[AVERIA_TECNICOS][MERGE] existing=${tecnicosExistentes.size} incoming=${tecnicosEntrada.size} result=${tecnicosMergeados.size}")
         val tecnicosJson = TecnicosSerializer.toJson(tecnicosMergeados)
@@ -856,14 +859,15 @@ class AveriasRepository(private val db: AppDatabase) {
             lastUpdated = now,
             nuevoEstado = nuevoEstado
         )
-        aplicarConsumo(
-            caseId = caseId,
-            vehiculo = data.vehiculo,
-            previos = MaterialesSerializer.fromJson(base?.materialesDetalleJson),
-            nuevos = data.materiales,
-            tecnicoUid = data.atendidoPorUid,
-            tecnicoNombre = data.atendidoPorNombre
-        )
+        val previos = MaterialesSerializer.fromJson(base?.materialesDetalleJson)
+        val anterior = base?.vehiculoAsignado
+        if (previos.isNotEmpty() && !anterior.isNullOrBlank() && !VehiculoPlacaUtils.mismaPlaca(anterior, data.vehiculo)) {
+            // Se corrigió el vehículo: el material vuelve al que lo tenía descontado.
+            aplicarConsumo(caseId, anterior, previos, emptyList(), data.atendidoPorUid, data.atendidoPorNombre)
+            aplicarConsumo(caseId, data.vehiculo, emptyList(), data.materiales, data.atendidoPorUid, data.atendidoPorNombre)
+        } else {
+            aplicarConsumo(caseId, data.vehiculo, previos, data.materiales, data.atendidoPorUid, data.atendidoPorNombre)
+        }
     }
 
     suspend fun cerrar(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
@@ -1432,7 +1436,8 @@ class AveriasRepository(private val db: AppDatabase) {
      * región (pullFromFirebaseOnce) y por la sync por agencia. Devuelve las
      * averías nuevas creadas (para notificación).
      */
-    private suspend fun mergeChildrenIntoRoom(children: List<DataSnapshot>): List<AveriaEntity> {
+    @VisibleForTesting
+    internal suspend fun mergeChildrenIntoRoom(children: List<DataSnapshot>): List<AveriaEntity> {
         // Por bloques y en transacción: sin ella, lo que el técnico guardara entre la lectura y la
         // escritura se perdía. No se carga la tabla completa en memoria.
         return children.chunked(300).flatMap { bloque -> db.withTransaction { mergeBloque(bloque) } }
@@ -1461,7 +1466,15 @@ class AveriasRepository(private val db: AppDatabase) {
 
                     existing.isSynced && remote.lastUpdated >= existing.lastUpdated -> {
                         // Estado app se decide con tu lógica (pickEstadoPreferAdvanced)
-                        val estadoElegido = pickEstadoPreferAdvanced(existing.estado, remote.estado, remote.estadoClor)
+                        // Aquí no hay nada sin subir: si el servidor trae estado, sus datos mandan, también
+                        // los vacíos. Antes un caso devuelto a Pendiente, reasignado o corregido por la
+                        // jefatura seguía igual en los demás teléfonos.
+                        val manda = child.child("estado").value != null
+                        fun dato(remoto: String?, local: String?): String? =
+                            if (manda) remoto?.trim()?.ifEmpty { null } else preferMeaningful(remoto, local)
+                        val estadoElegido =
+                            if (manda && !isClorResuelta(remote.estadoClor)) remote.estado
+                            else pickEstadoPreferAdvanced(existing.estado, remote.estado, remote.estadoClor)
                         val idEstadoElegido = idEstadoFromLabel(estadoElegido)
                         val bloquearPromocionAClorResuelta =
                             normalizeEstadoLabel(existing.estado) == "Resuelta" &&
@@ -1483,7 +1496,8 @@ class AveriasRepository(private val db: AppDatabase) {
                             fechaInicioMillis = remote.fechaInicioMillis,
                             horaInicioMillis = remote.horaInicioMillis,
                             horaFinalMillis = remote.horaFinalMillis,
-                            horaLlegadaMillis = existing.horaLlegadaMillis,
+                            horaLlegadaMillis = if (manda) remote.horaLlegadaMillis else remote.horaLlegadaMillis ?: existing.horaLlegadaMillis,
+                            cambioMedidorJson = remote.cambioMedidorJson ?: existing.cambioMedidorJson,
 
                             // ==========================================================
                             // APP/TÉCNICO: usar remoto si está más nuevo (sin borrar datos útiles)
@@ -1491,8 +1505,8 @@ class AveriasRepository(private val db: AppDatabase) {
                             estado = estadoElegido,
                             idEstadoAve = idEstadoElegido,
                             idEstadoAranda = if (bloquearPromocionAClorResuelta) existing.idEstadoAranda else remote.idEstadoAranda,
-                            causa = preferMeaningful(remote.causa, existing.causa),
-                            observaciones = preferMeaningful(remote.observaciones, existing.observaciones),
+                            causa = dato(remote.causa, existing.causa),
+                            observaciones = dato(remote.observaciones, existing.observaciones),
 
                             atencionHoraInicioMillis = remote.atencionHoraInicioMillis,
                             atencionHoraFinalMillis = remote.atencionHoraFinalMillis,
@@ -1504,19 +1518,19 @@ class AveriasRepository(private val db: AppDatabase) {
                             tecnicoAsignadoNombre = remote.tecnicoAsignadoNombre,
                             atendidoPorUid = remote.atendidoPorUid,
                             atendidoPorNombre = remote.atendidoPorNombre,
-                            materialesTexto = preferMeaningful(remote.materialesTexto, existing.materialesTexto),
-                            materialesDetalleJson = preferMeaningful(remote.materialesDetalleJson, existing.materialesDetalleJson),
-                            tecnicosAtendieronJson = mergeRemoteString(remote.tecnicosAtendieronJson, existing.tecnicosAtendieronJson),
-                            evidenciasJson = mergeRemoteString(remote.evidenciasJson, existing.evidenciasJson),
-                            cliente = preferMeaningful(remote.cliente, existing.cliente),
-                            localizacion = preferMeaningful(remote.localizacion, existing.localizacion),
+                            materialesTexto = dato(remote.materialesTexto, existing.materialesTexto),
+                            materialesDetalleJson = dato(remote.materialesDetalleJson, existing.materialesDetalleJson),
+                            tecnicosAtendieronJson = dato(remote.tecnicosAtendieronJson, existing.tecnicosAtendieronJson),
+                            evidenciasJson = dato(remote.evidenciasJson, existing.evidenciasJson),
+                            cliente = dato(remote.cliente, existing.cliente),
+                            localizacion = dato(remote.localizacion, existing.localizacion),
                             direccion = preferMeaningful(remote.direccion, existing.direccion),
-                            tipoAfectacion = preferMeaningful(remote.tipoAfectacion, existing.tipoAfectacion),
-                            numeroMedidor = preferMeaningful(remote.numeroMedidor, existing.numeroMedidor),
-                            medidorCalle = preferMeaningful(remote.medidorCalle, existing.medidorCalle),
-                            medidorPueblo = preferMeaningful(remote.medidorPueblo, existing.medidorPueblo),
-                            medidorMetros = preferMeaningful(remote.medidorMetros, existing.medidorMetros),
-                            medidorPoste = preferMeaningful(remote.medidorPoste, existing.medidorPoste),
+                            tipoAfectacion = dato(remote.tipoAfectacion, existing.tipoAfectacion),
+                            numeroMedidor = dato(remote.numeroMedidor, existing.numeroMedidor),
+                            medidorCalle = dato(remote.medidorCalle, existing.medidorCalle),
+                            medidorPueblo = dato(remote.medidorPueblo, existing.medidorPueblo),
+                            medidorMetros = dato(remote.medidorMetros, existing.medidorMetros),
+                            medidorPoste = dato(remote.medidorPoste, existing.medidorPoste),
                             agenciaTag = remote.agenciaTag,
 
                             // ==========================================================

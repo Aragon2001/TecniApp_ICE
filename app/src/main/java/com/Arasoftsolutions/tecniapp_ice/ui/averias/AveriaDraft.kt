@@ -16,7 +16,8 @@ data class AveriaDraft(
     val cliente: String?,
     val materiales: List<MaterialUso>,
     val tecnicos: List<TecnicoAtencion>,
-    val evidencias: List<EvidenciaFoto>
+    val evidencias: List<EvidenciaFoto>,
+    val tecnicosQuitados: Set<String> = emptySet()
 ) {
     fun isEmpty(): Boolean {
         return localizacion.isNullOrBlank() &&
@@ -33,6 +34,7 @@ data class AveriaDraft(
             cliente.isNullOrBlank() &&
             materiales.isEmpty() &&
             tecnicos.isEmpty() &&
+            tecnicosQuitados.isEmpty() &&
             evidencias.isEmpty()
     }
 }

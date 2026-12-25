@@ -1,8 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.registro
 
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
@@ -24,7 +22,7 @@ import com.Arasoftsolutions.tecniapp_ice.LoginActivity
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.database.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -468,9 +466,15 @@ class Paso4Fragment : BaseRegistroFragment() {
                 .reference
 
             try {
-                val user = auth.createUserWithEmailAndPassword(email, password).await().user
-                    ?: throw IllegalStateException("No se pudo crear el usuario de autenticación.")
-                val uid = user.uid
+                // Si un intento anterior creó la cuenta y falló al guardar el perfil, se continúa desde ahí.
+                val creada = auth.currentUser?.takeIf { it.email.equals(email, ignoreCase = true) }
+                if (creada == null) {
+                    // La crea el servidor, que vuelve a comprobar el código enviado al correo.
+                    FirebaseFunctions.getInstance().getHttpsCallable("registrarCuenta")
+                        .call(mapOf("email" to email, "clave" to password, "codigo" to viewModel.codigo)).await()
+                }
+                val uid = (creada ?: auth.signInWithEmailAndPassword(email, password).await().user)?.uid
+                    ?: throw IllegalStateException("No se pudo iniciar sesión con la cuenta nueva.")
 
                 val userData = hashMapOf<String, Any?>(
                     "uid" to uid,
@@ -497,6 +501,13 @@ class Paso4Fragment : BaseRegistroFragment() {
                 val pKey = phoneKey(telefono)
                 val cedKey = cedulaKey(cedula)
 
+                // Sin esto, la cuenta nueva tomaría la cédula o el teléfono de otra persona.
+                for ((ruta, que) in listOf("idcards/$cedKey" to "Esa cédula", "phones/$pKey" to "Ese teléfono")) {
+                    if (ruta.endsWith("/")) continue
+                    val duenio = dbUsers.child(ruta).child("uid").get().awaitRtdb().value?.toString()
+                    if (duenio != null && duenio != uid) throw DatoRepetido("$que ya está registrado con otra cuenta.")
+                }
+
                 val updates = hashMapOf<String, Any?>(
                     "/usuarios/$uid" to userData,
                     "/emails/$eKey" to mapOf("uid" to uid),
@@ -508,9 +519,6 @@ class Paso4Fragment : BaseRegistroFragment() {
 
                 dbUsers.updateChildren(updates).awaitRtdb()
 
-                runCatching {
-                    dbUsers.child("verificationCodes").child(eKey).removeValue()
-                }
                 auth.signOut()
 
                 hideLoading()
@@ -524,26 +532,22 @@ class Paso4Fragment : BaseRegistroFragment() {
 
             } catch (t: Throwable) {
                 Log.e("Paso4Fragment", "finalizeRegistration error: ${t.message}", t)
-                // NonCancellable: si se cerró la pantalla, dejar la cuenta sin perfil impediría
-                // volver a registrarse con ese correo.
-                withContext(NonCancellable) {
-                    runCatching { FirebaseAuth.getInstance().currentUser?.delete()?.await() }
-                }
                 if (t is CancellationException) throw t
                 hideLoading()
                 if (!isFragmentAlive()) return@launch
-                if (t is FirebaseAuthUserCollisionException) {
-                    showToast("Ese correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.")
-                } else {
-                    showToast("No se pudo completar el registro: ${t.message}")
-                }
+                showToast(
+                    if (t is DatoRepetido) t.message.orEmpty()
+                    else mensajeDeRegistro(t, "No se pudo completar el registro. Revisa tu conexión y vuelve a intentarlo.")
+                )
                 btnFinishRegistration.isEnabled = true
             }
         }
     }
 
+    private class DatoRepetido(mensaje: String) : Exception(mensaje)
+
     private fun showToast(message: String) {
         if (!isFragmentAlive()) return
-        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     }
 }

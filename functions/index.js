@@ -140,6 +140,8 @@ function toBooleanOrDefault(v, fallback = true) {
 
 function extractUserTokens(user) {
   const set = new Set();
+  // A quien se le suspendió el acceso no le llega nada, aunque su teléfono siga registrado.
+  if (user?.activo === false) return [];
   const add = (v) => {
     const t = String(v || "").trim();
     if (t) set.add(t);
@@ -418,6 +420,28 @@ const ICE_URL = "https://agenciaelectricidad.cn.ice.go.cr/api/AveriasAranda/";
 let snapshotEnMemoria = null;
 const sinNulos = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
 
+const REVISAR_EN_APP_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Casos que el ICE acaba de cerrar y que un técnico ya había resuelto en la app, con la hora en que se
+ * comprobó. El estado de la app no está en el snapshot: se lee solo el de esos pocos casos.
+ */
+async function resueltasPorTecnico(dbA, averias, last, now) {
+  const hallados = new Map(), porLeer = [];
+  for (const a of averias) {
+    const id = String(a.noCaso || "").trim(), previo = last[id];
+    if (!previo || normalizeEstado(a.estado) !== "RESUELTA" || normalizeEstado(previo.estadoClor) === "RESUELTA") continue;
+    if (previo.enApp && now - previo.enApp < REVISAR_EN_APP_MS) hallados.set(id, previo.enApp);
+    else porLeer.push(id);
+  }
+  for (let i = 0; i < porLeer.length; i += 25) {
+    await Promise.all(porLeer.slice(i, i + 25).map(async (id) => {
+      if (isEstadoAppResuelta((await dbA.ref(`averias/${id}/estado`).get()).val())) hallados.set(id, now);
+    }));
+  }
+  return hallados;
+}
+
 exports.syncAveriasYNotificar = onSchedule(
   {
     // la ingesta de averías es un POLL a una API REST externa del ICE
@@ -482,6 +506,7 @@ exports.syncAveriasYNotificar = onSchedule(
       const toNotify = [];
       const cambios = {};
       const now = Date.now();
+      const resueltasEnApp = await resueltasPorTecnico(dbA, averias, last, now);
 
       for (const a of averias) {
         totalCasesRead += 1;
@@ -508,10 +533,8 @@ exports.syncAveriasYNotificar = onSchedule(
         const existingIsNew = !last[caseId];
         const existingHasBeenNotified = Boolean(existing.lastNotifiedAt);
 
-        const bloquearPromocionAClorResuelta =
-          isEstadoAppResuelta(existing.estado) &&
-          normalizeEstado(existing.estadoClor) !== "RESUELTA" &&
-          estado === "RESUELTA";
+        // Lo que resolvió el técnico sigue siendo suyo aunque el ICE cierre después: puede corregirlo.
+        const bloquearPromocionAClorResuelta = estado === "RESUELTA" && resueltasEnApp.has(caseId);
 
         const estadoClorEfectivo = bloquearPromocionAClorResuelta
           ? normalizeEstado(existing.estadoClor) || "PENDIENTE"
@@ -576,6 +599,7 @@ exports.syncAveriasYNotificar = onSchedule(
           regionTag,
           ts: now,
           lastNotifiedAt: existing.lastNotifiedAt ?? null,
+          enApp: bloquearPromocionAClorResuelta ? resueltasEnApp.get(caseId) : null,
         };
 
         if (!shouldNotify(prevEstado, estadoClorEfectivo, existingIsNew, existingHasBeenNotified)) {
@@ -598,8 +622,8 @@ exports.syncAveriasYNotificar = onSchedule(
           descripcion: corto(a.observaciones),
           localizacion: "",
           nise: String(a.nise || ""),
-          causa: String(a.causa || ""),
-          clientesAfectados: String(a.clientesAfectados || ""),
+          causa: corto(a.causa),
+          clientesAfectados: corto(a.clientesAfectados),
           lat: String(a.latitud || ""),
           lng: String(a.longitud || ""),
           agenciaTag: String(agenciaTag),
@@ -634,7 +658,7 @@ exports.syncAveriasYNotificar = onSchedule(
 
       // Los perfiles ya están leídos: se aprovecha para dejar al día los roles de Planillas.
       const roles = Object.fromEntries(
-        Object.entries(users).map(([uid, u]) => [uid, rolPlanilla(u)]).filter(([, rol]) => rol)
+        Object.entries(users).map(([uid, u]) => [uid, u?.activo === false ? null : rolPlanilla(u)]).filter(([, rol]) => rol)
       );
       await conLimite(dbPlanilla.ref("roles").set(roles)).catch((e) => console.error("No se pudieron copiar roles", e?.message));
 
@@ -832,15 +856,18 @@ exports.sendVerificationCode = onCall({ region: "us-central1", secrets: [MAIL_US
 
 const INTENTOS_CODIGO = 5;
 
+const PLAZO_REGISTRO_MS = 60 * 60 * 1000;
+
 /**
- * Cuenta creada desde la web: solo con el código que llegó al correo. Queda sin rol; el perfil lo
- * completa la propia persona al entrar y los permisos los da la jefatura.
+ * Cuenta nueva, desde la app o la web: solo con el código que llegó al correo. Queda sin rol; el perfil
+ * lo completa la propia persona y los permisos los da la jefatura. Con `comprobar` solo revisa el código
+ * y amplía su plazo, para que la app siga pidiendo datos antes de crear la cuenta.
  */
 exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
-  const { email, clave, codigo } = request.data || {};
+  const { email, clave, codigo, comprobar } = request.data || {};
   const direccion = String(email || "").trim().toLowerCase();
   if (!correo.correoValido(direccion) || !direccion.endsWith("@ice.go.cr")) throw new HttpsError("invalid-argument", "Usa tu correo institucional @ice.go.cr.");
-  if (typeof clave !== "string" || clave.length < 8 || clave.length > 200) throw new HttpsError("invalid-argument", "La contraseña debe tener al menos 8 caracteres.");
+  if (!comprobar && (typeof clave !== "string" || clave.length < 8 || clave.length > 200)) throw new HttpsError("invalid-argument", "La contraseña debe tener al menos 8 caracteres.");
   const ref = dbUsers.ref("verificationCodes").child(emailKey(direccion));
   let bien = false;
   // En una transacción: probar muchos códigos a la vez no debe saltarse el límite.
@@ -849,9 +876,12 @@ exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
     if (!v) return v;
     if (!v.code || v.expiresAt < Date.now() || (v.intentos || 0) >= INTENTOS_CODIGO) return v;
     bien = String(v.code) === String(codigo || "").trim();
-    return { ...v, intentos: (v.intentos || 0) + 1 };
+    // Acertar no gasta intentos: el mismo código se usa otra vez al crear la cuenta.
+    if (!bien) return { ...v, intentos: (v.intentos || 0) + 1 };
+    return comprobar ? { ...v, expiresAt: Math.max(v.expiresAt, Date.now() + PLAZO_REGISTRO_MS) } : v;
   });
   if (!bien) throw new HttpsError("permission-denied", "El código no coincide o ya venció. Revisa el último correo o pide otro.");
+  if (comprobar) return { ok: true };
   try {
     const user = await getAuth().createUser({ email: direccion, password: clave, emailVerified: true });
     await ref.remove().catch(() => {});
@@ -1198,6 +1228,9 @@ exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USE
     // Cierra las sesiones abiertas en otros equipos.
     if (!activo) await getAuth().revokeRefreshTokens(uid);
     await dbUsers.ref(`usuarios/${uid}/activo`).set(activo);
+    // Las reglas de Planillas miran esta copia del rol, no el perfil.
+    await conLimite(dbPlanilla.ref(`roles/${uid}`).set(activo ? rolPlanilla(otro) : null))
+      .catch((e) => console.error("No se pudo actualizar el rol en Planillas", e?.message));
     return { uid };
   }
   throw new HttpsError("invalid-argument", "Acción desconocida.");

@@ -636,6 +636,10 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return nombre.ifBlank { user.email ?: user.uid }
     }
 
+    /**
+     * El formulario se abre con los datos del caso, así que lo que falta en él es porque la persona lo
+     * quitó. Rellenarlo con lo anterior devolvía los materiales, las fotos y el medidor eliminados.
+     */
     private fun resolveData(ui: AveriaUI, data: AveriaActionData, user: UserEntity?): AveriaActionData {
         val nombre = data.atendidoPorNombre?.takeIf { it.isNotBlank() }
             ?: user?.let { nombreCompleto(it) }
@@ -644,17 +648,15 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             ?: user?.placaVehiculo?.takeIf { !it.isNullOrBlank() }
             ?: ui.vehiculo
         val observaciones = data.observaciones?.takeIf { it.isNotBlank() }
-        val materiales = if (data.materiales.isNotEmpty()) data.materiales else ui.materialesDetalle
-        val tecnicos = if (data.tecnicos.isNotEmpty()) data.tecnicos else ui.tecnicosAtendieron
-        val localizacion = data.localizacion ?: ui.localizacion
+        val tecnicos = data.tecnicos.ifEmpty { ui.tecnicosAtendieron.filter { it.clave !in data.tecnicosQuitados } }
         val cliente = data.cliente ?: ui.cliente
         val tipo = data.tipoAfectacion
-        val evidencias = if (data.evidencias.isNotEmpty()) data.evidencias else ui.evidencias
-        val numeroMedidor = data.numeroMedidor?.takeIf { it.isNotBlank() } ?: ui.numeroMedidor
-        val medidorCalle = data.medidorCalle?.takeIf { it.isNotBlank() } ?: ui.medidorCalle
-        val medidorPueblo = data.medidorPueblo?.takeIf { it.isNotBlank() } ?: ui.medidorPueblo
-        val medidorMetros = data.medidorMetros?.takeIf { it.isNotBlank() } ?: ui.medidorMetros
-        val medidorPoste = data.medidorPoste?.takeIf { it.isNotBlank() } ?: ui.medidorPoste
+        // La ubicación del medidor no se escribe: si sigue siendo el mismo, se conserva la que tenía.
+        val mismo = ui.takeIf { !data.numeroMedidor.isNullOrBlank() && data.numeroMedidor.equals(ui.numeroMedidor, ignoreCase = true) }
+        val medidorCalle = data.medidorCalle?.takeIf { it.isNotBlank() } ?: mismo?.medidorCalle
+        val medidorPueblo = data.medidorPueblo?.takeIf { it.isNotBlank() } ?: mismo?.medidorPueblo
+        val medidorMetros = data.medidorMetros?.takeIf { it.isNotBlank() } ?: mismo?.medidorMetros
+        val medidorPoste = data.medidorPoste?.takeIf { it.isNotBlank() } ?: mismo?.medidorPoste
         val horaInicio = data.horaInicioMillis
             ?: ui.horaAtencionInicio
             ?: ui.horaInicio
@@ -668,9 +670,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             atendidoPorUid = uid,
             vehiculo = vehiculo,
             observaciones = observaciones,
-            materiales = materiales,
             tecnicos = tecnicos,
-            localizacion = localizacion,
             cliente = cliente,
             horaInicioMillis = horaInicio,
             horaFinalMillis = horaFinal,
@@ -679,12 +679,10 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             kilometrajeLlegada = kmLlegada,
             kilometrajeFinal = kmFinal,
             tipoAfectacion = tipo,
-            numeroMedidor = numeroMedidor,
             medidorCalle = medidorCalle,
             medidorPueblo = medidorPueblo,
             medidorMetros = medidorMetros,
-            medidorPoste = medidorPoste,
-            evidencias = evidencias
+            medidorPoste = medidorPoste
         )
     }
 
@@ -746,7 +744,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun buildResolvedUi(base: AveriaUI, data: AveriaActionData): AveriaUI {
         val materialesResumen = MaterialesSerializer.toSummary(data.materiales)
-            .ifBlank { base.materialesResumen }
         val observaciones = data.observaciones?.trim().orEmpty()
         val atendido = data.atendidoPorNombre?.trim().orEmpty()
         val horaInicio = data.horaInicioMillis ?: base.horaInicio

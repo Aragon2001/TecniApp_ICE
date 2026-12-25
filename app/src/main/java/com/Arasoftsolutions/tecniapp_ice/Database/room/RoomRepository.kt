@@ -432,7 +432,7 @@ class   RoomRepository(context: Context) {
                     cantidadDisponible = nuevaCantidad
                 )
                 inventarioDao.upsert(item)
-                firebase.guardarInventarioItem(vehiculoKey, item)
+                firebase.sumarInventario(vehiculoKey, item, delta)
             }
         }
     }
