@@ -41,6 +41,10 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
         Modulo(R.id.nav_reportes, R.string.menu_reportes, R.drawable.ic_menu_reportes)
     )
     private val administrar = Modulo(R.id.nav_admin, R.string.menu_admin, R.drawable.ic_menu_admin)
+    private val jefatura = listOf(
+        Modulo(R.id.nav_tablero, R.string.menu_tablero, R.drawable.ic_menu_tablero),
+        Modulo(R.id.nav_zonas, R.string.menu_zonas, R.drawable.map_24px)
+    )
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -61,8 +65,8 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
                 ) { usuario, admin -> usuario to admin }.collect { (usuario, admin) ->
                     if (usuario != null) pintarPerfil(b, usuario)
                     val rol = usuario?.rol?.trim()?.lowercase()
-                    val puedeAdministrar = admin && Rol.esJefatura(rol)
-                    pintarModulos(b, if (puedeAdministrar) modulos + administrar else modulos)
+                    val esJefatura = Rol.esJefatura(rol)
+                    pintarModulos(b, modulos + (if (esJefatura) jefatura else emptyList()) + listOfNotNull(administrar.takeIf { admin && esJefatura }))
                 }
             }
         }

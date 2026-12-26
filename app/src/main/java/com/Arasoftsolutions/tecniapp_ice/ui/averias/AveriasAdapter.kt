@@ -182,7 +182,9 @@ class AveriasAdapter(
             val readOnly = bloqueadaPorClor || asignadaAOtro || regionMismatch
 
             // ── Encabezado ────────────────────────────────────────────────────
-            tvTitulo.text = item.descripcion
+            tvTitulo.text = if (!item.manual) item.descripcion else context.getString(
+                R.string.averia_titulo_manual, item.descripcion, item.registradaPor?.ifBlank { null } ?: context.getString(R.string.averia_el_tecnico)
+            )
 
             val estadoParaColor = if (bloqueadaPorClor) Estado.RESUELTA else estadoEnum
             chipEstado.text = when {

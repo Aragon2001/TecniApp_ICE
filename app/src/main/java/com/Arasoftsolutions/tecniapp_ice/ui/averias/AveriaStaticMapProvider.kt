@@ -14,6 +14,7 @@ object AveriaStaticMapProvider {
     private const val DEFAULT_WIDTH = 640
     private const val DEFAULT_HEIGHT = 360
     private const val MAPAS_POR_DIA = 8
+    private const val MAPAS_DE_AVISOS_POR_DIA = 20
 
     fun buildUrl(context: Context, lat: Double?, lng: Double?, label: String?): String? {
         if (lat == null || lng == null) return null
@@ -36,8 +37,8 @@ object AveriaStaticMapProvider {
     }
 
     /** Espera la imagen. [aunqueHayaTope] es para lo que la persona pide a mano, como compartir. */
-    fun bitmapOrNull(context: Context, url: String?, aunqueHayaTope: Boolean = false): Bitmap? {
-        if (url == null || (!permitido(context, url) && !aunqueHayaTope)) return null
+    fun bitmapOrNull(context: Context, url: String?, aunqueHayaTope: Boolean = false, deAviso: Boolean = false): Bitmap? {
+        if (url == null || (!permitido(context, url, deAviso) && !aunqueHayaTope)) return null
         return runCatching {
             // Un mapa de bits de hardware no se puede dibujar en la imagen que se comparte.
             Glide.with(context.applicationContext).asBitmap().disallowHardwareConfig().load(url)
@@ -48,16 +49,17 @@ object AveriaStaticMapProvider {
 
     /**
      * Google cobra estos mapas a partir de unos 10.000 al mes entre todos los teléfonos. Pasado el
-     * tope del día se muestra la imagen genérica; el botón de abrir el mapa sigue funcionando.
+     * tope del día se muestra la imagen genérica; el botón de abrir el mapa sigue funcionando. Los
+     * avisos llevan su propia cuenta para que revisar casos no los deje sin mapa.
      */
     @Synchronized
-    private fun permitido(context: Context, url: String): Boolean {
-        val prefs = context.getSharedPreferences("mapas_estaticos", Context.MODE_PRIVATE)
+    private fun permitido(context: Context, url: String, deAviso: Boolean = false): Boolean {
+        val prefs = context.getSharedPreferences(if (deAviso) "mapas_avisos" else "mapas_estaticos", Context.MODE_PRIVATE)
         val hoy = LocalDate.now().toString()
         val usados = if (prefs.getString("dia", null) == hoy) prefs.getStringSet("usados", null).orEmpty() else emptySet()
         val clave = url.hashCode().toString()
         if (clave in usados) return true // ya descargado; Glide lo tiene guardado
-        if (usados.size >= MAPAS_POR_DIA) return false
+        if (usados.size >= if (deAviso) MAPAS_DE_AVISOS_POR_DIA else MAPAS_POR_DIA) return false
         prefs.edit().putString("dia", hoy).putStringSet("usados", usados + clave).apply()
         return true
     }

@@ -93,7 +93,7 @@ class PuntoFijoView @JvmOverloads constructor(context: Context, attrs: Attribute
         val rumbo = RedDeCalles.rumbo(desde, hasta)
         val inclinacion = -Math.toDegrees(atan2(ALTURA_CAMARA, max(distancia, 3.0)))
         val texto = RedDeCalles.textoDistancia(distancia)
-        val lugar = p.orientationToPoint(StreetViewPanoramaOrientation(inclinacion.toFloat(), rumbo.toFloat()))
+        val lugar = runCatching { p.orientationToPoint(StreetViewPanoramaOrientation(inclinacion.toFloat(), rumbo.toFloat())) }.getOrNull()
         val giro = RedDeCalles.giro(p.panoramaCamera.bearing.toDouble(), rumbo)
         if (lugar != null && giro in -90.0..90.0 && lugar.x in 0..width && lugar.y in 0..height + (60 * dp).toInt()) {
             dibujarPunto(canvas, lugar.x.toFloat(), lugar.y.toFloat(), texto)

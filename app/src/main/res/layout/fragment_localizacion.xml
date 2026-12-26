@@ -84,6 +84,15 @@
                         android:contentDescription="@string/localizacion_siguiente"
                         android:visibility="gone"
                         app:icon="@drawable/ic_chevron_derecha" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBusqueda"
+                        style="@style/Widget.Material3.Button.IconButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="@string/localizacion_ocultar_busqueda"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_close_sheet" />
                 </LinearLayout>
 
                 <!-- GPS unavailable indicator -->
@@ -124,6 +133,12 @@
                         android:focusable="true" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:id="@+id/camposBusqueda"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilPueblo"
                     style="@style/Tecni.TextInput.Outlined.Dropdown"
@@ -144,12 +159,19 @@
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilCalle"
-                    style="@style/Tecni.TextInput.Outlined.Dropdown"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tilCalle"
+                    style="@style/Tecni.TextInput.Outlined.Dropdown"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:enabled="false"
                     android:hint="@string/localizacion_campo_calle">
 
@@ -163,6 +185,37 @@
                         android:inputType="textNoSuggestions"
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tilPoste"
+                    style="@style/Tecni.TextInput.Outlined"
+                    android:layout_width="96dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:hint="@string/localizacion_campo_poste"
+                    android:visibility="gone">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etPoste"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:imeOptions="actionDone"
+                        android:inputType="number"
+                        android:maxLength="3"
+                        android:maxLines="1" />
+                </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvNotaPoste"
+                    style="@style/TextAppearance.Tecni.BodySmall"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

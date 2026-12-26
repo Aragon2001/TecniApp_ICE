@@ -4,6 +4,33 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-25 (v1.4.6):**
+- El ICE publica las averías nuevas cada 15 minutos (:00, :15, :30, :45); esa espera no depende de nosotros. En esos minutos `syncAveriasYNotificar` insiste cada 8 s, hasta unos 30 s.
+- Antes de enviar un aviso no se espera a Planillas más de 3 s; los roles se copian después de avisar.
+- Avisos: mismo texto en la app y en la web, y las dos muestran la hora de llegada. Con la web abierta suena `public/sonidos/aviso.mp3` (el `beep` de la app); cerrada, el sonido lo decide el teléfono. Ajustes tiene «Probar aviso».
+
+- Todos los avisos de averías salen con prioridad alta, también las resueltas. Llevan ícono grande con su color (Samsung solo muestra el logo) y el texto completo en `EXTRA_BIG_TEXT` para el reloj.
+- **Averías registradas por un técnico:** `ui/averias/NuevaAveria.kt` (reglas) y `NuevaAveriaSheet` ↔ web `src/logica/nuevaAveria.ts` y `paginas/averias/NuevaAveria.tsx`. Mismos campos, orden y textos: cambiar los dos a la vez.
+  - La clave es un número provisional `TA-MMDD-XXXX` y nunca cambia. El oficial va en `numeroIce`; en pantalla se muestra siempre `numero`, no `caseId`.
+  - Room v34: zonas, red y campos nuevos de luminarias. v33: `numeroIce`, `registradaPorUid`, `registradaPor`, `creadaEn` y `porCrear` (los datos del reporte solo viajan en la primera subida).
+  - Funciones: `notifyAveriaManual` avisa al crearla (no a quien la registró ni si ya la tomó) y `enlazarNumeroIce` la une con la del ICE en `averias_numeros/{número}`. Con ese enlace, `syncAveriasYNotificar` actualiza la del técnico en vez de crear otra, y solo le agrega lo que confirma el ICE.
+  - `limpiarAveriasAntiguas` no borra las registradas a mano, salvo las anuladas. Al devolverlas a pendiente conservan tipo, medidor y localización.
+
+- Street View: el aviso de cambio de foto llega nulo cuando no hay fotos cerca, aunque Google lo declare no nulo. El parámetro de la lambda debe llevar `StreetViewPanoramaLocation?`; sin eso la app se cierra.
+- Íconos de Street View y de navegar: `drawable/ic_street_view.xml` e `ic_navegar_maps.xml`; en la web, `public/mapas/street-view.svg` y `navegar.svg`. Mismo dibujo.
+- La dirección no viene del ICE: la app la pide al teléfono y la web la toma del catálogo de calles (`src/logica/direccion.ts`, repetida en `avisos-sw.js`).
+- Agencias favoritas: en la web, como en la app, los botones de Averías y el mapa muestran solo esas.
+- `ErrorReporter` guarda también los cierres nativos (Android 11+) y se comparte desde Ajustes, «Compartir informe de fallos».
+- Aviso ampliado: el mapa va antes del texto, porque Android recorta por abajo. Los avisos tienen su propio tope de mapas (20 al día por teléfono; el resto de la app, 8).
+
+- **Red eléctrica:** datos del mapa del ICE en `tecniapp-ice-averias`: `red/{pueblo}` (postes, un texto por pueblo), `pueblos/{REGION}`, `abonados/{REGION}` y, solo para el servidor, `servidor/`. Reglas en `ui/localizacion/PostesRed.kt` y `ui/averias/FichaServicio.kt` ↔ web `src/logica/postes.ts` y `ficha.ts`. Solo hay datos de la Región Caribe.
+- Datos personales: el nombre y el teléfono del cliente se piden caso por caso a `contactoDeAveria`, que anota cada consulta. Nunca se leen de la base ni se guardan en el teléfono. `consultarServicio` no los devuelve.
+- **Zonas de atención:** la jefatura elige qué pueblos ve cada agencia de día y de noche. Regla en `ReglasZona` ↔ `logica/zonas.ts` ↔ `functions/index.js`: cambiar las tres.
+- **Tablero (DPIR):** `ui/tablero/CalculoTablero.kt` ↔ `logica/tablero.ts`. Lee solo `resumenes/{REGION}`, que escribe `mantenimientoDiario`. Norma AR-NT-SUCAL de la ARESEP, artículos 46, 47 y 62.
+- **Luminarias rehecho:** reglas en `ui/luminarias/ReglasLuminaria.kt` ↔ `logica/luminarias.ts`. La jefatura lleva el reporte y el técnico la reparación. Se guarda con `RoomRepository.guardarLuminarias` (mueve el material de un camión a otro) en un solo envío. `vehiculoId` 0 = sin camión, la ve toda la agencia. El machote es una sola hoja y se revisa antes de cargar.
+- Formularios que cambian según los datos: `ui/common/Piezas.kt`; no guardan estado, lo conserva quien las usa.
+- Averías por región: el servidor escribe `regLU` (`REGION#fecha`) y la app baja solo los cambios de sus regiones.
+
 **Cambios 2026-12-24 (v1.4.5):**
 - Unión de averías (`mergeBloque`): si el teléfono no tiene nada sin subir, manda el servidor, también con estados anteriores y datos vacíos. Prueba: `UnionAveriasTest` (androidTest).
 - El formulario de una avería se abre con todo lo del caso: lo que falte al guardar es porque se quitó, no se rellena. Los técnicos quitados viajan en `tecnicosQuitados`; los que sumó otra cuadrilla se conservan (web: `conLosQueSeSumaron`).
@@ -76,7 +103,7 @@
 - Toda corrutina de UI lleva `ErrorReporter.handler`.
 - Cloud Functions **desplegadas el 2026-12-23** (9 funciones) con topes: 256 MiB, concurrencia 1, `minInstances: 0`, `maxInstances: 3` (1 en las programadas, sin reintentos). No subir esos valores sin revisar el consumo.
 
-Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 32`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
+Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 34`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
 ---
 
@@ -130,7 +157,7 @@ Es "offline-first" **en la lectura** (Room siempre es la fuente de UI) pero la e
 
 ### 3.2 Base de datos Room
 
-- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 32`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→32; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
+- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 34`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→34; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
 
 ### 3.3 Topología multi-base de datos de Firebase (CRÍTICO para el proyecto web)
 
@@ -223,7 +250,7 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `AveriaTextUtils.kt`, `AveriasForegroundTracker.kt` — utilidades varias y tracking de si la pantalla de averías está en foreground (para decidir si mostrar notificación).
 
 ### 5.6 `ui/luminarias/`
-`LuminariasFragment.kt` (1273) / `LuminariasViewModel.kt` (719) — listado pendientes/reparadas con permisos por rol (`LuminariasPermissions.kt`). `LuminariaReparacionAdapter.kt`, `LuminariaMaterialAdapter.kt`, `LuminariaMaterialSerializer.kt` (serializa lista de materiales usados a JSON dentro de `materialesJson`). `LuminariaCsvRegistro.kt` — carga masiva desde CSV. `LuminariaMachoteExporter.kt` — exporta "machote" (plantilla) de reporte. `LuminariaDeepLink.kt`.
+`LuminariasFragment` (lista y acciones), `LuminariaSheet` (ver, crear, atender y corregir), `LuminariaAdapter`, `LuminariasViewModel`, `ReglasLuminaria` (reglas sin pantalla), `ArchivosLuminarias` (machote y reportes), `LuminariaMaterialSerializer`, `LuminariaDeepLink`.
 
 ### 5.7 `ui/medidor/`, `ui/inventario/`, `ui/localizacion/`, `ui/materiales/`
 - `MedidorFragment/ViewModel` — búsqueda/alta de medidores.
@@ -284,7 +311,7 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 
 ## 6. Firebase Cloud Functions (`functions/`)
 
-Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **17 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 4 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
+Node.js, Firebase Functions **v2** (`onSchedule`, `onCall`, `onValueCreated`, `onValueWritten`, `defineSecret`). Un solo archivo `index.js` (~1280 líneas) con **24 funciones exportadas** (las 3 de Planillas: `notifyColaboracion`, `notifyPlanillaRevisada`, `copiarRolAPlanillas`): las 5 "core" de abajo, + 4 mantenedores de `_meta` (A12) + `limpiarAveriasAntiguas` (retención A17). Las 5 core:
 
 | Función | Trigger | Propósito |
 |---|---|---|
@@ -322,7 +349,7 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 - **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `UPDATE_JSON_URL` (hardcodeado en `build.gradle.kts`, no en `local.properties`).
 - **Setup local no versionado:** `local.properties` (con `sdk.dir` y `MAPS_API_KEY`), `app/google-services.json` (Firebase) — **este último SÍ está commiteado en git** (`git ls-files` lo confirma), ver `AUDITORIA.md`.
-- **Room:** migraciones explícitas 24→32 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
+- **Room:** migraciones explícitas 24→34 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
 - **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`.
 - **Layouts:** `layout/` (default) + `layout-sw600dp/` (tablets); `values`, `values-land`, `values-night`, `values-w600dp`, `values-w1240dp` para variantes de tamaño/tema.
 - **ViewBinding:** patrón `_binding` nullable + limpieza en `onDestroyView` (estándar en todos los Fragments).

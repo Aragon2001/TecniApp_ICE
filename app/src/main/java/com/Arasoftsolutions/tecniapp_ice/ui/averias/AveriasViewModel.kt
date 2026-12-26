@@ -9,10 +9,14 @@ import android.app.Application
 import android.content.Context
 import android.location.Geocoder
 import android.util.Log
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Senas
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AgenciaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioConVehiculo
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.MaterialEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.MedidorEntity
@@ -182,7 +186,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     val medidorEstado: StateFlow<MedidorLookupState> = _medidorEstado.asStateFlow()
     private val _addresses = MutableStateFlow<Map<String, String>>(emptyMap())
     private val pendingAddressLookups = mutableSetOf<String>()
-    private val addressQueue = Channel<Triple<String, Double, Double>>(Channel.UNLIMITED)
+    private val addressQueue = Channel<AveriaEntity>(Channel.UNLIMITED)
     private var cachedRegiones: List<RegionEntity> = emptyList()
     private var cachedSubregiones: List<SubregionesEntity> = emptyList()
     private var cachedAgencias: List<AgenciaEntity> = emptyList()
@@ -227,6 +231,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             FilterConfig(qv, est, regionSel, agenciaSel, fechaSel)
         }
             .combine(horaFiltro) { config, hora -> config.copy(hora = hora) }
+            // Al cambiar las zonas, o cada cinco minutos por si cambió el turno, se vuelve a filtrar.
+            .combine(combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }) { config, _ -> config }
             .flatMapLatest { config ->
                 repo.observe(emptyList(), "", config.query, "")
                     .map { list ->
@@ -246,12 +252,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                     .thenByDescending { it.lastUpdated }
             )
             val items = orderedByDate.map { entity ->
-                val savedAddress = entity.direccion?.takeIf { it.isNotBlank() }
-                val address = addresses[entity.caseId] ?: savedAddress
-                if (address == null) {
-                    queueAddressLookup(entity)
-                }
-                buildAveriaUi(entity, address)
+                queueAddressLookup(entity)
+                entity.aUi(addresses[entity.caseId])
             }
             AveriasUiState(loading = loading, items = items)
         }
@@ -559,18 +561,11 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return keywords.any { haystack.contains(it) }
     }
 
+    private fun cadaCincoMinutos() = flow { while (true) { emit(Unit); delay(300_000L) } }
+
     private fun matchesAgencia(entity: AveriaEntity, agencia: AgenciaUI): Boolean {
         if (agencia.id == null) return true
-        val haystack = listOfNotNull(entity.nombreAgencia, entity.agencia)
-            .joinToString(" ")
-            .normalize()
-        if (haystack.isBlank()) return false
-
-        val normalizedName = agencia.nombreVisible.normalize()
-        if (normalizedName.isNotBlank() && haystack.contains(normalizedName)) return true
-
-        val normalizedId = agencia.id.normalize()
-        return normalizedId.isNotBlank() && haystack.contains(normalizedId)
+        return shouldNotifyForAgency(entity, setOf(normalizeAveriaText(agencia.nombreVisible), normalizeAveriaText(agencia.id)).filter { it.isNotEmpty() }.toSet())
     }
 
     private fun matchesFecha(entity: AveriaEntity, filtro: FechaFiltro?, hora: HoraFiltro?): Boolean {
@@ -686,60 +681,36 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Un caso guardado en el teléfono, sin importar los filtros. */
-    suspend fun buscarCaso(caseId: String): AveriaUI? = withContext(Dispatchers.IO) {
-        AppDatabase.getInstance(getApplication<Application>()).averiaDao().getByCaseId(caseId)?.let { buildAveriaUi(it, null) }
+    /** Registra la avería y devuelve su número. Queda en el teléfono aunque no haya señal y se envía después. */
+    suspend fun registrar(d: DatosNuevaAveria, atender: Boolean): String {
+        val user = checkNotNull(requireUsuario()) { getApplication<Application>().getString(R.string.averia_error_usuario_no_autenticado) }
+        val region = resolveUserRegionLabel(user)?.takeIf { it.isNotBlank() } ?: error("Tu perfil no tiene región. Pide a tu jefatura que la complete.")
+        val nueva = NuevaAveria.crear(d, user.uid, nombreCompleto(user), user.placaVehiculo, region, atender, System.currentTimeMillis())
+        repo.registrar(nueva)
+        enviar(nueva.caseId)
+        return nueva.caseId
     }
 
-    private fun buildAveriaUi(entity: AveriaEntity, direccion: String?): AveriaUI {
-        val materialesDetalle = MaterialesSerializer.fromJson(entity.materialesDetalleJson)
-        val materialesResumen = entity.materialesTexto
-            ?: MaterialesSerializer.toSummary(materialesDetalle)
-        val tecnicosAtendieron = TecnicosSerializer.fromJson(entity.tecnicosAtendieronJson)
-        val evidencias = EvidenciasSerializer.fromJson(entity.evidenciasJson)
-        return AveriaUI(
-            id = entity.caseId,
-            descripcion = "Avería #${entity.caseId}",
-            fechaMillis = entity.fechaInicioMillis,
-            causa = entity.causa?.trim().orEmpty(),
-            estado = entity.estado,
-            tecnico = entity.tecnicoAsignadoNombre ?: "",
-            tecnicoUid = entity.tecnicoAsignadoUid,
-            atendidoPor = entity.atendidoPorNombre ?: "",
-            atendidoPorUid = entity.atendidoPorUid,
-            observaciones = entity.observaciones?.trim().orEmpty(),
-            nise = entity.nise ?: "",
-            agencia = entity.nombreAgencia ?: (entity.agencia ?: ""),
-            region = entity.region ?: "",
-            zonaTag = entity.agenciaTag,
-            lat = entity.lat ?: 0.0,
-            lng = entity.lng ?: 0.0,
-            vehiculo = entity.vehiculoAsignado,
-            materialesResumen = materialesResumen,
-            materialesDetalle = materialesDetalle,
-            horaAtencionInicio = entity.atencionHoraInicioMillis,
-            horaAtencionFinal = entity.atencionHoraFinalMillis,
-            horaLlegada = entity.horaLlegadaMillis,
-            kilometrajeInicio = entity.kilometrajeInicio,
-            kilometrajeLlegada = entity.kilometrajeLlegada,
-            kilometrajeFinal = entity.kilometrajeFinal,
-            horaInicio = entity.horaInicioMillis,
-            horaFinal = entity.horaFinalMillis,
-            cliente = entity.cliente?.trim(),
-            localizacion = entity.localizacion?.trim(),
-            direccion = direccion ?: entity.direccion?.trim(),
-            tecnicosAtendieron = tecnicosAtendieron,
-            tipoAfectacion = TipoAfectacion.fromRaw(entity.tipoAfectacion),
-            numeroMedidor = entity.numeroMedidor?.trim(),
-            medidorCalle = entity.medidorCalle?.trim(),
-            medidorPueblo = entity.medidorPueblo?.trim(),
-            medidorMetros = entity.medidorMetros?.trim(),
-            medidorPoste = entity.medidorPoste?.trim(),
-            causaClor= entity.causaClor?.trim(),
-            estadoClor = entity.estadoClor?.trim(),
-            observacionesClor = entity.observacionesClor?.trim(),
-            evidencias = evidencias
-        )
+    suspend fun existeNumero(numero: String): Boolean = repo.existeNumero(numero)
+
+    suspend fun cambiarNumeroIce(caseId: String, numero: String) {
+        repo.cambiarNumeroIce(caseId, numero)
+        enviar(caseId)
+    }
+
+    private fun enviar(caseId: String) {
+        viewModelScope.launch(ErrorReporter.handler) {
+            repo.subir(caseId)
+            AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = false)
+        }
+    }
+
+    val placaPropia: String get() = _usuario.value?.placaVehiculo?.trim().orEmpty()
+    val agenciaPropia: String get() = _usuario.value?.agencia?.trim().orEmpty()
+
+    /** Un caso guardado en el teléfono, sin importar los filtros. */
+    suspend fun buscarCaso(caseId: String): AveriaUI? = withContext(Dispatchers.IO) {
+        AppDatabase.getInstance(getApplication<Application>()).averiaDao().getByCaseId(caseId)?.let { it.aUi() }
     }
 
     private fun buildResolvedUi(base: AveriaUI, data: AveriaActionData): AveriaUI {
@@ -778,26 +749,21 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * Direcciones de una en una y publicadas por bloques. Antes se lanzaba una consulta por avería
-     * a la vez, cada resultado reconstruía la lista entera y las fallidas se repetían sin fin.
-     */
+    /** Una vez por sesión y por localización: si el técnico la corrige, cambian las señas. */
     private fun queueAddressLookup(entity: AveriaEntity) {
-        val lat = entity.lat ?: return
-        val lng = entity.lng ?: return
-        if (lat == 0.0 && lng == 0.0) return
-        // `add` falla si ya se pidió en esta sesión, haya salido bien o no.
-        val nueva = synchronized(pendingAddressLookups) { pendingAddressLookups.add(entity.caseId) }
-        if (nueva) addressQueue.trySend(Triple(entity.caseId, lat, lng))
+        if (!entity.registradaPorUid.isNullOrBlank() || entity.deRed("d").isNotEmpty()) return
+        val nueva = synchronized(pendingAddressLookups) { pendingAddressLookups.add("${entity.caseId}|${entity.localizacionEfectiva()}") }
+        if (nueva) addressQueue.trySend(entity)
     }
 
+    /** De una en una y publicadas por bloques: así la lista no se reconstruye con cada resultado. */
     private suspend fun procesarDirecciones() {
         while (true) {
             val lote = mutableMapOf<String, String>()
-            var siguiente: Triple<String, Double, Double>? = addressQueue.receive()
+            var siguiente: AveriaEntity? = addressQueue.receive()
             while (siguiente != null) {
-                val (caseId, lat, lng) = siguiente
-                resolveAddress(lat, lng)?.takeIf { it.isNotBlank() }?.let { lote[caseId] = sanitizeAddress(it) ?: it }
+                val a = siguiente
+                Senas.de(getApplication(), a).ifEmpty { null }?.let { lote[a.caseId] = it }
                 siguiente = if (lote.size < 25) addressQueue.tryReceive().getOrNull() else null
             }
             if (lote.isNotEmpty()) {
@@ -805,71 +771,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { repo.persistDirecciones(lote) }
             }
         }
-    }
-
-    private fun resolveAddress(lat: Double, lng: Double): String? {
-        if (!Geocoder.isPresent()) return null
-        return try {
-            val geocoder = Geocoder(getApplication(), Locale.getDefault())
-            @Suppress("DEPRECATION")
-            val results = geocoder.getFromLocation(lat, lng, 1)
-            val address = results?.firstOrNull() ?: return null
-
-            val localityParts = buildList {
-                address.subLocality?.takeIf { it.isNotBlank() }?.let { add(it) }
-                address.locality?.takeIf { it.isNotBlank() }?.let { add(it) }
-                address.subAdminArea?.takeIf { it.isNotBlank() && !contains(it) }?.let { add(it) }
-                address.adminArea?.takeIf { it.isNotBlank() && !contains(it) }?.let { add(it) }
-            }
-
-            val locality = localityParts.joinToString(", ")
-
-            val street = buildList {
-                address.thoroughfare?.takeIf { it.isNotBlank() && !isPlusCode(it) }?.let { add(it) }
-                address.subThoroughfare?.takeIf { it.isNotBlank() && !isPlusCode(it) }?.let { add(it) }
-            }.joinToString(" ").trim()
-
-            val feature = address.featureName?.takeIf { it.isNotBlank() && !isPlusCode(it) }
-            val cleanedFeature = sanitizeAddress(feature)
-
-            val composed = buildList {
-                sanitizeAddress(street)?.takeIf { it.isNotBlank() }?.let { add(it) }
-                cleanedFeature?.takeIf { it.isNotBlank() && !contains(it) }?.let { add(it) }
-                sanitizeAddress(locality)?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }.joinToString(", ").ifBlank {
-                locality.ifBlank { cleanedFeature }
-            }
-
-            composed?.takeIf { it.isNotBlank() }
-        } catch (t: Throwable) {
-            Log.w(TAG, "No se pudo obtener la dirección para ($lat,$lng)", t)
-            null
-        }
-    }
-
-    private fun sanitizeAddress(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val normalized = raw.trim().replace("  ", " ")
-        val parts = normalized.split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        val plusCode = parts.firstOrNull { isPlusCode(it) }
-        val nonPlus = parts.filterNot { isPlusCode(it) }
-        val base = nonPlus.joinToString(", ").trim().ifBlank { null }
-
-        return when {
-            base != null && plusCode != null -> "$base cerca de $plusCode"
-            base != null -> base
-            plusCode != null -> "Cerca de $plusCode"
-            else -> null
-        }
-    }
-
-    private fun isPlusCode(value: String?): Boolean {
-        if (value.isNullOrBlank()) return false
-        val trimmed = value.trim()
-        if (!trimmed.contains('+')) return false
-        return trimmed.any { it.isLetterOrDigit() }
     }
 
     private suspend fun ensurePropietario(ui: AveriaUI): UserEntity? {

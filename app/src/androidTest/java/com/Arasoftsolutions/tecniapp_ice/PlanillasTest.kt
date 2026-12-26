@@ -150,7 +150,7 @@ class PlanillasTest {
         migraciones.createDatabase("migracion", 31).use {
             it.execSQL("INSERT INTO luminaria_reparacion (id, vehiculoId, localizacion, estado, ejecutorNombre, fechaRegistro, fechaCarga) VALUES (5, 1, 'x', 'REPARADA', 'y', 1, 1)")
         }
-        migraciones.runMigrationsAndValidate("migracion", 32, true, AppDatabase.MIGRATION_31_32).use { nueva ->
+        migraciones.runMigrationsAndValidate("migracion", 33, true, AppDatabase.MIGRATION_31_32, AppDatabase.MIGRATION_32_33).use { nueva ->
             nueva.query("SELECT localizacion FROM luminaria_reparacion WHERE id = 5 AND horaInicio IS NULL").use { assertTrue(it.moveToFirst()) }
         }
     }
@@ -400,8 +400,8 @@ class PlanillasTest {
         abrir(false, com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariasFragment()) { escenario ->
             escenario.onActivity { a ->
                 val pantalla = a.supportFragmentManager.fragments.first { it is com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariasFragment }
-                pantalla.javaClass.getDeclaredMethod("mostrarAtenderLuminaria", LuminariaReparacionEntity::class.java)
-                    .apply { isAccessible = true }.invoke(pantalla, luz)
+                (pantalla as com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariasFragment)
+                    .mostrar(luz, com.Arasoftsolutions.tecniapp_ice.ui.luminarias.AccionLuminaria.ATENDER)
             }
             Thread.sleep(1500)
             capturar("f_luminaria")

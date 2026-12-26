@@ -232,7 +232,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val luminariasPendientesCount: StateFlow<Int> =
         combine(reparacionesLuminarias, usuario, vehiculoUsuarioId) { reparaciones, user, vehiculoId ->
             val visibles = if (Rol.esJefatura(user?.rol)) reparaciones
-            else reparaciones.filter { it.vehiculoId == vehiculoId }
+            else reparaciones.filter { it.vehiculoId == 0 || it.vehiculoId == vehiculoId }
             visibles.count { LuminariaEstado.fromRaw(it.estado) == LuminariaEstado.PENDIENTE }
         }.stateIn(viewModelScope, sharing, 0)
 

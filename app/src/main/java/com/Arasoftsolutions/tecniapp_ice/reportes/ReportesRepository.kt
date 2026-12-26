@@ -2,6 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.reportes
 
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
@@ -72,13 +73,13 @@ class ReportesRepository(context: Context) {
         val tecnicos = TecnicosSerializer.fromJson(t.participantesJson)
         return Trabajo(
             id = t.id, tipo = tipo, inicio = t.inicio, fin = t.fin, referencia = t.referencia, lugar = t.lugar, detalle = t.detalle, placa = t.placa,
-            titulo = if (tipo == TipoTramo.AVERIA) "Avería ${t.referencia.orEmpty()}".trim() else t.labor,
+            titulo = if (tipo == TipoTramo.AVERIA) "Avería ${a?.numero ?: t.referencia.orEmpty()}".trim() else t.labor,
             tecnicos = tecnicos.joinToString { it.nombre }, kmInicio = t.kmInicio, kmFin = t.kmFin,
             // En un caso de otro vehículo se ve lo que se usó, aunque no salga del inventario propio.
             materiales = propios.ifEmpty { leerMateriales(a?.materialesDetalleJson ?: l?.materialesJson, nombres) },
             caso = a?.let {
                 Caso(
-                    reportada = it.fechaInicioMillis, salida = it.atencionHoraInicioMillis, llegada = it.horaLlegadaMillis, final = it.atencionHoraFinalMillis,
+                    numero = it.numero, reportada = it.fechaInicioMillis, salida = it.atencionHoraInicioMillis, llegada = it.horaLlegadaMillis, final = it.atencionHoraFinalMillis,
                     estado = it.estado, causa = it.causa.orEmpty(), agencia = it.nombreAgencia ?: it.agencia.orEmpty(),
                     localizacion = it.localizacion.orEmpty(), direccion = it.direccion.orEmpty(), cliente = it.cliente.orEmpty(), nise = it.nise.orEmpty(),
                     medidor = it.numeroMedidor.orEmpty(), clientes = it.clientesAfectados?.trim()?.toIntOrNull()?.takeIf { n -> n > 0 },
@@ -100,7 +101,7 @@ class ReportesRepository(context: Context) {
                 leerMateriales(json, nombres).forEach { add(Gasto(it, origen, id, referencia, lugar.orEmpty(), cuando)) }
 
             dao.averiasConMaterial(desde, hasta).filter { mio(it.vehiculoAsignado, it.tecnicosAtendieronJson) }.forEach {
-                agregar(it.materialesDetalleJson, TipoTramo.AVERIA, JornadaRepository.idTramo("AV", it.caseId), it.caseId, it.localizacion ?: it.direccion, it.atencionHoraInicioMillis ?: 0)
+                agregar(it.materialesDetalleJson, TipoTramo.AVERIA, JornadaRepository.idTramo("AV", it.caseId), it.numero, it.localizacion ?: it.direccion, it.atencionHoraInicioMillis ?: 0)
             }
             dao.luminariasConMaterial(desde, hasta).filter { mio(placas[it.vehiculoId], it.tecnicosJson) }.forEach {
                 agregar(it.materialesJson, TipoTramo.LUMINARIA, "LU_${it.id}", it.localizacion, it.localizacion, it.horaInicio ?: it.fechaReparacion ?: 0)

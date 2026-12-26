@@ -8,6 +8,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
@@ -39,6 +40,8 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.MaterialEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.MedidorEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.TecnicoEntity
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
+import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriaDetalleBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetMedidorMaterialBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -467,7 +470,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.btnInvitarCuadrilla.setOnClickListener {
             val datos = datosValidos(ValidationContext.NONE) ?: return@setOnClickListener
             colaboraciones.invitar(
-                titulo = getString(R.string.planilla_colab_averia, item.id),
+                titulo = getString(R.string.planilla_colab_averia, item.numero),
                 lugar = datos.localizacion?.ifBlank { null } ?: item.direccion ?: item.agencia,
                 inicio = datos.horaInicioMillis ?: item.horaAtencionInicio?.takeIf { it > 0 },
                 fin = datos.horaFinalMillis ?: item.horaAtencionFinal?.takeIf { it > 0 }
@@ -575,7 +578,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun bindHeader(estado: Estado) {
-        b.tvCaso.text = getString(R.string.averia_caso_format, item.id)
+        b.tvCaso.text = getString(R.string.averia_caso_format, item.numero)
         val bloqueadaPorClor = item.estadoClor.equals("RESUELTA", true)
         b.chipEstado.text = if (bloqueadaPorClor) "Resuelta (CLOR)" else item.estado
 
@@ -664,8 +667,55 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
         val fechaEvento = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(item.fechaMillis)
         b.tvFechaDetalle.text = fechaEvento
+        bindRegistrada()
+        fichaServicio.mostrar(item)
+        bindIce()
+    }
 
+    private val fichaServicio by lazy { FichaServicioView(this, b.contenedorFicha) }
 
+    /** Lo que el ICE escribe en Aranda sobre el avance del caso. */
+    private fun bindIce() {
+        val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        b.contenedorIce.removeAllViews()
+        val datos = listOf("Estado en el ICE" to item.estadoIce, "Salida del vehículo" to item.salidaIce?.let(formato::format), "Servicio restablecido" to item.cierreIce?.let(formato::format))
+        if (datos.any { !it.second.isNullOrBlank() }) b.contenedorIce.tarjeta { pares(datos) }
+    }
+
+    /** Quién la registró y el número oficial, que puede llegar después. */
+    private fun bindRegistrada() {
+        val vacio = getString(R.string.averia_pdf_empty_value)
+        b.cardRegistrada.isVisible = item.manual
+        b.tvRegistradaPor.text = item.registradaPor?.ifBlank { null } ?: vacio
+        b.tvNumeroIce.text = item.numeroIce?.ifBlank { null } ?: vacio
+        b.btnNumeroIce.isVisible = !item.estadoClor.equals("RESUELTA", true)
+        b.btnNumeroIce.setText(if (item.numeroIce.isNullOrBlank()) R.string.averia_numero_agregar else R.string.averia_numero_corregir)
+        b.btnNumeroIce.setOnClickListener { pedirNumeroIce() }
+    }
+
+    private fun pedirNumeroIce() {
+        val (vista, campo) = campoDeDialogo(getString(R.string.averia_numero_ice), InputType.TYPE_CLASS_TEXT, item.numeroIce.orEmpty())
+        val dialogo = MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.averia_numero_ice).setMessage(R.string.averia_numero_conserva).setView(vista)
+            .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.planilla_guardar, null).show()
+        dialogo.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val numero = campo.text.toString().trim()
+            val til = campo.parent.parent as? com.google.android.material.textfield.TextInputLayout
+            NuevaAveria.revisarNumeroIce(numero)?.let { til?.error = it; return@setOnClickListener }
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+                try {
+                    vm.cambiarNumeroIce(item.id, numero)
+                } catch (e: IllegalStateException) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    til?.error = e.message
+                    return@launch
+                }
+                item = item.copy(numeroIce = numero, descripcion = "Avería #${numero.ifEmpty { item.id }}")
+                b.tvCaso.text = getString(R.string.averia_caso_format, item.numero)
+                bindRegistrada()
+                dialogo.dismiss()
+                Snackbar.make(b.root, R.string.averia_numero_guardado, Snackbar.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun bindResumenes() {

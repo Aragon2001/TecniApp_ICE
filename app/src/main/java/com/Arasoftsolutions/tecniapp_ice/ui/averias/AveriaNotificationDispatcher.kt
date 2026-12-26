@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.location.Geocoder
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Senas
+import kotlinx.coroutines.runBlocking
 import android.os.Build
+import android.os.Bundle
 import android.widget.RemoteViews
 import android.util.Log
 import androidx.core.app.ActivityCompat
@@ -19,6 +21,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.R
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,19 +67,23 @@ object AveriaNotificationDispatcher {
             manager.notify(averia.caseId.hashCode(), buildNotification(context, averia, type, mapa = null))
         }
         averias.take(MAX_COMPLETADAS).forEach { averia ->
-            val conDireccion = enrichDireccion(context, averia)
-            val mapa = mapaDe(context, averia)
-            if (conDireccion === averia && mapa == null) return@forEach
             val id = averia.caseId.hashCode()
             // Si la persona ya lo descartó, no vuelve a aparecer.
-            if (manager.activeNotifications.none { it.id == id }) return@forEach
-            manager.notify(id, buildNotification(context, conDireccion, type, mapa))
+            fun completar(datos: AveriaEntity, mapa: Bitmap?) {
+                if (manager.activeNotifications.any { it.id == id }) manager.notify(id, buildNotification(context, datos, type, mapa))
+            }
+            // El mapa se muestra sin esperar la dirección, que puede tardar más de lo que Android concede.
+            val mapa = mapaDe(context, averia)
+            if (mapa != null) completar(averia, mapa)
+            val conDireccion = runBlocking { conSenas(context, averia) }
+            if (conDireccion != averia) completar(conDireccion, mapa)
         }
     }
 
     private fun mapaDe(context: Context, averia: AveriaEntity): Bitmap? {
-        val url = AveriaStaticMapProvider.buildUrl(context, averia.lat, averia.lng, label = averia.caseId)
-        return AveriaStaticMapProvider.bitmapOrNull(context, url)
+        if (averia.lat == 0.0 && averia.lng == 0.0) return null
+        val url = AveriaStaticMapProvider.buildUrl(context, averia.lat, averia.lng, label = null)
+        return AveriaStaticMapProvider.bitmapOrNull(context, url, deAviso = true)
     }
 
     private fun buildNotification(
@@ -91,7 +98,7 @@ object AveriaNotificationDispatcher {
         // ── Colores y texto según tipo ──────────────────────────────────────
         val (tipo, titulo) = when (type) {
             NotifType.NEW -> TipoAviso.AVERIA_NUEVA to "Nueva avería reportada"
-            NotifType.ASSIGNED -> TipoAviso.AVERIA_ASIGNADA to "Avería asignada a su cuadrilla"
+            NotifType.ASSIGNED -> TipoAviso.AVERIA_ASIGNADA to "Avería asignada a tu cuadrilla"
             NotifType.RESOLVED -> TipoAviso.AVERIA_RESUELTA to "Avería resuelta"
         }
         val subtitulo = buildShortline(averia)
@@ -162,7 +169,8 @@ object AveriaNotificationDispatcher {
                 }
                 builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 builder.setCustomBigContentView(big)
-                builder.setLargeIcon(mapa) // miniatura en modo colapsado
+                // El reloj no dibuja vistas propias: sin esto solo mostraría la línea resumida.
+                builder.addExtras(Bundle().apply { putCharSequence(NotificationCompat.EXTRA_BIG_TEXT, cuerpo) })
                 customExpandedOk = true
             }.onFailure {
                 Log.w(TAG, "No se pudo construir la vista expandida con mapa", it)
@@ -182,6 +190,10 @@ object AveriaNotificationDispatcher {
         averia.nombreAgencia?.takeIf { it.isNotBlank() }
             ?: averia.agencia?.takeIf { it.isNotBlank() }
 
+    /** El servidor lo manda en mayúsculas; se muestra igual que en la lista y en la web. */
+    private fun estadoDe(averia: AveriaEntity): String? =
+        averia.estado.trim().lowercase().replaceFirstChar { it.uppercase() }.takeIf { it.isNotEmpty() }
+
     /** Valor mostrado o guion si viene vacío (layout empresarial predecible). */
     private fun ov(value: String?): String = value?.takeIf { it.isNotBlank() } ?: "—"
 
@@ -191,79 +203,8 @@ object AveriaNotificationDispatcher {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(it))
         }
 
-    /** Rellena la dirección por geocodificación inversa si viene vacía y hay coords. */
-    private fun enrichDireccion(context: Context, averia: AveriaEntity): AveriaEntity {
-        if (!averia.direccion.isNullOrBlank()) return averia
-        val lat = averia.lat
-        val lng = averia.lng
-        if (lat == null || lng == null || (lat == 0.0 && lng == 0.0)) return averia
-        val dir = resolveDireccion(context, lat, lng) ?: return averia
-        return averia.copy(direccion = dir)
-    }
-
-    /**
-     * Geocodificación inversa DETALLADA. El problema previo era que devolvía solo
-     * "ciudad, provincia" (p.ej. "Guácimo, Limón"). Ahora: (1) pide varios resultados
-     * y elige el MÁS específico (con calle/número/barrio), (2) prioriza calle +
-     * subLocality (barrio) + featureName ANTES de la ciudad/provincia, (3) descarta
-     * Plus Codes, (4) usa getAddressLine(0) como respaldo. Nota: el detalle real
-     * depende de la densidad de datos del backend del dispositivo en Costa Rica; si
-     * el punto no tiene barrio/calle en ese backend, seguirá cayendo a ciudad+provincia.
-     */
-    private fun resolveDireccion(context: Context, lat: Double, lng: Double): String? {
-        if (!Geocoder.isPresent()) return null
-        return try {
-            val geocoder = Geocoder(context, Locale("es", "CR"))
-            @Suppress("DEPRECATION")
-            val results = geocoder.getFromLocation(lat, lng, 3) ?: return null
-            if (results.isEmpty()) return null
-
-            // Preferimos la línea de dirección COMPLETA de Google (la más detallada,
-            // la misma de Google Maps) del resultado con más texto útil; solo limpiamos
-            // país, Plus Codes y códigos postales. Si no hay addressLine, armamos por
-            // partes priorizando calle + barrio.
-            val best = results.maxByOrNull { a ->
-                (0..a.maxAddressLineIndex.coerceAtLeast(0))
-                    .mapNotNull { i -> runCatching { a.getAddressLine(i) }.getOrNull() }
-                    .joinToString(" ").length
-            } ?: results.first()
-
-            val fromLine = best.getAddressLine(0)?.let { linea ->
-                linea.split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .filterNot { it.equals("Costa Rica", true) || esPlusCode(it) || esCodigoPostal(it) }
-                    .joinToString(", ")
-            }?.takeIf { it.isNotBlank() }
-            if (fromLine != null) return fromLine
-
-            val calle = listOfNotNull(
-                best.thoroughfare?.takeIf { it.isNotBlank() && !esPlusCode(it) },
-                best.subThoroughfare?.takeIf { it.isNotBlank() }
-            ).joinToString(" ").trim().ifBlank { null }
-            val barrio = best.subLocality?.takeIf { it.isNotBlank() && !esPlusCode(it) }
-            val feature = best.featureName?.takeIf {
-                it.isNotBlank() && !esPlusCode(it) &&
-                    !it.equals(best.thoroughfare, true) && !it.equals(best.subThoroughfare, true)
-            }
-            listOfNotNull(calle, barrio ?: feature, best.locality, best.adminArea)
-                .distinct().joinToString(", ").takeIf { it.isNotBlank() }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Geocodificación inversa falló ($lat,$lng)", t)
-            null
-        }
-    }
-
-    private fun esPlusCode(v: String?): Boolean {
-        if (v.isNullOrBlank()) return false
-        return v.contains("+") && v.any { it.isLetterOrDigit() }
-    }
-
-    /** Token de solo dígitos (código postal de 4-5 cifras), para descartarlo. */
-    private fun esCodigoPostal(v: String?): Boolean {
-        val t = v?.trim() ?: return false
-        return t.length in 4..5 && t.all { it.isDigit() }
-    }
+    private suspend fun conSenas(context: Context, averia: AveriaEntity): AveriaEntity =
+        if (averia.direccion.isNullOrBlank()) averia.copy(direccion = Senas.de(context, averia).ifEmpty { null }) else averia
 
     /**
      * Línea colapsada (contentText). Orden pedido: agencia · dirección · caso · estado
@@ -274,8 +215,8 @@ object AveriaNotificationDispatcher {
         listOfNotNull(
             agenciaDe(averia),
             "Dirección: ${ov(averia.direccion)}",
-            "Caso ${averia.caseId}",
-            averia.estado.takeIf { it.isNotBlank() },
+            "Caso ${averia.numero}",
+            estadoDe(averia),
             horaReporte(averia)
         ).joinToString(" · ")
 
@@ -285,13 +226,14 @@ object AveriaNotificationDispatcher {
      * aunque esté vacía), NISE, descripción, hora de reporte. Vacíos muestran "—".
      */
     private fun buildBody(averia: AveriaEntity, type: NotifType): String = buildString {
-        appendLine("N.° de caso: ${averia.caseId}")
-        appendLine("Estado: ${ov(averia.estado)}")
+        appendLine("N.° de caso: ${averia.numero}")
+        appendLine("Estado: ${ov(estadoDe(averia))}")
         appendLine("Agencia: ${ov(agenciaDe(averia))}")
         appendLine("Dirección: ${ov(averia.direccion)}")
         appendLine("Localización: ${ov(averia.localizacion)}")
         appendLine("NISE: ${ov(averia.nise)}")
         averia.clientesAfectados?.takeIf { it.isNotBlank() && it != "0" }?.let { appendLine("Clientes afectados: $it") }
+        averia.registradaPor?.takeIf { it.isNotBlank() }?.let { appendLine("Registrada por: $it") }
         appendLine("Descripción: ${ov(averia.observaciones)}")
         if (type == NotifType.RESOLVED) averia.causa?.takeIf { it.isNotBlank() }?.let { appendLine("Causa: $it") }
         if (type == NotifType.ASSIGNED) averia.vehiculoAsignado?.let { appendLine("Vehículo: $it") }
@@ -325,7 +267,7 @@ object AveriaNotificationDispatcher {
             putExtra("openMapOptions", true)
             putExtra("mapLat", averia.lat ?: 0.0)
             putExtra("mapLng", averia.lng ?: 0.0)
-            putExtra("mapLabel", averia.observaciones?.takeIf { it.isNotBlank() } ?: averia.caseId)
+            putExtra("mapLabel", averia.observaciones?.takeIf { it.isNotBlank() } ?: averia.numero)
             putExtra("source", "notification_map")
         }
         return PendingIntent.getActivity(

@@ -62,7 +62,9 @@ data class Caso(
     val medidor: String,
     val clientes: Int?,
     val observaciones: String,
-    val conTecnicos: Boolean
+    val conTecnicos: Boolean,
+    /** El número que se muestra; `referencia` es el que lleva al caso. */
+    val numero: String? = null
 )
 
 data class Gasto(

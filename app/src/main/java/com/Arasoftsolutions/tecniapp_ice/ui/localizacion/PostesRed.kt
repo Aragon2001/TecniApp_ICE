@@ -1,0 +1,94 @@
+package com.Arasoftsolutions.tecniapp_ice.ui.localizacion
+
+import android.content.Context
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.LocalizacionesEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.google.firebase.database.FirebaseDatabase
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class Poste(val codigo: String, val lat: Double, val lng: Double, val lamparas: List<String>, val equipos: List<String>)
+data class PosteHallado(val poste: Poste, val exacto: Boolean)
+
+/** Postes de la red del ICE. Mismas reglas que `logica/postes.ts` en la web. */
+object PostesRed {
+    private const val DE_LUZ = "LACRDO"
+    private const val CERCA = 10
+
+    /** Un pueblo llega como `calleposte,lat,lng,equipos|…`, con las coordenadas en cienmilésimas de grado. */
+    fun leer(texto: String): List<Poste> = texto.split('|').filter { it.isNotEmpty() }.mapNotNull { t ->
+        val p = t.split(',')
+        val lat = p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
+        val lng = p.getOrNull(2)?.toDoubleOrNull() ?: return@mapNotNull null
+        val e = p.getOrElse(3) { "" }.split('+').filter { it.isNotEmpty() }
+        Poste(p[0], lat / 1e5, lng / 1e5, e.filter { it[0] in DE_LUZ }, e.filter { it[0] !in DE_LUZ })
+    }
+
+    /** El poste de una localización; si ese número no existe, el más cercano de la misma calle. */
+    fun posteDe(l: List<Poste>, localizacion: String): PosteHallado? {
+        val d = localizacion.filter(Char::isDigit)
+        val codigo = d.drop(4).take(6)
+        val resto = d.drop(10)
+        if (codigo.length < 6 || codigo == "000000") return null
+        val iguales = l.filter { it.codigo.take(6) == codigo }
+        if (iguales.isNotEmpty()) return PosteHallado(iguales.firstOrNull { it.codigo.drop(6) == if (resto == "00") "" else resto } ?: iguales[0], true)
+        val n = codigo.drop(3).toInt()
+        fun lejos(p: Poste) = p.codigo.drop(3).take(3).toIntOrNull()?.let { abs(it - n) } ?: Int.MAX_VALUE
+        return l.filter { it.codigo.take(3) == codigo.take(3) }.minByOrNull(::lejos)?.takeIf { lejos(it) <= CERCA }?.let { PosteHallado(it, false) }
+    }
+
+    /** Las calles que el catálogo no trae, ubicadas en su primer poste. */
+    fun callesQueFaltan(l: List<Poste>, pueblo: Int, conocidas: Set<Int>): List<LocalizacionesEntity> =
+        l.filter { it.codigo.length >= 6 }.groupBy { it.codigo.take(3).toIntOrNull() ?: 0 }.filterKeys { it != 0 && it !in conocidas }.map { (calle, postes) ->
+            fun numero(p: Poste) = p.codigo.substring(3, 6).toIntOrNull() ?: 0
+            val primero = postes.minBy(::numero)
+            // El id negativo no choca con los del catálogo, y no se guarda en la base.
+            LocalizacionesEntity(id = -(pueblo * 1000 + calle), calle = calle, pueblo = pueblo, latitud = primero.lat, longitud = primero.lng, delPoste = numero(primero), alPoste = postes.maxOf(::numero))
+        }
+
+    private val tipos = mapOf('L' to "LED", 'A' to "Abierta", 'C' to "Cerrada", 'R' to "Reflector", 'D' to "Decorativa", 'O' to "Lámpara")
+    private val rangos = mapOf("3090" to "30 a 90", "91120" to "91 a 120", "121180" to "121 a 180")
+    fun verLampara(c: String): String {
+        val w = c.drop(1)
+        return (tipos[c[0]] ?: "Lámpara") + if ((w.toIntOrNull() ?: 0) > 0) " de ${rangos[w] ?: w} W" else ""
+    }
+
+    /** «2 LED de 30 a 90 W, 1 Abierta de 100 W» */
+    fun verLamparas(l: List<String>): String = l.groupingBy { it }.eachCount().entries.joinToString(", ") { (c, n) -> "$n ${verLampara(c)}" }
+    fun verEquipo(c: String): String = when {
+        c[0] == 'T' -> "Transformador" + if (c.length > 1) " de ${c.drop(1)} kVA" else ""
+        c == "F" -> "Fusible"
+        c == "S" -> "Seccionador"
+        else -> "Protección automática"
+    }
+
+    // ─── Descarga: unos 10 KB por pueblo, solo al necesitarlos, guardados tres meses ───
+
+    private const val VIGENCIA = 90L * 86_400_000
+    private val memoria = java.util.concurrent.ConcurrentHashMap<String, List<Poste>>()
+
+    suspend fun delPueblo(context: Context, pueblo: String): List<Poste> {
+        if (pueblo.length != 4) return emptyList()
+        memoria[pueblo]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val archivo = File(File(context.filesDir, "postes").apply { mkdirs() }, "$pueblo.txt")
+            val vigente = archivo.exists() && System.currentTimeMillis() - archivo.lastModified() < VIGENCIA
+            if (!vigente) try {
+                val nodo = FirebaseDatabase.getInstance("https://tecniapp-ice-averias.firebaseio.com/").getReference("red").child(pueblo)
+                archivo.writeText(nodo.get().awaitRtdb(15_000L).getValue(String::class.java).orEmpty())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Sin señal sirve la copia vencida: los postes casi nunca cambian.
+                if (!archivo.exists()) return@withContext emptyList()
+            }
+            leer(archivo.readText()).also { memoria[pueblo] = it }
+        }
+    }
+
+    suspend fun de(context: Context, localizacion: String): PosteHallado? =
+        posteDe(delPueblo(context, localizacion.filter(Char::isDigit).takeIf { it.length == 10 || it.length == 12 }?.take(4).orEmpty()), localizacion)
+}

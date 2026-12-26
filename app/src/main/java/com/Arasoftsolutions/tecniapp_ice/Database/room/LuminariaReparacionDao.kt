@@ -34,25 +34,11 @@ interface LuminariaReparacionDao {
     // Usado en syncLuminariasAgencia para el swap atómico via db.withTransaction
     @Query(
         "DELETE FROM luminaria_reparacion " +
-            "WHERE vehiculoId IN (SELECT id FROM vehiculo WHERE LOWER(agencia) = LOWER(:agencia)) " +
+            "WHERE (LOWER(agencia) = LOWER(:agencia) OR (agencia = '' AND vehiculoId IN (SELECT id FROM vehiculo WHERE LOWER(agencia) = LOWER(:agencia)))) " +
             "AND fechaRegistro < :registradasAntesDe"
     )
     suspend fun eliminarPorAgencia(agencia: String, registradasAntesDe: Long)
 
     @Query("SELECT * FROM luminaria_reparacion WHERE id = :id LIMIT 1")
     suspend fun obtenerPorId(id: Long): LuminariaReparacionEntity?
-
-    @Query("SELECT COUNT(*) FROM luminaria_reparacion")
-    suspend fun contar(): Int
-
-    @Query(
-        "SELECT * FROM luminaria_reparacion " +
-            "WHERE localizacion = :localizacion AND estado = :estado AND vehiculoId = :vehiculoId " +
-            "ORDER BY fechaRegistro DESC LIMIT 1"
-    )
-    suspend fun obtenerPorLocalizacionYEstado(
-        localizacion: String,
-        estado: String,
-        vehiculoId: Int
-    ): LuminariaReparacionEntity?
 }

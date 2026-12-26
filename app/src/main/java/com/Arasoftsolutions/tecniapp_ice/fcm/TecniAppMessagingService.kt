@@ -10,6 +10,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationDispatcher
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasForegroundTracker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -61,7 +62,7 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         if (data["type"] == "PLANILLA") {
             AvisosPlanilla.mostrar(
                 this, data["id"].orEmpty().hashCode(), TipoAviso.dePlanilla(data["clase"]),
-                data["titulo"].orEmpty(), data["texto"].orEmpty()
+                data["titulo"].orEmpty(), data["texto"].orEmpty(), data["dia"]
             )
             JornadaWorker.ahora(this)
             return
@@ -113,7 +114,9 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         }
 
         val agencyFilters = AveriaNotificationPreferences.normalizedAgencies(this)
-        if (!shouldNotifyForAgency(averia, agencyFilters)) {
+        // El servidor ya calculó quién la atiende en este turno; sin ese dato, con las zonas del teléfono.
+        val atienden = data["atiende"]?.split(',')?.filter { it.isNotBlank() }?.ifEmpty { null } ?: ZonasAtencion.atienden(averia)
+        if (!shouldNotifyForAgency(averia, agencyFilters, atienden)) {
             Log.d(TAG, "Filtrado por agencia para caseId=$caseId")
             return
         }
@@ -167,6 +170,9 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             lat = data["lat"]?.toDoubleOrNull(),
             lng = data["lng"]?.toDoubleOrNull(),
             fechaInicioMillis = fechaInicio,
+            numeroIce = data["numeroIce"]?.takeIf { it.isNotBlank() },
+            registradaPorUid = data["registradaPorUid"]?.takeIf { it.isNotBlank() },
+            registradaPor = data["registradaPor"]?.takeIf { it.isNotBlank() },
             lastUpdated = lastUpdated,
             isSynced = true
         )

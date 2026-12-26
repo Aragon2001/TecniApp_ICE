@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "averias": {
+      ".read": "auth != null",
+      ".indexOn": ["regLU", "lastUpdated", "region", "agenciaTag", "estado", "fechaInicioMillis"],
+      "$caso": {
+        ".write": "auth != null && newData.exists()",
+        "estado": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "lastUpdated": { ".validate": "newData.isNumber() && newData.val() <= now + 600000" },
+        "regLU": { ".validate": "newData.val() === data.val()" },
+        "red": { "$dato": { ".validate": "newData.val() === data.val()" } }
+      }
+    },
+    "zonas": {
+      ".read": "auth != null",
+      "$agencia": {
+        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        ".validate": "newData.hasChildren(['nombre', 'diaDesde', 'nocheDesde', 'updatedAt'])",
+        "diaDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
+        "nocheDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
+        "pueblos": { "$pueblo": { ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)" } }
+      }
+    },
+    "pueblos": { ".read": "auth != null" },
+    "abonados": { ".read": "auth != null" },
+    "red": { "$pueblo": { ".read": "auth != null" } },
+    "resumenes": { ".read": "auth != null" }
+  }
+}

@@ -64,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun jornadaDao(): JornadaDao
 
     companion object {
-        const val SCHEMA_VERSION = 32
+        const val SCHEMA_VERSION = 34
 
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -254,6 +254,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("estadoIce TEXT", "salidaIceMillis INTEGER", "cierreIceMillis INTEGER", "redJson TEXT")
+                    .forEach { db.execSQL("ALTER TABLE averias ADD COLUMN $it") }
+                // Las direcciones guardadas eran las de Google: se vuelven a sacar del catálogo del ICE.
+                db.execSQL("UPDATE averias SET direccion = NULL WHERE registradaPorUid IS NULL OR registradaPorUid = ''")
+                listOf(
+                    "cantidad INTEGER NOT NULL DEFAULT 0", "falla TEXT", "creadoPor TEXT", "creadoPorUid TEXT", "resultado TEXT", "motivo TEXT",
+                    "motivoPor TEXT", "motivoEn INTEGER", "corregidoPor TEXT", "agencia TEXT NOT NULL DEFAULT ''"
+                ).forEach { db.execSQL("ALTER TABLE luminaria_reparacion ADD COLUMN $it") }
+            }
+        }
+        val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("numeroIce TEXT", "registradaPorUid TEXT", "registradaPor TEXT", "creadaEn INTEGER", "porCrear INTEGER NOT NULL DEFAULT 0")
+                    .forEach { db.execSQL("ALTER TABLE averias ADD COLUMN $it") }
+            }
+        }
+
         val MIGRATION_31_32 = object : Migration(31, 32) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `jornada_tramo` (`id` TEXT NOT NULL, `uid` TEXT NOT NULL, `dia` TEXT NOT NULL, `inicio` INTEGER NOT NULL, `fin` INTEGER, `tipo` TEXT NOT NULL, `labor` TEXT NOT NULL, `ordenSap` TEXT, `referencia` TEXT, `detalle` TEXT, `lugar` TEXT, `placa` TEXT, `participantesJson` TEXT, `kmInicio` REAL, `kmFin` REAL, `editado` INTEGER NOT NULL, `eliminado` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`uid`, `id`))")
@@ -308,7 +327,9 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
                         MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
                         MIGRATION_30_31,
-                        MIGRATION_31_32
+                        MIGRATION_31_32,
+                        MIGRATION_32_33,
+                        MIGRATION_33_34
                     )
                     .fallbackToDestructiveMigrationFrom(true, 23)
                     .fallbackToDestructiveMigrationOnDowngrade(true)

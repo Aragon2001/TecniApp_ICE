@@ -17,7 +17,7 @@ Punto de entrada rápido a la documentación de este proyecto. Este proyecto es 
 
 - **6 dominios de negocio:** Averías · Medidores · Luminarias · Inventario · Vehículos · Programación/Planillas.
 - **Arquitectura:** MVVM + Repository, offline-first en lectura, single-module, sin DI framework.
-- **Persistencia:** 1 base Room (`AppDatabase` v32) + **12 instancias separadas de Firebase Realtime Database** . Firestore no se usa; por qué, en `AUDITORIA.md` §B.
+- **Persistencia:** 1 base Room (`AppDatabase` v33) + **12 instancias separadas de Firebase Realtime Database** . Firestore no se usa; por qué, en `AUDITORIA.md` §B.
 - **Sync:** `AveriasSyncWorker` (activo, cada 15 min) es un respaldo — las averías nuevas llegan casi al instante vía push FCM con datos embebidos (ver `AUDITORIA.md` §A13). `Synchronizer` orquesta la sync manual/al iniciar sesión; desde A12, técnicos/materiales/medidores/vehículos usan una compuerta `_meta`/`updatedAt` para no re-descargar el catálogo completo si no cambió (código listo, servidor pendiente de desplegar). `JornadaWorker` sincroniza las planillas.
 
 ## Por dónde empezar según tu objetivo

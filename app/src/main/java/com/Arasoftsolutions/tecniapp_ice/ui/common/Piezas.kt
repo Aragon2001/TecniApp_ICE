@@ -1,0 +1,143 @@
+package com.Arasoftsolutions.tecniapp_ice.ui.common
+
+import android.content.res.ColorStateList
+import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
+import androidx.core.widget.doAfterTextChanged
+import com.Arasoftsolutions.tecniapp_ice.R
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputLayout
+
+/*
+ * Piezas de fichas y formularios que se arman según los datos, con los estilos de la app. No guardan su propio
+ * estado: quien las usa conserva los valores y vuelve a pintarlas.
+ */
+
+private fun <V : View> ViewGroup.pieza(layout: Int): V {
+    @Suppress("UNCHECKED_CAST")
+    val v = LayoutInflater.from(context).inflate(layout, this, false) as V
+    // Las piezas se repiten: un id fijo haría que Android mezclara lo escrito en dos campos.
+    v.id = View.generateViewId()
+    addView(v)
+    return v
+}
+
+private fun View.dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+fun ViewGroup.tarjeta(titulo: String? = null, armar: LinearLayout.() -> Unit): View = pieza<ViewGroup>(R.layout.pieza_tarjeta).also { v ->
+    v.findViewById<TextView>(R.id.tvTitulo).apply { text = titulo; isVisible = !titulo.isNullOrEmpty() }
+    v.findViewById<LinearLayout>(R.id.contenido).armar()
+}
+
+enum class TonoAviso(val fondo: Int, val sobre: Int) {
+    ALERTA(R.color.state_warning, R.color.on_state_warning), PELIGRO(R.color.state_danger, R.color.on_state_danger), INFO(R.color.state_info, R.color.on_state_info)
+}
+
+fun ViewGroup.aviso(fuerte: String, texto: String = "", tono: TonoAviso = TonoAviso.ALERTA): View = pieza<LinearLayout>(R.layout.pieza_aviso).apply {
+    val sobre = ContextCompat.getColor(context, tono.sobre)
+    backgroundTintList = ContextCompat.getColorStateList(context, tono.fondo)
+    findViewById<ImageView>(R.id.ivAviso).imageTintList = ColorStateList.valueOf(sobre)
+    findViewById<TextView>(R.id.tvAviso).apply {
+        setTextColor(sobre)
+        text = SpannableStringBuilder().append(fuerte, StyleSpan(android.graphics.Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE).append(if (texto.isEmpty()) "" else " $texto")
+    }
+}
+
+fun ViewGroup.texto(t: String, estilo: Int = R.style.TextAppearance_Tecni_BodyMedium, tenue: Boolean = false): TextView = TextView(context).also { v ->
+    TextViewCompat.setTextAppearance(v, estilo)
+    v.setTextColor(ContextCompat.getColor(context, if (tenue) R.color.on_surface_variant else R.color.on_surface))
+    v.text = t
+    addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+}
+
+/** Datos en dos columnas; los que no caben ocupan todo el ancho. Omite los vacíos. */
+fun ViewGroup.pares(datos: List<Pair<String, String?>>) {
+    var fila: LinearLayout? = null
+    datos.forEach { (nombre, valor) ->
+        if (valor.isNullOrBlank()) return@forEach
+        val largo = valor.length > 22
+        if (largo || fila == null) fila = LinearLayout(context).also { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        val destino = fila!!
+        destino.isBaselineAligned = false
+        destino.pieza<LinearLayout>(R.layout.pieza_par).apply {
+            findViewById<TextView>(R.id.tvNombre).text = nombre
+            findViewById<TextView>(R.id.tvValor).text = valor
+        }
+        if (largo || destino.childCount == 2) fila = null
+    }
+    // Una fila con un solo dato corto conserva la media columna.
+    fila?.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+}
+
+enum class TipoBoton(val layout: Int) { PRINCIPAL(R.layout.pieza_boton_principal), NORMAL(R.layout.pieza_boton), PELIGRO(R.layout.pieza_boton_peligro) }
+
+fun ViewGroup.boton(texto: String, @DrawableRes icono: Int? = null, tipo: TipoBoton = TipoBoton.NORMAL, alTocar: (MaterialButton) -> Unit): MaterialButton =
+    pieza<MaterialButton>(tipo.layout).apply {
+        text = texto
+        icono?.let(::setIconResource)
+        setOnClickListener { alTocar(this) }
+    }
+
+fun ViewGroup.campo(titulo: String, valor: String, tipo: Int = InputType.TYPE_CLASS_TEXT, maximo: Int = 0, nota: String? = null, alCambiar: (String) -> Unit): TextInputLayout =
+    pieza<TextInputLayout>(R.layout.pieza_campo).apply {
+        hint = titulo
+        helperText = nota
+        editText!!.apply {
+            id = View.generateViewId()
+            inputType = tipo
+            if (tipo and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) minLines = 2
+            if (maximo > 0) filters = arrayOf(android.text.InputFilter.LengthFilter(maximo))
+            setText(valor)
+            doAfterTextChanged { error = null; alCambiar(it?.toString().orEmpty()) }
+        }
+    }
+
+/** Campo que no se escribe: al tocarlo se elige el valor en otra parte. */
+fun ViewGroup.campoElegir(titulo: String, valor: String, alTocar: (EditText) -> Unit): TextInputLayout = campo(titulo, valor, InputType.TYPE_NULL) {}.apply {
+    editText!!.apply {
+        isFocusable = false
+        setOnClickListener { alTocar(this) }
+    }
+}
+
+fun <T> ViewGroup.lista(titulo: String, opciones: List<Pair<T, String>>, elegida: T?, alElegir: (T) -> Unit): TextInputLayout = pieza<TextInputLayout>(R.layout.pieza_lista).apply {
+    hint = titulo
+    startIconDrawable = null
+    (editText as MaterialAutoCompleteTextView).apply {
+        id = View.generateViewId()
+        setAdapter(ArrayAdapter(context, android.R.layout.simple_list_item_1, opciones.map { it.second }))
+        setText(opciones.firstOrNull { it.first == elegida }?.second.orEmpty(), false)
+        setOnItemClickListener { _, _, i, _ -> error = null; alElegir(opciones[i].first) }
+    }
+}
+
+/** Opciones que se excluyen, una debajo de otra. */
+fun <T> ViewGroup.opciones(lista: List<Pair<T, String>>, elegida: T, alElegir: (T) -> Unit) = lista.forEach { (valor, titulo) ->
+    pieza<MaterialButton>(R.layout.pieza_opcion).apply {
+        text = titulo
+        isChecked = valor == elegida
+        if (isChecked) setIconResource(R.drawable.ic_check)
+        minimumHeight = dp(56)
+        setOnClickListener { alElegir(valor) }
+    }
+}
+
+fun ViewGroup.buscador(titulo: String, valor: String): Pair<TextInputLayout, MaterialAutoCompleteTextView> = pieza<TextInputLayout>(R.layout.pieza_buscador).let { til ->
+    til.hint = titulo
+    til to (til.editText as MaterialAutoCompleteTextView).apply { id = View.generateViewId(); setText(valor, false) }
+}

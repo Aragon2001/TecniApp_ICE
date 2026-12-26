@@ -48,8 +48,10 @@ class TecniApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ErrorReporter.install(this)
+        applicationScope.launch(Dispatchers.IO) { ErrorReporter.registrarCierresDelSistema(this@TecniApp) }
         RtdbNodeResolver.init(this)
         AveriasSyncState.init(this)
+        com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion.init(this)
         android.util.Log.d("TecniApp", "Application onCreate() ejecutado")
         AveriaNotifications.ensureChannel(this)
         UpdateNotifications.ensureChannel(this)

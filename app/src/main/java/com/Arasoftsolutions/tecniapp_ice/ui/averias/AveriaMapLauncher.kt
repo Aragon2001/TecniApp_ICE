@@ -79,10 +79,10 @@ object AveriaMapLauncher {
         val campo = "referenceContext=center&itemID=$MAPA_FIELD_MAPS&center=$punto&scale=2257"
         return listOfNotNull(
             Opcion("Google Maps", null, listOf(ver("geo:$punto?q=$punto$nombre", GOOGLE_MAPS)), "Google Maps no está disponible."),
-            Opcion("Street View", R.drawable.photo_prints_24px, emptyList(), "") { VistaCalleActivity.abrir(it, lat, lng, label) }
+            Opcion("Street View", R.drawable.ic_street_view, emptyList(), "") { VistaCalleActivity.abrir(it, lat, lng, label) }
                 .takeIf { conStreetView },
             Opcion("Navegar con Waze", R.drawable.waze, listOf(ver("waze://?ll=$punto&navigate=yes", WAZE)), "Waze no está instalado."),
-            Opcion("Navegar con Google Maps", null, listOf(ver("google.navigation:q=$punto", GOOGLE_MAPS)), "Google Maps no está disponible."),
+            Opcion("Navegar con Google Maps", R.drawable.ic_navegar_maps, listOf(ver("google.navigation:q=$punto", GOOGLE_MAPS)), "Google Maps no está disponible."),
             Opcion(
                 "Field Maps",
                 R.drawable.field_maps,

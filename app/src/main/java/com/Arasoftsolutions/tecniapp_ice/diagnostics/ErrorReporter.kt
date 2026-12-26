@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.diagnostics
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -27,6 +29,8 @@ object ErrorReporter {
     private const val DIR = "crash_reports"
     private const val MAX_FILES = 15
     private const val MAX_STACK_CHARS = 60_000
+    private val TEXTO_LEGIBLE = Regex("[ -~]{6,300}")
+    private val CODIGO = Regex("""\.so\b|\.apk\b|^_Z|\bat [\w.$]+\(|SIG[A-Z]{3,}""")
 
     @Volatile
     private var directory: File? = null
@@ -64,11 +68,34 @@ object ErrorReporter {
 
     fun registrar(origen: String, error: Throwable) {
         Log.e(TAG, "Fallo registrado: $origen", error)
+        guardar(origen, StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString(), Date())
+    }
+
+    /** Cierres que no pasan por Kotlin (código nativo, bloqueos): solo los conoce Android 11 o superior. */
+    fun registrarCierresDelSistema(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val prefs = context.getSharedPreferences("cierres", Context.MODE_PRIVATE)
+            val visto = prefs.getLong("visto", 0L)
+            val cierres = context.getSystemService(ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(context.packageName, 0, 10)
+                .filter { it.timestamp > visto }
+            cierres.filter { it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || it.reason == ApplicationExitInfo.REASON_ANR }.forEach { c ->
+                // Solo nombres de funciones y archivos: el resto puede traer datos de la memoria.
+                val traza = runCatching { c.traceInputStream?.use { it.readBytes() } }.getOrNull()
+                    ?.let { TEXTO_LEGIBLE.findAll(String(it, Charsets.ISO_8859_1)) }
+                    ?.map { it.value }?.filter { t -> CODIGO.containsMatchIn(t) }?.distinct()?.joinToString("\n").orEmpty()
+                val origen = if (c.reason == ApplicationExitInfo.REASON_ANR) "SIN RESPUESTA" else "CIERRE nativo"
+                guardar("$origen en ${c.processName}", "${c.description.orEmpty()}\n$traza", Date(c.timestamp))
+            }
+            cierres.maxOfOrNull { it.timestamp }?.let { prefs.edit().putLong("visto", it).apply() }
+        }
+    }
+
+    private fun guardar(origen: String, stack: String, ahora: Date) {
         val dir = directory ?: return
         runCatching {
             dir.mkdirs()
-            val ahora = Date()
-            val stack = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
             File(dir, "error_${ahora.time}.txt").writeText(
                 buildString {
                     appendLine("TecniApp ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")

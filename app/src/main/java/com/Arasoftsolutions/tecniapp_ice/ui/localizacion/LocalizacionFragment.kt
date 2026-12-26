@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -268,6 +269,13 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             ocultarTeclado()
             viewModel.elegirCalle(calle)
         }
+        binding.btnBusqueda.setOnClickListener { mostrarBusqueda(!binding.camposBusqueda.isVisible) }
+        binding.etPoste.setOnEditorActionListener { _, _, _ -> ocultarTeclado(); mostrarBusqueda(false); true }
+        binding.etPoste.doAfterTextChanged { t ->
+            // Solo lo que escribe la persona: al elegir otra calle el campo se vacía.
+            if (!binding.etPoste.hasFocus()) return@doAfterTextChanged
+            viewModel.elegirPoste(t?.toString().orEmpty()) { nota -> _binding?.tvNotaPoste?.apply { text = nota; isVisible = nota.isNotEmpty() } }
+        }
 
         viewModel.marcadoresCalles.observe(viewLifecycleOwner) { markers ->
             renderizarMarcadoresCalles(markers)
@@ -281,6 +289,14 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             // También se elige desde el mapa, sin pasar por las listas.
             binding.selectorPueblo.setText(viewModel.puebloElegido?.toString().orEmpty(), false)
             binding.selectorCalle.setText(viewModel.calleElegida?.toString().orEmpty(), false)
+            binding.tilPoste.isVisible = true
+            if (binding.tilPoste.tag != viewModel.calleElegida) {
+                binding.tilPoste.tag = viewModel.calleElegida
+                binding.etPoste.clearFocus()
+                binding.etPoste.setText("")
+                binding.tvNotaPoste.isVisible = false
+                mostrarBusqueda(false)
+            }
             actualizarBotonCalles()
             val codigoPueblo = viewModel.puebloElegido?.id?.toString()
             if (!isValidCoordinate(loc.latitud, loc.longitud)) {
@@ -452,8 +468,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private fun textoDeUbicacion(loc: LocalizacionViewModel.Localizacion): String {
         val codigo = "%04d-%03d-%03d-00".format(Locale.ROOT, viewModel.puebloElegido?.id ?: 0, loc.calleValor, loc.delPoste)
         val distancia = ultimaUbicacion?.let { RedDeCalles.metros(it, Coordenada(loc.latitud, loc.longitud)) }?.takeIf { it < 100_000 }
-        return codigo + distancia?.let { " · a ${RedDeCalles.textoDistancia(it)} de ti" }.orEmpty() + "\n" +
-            getString(R.string.localizacion_coordenadas_format, loc.latitud, loc.longitud)
+        return codigo + distancia?.let { " · a ${RedDeCalles.textoDistancia(it)} de ti" }.orEmpty()
     }
 
     private fun actualizarVecinos() {
@@ -488,7 +503,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         }
 
         if (!VistaCalleActivity.contar(requireContext())) {
-            startActivity(VistaCalleActivity.enGoogleMaps(target.latitude, target.longitude))
+            VistaCalleActivity.abrirEnGoogleMaps(requireContext(), target.latitude, target.longitude)
             return
         }
 
@@ -719,9 +734,20 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     }
 
     // Reset de textos y cámara a vista país
+    /** Con una calle elegida el panel se recoge, para dejar el mapa a la vista. */
+    private fun mostrarBusqueda(abierta: Boolean) {
+        binding.camposBusqueda.isVisible = abierta
+        binding.btnBusqueda.isVisible = binding.tilPoste.isVisible
+        binding.btnBusqueda.setIconResource(if (abierta) R.drawable.ic_close_sheet else R.drawable.ic_search)
+        binding.btnBusqueda.contentDescription = getString(if (abierta) R.string.localizacion_ocultar_busqueda else R.string.localizacion_cambiar_busqueda)
+    }
+
     private fun limpiarCamposDeTexto() {
         binding.locationTitle.text = getString(R.string.localizacion_overlay_title)
         binding.locationCoordinates.text = getString(R.string.localizacion_placeholder_coordenadas)
+        binding.tilPoste.isVisible = false
+        binding.tvNotaPoste.isVisible = false
+        mostrarBusqueda(true)
         binding.btnAnterior.isVisible = false
         binding.btnSiguiente.isVisible = false
         binding.actionShare.isEnabled = false

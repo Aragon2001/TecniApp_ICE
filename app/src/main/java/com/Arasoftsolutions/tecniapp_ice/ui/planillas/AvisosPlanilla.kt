@@ -21,20 +21,24 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 /** Avisos que abren Planillas. */
 internal object AvisosPlanilla {
     const val EXTRA_ABRIR = "abrir_planillas"
+    const val EXTRA_DIA = "abrir_planillas_dia"
     private const val CANAL = "planillas"
     private const val CANAL_EN_CURSO = "labor_en_curso"
 
-    fun mostrar(context: Context, id: Int, tipo: TipoAviso, titulo: String, texto: String) =
-        publicar(context, id, base(context, CANAL, tipo, titulo, texto).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
+    fun mostrar(context: Context, id: Int, tipo: TipoAviso, titulo: String, texto: String, dia: String? = null) =
+        publicar(context, id, base(context, CANAL, id, tipo, titulo, texto, dia, "Ver planilla").setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
 
     fun enCurso(context: Context, id: Int, titulo: String, desde: Long) = publicar(
         context, id,
-        base(context, CANAL_EN_CURSO, TipoAviso.LABOR_EN_CURSO, titulo, context.getString(R.string.planilla_aviso_en_curso))
+        base(context, CANAL_EN_CURSO, id, TipoAviso.LABOR_EN_CURSO, titulo, context.getString(R.string.planilla_aviso_en_curso))
             .setOngoing(true).setSilent(true).setWhen(desde).setShowWhen(true).setUsesChronometer(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
     )
 
-    private fun base(context: Context, canal: String, tipo: TipoAviso, titulo: String, texto: String): NotificationCompat.Builder {
+    private fun base(
+        context: Context, canal: String, id: Int, tipo: TipoAviso, titulo: String, texto: String,
+        dia: String? = null, boton: String? = null
+    ): NotificationCompat.Builder {
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannels(
             listOf(
                 NotificationChannel(CANAL, context.getString(R.string.planilla_canal), NotificationManager.IMPORTANCE_HIGH),
@@ -44,14 +48,16 @@ internal object AvisosPlanilla {
         val abrir = Intent(context, ActivityMain::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_ABRIR, true)
+            .putExtra(EXTRA_DIA, dia)
+        // Un número por aviso: con uno común, todos abrían el día del último.
+        val alTocar = PendingIntent.getActivity(context, id, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(context, canal)
             .tipo(context, tipo)
             .setContentTitle(titulo)
             .setContentText(texto)
             .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
-            .setContentIntent(
-                PendingIntent.getActivity(context, 7_310, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            )
+            .setContentIntent(alTocar)
+            .apply { if (boton != null) addAction(tipo.icono, boton, alTocar) }
     }
 
     @SuppressLint("MissingPermission")

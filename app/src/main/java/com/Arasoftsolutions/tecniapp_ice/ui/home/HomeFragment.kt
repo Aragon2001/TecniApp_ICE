@@ -30,6 +30,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealth
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
@@ -851,7 +852,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         root.findViewById<TextView>(R.id.text_siguiente_causa).text =
             listOf(averia.causaClor, averia.causa, averia.observacionesClor)
                 .firstOrNull { !it.isNullOrBlank() }
-                ?: getString(R.string.averia_caso_format, averia.caseId)
+                ?: getString(R.string.averia_caso_format, averia.numero)
         root.findViewById<TextView>(R.id.text_siguiente_lugar).text =
             listOf(averia.localizacion ?: averia.direccion, averia.nombreAgencia ?: averia.agencia)
                 .filter { !it.isNullOrBlank() }.joinToString(" · ")

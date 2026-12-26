@@ -161,9 +161,14 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
                 if (!descargarCalles(subregion, faltante = true)) return@launch
                 calles = repository.obtenerCallesPorPueblo(pueblo.id)
             }
-            _calles.value = OpcionCalle.desde(calles)
+            if (calles.isNotEmpty()) publicar(calles)
             calleId?.let { id -> calles.firstOrNull { it.id == id } }?.let(::elegirEntidad)
-            _marcadoresCalles.value = marcadores(calles)
+            // Los postes pueden tardar: primero lo que ya está en el teléfono.
+            val faltan = PostesRed.callesQueFaltan(PostesRed.delPueblo(getApplication(), clave(pueblo.id)), pueblo.id, calles.mapTo(HashSet()) { it.calle })
+            if (faltan.isNotEmpty() || calles.isEmpty()) {
+                calles = calles + faltan
+                publicar(calles)
+            }
             when {
                 calles.isEmpty() -> error(R.string.localizacion_estado_sin_calles)
                 _marcadoresCalles.value.isNullOrEmpty() ->
@@ -173,10 +178,17 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun publicar(calles: List<LocalizacionesEntity>) {
+        _calles.value = OpcionCalle.desde(calles)
+        _marcadoresCalles.value = marcadores(calles)
+        if (calles.isNotEmpty()) _estado.value = Estado.Exito
+    }
+
     private fun elegirEntidad(entidad: LocalizacionesEntity) =
         elegirCalle(_calles.value.orEmpty().firstOrNull { it.entidad.id == entidad.id } ?: OpcionCalle(entidad, conPostes = true))
 
     fun elegirPorId(id: Int) {
+        _calles.value.orEmpty().firstOrNull { it.entidad.id == id }?.let { return elegirCalle(it) }
         viewModelScope.launch(ErrorReporter.handler) { repository.obtenerLocalizacionPorId(id.toLong())?.let(::elegirEntidad) }
     }
 
@@ -217,6 +229,21 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             alPoste = entidad.alPoste,
             calleValor = entidad.calle
         )
+    }
+
+    private fun clave(pueblo: Int) = pueblo.toString().padStart(4, '0')
+
+    /** Con el número exacto, el punto pasa del tramo al poste. [alTerminar] recibe la nota que se muestra, o vacío. */
+    fun elegirPoste(numero: String, alTerminar: (String) -> Unit) {
+        val calle = calleElegida ?: return
+        val n = numero.toIntOrNull() ?: return alTerminar("")
+        viewModelScope.launch(ErrorReporter.handler) {
+            val codigo = "%s%03d%03d".format(Locale.ROOT, clave(calle.entidad.pueblo), calle.entidad.calle, n)
+            val h = PostesRed.de(getApplication(), codigo)
+            if (calleElegida != calle) return@launch
+            if (h?.exacto == true) _localizacion.value = _localizacion.value?.copy(latitud = h.poste.lat, longitud = h.poste.lng, delPoste = n, alPoste = n)
+            alTerminar(if (h == null) "Ese poste no está en el mapa del ICE." else if (h.exacto) "" else "No está en el mapa del ICE. El más cercano es el ${h.poste.codigo.substring(3, 6).toInt()}.")
+        }
     }
 
     /** `false` si falló la red; el error ya queda publicado. */

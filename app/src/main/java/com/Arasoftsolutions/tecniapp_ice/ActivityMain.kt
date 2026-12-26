@@ -6,6 +6,8 @@
 package com.Arasoftsolutions.tecniapp_ice
 
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaDeepLink
+import java.time.LocalDate
 import com.google.android.material.snackbar.Snackbar
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.Intent
@@ -240,6 +242,7 @@ class ActivityMain : AppCompatActivity() {
 
         if (intent.getBooleanExtra(AvisosPlanilla.EXTRA_ABRIR, false)) {
             intent.removeExtra(AvisosPlanilla.EXTRA_ABRIR)
+            PlanillaDeepLink.dia = intent.getStringExtra(AvisosPlanilla.EXTRA_DIA)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val navController = findNavController(R.id.nav_host_fragment_content_main)
             if (navController.currentDestination?.id != R.id.nav_planillas) {
                 navController.navigate(R.id.nav_planillas, null, opcionesDePestana(navController.graph.startDestinationId))

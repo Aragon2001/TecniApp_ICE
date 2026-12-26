@@ -134,6 +134,17 @@ class AveriasFragment : Fragment() {
             b.fabFilters.visibility = if (isExpanded) View.GONE else View.VISIBLE
         }
 
+        b.fabNueva.setOnClickListener {
+            if (childFragmentManager.findFragmentByTag("nueva_averia") == null) NuevaAveriaSheet().show(childFragmentManager, "nueva_averia")
+        }
+        childFragmentManager.setFragmentResultListener(NuevaAveriaSheet.RESULTADO, viewLifecycleOwner) { _, r ->
+            Snackbar.make(b.root, R.string.averia_nueva_lista, Snackbar.LENGTH_SHORT).show()
+            if (r.getBoolean(NuevaAveriaSheet.ATENDER)) viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+                val caso = vm.buscarCaso(r.getString(NuevaAveriaSheet.CASO).orEmpty())
+                if (caso != null && _b != null && !childFragmentManager.isStateSaved) showDetalle(caso)
+            }
+        }
+
         b.btnFiltrosAvanzados.setOnClickListener {
             showFiltrosAvanzadosSheet()
         }

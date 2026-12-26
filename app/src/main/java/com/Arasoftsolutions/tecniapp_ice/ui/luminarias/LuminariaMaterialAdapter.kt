@@ -51,3 +51,5 @@ class LuminariaMaterialAdapter(
         }
     }
 }
+
+data class LuminariaMaterialSeleccionado(val codigo: String, val descripcion: String, val cantidad: Double, val selloNumero: String? = null)

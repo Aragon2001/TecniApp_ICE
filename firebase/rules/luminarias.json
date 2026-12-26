@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "luminarias": {
+      ".read": "auth != null",
+      "$agencia": {
+        "pendientes": {
+          "$id": {
+            ".write": "auth != null",
+            ".validate": "$id.matches(/^[0-9]+$/) && newData.hasChildren(['id', 'localizacion', 'estado', 'fechaRegistro'])"
+          }
+        },
+        "reparadas": {
+          ".indexOn": ["fechaReparacion"],
+          "$id": {
+            ".write": "auth != null",
+            ".validate": "$id.matches(/^[0-9]+$/) && newData.hasChildren(['id', 'localizacion', 'estado', 'fechaRegistro'])"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.room
 
-import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.AtencionLuminaria
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.inferirTipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
@@ -505,219 +505,36 @@ class   RoomRepository(context: Context) {
         db.materialDao().obtenerCodigos(codigos.toList()).toSet()
     }
 
-    suspend fun registrarReparacionLuminaria(
-        vehiculoId: Int,
-        localizacion: String,
-        materiales: List<com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialUso>,
-        estado: com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado,
-        ejecutorNombre: String,
-        ejecutorCedula: String?,
-        cliente: String? = null,
-        contacto: String? = null,
-        observaciones: String? = null,
-        atencion: AtencionLuminaria? = null
-    ) = withContext(Dispatchers.IO) {
-        val ahora = System.currentTimeMillis()
-        val fechaReparacion = if (estado == com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.REPARADA) {
-            atencion?.fin ?: ahora
-        } else {
-            null
-        }
-        val reparacion = LuminariaReparacionEntity(
-            id = nuevoIdLuminaria(ahora),
-            vehiculoId = vehiculoId,
-            localizacion = localizacion,
-            cliente = cliente?.trim()?.ifBlank { null },
-            contacto = contacto?.trim()?.ifBlank { null },
-            observaciones = observaciones?.trim()?.ifBlank { null },
-            materialesJson = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-                .toJson(materiales),
-            estado = estado.name,
-            ejecutorNombre = ejecutorNombre,
-            ejecutorCedula = ejecutorCedula,
-            fechaRegistro = ahora,
-            fechaCarga = ahora,
-            fechaReparacion = fechaReparacion,
-            horaInicio = atencion?.inicio,
-            tecnicosJson = atencion?.tecnicosJson
-        )
-        luminariaReparacionDao.insertar(reparacion)
-        val agencia = db.vehiculoDao().buscarPorId(vehiculoId)?.agencia
-        firebase.guardarReparacionLuminaria(reparacion, agencia)
-        materiales.forEach { material ->
-            ajustarInventario(vehiculoId, material.codigo, material.descripcion, -material.cantidad)
-        }
+    /**
+     * Guarda reportes y reparaciones de una agencia. Con [antes] (una sola) ajusta el inventario: lo que ya
+     * estaba vuelve al camión que lo gastó y lo nuevo sale del que hizo el trabajo.
+     */
+    suspend fun guardarLuminarias(agencia: String, lista: List<LuminariaReparacionEntity>, antes: LuminariaReparacionEntity? = null) = withContext(Dispatchers.IO) {
+        val conAgencia = lista.map { it.copy(agencia = agencia.trim()) }
+        luminariaReparacionDao.insertarTodas(conAgencia)
+        firebase.guardarLuminarias(conAgencia, agencia)
+        val una = conAgencia.singleOrNull() ?: return@withContext
+        moverMateriales(antes, una)
     }
 
-    suspend fun registrarLuminariasPendientes(
-        vehiculoId: Int,
-        registros: List<com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaCsvRegistro>,
-        ejecutorNombre: String,
-        ejecutorCedula: String?
-    ) = withContext(Dispatchers.IO) {
-        if (registros.isEmpty()) return@withContext
-        val agencia = db.vehiculoDao().buscarPorId(vehiculoId)?.agencia
-        registros
-            .mapNotNull { it.localizacion.trim().takeIf(String::isNotEmpty)?.let { loc -> it.copy(localizacion = loc) } }
-            .forEach { registro ->
-                val existente = luminariaReparacionDao.obtenerPorLocalizacionYEstado(
-                    registro.localizacion,
-                    com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.PENDIENTE.name,
-                    vehiculoId
-                )
-                val cliente = registro.cliente?.trim().takeIf { !it.isNullOrEmpty() }
-                val contacto = registro.contacto?.trim().takeIf { !it.isNullOrEmpty() }
-                val observaciones = registro.observaciones?.trim().takeIf { !it.isNullOrEmpty() }
-                if (existente != null) {
-                    val actualizado = existente.copy(
-                        cliente = existente.cliente ?: cliente,
-                        contacto = existente.contacto ?: contacto,
-                        observaciones = existente.observaciones ?: observaciones
-                    )
-                    if (actualizado != existente) {
-                        luminariaReparacionDao.actualizar(actualizado)
-                        firebase.guardarReparacionLuminaria(actualizado, agencia)
-                    }
-                    return@forEach
-                }
-                val ahora = System.currentTimeMillis()
-                val reparacion = LuminariaReparacionEntity(
-                    id = nuevoIdLuminaria(ahora),
-                    vehiculoId = vehiculoId,
-                    localizacion = registro.localizacion,
-                    cliente = cliente,
-                    contacto = contacto,
-                    observaciones = observaciones,
-                    materialesJson = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-                        .toJson(emptyList()),
-                    estado = com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.PENDIENTE.name,
-                    ejecutorNombre = ejecutorNombre,
-                    ejecutorCedula = ejecutorCedula,
-                    fechaRegistro = ahora,
-                    fechaCarga = ahora
-                )
-                luminariaReparacionDao.insertar(reparacion)
-                firebase.guardarReparacionLuminaria(reparacion, agencia)
-            }
+    suspend fun eliminarLuminaria(agencia: String, l: LuminariaReparacionEntity) = withContext(Dispatchers.IO) {
+        luminariaReparacionDao.eliminar(l.id)
+        firebase.eliminarReparacionLuminaria(l.id, agencia)
+        moverMateriales(l, null)
     }
 
-    suspend fun eliminarReparacionLuminaria(id: Long) = withContext(Dispatchers.IO) {
-        val reparacion = luminariaReparacionDao.obtenerPorId(id) ?: return@withContext
-        luminariaReparacionDao.eliminar(id)
-        val agencia = db.vehiculoDao().buscarPorId(reparacion.vehiculoId)?.agencia
-        firebase.eliminarReparacionLuminaria(id, agencia)
-        val materiales = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-            .fromJson(reparacion.materialesJson)
-        materiales.forEach { material ->
-            ajustarInventario(
-                vehiculoId = reparacion.vehiculoId,
-                codigo = material.codigo,
-                descripcion = material.descripcion,
-                delta = material.cantidad
-            )
-        }
-    }
-
-    suspend fun marcarReparacionLuminariaPendiente(id: Long) = withContext(Dispatchers.IO) {
-        val reparacion = luminariaReparacionDao.obtenerPorId(id) ?: return@withContext
-        if (com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.fromRaw(reparacion.estado) !=
-            com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.REPARADA
-        ) {
-            return@withContext
-        }
-        val materialesPrevios = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-            .fromJson(reparacion.materialesJson)
-        val actualizado = reparacion.copy(
-            estado = com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.PENDIENTE.name,
-            materialesJson = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-                .toJson(emptyList()),
-            fechaReparacion = null,
-            horaInicio = null,
-            tecnicosJson = null
-        )
-        luminariaReparacionDao.actualizar(actualizado)
-        val agencia = db.vehiculoDao().buscarPorId(reparacion.vehiculoId)?.agencia
-        firebase.guardarReparacionLuminaria(actualizado, agencia)
-        materialesPrevios.forEach { material ->
-            ajustarInventario(
-                vehiculoId = reparacion.vehiculoId,
-                codigo = material.codigo,
-                descripcion = material.descripcion,
-                delta = material.cantidad
-            )
-        }
-    }
-
-    suspend fun obtenerReparacionLuminaria(id: Long): LuminariaReparacionEntity? = withContext(Dispatchers.IO) {
-        luminariaReparacionDao.obtenerPorId(id)
-    }
-
-    suspend fun actualizarVehiculoLuminaria(id: Long, nuevoVehiculoId: Int) = withContext(Dispatchers.IO) {
-        val reparacion = luminariaReparacionDao.obtenerPorId(id) ?: return@withContext
-        if (reparacion.vehiculoId == nuevoVehiculoId) return@withContext
-        val agenciaAnterior = db.vehiculoDao().buscarPorId(reparacion.vehiculoId)?.agencia
-        val agenciaNueva = db.vehiculoDao().buscarPorId(nuevoVehiculoId)?.agencia
-        val actualizado = reparacion.copy(vehiculoId = nuevoVehiculoId)
-        luminariaReparacionDao.actualizar(actualizado)
-        if (!agenciaAnterior.equals(agenciaNueva, ignoreCase = true)) {
-            firebase.eliminarReparacionLuminaria(id, agenciaAnterior)
-        }
-        firebase.guardarReparacionLuminaria(actualizado, agenciaNueva)
-    }
-
-    suspend fun actualizarReparacionLuminaria(
-        id: Long,
-        nuevaLocalizacion: String,
-        nuevosMateriales: List<com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialUso>,
-        nuevoEstado: com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado,
-        nuevoEjecutorNombre: String,
-        nuevoEjecutorCedula: String?,
-        nuevoCliente: String? = null,
-        nuevoContacto: String? = null,
-        nuevasObservaciones: String? = null,
-        atencion: AtencionLuminaria? = null
-    ) = withContext(Dispatchers.IO) {
-        val reparacion = luminariaReparacionDao.obtenerPorId(id) ?: return@withContext
-        val materialesPrevios = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-            .fromJson(reparacion.materialesJson)
-        val mapPrevio = materialesPrevios.associateBy({ it.codigo }, { it })
-        val mapNuevo = nuevosMateriales.associateBy({ it.codigo }, { it })
-        val todosCodigos = (mapPrevio.keys + mapNuevo.keys).toSet()
-        val fechaReparacion = if (nuevoEstado == com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado.REPARADA) {
-            atencion?.fin ?: reparacion.fechaReparacion ?: System.currentTimeMillis()
-        } else {
-            reparacion.fechaReparacion
-        }
-        val agencia = db.vehiculoDao().buscarPorId(reparacion.vehiculoId)?.agencia
-        val entidadActualizada = reparacion.copy(
-            localizacion = nuevaLocalizacion,
-            cliente = nuevoCliente?.trim()?.ifBlank { null } ?: reparacion.cliente,
-            contacto = nuevoContacto?.trim()?.ifBlank { null } ?: reparacion.contacto,
-            observaciones = nuevasObservaciones?.trim()?.ifBlank { null } ?: reparacion.observaciones,
-            materialesJson = com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSerializer
-                .toJson(nuevosMateriales),
-            estado = nuevoEstado.name,
-            ejecutorNombre = nuevoEjecutorNombre,
-            ejecutorCedula = nuevoEjecutorCedula,
-            fechaReparacion = fechaReparacion,
-            horaInicio = atencion?.inicio ?: reparacion.horaInicio,
-            tecnicosJson = atencion?.tecnicosJson ?: reparacion.tecnicosJson
-        )
-        luminariaReparacionDao.actualizar(entidadActualizada)
-        firebase.guardarReparacionLuminaria(entidadActualizada, agencia)
-        todosCodigos.forEach { codigo ->
-            val anterior = mapPrevio[codigo]
-            val nuevo = mapNuevo[codigo]
-            val deltaCantidad = (nuevo?.cantidad ?: 0.0) - (anterior?.cantidad ?: 0.0)
-            if (deltaCantidad != 0.0) {
-                ajustarInventario(
-                    vehiculoId = reparacion.vehiculoId,
-                    codigo = codigo,
-                    descripcion = nuevo?.descripcion ?: anterior?.descripcion.orEmpty(),
-                    delta = -deltaCantidad
-                )
+    private suspend fun moverMateriales(antes: LuminariaReparacionEntity?, ahora: LuminariaReparacionEntity?) {
+        val ajustes = LinkedHashMap<Pair<Int, String>, Pair<String, Double>>()
+        fun sumar(l: LuminariaReparacionEntity?, signo: Int) {
+            if (l == null || l.vehiculoId == 0) return
+            LuminariaMaterialSerializer.fromJson(l.materialesJson).forEach { m ->
+                val previo = ajustes[l.vehiculoId to m.codigo]?.second ?: 0.0
+                ajustes[l.vehiculoId to m.codigo] = m.descripcion to previo + signo * m.cantidad
             }
         }
+        sumar(antes, 1)
+        sumar(ahora, -1)
+        ajustes.forEach { (clave, valor) -> if (valor.second != 0.0) ajustarInventario(clave.first, clave.second, valor.first, valor.second) }
     }
 
     suspend fun eliminarMedidor(
@@ -859,27 +676,13 @@ class   RoomRepository(context: Context) {
         }
         if (luminariasRealtimeListener != null) return@withContext 0L
         SyncLog.i(TAG, "[LUM_ROOM][FETCH_START] agencia=$agenciaValue")
-        val reparaciones = firebase.obtenerLuminariasPorAgencia(agenciaValue)
-        SyncLog.i(TAG, "[LUM_ROOM][FETCH_RESULT] agencia=$agenciaValue reparaciones=${reparaciones.size}")
-        val duplicateCount = reparaciones
-            .groupBy { it.id }
-            .values
-            .sumOf { bucket -> (bucket.size - 1).coerceAtLeast(0) }
-        SyncLog.i(TAG, "[LUM_ROOM][DUPLICATE_COUNT] agencia=$agenciaValue duplicates=$duplicateCount")
-        if (reparaciones.isEmpty()) {
-            SyncLog.i(TAG, "[LUM_ROOM][SKIP_REASON] reason=no_remote_data agencia=$agenciaValue")
-            return@withContext 0L
-        }
-        val bytes = estimateBytes(reparaciones)
-        // Swap atómico: eliminar registros locales de la agencia e insertar los remotos en una sola transacción.
+        // Nulo si el nodo no existe: puede ser una agencia sin reportes o un nombre mal escrito.
+        val reparaciones = firebase.obtenerLuminariasPorAgencia(agenciaValue) ?: return@withContext 0L
         db.withTransaction {
             luminariaReparacionDao.eliminarPorAgencia(agenciaValue, System.currentTimeMillis() - LUMINARIA_GRACIA_MS)
             luminariaReparacionDao.insertarTodas(reparaciones)
         }
-        SyncLog.i(TAG, "[LUM_ROOM][SYNC_ATOMIC] agencia=$agenciaValue synced=${reparaciones.size}")
-        val totalLocal = luminariaReparacionDao.contar()
-        SyncLog.i(TAG, "[LUM_ROOM][POST_SYNC_TOTAL] agencia=$agenciaValue totalLocal=$totalLocal")
-        bytes
+        estimateBytes(reparaciones)
     }
 
     private suspend fun resolveVehiculoLocal(scope: UserScope): VehiculoEntity? {

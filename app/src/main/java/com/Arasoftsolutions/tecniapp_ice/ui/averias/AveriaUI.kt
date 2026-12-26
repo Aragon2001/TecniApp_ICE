@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import java.io.Serializable
 
 /**
@@ -46,8 +48,21 @@ data class AveriaUI(
     val estadoClor: String?,
     val causaClor: String?,
     val observacionesClor: String?,
-    val evidencias: List<EvidenciaFoto>
+    val evidencias: List<EvidenciaFoto>,
+    val numeroIce: String? = null,
+    /** La registró un técnico, no llegó del ICE. */
+    val manual: Boolean = false,
+    val registradaPor: String? = null,
+    /** De Aranda: el estado que escribe el ICE y sus horas. */
+    val estadoIce: String = "",
+    val salidaIce: Long? = null,
+    val cierreIce: Long? = null,
+    /** De la red eléctrica. */
+    val red: Red = Red()
 ) : Serializable {
+
+    val seccion: String get() = red.s
+    val numero: String get() = numeroIce?.trim().orEmpty().ifEmpty { id }
 
     fun ownerUidFor(estado: Estado): String? {
         return when (estado) {
@@ -79,4 +94,23 @@ data class AveriaUI(
                 else -> null
             }
         }
+}
+
+/** [senas]: las recién calculadas; sin ellas, las guardadas. */
+fun AveriaEntity.aUi(senas: String? = null): AveriaUI {
+    val materiales = MaterialesSerializer.fromJson(materialesDetalleJson)
+    return AveriaUI(
+        id = caseId, descripcion = "Avería #$numero", fechaMillis = fechaInicioMillis, causa = causa?.trim().orEmpty(), estado = estado,
+        tecnico = tecnicoAsignadoNombre.orEmpty(), tecnicoUid = tecnicoAsignadoUid, atendidoPor = atendidoPorNombre.orEmpty(), atendidoPorUid = atendidoPorUid,
+        observaciones = observaciones?.trim().orEmpty(), nise = nise.orEmpty(), agencia = nombreAgencia ?: agencia.orEmpty(), region = region.orEmpty(), zonaTag = agenciaTag,
+        lat = lat ?: 0.0, lng = lng ?: 0.0, vehiculo = vehiculoAsignado, materialesResumen = materialesTexto ?: MaterialesSerializer.toSummary(materiales), materialesDetalle = materiales,
+        horaAtencionInicio = atencionHoraInicioMillis, horaAtencionFinal = atencionHoraFinalMillis, horaLlegada = horaLlegadaMillis,
+        kilometrajeInicio = kilometrajeInicio, kilometrajeLlegada = kilometrajeLlegada, kilometrajeFinal = kilometrajeFinal, horaInicio = horaInicioMillis, horaFinal = horaFinalMillis,
+        cliente = cliente?.trim(), localizacion = localizacionEfectiva(), direccion = deRed("d").takeIf { it.isNotEmpty() && registradaPorUid.isNullOrBlank() } ?: senas ?: direccion?.trim(),
+        tecnicosAtendieron = TecnicosSerializer.fromJson(tecnicosAtendieronJson), tipoAfectacion = TipoAfectacion.fromRaw(tipoAfectacion),
+        numeroMedidor = numeroMedidor?.trim(), medidorCalle = medidorCalle?.trim(), medidorPueblo = medidorPueblo?.trim(), medidorMetros = medidorMetros?.trim(), medidorPoste = medidorPoste?.trim(),
+        causaClor = causaClor?.trim(), estadoClor = estadoClor?.trim(), observacionesClor = observacionesClor?.trim(), evidencias = EvidenciasSerializer.fromJson(evidenciasJson),
+        numeroIce = numeroIce, manual = !registradaPorUid.isNullOrBlank(), registradaPor = registradaPor,
+        estadoIce = estadoIce.orEmpty(), salidaIce = salidaIceMillis?.takeIf { it > 0 }, cierreIce = cierreIceMillis?.takeIf { it > 0 }, red = FichaServicio.red(redJson)
+    )
 }

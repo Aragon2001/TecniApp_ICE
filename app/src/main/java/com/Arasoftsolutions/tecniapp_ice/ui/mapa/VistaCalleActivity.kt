@@ -1,10 +1,12 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mapa
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +17,7 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.ActivityVistaCalleBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
 import com.google.android.gms.maps.StreetViewPanoramaView
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.StreetViewPanoramaLocation
 import com.google.android.gms.maps.model.StreetViewSource
 import java.time.LocalDate
 
@@ -56,7 +59,8 @@ class VistaCalleActivity : AppCompatActivity() {
         vista.getStreetViewPanoramaAsync { p ->
             b.puntoFijo.usar(p)
             p.setOnStreetViewPanoramaCameraChangeListener { b.puntoFijo.invalidate() }
-            p.setOnStreetViewPanoramaChangeListener { lugar ->
+            // Google lo declara no nulo, pero llega nulo cuando no hay fotos cerca: sin el `?` la app se cierra.
+            p.setOnStreetViewPanoramaChangeListener { lugar: StreetViewPanoramaLocation? ->
                 b.root.removeCallbacks(sinFoto)
                 if (lugar == null) {
                     b.root.postDelayed(sinFoto, 900)
@@ -102,11 +106,16 @@ class VistaCalleActivity : AppCompatActivity() {
         fun intent(context: Context, lat: Double, lng: Double, titulo: String?): Intent =
             Intent(context, VistaCalleActivity::class.java).putExtra(LAT, lat).putExtra(LNG, lng).putExtra(TITULO, titulo)
 
-        fun enGoogleMaps(lat: Double, lng: Double): Intent =
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=$lat,$lng"))
+        fun abrirEnGoogleMaps(context: Context, lat: Double, lng: Double) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=$lat,$lng")))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.localizacion_street_view_empty, Toast.LENGTH_LONG).show()
+            }
+        }
 
         fun abrir(context: Context, lat: Double, lng: Double, titulo: String?) =
-            context.startActivity(if (contar(context)) intent(context, lat, lng, titulo) else enGoogleMaps(lat, lng))
+            if (contar(context)) context.startActivity(intent(context, lat, lng, titulo)) else abrirEnGoogleMaps(context, lat, lng)
 
         /** Apunta una vista más; `false` si ya se usaron las de hoy. */
         fun contar(context: Context): Boolean {

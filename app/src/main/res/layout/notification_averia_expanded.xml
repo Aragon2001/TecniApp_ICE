@@ -26,7 +26,18 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:ellipsize="end"
+        android:textStyle="bold"
         android:textAppearance="@style/TextAppearance.Compat.Notification.Title" />
+
+    <!-- Va antes del texto: Android recorta por abajo los avisos altos y el mapa quedaba fuera. -->
+    <ImageView
+        android:id="@+id/notif_map"
+        android:layout_width="match_parent"
+        android:layout_height="104dp"
+        android:layout_marginTop="4dp"
+        android:scaleType="centerCrop"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/notif_body"
@@ -36,12 +47,4 @@
         android:maxLines="12"
         android:textAppearance="@style/TextAppearance.Compat.Notification" />
 
-    <ImageView
-        android:id="@+id/notif_map"
-        android:layout_width="match_parent"
-        android:layout_height="176dp"
-        android:layout_marginTop="8dp"
-        android:scaleType="centerCrop"
-        android:adjustViewBounds="true"
-        android:importantForAccessibility="no" />
 </LinearLayout>

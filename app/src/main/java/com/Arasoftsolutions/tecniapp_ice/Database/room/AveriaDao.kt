@@ -24,6 +24,7 @@ interface AveriaDao {
       AND (
         :q = '' OR
         caseId LIKE '%'||:q||'%' OR
+        numeroIce LIKE '%'||:q||'%' OR
         nombreAgencia LIKE '%'||:q||'%' OR
         causa LIKE '%'||:q||'%' OR
         observaciones LIKE '%'||:q||'%' OR
@@ -160,13 +161,13 @@ fun observe(
           kilometrajeFinal = NULL,
           materialesDetalleJson = NULL,
           tecnicosAtendieronJson = NULL,
-          localizacion = NULL,
-          tipoAfectacion = NULL,
-          numeroMedidor = NULL,
-          medidorCalle = NULL,
-          medidorPueblo = NULL,
-          medidorMetros = NULL,
-          medidorPoste = NULL,
+          localizacion = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE localizacion END,
+          tipoAfectacion = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE tipoAfectacion END,
+          numeroMedidor = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE numeroMedidor END,
+          medidorCalle = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorCalle END,
+          medidorPueblo = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorPueblo END,
+          medidorMetros = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorMetros END,
+          medidorPoste = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorPoste END,
           evidenciasJson = NULL,
           lastUpdated = :lastUpdated,
           isSynced = 0
@@ -191,11 +192,31 @@ fun observe(
     )
 
     /** [lastUpdated] es la versión subida: si el caso se editó durante la subida, sigue pendiente. */
-    @Query("UPDATE averias SET isSynced = 1 WHERE caseId = :caseId AND lastUpdated = :lastUpdated")
+    @Query("UPDATE averias SET isSynced = 1, porCrear = 0 WHERE caseId = :caseId AND lastUpdated = :lastUpdated")
     suspend fun marcarSincronizado(caseId: String, lastUpdated: Long)
 
     @Query("SELECT * FROM averias WHERE lower(estado) <> 'resuelta' OR atencionHoraFinalMillis >= :desde")
     fun observeParaInicio(desde: Long): Flow<List<AveriaEntity>>
+
+    /** Otra avería, sin contar las anuladas, que ya tiene ese número. */
+    @Query("SELECT COUNT(*) FROM averias WHERE (caseId = :numero OR numeroIce = :numero) AND caseId <> :menos AND lower(estado) <> 'anulada'")
+    suspend fun conNumero(numero: String, menos: String = ""): Int
+
+    @Query("SELECT COUNT(*) FROM averias WHERE numeroIce = :numero AND caseId <> :menos")
+    suspend fun registradasConNumero(numero: String, menos: String): Int
+
+    @Query("UPDATE averias SET numeroIce = :numero, lastUpdated = :lastUpdated, isSynced = 0 WHERE caseId = :caseId")
+    suspend fun actualizarNumeroIce(caseId: String, numero: String, lastUpdated: Long)
+
+    /** Candidatas a compartir falla o lugar con [caseId]. [poste]: pueblo, calle y poste; `-` si no se conoce. */
+    @Query(
+        """
+        SELECT * FROM averias WHERE caseId <> :caseId AND lower(estado) <> 'anulada' AND (
+          (nise = :nise AND nise <> '') OR fechaInicioMillis BETWEEN :desde AND :hasta
+          OR replace(localizacion, '-', '') LIKE :poste || '%' OR redJson LIKE '%"l":"' || :posteRed || '%')
+        """
+    )
+    suspend fun cercanas(caseId: String, nise: String, poste: String, posteRed: String, desde: Long, hasta: Long): List<AveriaEntity>
 
     @Query("SELECT COUNT(*) FROM averias")
     suspend fun contar(): Int
@@ -226,6 +247,9 @@ fun observe(
      */
     @Query("DELETE FROM averias WHERE agenciaTag = :agenciaTag AND isSynced = 1")
     suspend fun deleteByAgencia(agenciaTag: String): Int
+
+    @Query("SELECT DISTINCT region FROM averias WHERE region IS NOT NULL AND agenciaTag IN (:tags)")
+    suspend fun regionesDe(tags: List<String>): List<String>
 
     @Query("UPDATE averias SET direccion = :direccion WHERE caseId = :caseId")
     suspend fun actualizarDireccion(caseId: String, direccion: String)

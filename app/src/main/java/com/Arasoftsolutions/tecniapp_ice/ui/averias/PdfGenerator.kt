@@ -128,7 +128,7 @@ object PdfGenerator {
             val medidorNumero = item.numeroMedidor?.takeIf { it.isNotBlank() } ?: emptyValue
 
             val infoRows = listOfNotNull(
-                InfoRow(context.getString(R.string.averia_pdf_table_label_case), item.id),
+                InfoRow(context.getString(R.string.averia_pdf_table_label_case), item.numero),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_status), item.estado),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_assigned), assigned),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_attended_by), attended),
@@ -146,6 +146,7 @@ object PdfGenerator {
                 InfoRow(context.getString(R.string.averia_pdf_table_label_address), geocodedAddress),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_affectation), affectation),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_event_date), eventDate),
+                if (item.manual) InfoRow(context.getString(R.string.averia_registrada_por), item.registradaPor?.ifBlank { null } ?: emptyValue) else null,
 
                 if (item.tipoAfectacion == TipoAfectacion.CLIENTE) {
                     InfoRow(context.getString(R.string.averia_pdf_table_label_medidor), medidorNumero)
@@ -330,7 +331,7 @@ object PdfGenerator {
             val monthFormatter = SimpleDateFormat("LLLL", Locale("es", "ES"))
             val monthComponent = monthFormatter.format(now).lowercase(Locale.getDefault())
             val dayComponent = String.format(Locale.getDefault(), "%02d", calendar.get(Calendar.DAY_OF_MONTH))
-            val sanitizedId = item.id.replace("[^A-Za-z0-9_-]".toRegex(), "").ifBlank { item.id }
+            val sanitizedId = item.numero.replace("[^A-Za-z0-9_-]".toRegex(), "").ifBlank { item.id }
             val fileName = "Averia_IM_${sanitizedId}_${yearComponent}_${monthComponent}_${dayComponent}.pdf"
             // Ajustar nombre del PDF al formato solicitado por ICE
             val file = File(reportsDir, fileName)
@@ -595,7 +596,7 @@ object PdfGenerator {
 
         val caseLabel = context.getString(R.string.averia_pdf_table_label_case)
         // Case number as pill tag
-        val tagText = "$caseLabel: ${item.id}"
+        val tagText = "$caseLabel: ${item.numero}"
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E3E5E0"); style = Paint.Style.FILL }
         val tagTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = negrita

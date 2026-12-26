@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -204,6 +205,22 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     private fun setupUpdateSection() {
         binding.btnCheckUpdates.setOnClickListener { ActualizacionSheet.mostrar(parentFragmentManager) }
+        binding.btnCompartirFallos.isVisible = ErrorReporter.informes().isNotEmpty()
+        binding.btnCompartirFallos.setOnClickListener { compartirFallos() }
+    }
+
+    private fun compartirFallos() {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val contexto = requireContext()
+            val archivo = withContext(Dispatchers.IO) {
+                File(contexto.cacheDir, "share").apply { mkdirs() }.resolve("fallos-tecniapp.txt").apply {
+                    writeText(ErrorReporter.informes().joinToString("\n\n──────────\n\n") { it.readText() })
+                }
+            }
+            val uri = FileProvider.getUriForFile(contexto, "${contexto.packageName}.fileprovider", archivo)
+            val envio = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(envio, getString(R.string.settings_share_errors)))
+        }
     }
 
     private fun setupLegalSection() {

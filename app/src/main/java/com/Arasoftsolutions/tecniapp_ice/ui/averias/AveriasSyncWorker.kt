@@ -65,6 +65,9 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 repo.syncPendientesConFirebase()
                 ProgramacionRepository(db).subirPendientes()
 
+                // Sin las zonas nuevas se sigue con las que ya tiene el teléfono.
+                runCatching { ZonasAtencion.actualizar() }.onFailure { if (it is CancellationException) throw it }
+
                 // 2. Refresca Room desde Firebase cuando aplique.
                 //    A16.2 (variante B): además de la región/agencia del perfil, refresca las
                 //    agencias EXTRA que el usuario activó en preferencias de notificación.

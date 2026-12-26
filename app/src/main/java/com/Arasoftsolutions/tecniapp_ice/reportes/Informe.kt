@@ -112,7 +112,7 @@ object Informes {
         lista.map {
             val c = it.caso
             listOf(
-                dia(it.inicio), it.referencia, c?.reportada?.takeIf { ms -> ms > 0 }?.let { ms -> "${dia(ms)} ${hora(ms)}" }, hora(it.inicio), hora(c?.llegada), hora(it.fin),
+                dia(it.inicio), c?.numero ?: it.referencia, c?.reportada?.takeIf { ms -> ms > 0 }?.let { ms -> "${dia(ms)} ${hora(ms)}" }, hora(it.inicio), hora(c?.llegada), hora(it.fin),
                 c?.localizacion, c?.causa ?: it.detalle, c?.clientes, it.recorrido, it.tecnicos, usados(it),
                 it.minutos, c?.agencia, c?.direccion, c?.cliente, c?.nise, c?.medidor, it.kmInicio, it.kmFin, it.placa, c?.observaciones
             )

@@ -65,8 +65,22 @@ data class AveriaEntity(
     val causaClor: String? = null,
     val observacionesClor: String? = null,
     val evidenciasJson: String? = null,
-    val cambioMedidorJson: String? = null
+    val cambioMedidorJson: String? = null,
 
+    /** Solo en las que registró un técnico: el número oficial (cuando se conoce) y quién la registró. */
+    val numeroIce: String? = null,
+    val registradaPorUid: String? = null,
+    val registradaPor: String? = null,
+    val creadaEn: Long? = null,
+    /** El servidor todavía no tiene el reporte: al subirlo van también los datos con que se creó. */
+    @ColumnInfo(defaultValue = "0") val porCrear: Boolean = false,
+
+    /** De Aranda: el estado tal como lo escribe el ICE, la salida del vehículo y el cierre. Solo los escribe el servidor. */
+    val estadoIce: String? = null,
+    val salidaIceMillis: Long? = null,
+    val cierreIceMillis: Long? = null,
+    /** El servicio en la red eléctrica, según su NISE (ver `deRed`). */
+    val redJson: String? = null
 ) {
     constructor() : this(
         caseId = "",
@@ -121,3 +135,6 @@ data class AveriaEntity(
         lastUpdated = 0L
     )
 }
+
+/** El número que se muestra: el del ICE o, si aún no lo tiene, el provisional. */
+val AveriaEntity.numero: String get() = numeroIce?.trim().orEmpty().ifEmpty { caseId }

@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.Database.entities
 
 import androidx.annotation.Keep
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,7 +32,21 @@ data class LuminariaReparacionEntity(
     val fechaReparacion: Long? = null,
     /** Inicio de la reparación; [fechaReparacion] es el final. */
     val horaInicio: Long? = null,
-    val tecnicosJson: String? = null
+    val tecnicosJson: String? = null,
+    /** 0 en los reportes anteriores: la cantidad venía escrita en las observaciones. */
+    @ColumnInfo(defaultValue = "0") val cantidad: Int = 0,
+    val falla: String? = null,
+    val creadoPor: String? = null,
+    val creadoPorUid: String? = null,
+    /** `FUNCIONABA` si estaba bien al llegar. */
+    val resultado: String? = null,
+    /** Por qué sigue pendiente después de una visita o de devolverla. */
+    val motivo: String? = null,
+    val motivoPor: String? = null,
+    val motivoEn: Long? = null,
+    val corregidoPor: String? = null,
+    /** Agencia normalizada: un reporte puede no tener camión. */
+    @ColumnInfo(defaultValue = "''") val agencia: String = ""
 )
 
 enum class LuminariaEstado {

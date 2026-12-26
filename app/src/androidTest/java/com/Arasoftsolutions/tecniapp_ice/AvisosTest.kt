@@ -72,12 +72,42 @@ class AvisosTest {
             publicar()
             Thread.sleep(700)
             // El trabajo en segundo plano puede poner a la vez el suyo de actualización.
-            assertTrue(nombre, barra.activeNotifications.any { it.notification.smallIcon.resId == tipo.icono })
+            val suyo = barra.activeNotifications.map { it.notification }.firstOrNull { it.smallIcon.resId == tipo.icono }
+            assertTrue(nombre, suyo != null)
+            // En Samsung el ícono pequeño no se ve: el tipo tiene que estar también en el grande.
+            assertTrue("$nombre sin ícono grande", suyo?.getLargeIcon() != null)
             instrumentacion.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
             Thread.sleep(900)
             capturar(nombre)
             instrumentacion.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         }
+        barra.cancelAll()
+    }
+
+    /** Necesita internet: baja la imagen de Google. El mapa debe verse entero, no recortado. */
+    @Test
+    fun elAvisoAmpliadoMuestraElMapa() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentacion.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val caso = AveriaEntity(
+            caseId = "2026-118210", estado = "Pendiente", nombreAgencia = "Guápiles", direccion = "Bella Vista, 200 m al norte de la escuela, casa verde a mano derecha",
+            localizacion = "0483-081-700-00", nise = "7004512", observaciones = "Sin servicio en el sector", clientesAfectados = "14",
+            fechaInicioMillis = System.currentTimeMillis(), lat = 10.2147, lng = -83.7871
+        )
+        barra.cancelAll()
+        AveriaNotificationDispatcher.notifyNewCases(app, listOf(caso))
+        Thread.sleep(700)
+        @Suppress("DEPRECATION")
+        assertTrue("sin mapa", barra.activeNotifications.first { it.id == caso.caseId.hashCode() }.notification.bigContentView != null)
+        instrumentacion.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+        Thread.sleep(1200)
+        // Se toca la flecha del aviso, que Android no deja ampliar desde el código.
+        val m = app.resources.displayMetrics
+        instrumentacion.uiAutomation.executeShellCommand("input tap ${(m.widthPixels * 0.893).toInt()} ${(m.widthPixels * 0.633).toInt()}").close()
+        Thread.sleep(1200)
+        capturar("con_mapa")
+        instrumentacion.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         barra.cancelAll()
     }
 

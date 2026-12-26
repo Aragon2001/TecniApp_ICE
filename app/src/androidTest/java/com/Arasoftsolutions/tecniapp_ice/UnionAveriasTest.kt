@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.google.firebase.database.DataSnapshot
@@ -69,6 +70,24 @@ class UnionAveriasTest {
         val a = unir(local.copy(isSynced = false), remoto("estado" to "Pendiente"))
         assertEquals("Resuelta", a.estado)
         assertEquals("Fusible", a.causa)
+    }
+
+    @Test
+    fun laRegistradaAManoRecibeElNumeroYConservaSuReporteAlVolverAPendiente() {
+        val manual = local.copy(registradaPorUid = "u", registradaPor = "Ana", localizacion = "048308170000", tipoAfectacion = "CLIENTE", numeroMedidor = "55")
+        val a = unir(manual, remoto("estado" to "Asignada", "numeroIce" to "2026-8", "registradaPorUid" to "u", "registradaPor" to "Ana"))
+        assertEquals(listOf("1", "2026-8", "Ana"), listOf(a.caseId, a.numero, a.registradaPor))
+        runBlocking {
+            val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), AppDatabase::class.java).build()
+            try {
+                db.averiaDao().upsertAll(listOf(manual, local.copy(caseId = "2", numeroMedidor = "66")))
+                listOf("1", "2").forEach { db.averiaDao().revertirAPendiente(it, 30L) }
+                assertEquals("55", db.averiaDao().getByCaseId("1")!!.numeroMedidor)
+                assertNull(db.averiaDao().getByCaseId("2")!!.numeroMedidor)
+            } finally {
+                db.close()
+            }
+        }
     }
 
     @Test

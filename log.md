@@ -1312,3 +1312,20 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Registro en la app con comprobación en el servidor, sin bajar la lista de personal.
 - Acceso suspendido: sin avisos, y la web explica el motivo.
 - Web: un cambio rechazado se deshace en pantalla; lector de PDF actualizado por seguridad.
+
+## 2026-12-25 — v1.4.6
+- **Nueva avería:** el técnico la registra con todos los datos, en la app y en la web con el mismo formulario. Se puede atender de una vez o dejar pendiente; avisa a los demás al instante y se une con la del ICE al poner su número.
+- Avisos: ya no esperan a Planillas, las resueltas salen con la misma prioridad que las nuevas y la web suena con la app abierta. Mismo texto en los dos lados.
+- El servicio insiste en los minutos en que el ICE publica (:00, :15, :30 y :45).
+- «Ver planilla» desde un aviso abre el día que corresponde.
+- Street View: la app se cerraba si no había fotos cerca de la avería; ahora lo dice. Tiene su propio ícono. Ajustes permite compartir el informe de fallos.
+- Mapa de los avisos: se muestra arriba, sin cortarse, y con su propio tope diario.
+- Navegar con Google Maps usa el ícono de navegación. Los botones de crear en Averías y Programación son azules, como en la web.
+- Web: muestra la dirección de cada avería, tomada del catálogo de calles, y solo las agencias favoritas.
+- **Red eléctrica del ICE** (Región Caribe): cada avería muestra circuito, sección, fase, voltaje, medidor, poste, transformador más cercano, averías anteriores y otras de la misma sección. El nombre y el teléfono del cliente se piden caso por caso y queda registro.
+- **Dirección:** sale de la localización según el catálogo del ICE, no de la carretera más cercana.
+- **Zonas de atención:** la jefatura elige qué pueblos ve cada agencia de día y de noche; vale para avisos y filtros.
+- **Tablero:** DPIR y FPI por región, agencia, circuito y mes, tiempos en devolver el servicio y causas.
+- **Luminarias:** sección rehecha en la app y la web. Reporte, atención, corrección y devolución con reglas claras; aviso de poste ya reparado y de varias en la misma calle; machote de una hoja con revisión previa; el material vuelve al camión correcto.
+- Localizaciones: se escribe el número de poste para ir al punto exacto, y aparecen las calles que el catálogo no traía. Medidores: también se busca en la red completa.
+- Escala nacional: la app baja solo los cambios de sus regiones y las averías cerradas pasan a un historial.

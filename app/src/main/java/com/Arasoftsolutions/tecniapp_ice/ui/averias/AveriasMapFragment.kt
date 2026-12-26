@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.R
@@ -195,18 +196,8 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
                             VehiculoPlacaUtils.mismaPlaca(av.vehiculoAsignado, user?.placaVehiculo)
                         if (propia) return@filter true
 
-                        // Filtro de agencia preferida — rechazar averías sin agencia definida
-                        val agenciaNorm = normalizeAveriaText(av.nombreAgencia ?: av.agencia)
-                        when {
-                            preferredNorm.isNotEmpty() ->
-                                agenciaNorm.isNotBlank() &&
-                                    preferredNorm.any { pref ->
-                                        agenciaNorm.contains(pref) || pref.contains(agenciaNorm)
-                                    }
-                            fallbackAgency != null ->
-                                agenciaNorm.contains(normalizeAveriaText(fallbackAgency))
-                            else -> true
-                        }
+                        // Las de sus agencias, según las zonas de atención.
+                        shouldNotifyForAgency(av, preferredNorm.ifEmpty { setOfNotNull(fallbackAgency?.let { normalizeAveriaText(it) }) })
                     }
                     renderMarkers(filtered)
                 }
@@ -290,7 +281,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
 
     private fun llenarTarjeta(averia: AveriaEntity) {
         val estadoLabel = averia.estadoEnMapa()
-        b.tvMarkerTitulo.text = "Avería #${averia.caseId}"
+        b.tvMarkerTitulo.text = "Avería #${averia.numero}"
 
         // Fecha y hora del evento
         if (averia.fechaInicioMillis > 0) {
@@ -347,7 +338,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
         b.tvMarkerObservacion.isVisible = !obs.isNullOrBlank()
 
         b.btnMarkerVerAveria.setOnClickListener {
-            AveriaDetalleBottomSheet.newInstance(buildAveriaUi(averia))
+            AveriaDetalleBottomSheet.newInstance(averia.aUi())
                 .show(childFragmentManager, "detalle_map_averia")
         }
 
@@ -370,57 +361,6 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
             .alpha(0f).translationY(120f).setDuration(160)
             .withEndAction { tarjeta.isVisible = false }
             .start()
-    }
-
-    private fun buildAveriaUi(entity: AveriaEntity): AveriaUI {
-        val materialesDetalle = MaterialesSerializer.fromJson(entity.materialesDetalleJson)
-        val materialesResumen = entity.materialesTexto
-            ?: MaterialesSerializer.toSummary(materialesDetalle)
-        val tecnicosAtendieron = TecnicosSerializer.fromJson(entity.tecnicosAtendieronJson)
-        val evidencias = EvidenciasSerializer.fromJson(entity.evidenciasJson)
-        return AveriaUI(
-            id = entity.caseId,
-            descripcion = "Avería #${entity.caseId}",
-            fechaMillis = entity.fechaInicioMillis,
-            causa = entity.causa?.trim().orEmpty(),
-            estado = entity.estado,
-            tecnico = entity.tecnicoAsignadoNombre ?: "",
-            tecnicoUid = entity.tecnicoAsignadoUid,
-            atendidoPor = entity.atendidoPorNombre ?: "",
-            atendidoPorUid = entity.atendidoPorUid,
-            observaciones = entity.observaciones?.trim().orEmpty(),
-            nise = entity.nise ?: "",
-            agencia = entity.nombreAgencia ?: (entity.agencia ?: ""),
-            region = entity.region ?: "",
-            zonaTag = entity.agenciaTag,
-            lat = entity.lat ?: 0.0,
-            lng = entity.lng ?: 0.0,
-            vehiculo = entity.vehiculoAsignado,
-            materialesResumen = materialesResumen,
-            materialesDetalle = materialesDetalle,
-            horaAtencionInicio = entity.atencionHoraInicioMillis,
-            horaAtencionFinal = entity.atencionHoraFinalMillis,
-            horaLlegada = entity.horaLlegadaMillis,
-            kilometrajeInicio = entity.kilometrajeInicio,
-            kilometrajeLlegada = entity.kilometrajeLlegada,
-            kilometrajeFinal = entity.kilometrajeFinal,
-            horaInicio = entity.horaInicioMillis,
-            horaFinal = entity.horaFinalMillis,
-            cliente = entity.cliente?.trim(),
-            localizacion = entity.localizacion?.trim(),
-            direccion = entity.direccion?.trim(),
-            tecnicosAtendieron = tecnicosAtendieron,
-            tipoAfectacion = TipoAfectacion.fromRaw(entity.tipoAfectacion),
-            numeroMedidor = entity.numeroMedidor?.trim(),
-            medidorCalle = entity.medidorCalle?.trim(),
-            medidorPueblo = entity.medidorPueblo?.trim(),
-            medidorMetros = entity.medidorMetros?.trim(),
-            medidorPoste = entity.medidorPoste?.trim(),
-            causaClor = entity.causaClor?.trim(),
-            estadoClor = entity.estadoClor?.trim(),
-            observacionesClor = entity.observacionesClor?.trim(),
-            evidencias = evidencias
-        )
     }
 
     /** Mismo icono y color que el resto de la app; la elegida se ve más grande. */

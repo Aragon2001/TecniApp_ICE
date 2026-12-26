@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 
 process.env.GCLOUD_PROJECT = "demo";
+process.env.PAUSA_ICE_MS = "20";
 const bases = {}, lecturas = [], avisos = [], cuentas = [];
 let colgada = null; // base que no responde nunca, como una desactivada
 const espera = (url) => (url === colgada ? new Promise(() => {}) : null);
@@ -17,23 +18,25 @@ function nodo(url, ruta) {
     if (v === null) delete o[p.at(-1)]; else o[p.at(-1)] = JSON.parse(JSON.stringify(v));
   };
   return {
-    get: async () => { await espera(url); lecturas.push(ruta || "/"); const v = ver(); return { exists: () => v !== undefined, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))), forEach() {} }; },
+    get: async () => { await espera(url); lecturas.push(ruta || "/"); const v = ver(); return { exists: () => v !== undefined, val: () => (v === undefined ? null : JSON.parse(JSON.stringify(v))), forEach(f) { Object.entries(v || {}).forEach(([key, x]) => f({ key, val: () => x })); } }; },
     set: async (v) => { await espera(url); poner("", v); }, update: async (c) => Object.entries(c).forEach(([k, v]) => poner(k, v)),
     transaction: async (f) => poner("", f(ver() ?? null)), remove: async () => poner("", null),
-    child: (r) => nodo(url, `${ruta || ""}/${r}`), orderByChild() { return this; }, equalTo() { return this; }, once() { return this.get(); },
+    child: (r) => nodo(url, `${ruta || ""}/${r}`), orderByKey() { return this; }, startAt() { return this; }, endAt() { return this; }, orderByChild() { return this; }, equalTo() { return this; }, once() { return this.get(); },
   };
 }
-let feed = [];
+const archivos = {}; let sinArchivo = false;
+let feed = [], consultas = 0, alConsultar = () => null;
 const dobles = {
   "firebase-admin/app": { initializeApp: (o) => ({ url: o?.databaseURL || "principal" }) },
   "firebase-admin/database": { getDatabase: (a) => ({ ref: (r) => nodo(a.url, r) }), ServerValue: { TIMESTAMP: 1 } },
   "firebase-admin/auth": { getAuth: () => ({ updateUser: async () => {}, revokeRefreshTokens: async () => {}, createUser: async (u) => { cuentas.push(u.email); return { uid: "nueva" }; } }) },
   "firebase-admin/messaging": { getMessaging: () => ({ sendEachForMulticast: async (m) => { avisos.push(m); return { successCount: m.tokens.length, failureCount: 0, responses: m.tokens.map(() => ({ success: true })) }; } }) },
-  axios: { get: async () => ({ data: { respuesta: feed } }) },
+  "firebase-admin/storage": { getStorage: () => ({ bucket: () => ({ file: (ruta) => ({ save: async (d) => { if (sinArchivo) throw new Error("sin almacenamiento"); archivos[ruta] = require("node:zlib").gunzipSync(d).toString().split("\n").map(JSON.parse); } }) }) }) },
+  axios: { get: async () => { consultas += 1; return { data: { respuesta: alConsultar(consultas) ?? feed } }; } },
 };
 const cargar = Module._load;
 Module._load = function (id, ...x) { return dobles[id] || cargar.call(this, id, ...x); };
-const { syncAveriasYNotificar, administrarEmpleado, registrarCuenta } = require("../index");
+const { syncAveriasYNotificar, administrarEmpleado, registrarCuenta, notifyAveriaManual, enlazarNumeroIce, mantenimientoDiario, limpiarAveriasAntiguas, ordenarPorRegion, indexarPersona, contactoDeAveria, consultarServicio, notifyAveriaAsignada } = require("../index");
 
 const caso = (n, estado = "Pendiente") => ({ noCaso: `2026-${n}`, estado, agencia: "GUAPILES", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", latitud: 10.2, longitud: -83.7, fechaInicio: "2026-12-24T08:00:00" });
 const ciclo = async (l) => { feed = l; lecturas.length = 0; avisos.length = 0; await syncAveriasYNotificar.run({}); return lecturas.filter((r) => r === "averias_last_snapshot").length; };
@@ -58,8 +61,13 @@ test("con Planillas desactivada los avisos salen igual, y lo atrasado no llega d
   const averias = "https://tecniapp-ice-averias.firebaseio.com";
   colgada = "https://tecniapp-ice-planilla.firebaseio.com";
   const lista = [caso(1), caso(2), caso(3), caso(4)];
+  let salio = 0;
+  const desde = Date.now(), alSalir = avisos.push;
+  avisos.push = function (m) { salio = Date.now() - desde; return alSalir.call(this, m); };
   await ciclo(lista);
+  delete avisos.push;
   assert.equal(avisos.length, 1, "avisa del nuevo");
+  assert.ok(salio < 4000, `Planillas demoró el aviso ${salio} ms`);
   assert.ok(bases[averias].v.averias_last_snapshot["2026-4"].lastNotifiedAt);
   // Falla de anoche: quedó guardada sin avisar.
   const vieja = { ...caso(5), fechaInicio: "2026-12-20T08:00:00" };
@@ -69,6 +77,59 @@ test("con Planillas desactivada los avisos salen igual, y lo atrasado no llega d
   assert.equal(avisos.length, 0);
   assert.ok(bases[averias].v.averias_last_snapshot["2026-5"].lastNotifiedAt);
   colgada = null;
+});
+
+test("cuando el ICE publica se insiste en el mismo ciclo; en los demás minutos no", async () => {
+  const lista = [caso(1), caso(2), caso(3), caso(4)];
+  await ciclo(lista);
+  consultas = 0; avisos.length = 0;
+  alConsultar = (n) => (n < 3 ? lista : [...lista, caso(6)]);
+  await syncAveriasYNotificar.run({ scheduleTime: "2026-12-25T18:44:00Z" });
+  assert.equal(consultas, 1);
+  consultas = 0;
+  await syncAveriasYNotificar.run({ scheduleTime: "2026-12-25T18:45:00Z" });
+  assert.equal(consultas, 3);
+  assert.equal(avisos.length, 1);
+  alConsultar = () => null;
+});
+
+test("una resuelta sale con la misma prioridad que una nueva", async () => {
+  await ciclo([caso(1), caso(2), caso(3), caso(4, "Resuelta"), caso(6), caso(7)]);
+  assert.deepEqual(avisos.map((m) => m.data.estadoClor).sort(), ["PENDIENTE", "RESUELTA"]);
+  assert.ok(avisos.every((m) => m.android.priority === "high" && m.webpush.headers.Urgency === "high"));
+});
+
+test("avería registrada a mano: avisa a los demás y se une con la del ICE sin perder lo escrito", async () => {
+  const averias = "https://tecniapp-ice-averias.firebaseio.com", usuarios = "https://tecniapp-ice-user.firebaseio.com";
+  const autor = { ...bases[usuarios].v.usuarios.u1, uid: "u9", fcmToken: "ficha-autor" };
+  bases[usuarios].v.usuarios.u9 = autor;
+  const manual = { caseId: "TA-1", estado: "Pendiente", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", observacionesClor: "Poste caído", nise: "77", lat: 10, lng: -83, numeroIce: "2026-8", registradaPorUid: "u9", registradaPor: "Ana", creadaEn: Date.now() };
+  bases[averias].v.averias["TA-1"] = manual;
+  avisos.length = 0;
+  await notifyAveriaManual.run({ params: { caseId: "TA-1" }, data: { val: () => "u9" } });
+  assert.deepEqual(avisos.map((m) => m.tokens), [["ficha-de-prueba-1"]], "no le avisa a quien la registró");
+  assert.equal(avisos[0].data.registradaPor, "Ana");
+  await enlazarNumeroIce.run({ params: { caseId: "TA-1" }, data: { before: { val: () => null }, after: { val: () => "2026-8" } } });
+
+  const lista = [caso(1), caso(2), caso(3), caso(4, "Resuelta"), caso(6), caso(7)];
+  await ciclo([...lista, { ...caso(8), observaciones: "No registra" }]);
+  assert.equal(avisos.length, 0, "no se avisa dos veces");
+  assert.equal(bases[averias].v.averias["2026-8"], undefined, "no se duplica");
+  const a = bases[averias].v.averias["TA-1"];
+  assert.deepEqual([a.estadoClor, a.observacionesClor, a.nise, a.lat, a.estado], ["PENDIENTE", "Poste caído", "77", 10, "Pendiente"]);
+  await ciclo([...lista, caso(8, "Resuelta")]);
+  assert.equal(bases[averias].v.averias["TA-1"].estado, "Resuelta");
+  assert.deepEqual([...new Set(avisos.map((m) => m.data.caseId))], ["TA-1"]);
+  delete bases[usuarios].v.usuarios.u9;
+});
+
+test("si el ICE ya la había publicado, al poner el número deja de estar repetida", async () => {
+  const v = bases["https://tecniapp-ice-averias.firebaseio.com"].v;
+  v.averias["2026-9"] = { estadoClor: "PENDIENTE", causaClor: "Rama" };
+  v.averias["TA-2"] = { caseId: "TA-2", estado: "En atención", numeroIce: "2026-9" };
+  await enlazarNumeroIce.run({ params: { caseId: "TA-2" }, data: { before: { val: () => null }, after: { val: () => "2026-9" } } });
+  assert.equal(v.averias["2026-9"].estado, "Anulada");
+  assert.deepEqual([v.averias["TA-2"].estado, v.averias["TA-2"].causaClor], ["En atención", "Rama"]);
 });
 
 test("agencias favoritas de varias palabras: la app las guarda sin espacios", async () => {
@@ -102,10 +163,12 @@ test("una persona suspendida no recibe avisos y pierde su permiso en Planillas",
   usuarios.u1.rol = "supervisor";
   await ciclo([caso(41)]);
   assert.equal(avisos.length, 1);
+  await mantenimientoDiario.run({});
   const planilla = bases["https://tecniapp-ice-planilla.firebaseio.com"];
   assert.equal(planilla.v.roles.u1, "jefatura");
   await administrarEmpleado.run({ auth: { uid: "jefa" }, data: { accion: "suspender", uid: "u1" } });
   assert.equal(planilla.v.roles.u1, undefined);
+  await indexarPersona.run({ params: { uid: "u1" }, data: { before: { val: () => ({ ...usuarios.u1, activo: true }) }, after: { val: () => usuarios.u1 } } });
   await ciclo([caso(41), caso(42)]);
   assert.equal(avisos.length, 0);
   assert.equal(planilla.v.roles.u1, undefined, "la sincronización no se lo devuelve");
@@ -126,4 +189,115 @@ test("registro: comprobar el código no crea la cuenta y los intentos fallidos s
   poner();
   for (let i = 0; i < 5; i++) await assert.rejects(pedir({ codigo: "000000", comprobar: true }));
   await assert.rejects(pedir({ codigo: "123456", comprobar: true }), /no coincide/);
+});
+
+const AV = "https://tecniapp-ice-averias.firebaseio.com", US = "https://tecniapp-ice-user.firebaseio.com";
+const persona = (region, x = {}) => ({ uid: "x", rol: "tecnico", region, fcmToken: `ficha-${region}`, ...x });
+
+test("avisos por región completa, sin leer los perfiles de todo el país", async () => {
+  bases[US].v.usuarios = {
+    a: persona("Huetar Atlántica", { agencia: "LIMON", placaVehiculo: "7-696" }), b: persona("BRUNCA"),
+    c: persona("CHOROTEGA", { notificationAgencies: ["guapiles"], fcmToken: "ficha-elige" }), d: persona("HUETAR", { fcmToken: "ficha-corta" }),
+  };
+  await mantenimientoDiario.run({});
+  await ciclo([caso(61)]);
+  assert.deepEqual(avisos.flatMap((m) => m.tokens).sort(), ["ficha-Huetar Atlántica", "ficha-corta", "ficha-elige"]);
+  assert.ok(!lecturas.includes("usuarios"), "no baja los perfiles");
+  bases[AV].v.averias["2026-61"].vehiculoAsignado = "07696"; avisos.length = 0;
+  await notifyAveriaAsignada.run({ params: { caseId: "2026-61" }, data: { before: { val: () => null }, after: { val: () => "07696" } } });
+  assert.deepEqual(avisos.flatMap((m) => m.tokens), ["ficha-Huetar Atlántica"]);
+  // Cambia de región: sale de una lista y entra en la otra.
+  const antes = bases[US].v.usuarios.a, ahora = { ...antes, region: "BRUNCA" };
+  await indexarPersona.run({ params: { uid: "a" }, data: { before: { val: () => antes }, after: { val: () => ahora } } });
+  assert.deepEqual([bases[AV].v.servidor.regiones.HUETAR_ATLANTICA.a, bases[AV].v.servidor.regiones.BRUNCA.a.region], [undefined, "BRUNCA"]);
+});
+
+test("Aranda completo y datos de la red por NISE, sin tocar lo del técnico", async () => {
+  bases[AV].v.servidor.servicios = { 700451: { l: "0483081017", m: "123456", s: "GUA-1" } };
+  bases["https://tecniapp-ice.firebaseio.com"].v = { pueblos: { 483: { nombre: "Guácimo" } }, Localizaciones: {
+    x: { Pueblo: 483, Calle: 81, "del poste ": 10, "al poste": 20, "Dirección": "Bella Vista" }, y: { Pueblo: 483, Calle: 81, "del poste ": 1, "al poste": 9, "Dirección": "Guácimo centro" } } };
+  await mantenimientoDiario.run({});
+  const a = { ...caso(62), nise: "0700451", estado: "En Desplazamiento", manualSalidaVehiculo: "2026-12-24 08:40", horaCierreInterrupcion: null };
+  await ciclo([caso(61), a]);
+  const g = bases[AV].v.averias["2026-62"];
+  assert.deepEqual([g.estadoIce, g.salidaIceMillis, g.red.m, g.numeroMedidor], ["En Desplazamiento", Date.parse("2026-12-24T08:40:00-06:00"), "123456", undefined]);
+  assert.ok(g.regLU.startsWith("HUETAR_ATLANTICA#1"));
+  assert.equal(avisos[0].data.direccion, "Bella Vista, Guácimo", "el tramo de esa calle, con su pueblo");
+  await ciclo([caso(61), { ...a, estado: "Aceptado" }]);
+  assert.ok(!lecturas.includes("servidor/servicios/700451"), "la red se consulta una sola vez");
+  assert.equal(bases[AV].v.averias["2026-62"].estadoIce, "Aceptado");
+});
+
+test("un cambio del técnico queda ordenado por región, y uno atrasado no lo devuelve", async () => {
+  const pasar = (ms) => ordenarPorRegion.run({ params: { caseId: "2026-62" }, data: { after: { val: () => ms } } });
+  await pasar(1900000000000);
+  await pasar(1800000000000);
+  assert.equal(bases[AV].v.averias["2026-62"].regLU, "HUETAR_ATLANTICA#1900000000000");
+});
+
+test("teléfono del cliente: solo con la avería abierta y en la región propia", async () => {
+  bases[AV].v.servidor.clientes = { 700451: { n: "Ana Rojas", t: "88887777,22223333" } };
+  bases[AV].v.servidor.lugares = { "0483081017": "700451" };
+  bases[AV].v.servidor.medidores = { 123456: "700451" };
+  const pedir = (uid) => contactoDeAveria.run({ auth: { uid }, data: { caseId: "2026-62" } });
+  assert.deepEqual(await pedir("a"), { cliente: "Ana Rojas", telefonos: ["88887777", "22223333"] });
+  await assert.rejects(pedir("b"), /otra región/);
+  await assert.rejects(contactoDeAveria.run({ data: { caseId: "2026-62" } }), /Inicia sesión/);
+  assert.equal(Object.values(bases[AV].v.servidor.consultas)[0].a.contacto[1].ref, "2026-62");
+  bases[AV].v.averias["2026-62"].estado = "Resuelta";
+  await assert.rejects(pedir("a"), /cerrada/);
+  const enLugar = await consultarServicio.run({ auth: { uid: "a" }, data: { localizacion: "0483-081-017-00" } });
+  assert.deepEqual([enLugar.n, enLugar.servicio.nise, enLugar.d], [1, "700451", "Bella Vista, Guácimo"]);
+  assert.ok(!JSON.stringify(enLugar).includes("Ana"), "sin datos personales");
+  const s = (await consultarServicio.run({ auth: { uid: "a" }, data: { medidor: "123456" } })).servicio;
+  assert.deepEqual([s.nise, s.d], ["700451", "Bella Vista, Guácimo"]);
+});
+
+test("lo que se borra queda archivado, y sin copia no se borra", async () => {
+  const v = bases[AV].v;
+  v.averias = { vieja: { estado: "Pendiente", lastUpdated: 1 }, hecha: { estado: "Resuelta", lastUpdated: 1 } };
+  v.averias_last_snapshot = {};
+  sinArchivo = true;
+  await limpiarAveriasAntiguas.run({});
+  assert.ok(v.averias.vieja, "sin copia sigue ahí");
+  sinArchivo = false;
+  await limpiarAveriasAntiguas.run({});
+  assert.deepEqual(Object.keys(v.averias), ["hecha"]);
+  assert.equal(Object.entries(archivos).find(([r]) => r.includes("/borradas/"))[1][0].caseId, "vieja");
+});
+
+test("resumen del día por región: cantidades, causas y tiempos", async () => {
+  const ayer = Date.now() - 36 * 3600000, base = { region: "BRUNCA", nombreAgencia: "BUENOS AIRES", fechaInicioMillis: ayer };
+  bases[AV].v.averias = {
+    x: { ...base, estado: "Resuelta", causaClor: "Viento", salidaIceMillis: ayer + 30 * 60000, cierreIceMillis: ayer + 90 * 60000, clientesAfectados: "40", red: { c: "707 - 2" } },
+    corta: { ...base, estado: "Resuelta", cierreIceMillis: ayer + 4 * 60000, clientesAfectados: "900" },
+    y: { ...base, estado: "Pendiente", causaClor: "Pendiente de verificar" }, z: { ...base, estado: "Anulada" },
+  };
+  await mantenimientoDiario.run({});
+  const [r] = Object.values(bases[AV].v.resumenes.BRUNCA);
+  assert.deepEqual([r.n, r.resueltas, r.causas.VIENTO.n, r.salida, r.servicio], [3, 2, 1, { n: 1, min: 30 }, { n: 2, min: 94 }]);
+  assert.deepEqual([r.agencias.BUENOS_AIRES.n, r.agencias.BUENOS_AIRES.am, r.ab, r.circuitos["707_2"].am, r.plazos], [3, 3600, 40, 3600, { h2: 1 }], "la de 4 minutos no cuenta para el DPIR");
+});
+
+test("zonas: Guácimo recibe de noche un pueblo que de día es de Guápiles", async () => {
+  bases[US].v.usuarios = {
+    g: persona("HUETAR", { notificationAgencies: ["guacimo"], fcmToken: "guacimo" }), p: persona("HUETAR", { notificationAgencies: ["guapiles"], fcmToken: "guapiles" }),
+  };
+  await mantenimientoDiario.run({});
+  bases[AV].v.servidor.servicios = { 100: { l: "31000120250", d: "x" }, 200: { l: "048301202500", d: "y" } };
+  const reloj = Date.now, dia = Date.parse("2026-12-24T09:00:00-06:00"), noche = Date.parse("2026-12-24T22:00:00-06:00");
+  const quien = async (n, nise, hora) => {
+    Date.now = () => hora;
+    try { await ciclo([{ ...caso(n), nise, fechaInicio: new Date(hora - 6 * 3600000).toISOString().slice(0, 16) }]); } finally { Date.now = reloj; }
+    return avisos.flatMap((m) => m.tokens).sort();
+  };
+  const zonas = bases[AV].v.zonas = { GUACIMO: { pueblos: { "0310": "N" } } };
+  assert.deepEqual(await quien(71, "100", noche), ["guacimo", "guapiles"], "Guápiles sin zona sigue viendo lo suyo");
+  zonas.GUAPILES = { pueblos: { "0310": "D", "0483": "A" } };
+  assert.deepEqual(await quien(72, "100", dia), ["guapiles"]);
+  assert.deepEqual(await quien(73, "100", noche), ["guacimo"]);
+  assert.equal(avisos[0].data.atiende, "GUACIMO");
+  assert.deepEqual(await quien(74, "200", noche), ["guapiles"]);
+  zonas.GUAPILES.pueblos["0483"] = "D";
+  assert.deepEqual(await quien(75, "200", noche), ["guapiles"], "sin nadie en el turno, la agencia del ICE");
 });

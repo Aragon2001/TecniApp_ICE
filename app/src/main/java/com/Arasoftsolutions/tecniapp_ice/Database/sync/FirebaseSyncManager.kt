@@ -679,33 +679,22 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         root.child(key).setValue(payload).awaitRtdb()
     }
 
-    suspend fun guardarReparacionLuminaria(
-        reparacion: LuminariaReparacionEntity,
-        agencia: String?
-    ) {
-        val root = luminariasRoot(agencia)
-        val payload = mapOf(
-            "id" to reparacion.id,
-            "vehiculoId" to reparacion.vehiculoId,
-            "localizacion" to reparacion.localizacion,
-            "cliente" to reparacion.cliente,
-            "contacto" to reparacion.contacto,
-            "observaciones" to reparacion.observaciones,
-            "materialesJson" to reparacion.materialesJson,
-            "estado" to reparacion.estado,
-            "ejecutorNombre" to reparacion.ejecutorNombre,
-            "ejecutorCedula" to reparacion.ejecutorCedula,
-            "fechaRegistro" to reparacion.fechaRegistro,
-            "fechaCarga" to reparacion.fechaCarga,
-            "fechaReparacion" to reparacion.fechaReparacion,
-            "horaInicio" to reparacion.horaInicio,
-            "tecnicosJson" to reparacion.tecnicosJson
-        )
-        val estado = LuminariaEstado.fromRaw(reparacion.estado)
-        val destino = if (estado == LuminariaEstado.PENDIENTE) "pendientes" else "reparadas"
-        val limpiar = if (estado == LuminariaEstado.PENDIENTE) "reparadas" else "pendientes"
-        root.child(destino).child(reparacion.id.toString()).setValue(payload).encolar()
-        root.child(limpiar).child(reparacion.id.toString()).removeValue().encolar()
+    /** Mover de una lista a la otra va en un solo envío: así nunca queda en las dos. */
+    suspend fun guardarLuminarias(lista: List<LuminariaReparacionEntity>, agencia: String?) {
+        if (lista.isEmpty()) return
+        val cambios = HashMap<String, Any?>()
+        lista.forEach { l ->
+            val reparada = LuminariaEstado.fromRaw(l.estado) == LuminariaEstado.REPARADA
+            cambios["${if (reparada) "reparadas" else "pendientes"}/${l.id}"] = mapOf(
+                "id" to l.id, "vehiculoId" to l.vehiculoId, "localizacion" to l.localizacion, "cliente" to l.cliente, "contacto" to l.contacto,
+                "observaciones" to l.observaciones, "materialesJson" to l.materialesJson, "estado" to l.estado, "ejecutorNombre" to l.ejecutorNombre, "ejecutorCedula" to l.ejecutorCedula,
+                "fechaRegistro" to l.fechaRegistro, "fechaCarga" to l.fechaCarga, "fechaReparacion" to l.fechaReparacion, "horaInicio" to l.horaInicio, "tecnicosJson" to l.tecnicosJson,
+                "cantidad" to l.cantidad, "falla" to l.falla, "creadoPor" to l.creadoPor, "creadoPorUid" to l.creadoPorUid, "resultado" to l.resultado,
+                "motivo" to l.motivo, "motivoPor" to l.motivoPor, "motivoEn" to l.motivoEn, "corregidoPor" to l.corregidoPor, "actualizada" to ServerValue.TIMESTAMP
+            )
+            cambios["${if (reparada) "pendientes" else "reparadas"}/${l.id}"] = null
+        }
+        luminariasRoot(agencia).updateChildren(cambios).encolar()
     }
 
     suspend fun eliminarReparacionLuminaria(id: Long, agencia: String?) {
@@ -785,33 +774,27 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         root.child(vehiculoKey).child(codigo).removeValue().encolar()
     }
 
-    suspend fun obtenerLuminariasPorAgencia(agencia: String): List<LuminariaReparacionEntity> {
+    suspend fun obtenerLuminariasPorAgencia(agencia: String): List<LuminariaReparacionEntity>? {
         val agenciaRaw = agencia.trim()
         if (agenciaRaw.isBlank()) {
             SyncLog.w(TAG, "[LUM_FIREBASE][PATH_NOT_FOUND] reason=agencia_blank")
-            return emptyList()
+            return null
         }
         val base = luminariasBase()
-        SyncLog.i(TAG, "[LUM_FIREBASE][ROOT] path=$base")
-        val candidates = buildAgencyKeyCandidates(agenciaRaw)
-        candidates.forEach { agencyKey ->
-            val node = base.child(agencyKey)
-            SyncLog.i(TAG, "[LUM_FIREBASE][AGENCY_PATH] trying=$node")
-            val snap = node.get().await()
-            if (!snap.exists()) {
-                SyncLog.w(TAG, "[LUM_FIREBASE][PATH_NOT_FOUND] path=$node")
-                return@forEach
-            }
-            val pendientesCount = snap.child("pendientes").childrenCount.toInt()
-            val reparadasCount = snap.child("reparadas").childrenCount.toInt()
-            val parsed = parseLuminariasSnapshot(snap)
-            SyncLog.i(TAG, "[LUM_FIREBASE][PENDIENTES_COUNT] agencyKey=$agencyKey count=$pendientesCount")
-            SyncLog.i(TAG, "[LUM_FIREBASE][REPARADAS_COUNT] agencyKey=$agencyKey count=$reparadasCount")
-            SyncLog.i(TAG, "[LUM_FIREBASE][TOTAL_COUNT] agencyKey=$agencyKey count=${parsed.size}")
-            return parsed
+        buildAgencyKeyCandidates(agenciaRaw).forEach { clave ->
+            val nodo = base.child(clave)
+            val pendientes = nodo.child("pendientes").get().await()
+            val reparadas = delUltimoAnio(nodo.child("reparadas")).get().await()
+            if (!pendientes.exists() && !reparadas.exists()) return@forEach
+            return (pendientes.children.mapNotNull { parseLuminariaSnapshot(it, LuminariaEstado.PENDIENTE) } +
+                reparadas.children.mapNotNull { parseLuminariaSnapshot(it, LuminariaEstado.REPARADA) }).map { it.copy(agencia = agenciaRaw) }
         }
-        return emptyList()
+        return null
     }
+
+    /** Lo reparado se consulta por un año; lo anterior queda guardado y no se descarga. */
+    private fun delUltimoAnio(nodo: DatabaseReference) =
+        nodo.orderByChild("fechaReparacion").startAt((System.currentTimeMillis() - HISTORIAL_LUMINARIAS_MS).toDouble())
 
     private fun buildAgencyKeyCandidates(agencia: String): List<String> {
         val raw = agencia.trim()
@@ -968,10 +951,10 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             "pendientes" to LuminariaEstado.PENDIENTE,
             "reparadas" to LuminariaEstado.REPARADA
         ).map { (nodo, estado) ->
-            val target = root.child(nodo)
+            val target = if (estado == LuminariaEstado.REPARADA) delUltimoAnio(root.child(nodo)) else root.child(nodo)
             val listener = object : ChildEventListener {
                 override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                    parseLuminariaSnapshot(snapshot, estado)?.let { cola.trySend(CambioLuminaria.Guardada(it)) }
+                    parseLuminariaSnapshot(snapshot, estado)?.let { cola.trySend(CambioLuminaria.Guardada(it.copy(agencia = agenciaKey.trim()))) }
                 }
 
                 override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) =
@@ -1133,48 +1116,17 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             fechaCarga = fechaCarga,
             fechaReparacion = fechaReparacion,
             horaInicio = snapshot.longChildAny("horaInicio"),
-            tecnicosJson = snapshot.stringChildAny("tecnicosJson")
+            tecnicosJson = snapshot.stringChildAny("tecnicosJson"),
+            cantidad = snapshot.intValueAny("cantidad") ?: 0,
+            falla = snapshot.stringChildAny("falla"),
+            creadoPor = snapshot.stringChildAny("creadoPor"),
+            creadoPorUid = snapshot.stringChildAny("creadoPorUid"),
+            resultado = snapshot.stringChildAny("resultado"),
+            motivo = snapshot.stringChildAny("motivo"),
+            motivoPor = snapshot.stringChildAny("motivoPor"),
+            motivoEn = snapshot.longChildAny("motivoEn"),
+            corregidoPor = snapshot.stringChildAny("corregidoPor")
         )
-    }
-
-    private fun parseLuminariasSnapshot(snapshot: DataSnapshot): List<LuminariaReparacionEntity> {
-        if (!snapshot.exists()) return emptyList()
-        val parsed = if (snapshot.hasChild("pendientes") || snapshot.hasChild("reparadas")) {
-            parseLuminariasFromAgencia(snapshot)
-        } else {
-            val reparaciones = mutableListOf<LuminariaReparacionEntity>()
-            snapshot.children.forEach { agenciaNode ->
-                if (!agenciaNode.exists()) return@forEach
-                reparaciones += parseLuminariasFromAgencia(agenciaNode)
-            }
-            reparaciones
-        }
-        val duplicateIds = parsed
-            .groupBy { it.id }
-            .filterValues { it.size > 1 }
-            .keys
-        if (duplicateIds.isNotEmpty()) {
-            duplicateIds.forEach { duplicateId ->
-                SyncLog.w(TAG, "[LUM_PARSE][DUPLICATE_ID] id=$duplicateId occurrences=${parsed.count { it.id == duplicateId }}")
-            }
-        }
-        val zeroIdCount = parsed.count { it.id == 0L }
-        SyncLog.i(
-            TAG,
-            "[LUM_PARSE][SUMMARY] parsed=${parsed.size} duplicateIds=${duplicateIds.size} zeroIds=$zeroIdCount"
-        )
-        return parsed
-    }
-
-    private fun parseLuminariasFromAgencia(agenciaNode: DataSnapshot): List<LuminariaReparacionEntity> {
-        val pendientesNode = agenciaNode.child("pendientes")
-        val reparadasNode = agenciaNode.child("reparadas")
-        return if (pendientesNode.exists() || reparadasNode.exists()) {
-            pendientesNode.children.mapNotNull { parseLuminariaSnapshot(it, LuminariaEstado.PENDIENTE) } +
-                    reparadasNode.children.mapNotNull { parseLuminariaSnapshot(it, LuminariaEstado.REPARADA) }
-        } else {
-            agenciaNode.children.mapNotNull { parseLuminariaSnapshot(it, null) }
-        }
     }
 
     private fun parseInventarioVehiculoNode(vehiculoNode: DataSnapshot): List<InventarioItemEntity> {
@@ -1561,3 +1513,5 @@ private const val AGRUPAR_CAMBIOS_MS = 250L
 private const val DESCARGA_GRANDE_MS = 90_000L
 
 private const val LECTURA_MS = 30_000L
+
+private const val HISTORIAL_LUMINARIAS_MS = 370L * 24 * 60 * 60 * 1000

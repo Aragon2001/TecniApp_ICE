@@ -1,6 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ServicioRemoto
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
@@ -236,10 +239,11 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                         withTimeout(CONSULTA_MS) { firebase.buscarMedidorEnFirebaseLigero(storageKey, displayName, trimmed) }
                     }
                 }
-                val remoto = consulta.getOrNull()
+                val delCatalogo = consulta.getOrNull()
+                val remoto = delCatalogo ?: enLaRed(trimmed, displayName)
 
                 if (remoto != null) {
-                    withContext(Dispatchers.IO) { repository.insertarMedidor(remoto) }
+                    if (delCatalogo != null) withContext(Dispatchers.IO) { repository.insertarMedidor(delCatalogo) }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -290,6 +294,20 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /** En la red eléctrica completa, que no trae el nombre del cliente. No se guarda en el catálogo. */
+    private suspend fun enLaRed(numero: String, subregion: String?): MedidorEntity? = try {
+        withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = numero) }?.l?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }?.padStart(12, '0')?.let { l ->
+            fun parte(a: Int, b: Int) = l.substring(a, b).toInt().toString()
+            MedidorEntity(numero, parte(4, 7), "", l.toLong(), parte(10, 12), parte(7, 10), parte(0, 4), subregion)
+        }
+    } catch (e: TimeoutCancellationException) {
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     fun obtenerMedidorActual(): MedidorEntity? = _uiState.value.medidor

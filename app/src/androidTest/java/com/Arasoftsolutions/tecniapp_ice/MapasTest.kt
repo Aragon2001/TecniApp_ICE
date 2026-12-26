@@ -76,6 +76,16 @@ class MapasTest {
         }
     }
 
+    /** Un punto en la montaña, lejos de cualquier calle: avisa que no hay fotos y no se cierra. */
+    @Test
+    fun sinFotosCercaLoDiceYNoSeCierra() {
+        ActivityScenario.launch<VistaCalleActivity>(VistaCalleActivity.intent(app, SIN_FOTOS.first, SIN_FOTOS.second, "Avería de prueba")).use { escenario ->
+            Thread.sleep(8000)
+            capturar("calleSinFotos")
+            escenario.onActivity { assertTrue(it.findViewById<android.view.View>(R.id.sinFoto).isShown) }
+        }
+    }
+
     @Test
     fun mapaDeLocalizaciones() {
         ActivityScenario.launch(RegistroActivity::class.java).use { escenario ->
@@ -136,6 +146,7 @@ class MapasTest {
 
     private companion object {
         const val PUEBLO = 990001
+        val SIN_FOTOS = 10.15 to -83.95
         const val ID = 990_000_000
     }
 }

@@ -1,6 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice.notifications
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
@@ -38,4 +41,16 @@ enum class TipoAviso(@DrawableRes val icono: Int, @ColorRes val color: Int) {
 }
 
 fun NotificationCompat.Builder.tipo(context: Context, tipo: TipoAviso): NotificationCompat.Builder =
-    setSmallIcon(tipo.icono).setColor(ContextCompat.getColor(context, tipo.color))
+    setSmallIcon(tipo.icono).setColor(ContextCompat.getColor(context, tipo.color)).setLargeIcon(circulo(context, tipo))
+
+/** Samsung y otros solo muestran el logo de la app en lugar del ícono pequeño: el tipo se ve en este círculo, igual que en la web. */
+private fun circulo(context: Context, tipo: TipoAviso): Bitmap {
+    val lado = (48 * context.resources.displayMetrics.density).toInt()
+    val imagen = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+    val lienzo = Canvas(imagen)
+    val fondo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, tipo.color) }
+    lienzo.drawCircle(lado / 2f, lado / 2f, lado / 2f, fondo)
+    val margen = (lado * 0.217f).toInt()
+    ContextCompat.getDrawable(context, tipo.icono)?.apply { setBounds(margen, margen, lado - margen, lado - margen) }?.draw(lienzo)
+    return imagen
+}

@@ -41,6 +41,12 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
         }
     }
 
+    /** Un aviso tocado con esta pantalla ya abierta no la vuelve a crear. */
+    override fun onResume() {
+        super.onResume()
+        PlanillaDeepLink.consumir()?.let(vm::irA)
+    }
+
     private fun mostrar(id: Int) {
         val etiqueta = id.toString()
         if (childFragmentManager.findFragmentByTag(etiqueta) != null) return
