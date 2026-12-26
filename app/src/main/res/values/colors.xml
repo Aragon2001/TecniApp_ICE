@@ -205,4 +205,7 @@
     <color name="calle_6">#007A87</color>
     <color name="calle_7">#A21C6B</color>
     <color name="calle_8">#5B6B00</color>
+    <!-- Leyendas del mapa: llevan borde blanco y se leen igual de día y de noche. -->
+    <color name="rotulo_mapa">#0E1B2A</color>
+    <color name="rotulo_mapa_nota">#7B1FA2</color>
 </resources>

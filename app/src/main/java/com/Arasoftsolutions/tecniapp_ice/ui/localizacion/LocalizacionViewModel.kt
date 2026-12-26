@@ -65,6 +65,10 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     private val _marcadoresCalles = MutableLiveData<List<MarcadorCalle>>(emptyList())
     val marcadoresCalles: LiveData<List<MarcadorCalle>> = _marcadoresCalles
 
+    private val _postes = MutableLiveData<List<Poste>>(emptyList())
+    /** Postes del pueblo elegido, según el mapa del ICE. */
+    val postes: LiveData<List<Poste>> = _postes
+
     private val _streetViewState = MutableLiveData(StreetViewState.CLOSED)
     val streetViewState: LiveData<StreetViewState> = _streetViewState
 
@@ -152,6 +156,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         _localizacion.value = null
         _calles.value = emptyList()
         _marcadoresCalles.value = emptyList()
+        _postes.value = emptyList()
         callesJob?.cancel()
         callesJob = viewModelScope.launch(ErrorReporter.handler) {
             _estado.value = Estado.Cargando
@@ -164,7 +169,9 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             if (calles.isNotEmpty()) publicar(calles)
             calleId?.let { id -> calles.firstOrNull { it.id == id } }?.let(::elegirEntidad)
             // Los postes pueden tardar: primero lo que ya está en el teléfono.
-            val faltan = PostesRed.callesQueFaltan(PostesRed.delPueblo(getApplication(), clave(pueblo.id)), pueblo.id, calles.mapTo(HashSet()) { it.calle })
+            val red = PostesRed.delPueblo(getApplication(), clave(pueblo.id))
+            _postes.value = red
+            val faltan = PostesRed.callesQueFaltan(red, pueblo.id, calles.mapTo(HashSet()) { it.calle })
             if (faltan.isNotEmpty() || calles.isEmpty()) {
                 calles = calles + faltan
                 publicar(calles)
@@ -229,6 +236,16 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
             alPoste = entidad.alPoste,
             calleValor = entidad.calle
         )
+    }
+
+    /** Un poste tocado en el mapa: elige su calle y pone el punto en él. */
+    fun elegirPosteDelMapa(p: Poste) {
+        val calle = p.codigo.take(3).toIntOrNull() ?: return
+        val n = p.codigo.drop(3).take(3).toIntOrNull() ?: return
+        val opciones = _calles.value.orEmpty().filter { it.entidad.calle == calle }
+        val opcion = opciones.firstOrNull { n in it.entidad.delPoste..it.entidad.alPoste } ?: opciones.firstOrNull() ?: return
+        elegirCalle(opcion)
+        _localizacion.value = _localizacion.value?.copy(latitud = p.lat, longitud = p.lng, delPoste = n, alPoste = n)
     }
 
     private fun clave(pueblo: Int) = pueblo.toString().padStart(4, '0')

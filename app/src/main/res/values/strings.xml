@@ -1071,4 +1071,5 @@
     <string name="localizacion_campo_poste">Poste</string>
     <string name="localizacion_ocultar_busqueda">Ocultar la búsqueda</string>
     <string name="localizacion_cambiar_busqueda">Cambiar pueblo, calle o poste</string>
+    <string name="localizacion_rotulo_calle">Calle %1$d</string>
 </resources>

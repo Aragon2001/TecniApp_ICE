@@ -39,6 +39,9 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.snackbar.Snackbar
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulo
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulos
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentLocalizacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
@@ -122,6 +125,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
     private var locationUpdatesActive = false
     private var infoWindowAdapterConfigured = false
     private var mostrarCalles = true
+    private var rotulos: Rotulos? = null
     private val marcadoresDeCalle = mutableMapOf<Int, BitmapDescriptor>()
     private val coloresDeCalle = intArrayOf(
         R.color.calle_1, R.color.calle_2, R.color.calle_3, R.color.calle_4,
@@ -281,6 +285,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             renderizarMarcadoresCalles(markers)
             encuadrarCalles(markers)
         }
+
+        viewModel.postes.observe(viewLifecycleOwner) { ponerRotulos() }
 
         // Localización ↦ actualizar mapa + textos
         viewModel.localizacion.observe(viewLifecycleOwner) { loc ->
@@ -809,6 +815,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             }
         }
 
+        rotulos = mapaGoogle?.let { Rotulos(requireContext(), it) }
         configurarInfoWindowPersonalizadoSiHaceFalta()
         configurarInteraccionMarcadores()
         setupCameraListeners()        // mueve/idle centralizado
@@ -856,6 +863,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
         // 3) Fin de movimiento (IDLE ÚNICO)
         map.setOnCameraIdleListener {
+            rotulos?.acomodar()
             val bearing = mapaGoogle?.cameraPosition?.bearing ?: 0f
 
             // Si quedó en ~Norte y veníamos “tocando brújula”, mantener autorrotación OFF
@@ -1035,7 +1043,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
     private fun configurarInteraccionMarcadores() {
         mapaGoogle?.setOnMarkerClickListener { marker ->
-            val id = marker.tag as? Int ?: return@setOnMarkerClickListener false
+            val id = when (val clave = marker.tag) {
+                is Int -> clave
+                is Poste -> { viewModel.elegirPosteDelMapa(clave); return@setOnMarkerClickListener true }
+                else -> return@setOnMarkerClickListener false
+            }
             viewModel.elegirPorId(id)
             true
         }
@@ -1043,9 +1055,26 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         mapaGoogle?.setOnMapClickListener { viewModel.elegirCercana(it.latitude, it.longitude, ALCANCE_TOQUE) {} }
     }
 
+    /** Cada calle con su número y, de cerca, cada poste con su código y su lámpara. */
+    private fun ponerRotulos() {
+        val tramos = if (mostrarCalles) viewModel.tramos().take(MAXIMO_MARCADORES) else emptyList()
+        val postes = if (mostrarCalles) viewModel.postes.value.orEmpty() else emptyList()
+        val pueblo = viewModel.puebloElegido?.id?.toString()?.padStart(4, '0').orEmpty()
+        val calles = tramos.distinctBy { it.calle }.map {
+            Rotulo(it.id, getString(R.string.localizacion_rotulo_calle, it.calle), it.punto.lat, it.punto.lng, LADO_ROTULO, hasta = if (postes.isEmpty()) 99f else ReglasRotulo.ZOOM_POSTES, principal = true)
+        }
+        val codigos = if (postes.isNotEmpty()) postes.map {
+            Rotulo(it, ReglasRotulo.dePoste(pueblo, it), it.lat, it.lng, LADO_ROTULO, ReglasRotulo.notaDePoste(it), ReglasRotulo.ZOOM_POSTES, poste = true)
+        } else tramos.map {
+            Rotulo(it.id, ReglasRotulo.codigo("%s%03d%03d00".format(Locale.ROOT, pueblo, it.calle, it.poste)), it.punto.lat, it.punto.lng, LADO_ROTULO, desde = ReglasRotulo.ZOOM_POSTES)
+        }
+        rotulos?.poner(calles + codigos)
+    }
+
     private fun renderizarMarcadoresCalles(markers: List<LocalizacionViewModel.MarcadorCalle>) {
         val map = mapaGoogle ?: return
         map.clear()
+        rotulos?.olvidar()
         marcador = null
         streetViewPegmanMarker = null  // map.clear() elimina todos los marcadores
 
@@ -1067,6 +1096,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
                 )?.tag = marker.tramo.id
             }
         }
+        ponerRotulos()
 
         val loc = viewModel.localizacion.value ?: return
         val codigoPueblo = viewModel.puebloElegido?.id?.toString()
@@ -1511,6 +1541,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         streetViewPanorama = null
         streetViewPegmanMarker?.remove()
         streetViewPegmanMarker = null
+        rotulos = null
         marcadoresDeCalle.clear()
         selectedPinCache.clear()
         svHeadingArrow = null
@@ -1692,5 +1723,6 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         const val ALCANCE_TOQUE = 400.0
         const val ALCANCE_CERCANA = 5000.0
         const val MAXIMO_MARCADORES = 1500
+        const val LADO_ROTULO = 9
     }
 }

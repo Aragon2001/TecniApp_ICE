@@ -1314,6 +1314,10 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Web: un cambio rechazado se deshace en pantalla; lector de PDF actualizado por seguridad.
 
 ## 2026-12-25 — v1.4.6
+
+- Localizaciones: el panel de búsqueda se recoge al elegir calle y ya no muestra coordenadas.
+- Mapas: cada punto con su leyenda (avería, calle o poste con lámpara y transformador).
+- Pruebas en emulador también en GitHub (`.github/workflows/pruebas.yml`, ramas `pruebas/…`).
 - **Nueva avería:** el técnico la registra con todos los datos, en la app y en la web con el mismo formulario. Se puede atender de una vez o dejar pendiente; avisa a los demás al instante y se une con la del ICE al poner su número.
 - Avisos: ya no esperan a Planillas, las resueltas salen con la misma prioridad que las nuevas y la web suena con la app abierta. Mismo texto en los dos lados.
 - El servicio insiste en los minutos en que el ICE publica (:00, :15, :30 y :45).

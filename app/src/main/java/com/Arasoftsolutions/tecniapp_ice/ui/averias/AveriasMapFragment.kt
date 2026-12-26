@@ -28,6 +28,9 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasMapBinding
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulo
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulos
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -57,6 +60,7 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private val marcadores = mutableMapOf<String, Pair<Marker, AveriaEntity>>()
     private val iconos = mutableMapOf<Pair<Estado, Boolean>, BitmapDescriptor>()
+    private var rotulos: Rotulos? = null
     private var elegida: String? = null
     private var encuadrado = false
 
@@ -122,6 +126,9 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
             true
         }
         googleMap.setOnMapClickListener { elegir(null) }
+
+        rotulos = Rotulos(requireContext(), googleMap)
+        googleMap.setOnCameraIdleListener { if (_b != null) rotulos?.acomodar() }
 
         observeAverias()
     }
@@ -238,6 +245,9 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
             encuadrado = true
             encuadrar(visibles.values.filter { it.estadoEnMapa() != Estado.RESUELTA }.ifEmpty { visibles.values })
         }
+        rotulos?.poner(visibles.values.map {
+            Rotulo(it.caseId, it.numero, it.lat!!, it.lng!!, LADO_ROTULO, ReglasRotulo.codigo(it.localizacionEfectiva()), principal = it.estadoEnMapa() != Estado.RESUELTA)
+        })
     }
 
     /** Al abrir se ve el trabajo pendiente, no el país entero. */
@@ -388,11 +398,16 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     }
 
     override fun onDestroyView() {
+        rotulos = null
         marcadores.clear()
         iconos.clear()
         elegida = null
         encuadrado = false
         _b = null
         super.onDestroyView()
+    }
+
+    private companion object {
+        const val LADO_ROTULO = 22
     }
 }
