@@ -28,7 +28,7 @@ object FichaServicio {
     }
 
     fun datosDeRed(r: Red): List<Pair<String, String>> = listOf(
-        "Circuito" to r.c, "Sección" to r.s, "Fase" to r.f, "Voltaje" to if (r.v.isEmpty()) "" else "${r.v} V", "Medidor" to r.m, "Actividad" to r.a
+        "Circuito" to r.c, "Sector de la red" to r.s, "Fase" to r.f, "Voltaje" to if (r.v.isEmpty()) "" else "${r.v} V", "Medidor" to r.m, "Actividad" to r.a
     ).filter { it.second.isNotEmpty() }
 
     /** El poste, lo que tiene montado y el transformador más cercano: así se sabe a dónde ir primero. */

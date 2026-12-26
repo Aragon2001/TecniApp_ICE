@@ -1,5 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import androidx.navigation.fragment.findNavController
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionFragment
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -87,6 +91,16 @@ class MedidorFragment : Fragment() {
 
         binding.btnCopiarInline.setOnClickListener { copiarInformacion() }
         binding.btnCompartirInline.setOnClickListener { compartirInformacion() }
+        binding.btnVerEnMapa.setOnClickListener {
+            val estado = viewModel.uiState.value
+            val e = estado.enlace
+            findNavController().navigate(R.id.nav_localizacion, LocalizacionFragment.deMedidor(e.localizacion, estado.medidor?.medidorNumber.orEmpty(), e.nise, e.direccion))
+        }
+        binding.btnNavegarMedidor.setOnClickListener {
+            val estado = viewModel.uiState.value
+            val p = estado.enlace.punto ?: return@setOnClickListener
+            AveriaMapLauncher.show(requireContext(), p.lat, p.lng, getString(R.string.localizacion_medidor_numero, estado.medidor?.medidorNumber.orEmpty()))
+        }
 
         binding.btnMostrarRegistro.setOnClickListener {
             viewModel.habilitarRegistroManual()
@@ -232,10 +246,15 @@ class MedidorFragment : Fragment() {
                         val subregionDisplay = estado.subregionNombre
                             ?: medidor.subregion.orEmpty().ifBlank { placeholder }
                         binding.valueSubregionHeader.text = subregionDisplay
-                        binding.chipLocalizacion.text = getString(
-                            R.string.medidor_chip_localizacion_format,
-                            medidor.localizacion?.toString() ?: placeholder
-                        )
+                        val enlace = estado.enlace
+                        fun oEspera(dato: String) = dato.ifEmpty { if (enlace.cargando) getString(R.string.medidor_consultando) else placeholder }
+                        binding.chipLocalizacion.text = ReglasRotulo.codigo(enlace.localizacion).ifEmpty { placeholder }
+                        binding.chipNise.text = oEspera(enlace.nise)
+                        binding.chipDireccion.text = oEspera(enlace.direccion)
+                        binding.tvLocalizacionDistinta.isVisible = enlace.catalogo.isNotEmpty()
+                        binding.tvLocalizacionDistinta.text = getString(R.string.medidor_localizacion_distinta, ReglasRotulo.codigo(enlace.catalogo))
+                        binding.btnVerEnMapa.isEnabled = enlace.localizacion.length == 12 && !enlace.cargando
+                        binding.btnNavegarMedidor.isEnabled = enlace.punto != null
 
                         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                             val descripcionPueblo = viewModel.obtenerDescripcionPueblo(medidor.pueblo)
@@ -285,12 +304,15 @@ class MedidorFragment : Fragment() {
             appendLine()
             appendLine("Medidor      : ${medidor.medidorNumber.ifBlank { "-" }}")
             appendLine("Cliente      : ${medidor.cliente.orEmpty().ifBlank { "-" }}")
-            appendLine("Localización : ${medidor.localizacion?.toString() ?: "-"}")
+            appendLine("NISE         : ${estado.enlace.nise.ifBlank { "-" }}")
+            appendLine("Localización : ${ReglasRotulo.codigo(estado.enlace.localizacion).ifEmpty { "-" }}")
+            appendLine("Dirección    : ${estado.enlace.direccion.ifBlank { "-" }}")
             appendLine("Calle        : ${medidor.calle.orEmpty().ifBlank { "-" }}")
             appendLine("Poste        : ${medidor.poste.orEmpty().ifBlank { "-" }}")
             appendLine("Metros       : ${medidor.metros.orEmpty().ifBlank { "-" }}")
             appendLine("Pueblo       : $pueblo")
             appendLine("Subregión    : $subregion")
+            estado.enlace.punto?.let { appendLine("Mapa         : https://maps.google.com/?q=${it.lat},${it.lng}") }
             appendLine()
             append("Generado desde TecniApp ICE")
         }
@@ -599,6 +621,8 @@ class MedidorFragment : Fragment() {
         binding.chipMetros.text = ""
         binding.chipPueblo.text = ""
         binding.chipLocalizacion.text = ""
+        binding.chipNise.text = ""
+        binding.chipDireccion.text = ""
         binding.valueSubregionHeader.text = ""
     }
 

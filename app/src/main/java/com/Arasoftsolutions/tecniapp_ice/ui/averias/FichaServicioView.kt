@@ -24,7 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Ficha del servicio dentro de una avería. Mismo contenido y orden que `FichaServicio.tsx` en la web. */
-internal class FichaServicioView(private val pantalla: Fragment, private val caja: LinearLayout) {
+internal class FichaServicioView(private val pantalla: Fragment, private val caja: LinearLayout, private val alUbicar: (localizacion: String, direccion: String) -> Unit) {
     private var tarea: Job? = null
     private var contacto: Contacto? = null
     private var enPoste = ServiciosEn(emptyList(), 0)
@@ -37,7 +37,16 @@ internal class FichaServicioView(private val pantalla: Fragment, private val caj
         tarea?.cancel()
         tarea = pantalla.viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val app = pantalla.requireContext().applicationContext
-            val lugar = a.localizacion.orEmpty().filter(Char::isDigit)
+            var lugar = a.localizacion.orEmpty().filter(Char::isDigit)
+            val sinRed = a.red.c.isEmpty() && a.red.m.isEmpty()
+            // El NISE dice exactamente cuál servicio es; la localización, solo cuáles hay en el poste.
+            if (sinRed && a.nise.isNotBlank()) intentar {
+                ServicioRemoto.buscar(nise = a.nise.trim())?.let { r ->
+                    enPoste = ServiciosEn(listOf(r), 1)
+                    if (lugar.isEmpty()) lugar = r.l.filter(Char::isDigit).let { if (it.isEmpty()) "" else it.padStart(12, '0') }
+                }
+                pintar(a)
+            }
             val completa = lugar.length == 10 || lugar.length == 12
             val clave = if (completa) lugar.take(10) else "-"
             val cerca = AppDatabase.getInstance(app).averiaDao()
@@ -48,7 +57,7 @@ internal class FichaServicioView(private val pantalla: Fragment, private val caj
             if (completa) {
                 poste = FichaServicio.datosDelPoste(PostesRed.delPueblo(app, lugar.take(4)), lugar)
                 pintar(a)
-                if (a.red.c.isEmpty() && a.red.m.isEmpty()) intentar { enPoste = ServicioRemoto.en(lugar); pintar(a) }
+                if (sinRed && enPoste.servicios.isEmpty()) intentar { enPoste = ServicioRemoto.en(lugar); pintar(a) }
             }
             // Quien la tiene asignada ve al cliente de una vez; los demás lo piden.
             if (contacto == null && esMia(a) && puedeVerCliente(a)) intentar { contacto = ServicioRemoto.contacto(a.id); pintar(a) }
@@ -85,6 +94,8 @@ internal class FichaServicioView(private val pantalla: Fragment, private val caj
             // Con varios servicios en el poste solo se afirma lo que todos comparten.
             else -> Red(c = igual { it.c }, s = igual { it.s }, f = igual { it.f })
         }
+        // Si la avería llegó sin ellas, se completan arriba.
+        if (l.size == 1) alUbicar(a.localizacion.orEmpty().ifBlank { red.l.filter(Char::isDigit).let { if (it.isEmpty()) "" else it.padStart(12, '0') } }, a.direccion.orEmpty().ifBlank { red.d })
         val filas = FichaServicio.datosDeRed(red) + poste?.filas.orEmpty()
         val cliente = puedeVerCliente(a)
         if (red.g || l.any { it.g }) caja.aviso(
@@ -94,7 +105,7 @@ internal class FichaServicioView(private val pantalla: Fragment, private val caj
         if (red.p || l.any { it.p }) caja.aviso("Servicio prioritario.", (red.a.ifEmpty { l.firstOrNull { it.p }?.a.orEmpty() }).ifEmpty { "Alguien ahí depende de la electricidad." })
         if (comunes.isNotEmpty()) caja.aviso(
             "Posible falla común.",
-            (if (comunes.size == 1) "Hay otra avería" else "Hay otras ${comunes.size} averías") + " en la misma sección de la red (${a.seccion}) con menos de 2 horas de diferencia: " +
+            (if (comunes.size == 1) "Hay otra avería" else "Hay otras ${comunes.size} averías") + " en el mismo sector de la red (${a.seccion}) con menos de 2 horas de diferencia: " +
                 comunes.take(4).joinToString(", ") { "#${it.numero}" } + if (comunes.size > 4) "…" else ""
         )
         if (filas.isEmpty() && previas.isEmpty() && !cliente) return

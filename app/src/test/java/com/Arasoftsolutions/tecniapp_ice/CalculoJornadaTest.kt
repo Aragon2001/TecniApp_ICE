@@ -98,6 +98,8 @@ class CalculoJornadaTest {
         val z = com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
         val once = lunes.aMillis(23 * 60)
         val ahora = lunes.plusDays(1).aMillis(120)
+        // Atendida a las 00:32 y corregida a las 23:32: es de la noche anterior.
+        assertEquals(lunes.aMillis(23 * 60 + 32), h.inicio(23 * 60 + 32, lunes.plusDays(1).aMillis(32), lunes.plusDays(1).aMillis(40), z))
         assertEquals(lunes.plusDays(1).aMillis(60), h.posterior(60, once, ahora, z))
         // A la 1:00, "23:00" fue anoche.
         assertEquals(once, h.inicio(23 * 60, null, ahora, z))

@@ -39,6 +39,8 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.snackbar.Snackbar
+import androidx.core.os.bundleOf
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Figura
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulo
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Rotulos
@@ -242,6 +244,11 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
         // Datos iniciales
         viewModel.prepararDatos()
+        arguments?.getString(ARG_LOCALIZACION)?.let { l ->
+            viewModel.abrirMedidor(l, arguments?.getString(ARG_MEDIDOR).orEmpty(), arguments?.getString(ARG_NISE).orEmpty(), arguments?.getString(ARG_DIRECCION).orEmpty())
+            // Al volver a esta pantalla se conserva lo que la persona haya elegido después.
+            arguments?.remove(ARG_LOCALIZACION)
+        }
 
         return binding.root
     }
@@ -287,6 +294,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         }
 
         viewModel.postes.observe(viewLifecycleOwner) { ponerRotulos() }
+        viewModel.medidores.observe(viewLifecycleOwner) { ponerRotulos() }
 
         // Localización ↦ actualizar mapa + textos
         viewModel.localizacion.observe(viewLifecycleOwner) { loc ->
@@ -314,7 +322,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             val codigoCalle = loc.calleValor.toString()
             val numeroPoste = loc.delPoste.toString()
 
-            actualizarUbicacionMapa(loc.latitud, loc.longitud, codigoPueblo, codigoCalle, numeroPoste)
+            actualizarUbicacionMapa(loc.latitud, loc.longitud, codigoPueblo, codigoCalle, numeroPoste, loc)
             val nuevoTarget = LatLng(loc.latitud, loc.longitud)
             val targetCambio = !pendingStreetViewLatLng.sameCoordinateAs(nuevoTarget)
             pendingStreetViewLatLng = nuevoTarget
@@ -330,11 +338,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             }
             actualizarStreetViewSiEstaActivo()
 
-            binding.locationTitle.text = getString(
-                R.string.localizacion_overlay_title_poste,
-                loc.delPoste,
-                loc.direccion.ifBlank { getString(R.string.localizacion_overlay_title) }
-            )
+            binding.locationTitle.text = tituloDe(loc)
             binding.locationCoordinates.text = textoDeUbicacion(loc)
             actualizarVecinos()
             binding.actionStreetView.isEnabled = streetViewDisponible
@@ -471,10 +475,22 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         })
     }
 
+    private fun codigoDe(loc: LocalizacionViewModel.Localizacion): String = ReglasRotulo.codigo(loc.medidor).ifEmpty {
+        "%04d-%03d-%03d-00".format(Locale.ROOT, viewModel.puebloElegido?.id ?: 0, loc.calleValor, loc.delPoste)
+    }
+
+    private fun nombreDe(loc: LocalizacionViewModel.Localizacion): String = when {
+        loc.medidor.isEmpty() -> getString(R.string.localizacion_marker_poste_unico, loc.delPoste)
+        loc.numeroMedidor.isBlank() -> getString(R.string.localizacion_medidor)
+        else -> getString(R.string.localizacion_medidor_numero, loc.numeroMedidor)
+    }
+
+    private fun tituloDe(loc: LocalizacionViewModel.Localizacion): String =
+        "${nombreDe(loc)} · ${loc.direccion.ifBlank { getString(R.string.localizacion_overlay_title) }}"
+
     private fun textoDeUbicacion(loc: LocalizacionViewModel.Localizacion): String {
-        val codigo = "%04d-%03d-%03d-00".format(Locale.ROOT, viewModel.puebloElegido?.id ?: 0, loc.calleValor, loc.delPoste)
         val distancia = ultimaUbicacion?.let { RedDeCalles.metros(it, Coordenada(loc.latitud, loc.longitud)) }?.takeIf { it < 100_000 }
-        return codigo + distancia?.let { " · a ${RedDeCalles.textoDistancia(it)} de ti" }.orEmpty()
+        return listOfNotNull(codigoDe(loc), loc.nise.ifBlank { null }?.let { "NISE $it" }).joinToString(" · ") + distancia?.let { " · a ${RedDeCalles.textoDistancia(it)} de ti" }.orEmpty()
     }
 
     private fun actualizarVecinos() {
@@ -942,19 +958,17 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         longitud: Double,
         codigoPueblo: String?,
         numeroCalle: String?,
-        numeroPoste: String?
+        numeroPoste: String?,
+        elegida: LocalizacionViewModel.Localizacion
     ) {
         followLocationEnabled = false
 
         val map = mapaGoogle ?: return
         val ubicacion = LatLng(latitud, longitud)
-        val posteTitulo = numeroPoste
-            ?.toIntOrNull()
-            ?.let { getString(R.string.localizacion_marker_poste_unico, it) }
-            ?: getString(R.string.localizacion_marker_title)
+        val posteTitulo = nombreDe(elegida)
 
         // Formato con ceros a la izquierda: PPPP-CCC-XXX-00
-        val snippetInfo = buildString {
+        val snippetInfo = if (elegida.medidor.isNotEmpty()) codigoDe(elegida) else buildString {
             append((codigoPueblo ?: "0").padStart(4, '0'))
             append("-")
             append((numeroCalle ?: "0").padStart(3, '0'))
@@ -988,7 +1002,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
 
         val cameraPosition = CameraPosition.Builder()
             .target(ubicacion)
-            .zoom(17f)
+            .zoom(if (elegida.medidor.isEmpty()) 17f else 19f)
             .bearing(map.cameraPosition.bearing)
             .tilt(45f)
             .build()
@@ -1046,6 +1060,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             val id = when (val clave = marker.tag) {
                 is Int -> clave
                 is Poste -> { viewModel.elegirPosteDelMapa(clave); return@setOnMarkerClickListener true }
+                is PuntoMedidor -> { viewModel.elegirMedidorDelMapa(clave); return@setOnMarkerClickListener true }
                 else -> return@setOnMarkerClickListener false
             }
             viewModel.elegirPorId(id)
@@ -1064,11 +1079,14 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             Rotulo(it.id, getString(R.string.localizacion_rotulo_calle, it.calle), it.punto.lat, it.punto.lng, LADO_ROTULO, hasta = if (postes.isEmpty()) 99f else ReglasRotulo.ZOOM_POSTES, principal = true)
         }
         val codigos = if (postes.isNotEmpty()) postes.map {
-            Rotulo(it, ReglasRotulo.dePoste(pueblo, it), it.lat, it.lng, LADO_ROTULO, ReglasRotulo.notaDePoste(it), ReglasRotulo.ZOOM_POSTES, poste = true)
+            Rotulo(it, ReglasRotulo.dePoste(pueblo, it), it.lat, it.lng, LADO_ROTULO, ReglasRotulo.notaDePoste(it), ReglasRotulo.ZOOM_POSTES, figura = Figura.POSTE)
         } else tramos.map {
             Rotulo(it.id, ReglasRotulo.codigo("%s%03d%03d00".format(Locale.ROOT, pueblo, it.calle, it.poste)), it.punto.lat, it.punto.lng, LADO_ROTULO, desde = ReglasRotulo.ZOOM_POSTES)
         }
-        rotulos?.poner(calles + codigos)
+        val medidores = if (mostrarCalles) viewModel.medidores.value.orEmpty().map {
+            Rotulo(it, ReglasRotulo.codigo(it.localizacion), it.lat, it.lng, LADO_ROTULO + 2, desde = ReglasRotulo.ZOOM_MEDIDORES, figura = Figura.MEDIDOR)
+        } else emptyList()
+        rotulos?.poner(calles + codigos + medidores)
     }
 
     private fun renderizarMarcadoresCalles(markers: List<LocalizacionViewModel.MarcadorCalle>) {
@@ -1105,7 +1123,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             longitud = loc.longitud,
             codigoPueblo = codigoPueblo,
             numeroCalle = loc.calleValor.toString(),
-            numeroPoste = loc.delPoste.toString()
+            numeroPoste = loc.delPoste.toString(),
+            elegida = loc
         )
 
         // Re-agregar pegman si Street View estaba activo antes del clear
@@ -1330,7 +1349,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         ?.toString()
         ?.padStart(3, '0')
 
-    val codigoCompleto = "$codigoPueblo-$codigoCalle-$posteDesde-00"
+    val codigoCompleto = codigoDe(loc)
 
     val mapsUrl = "https://maps.google.com/?q=$lat,$lng"
 
@@ -1348,6 +1367,8 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         )
 
         appendLine("Código: $codigoCompleto")
+        if (loc.numeroMedidor.isNotBlank()) appendLine("Medidor: ${loc.numeroMedidor}")
+        if (loc.nise.isNotBlank()) appendLine("NISE: ${loc.nise}")
         appendLine()
         appendLine("Coordenadas:")
         appendLine("   $lat , $lng")
@@ -1389,7 +1410,7 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
             context = requireContext(),
             lat = lat,
             lng = lng,
-            label = "Poste ${loc.delPoste} · ${loc.direccion}"
+            label = tituloDe(loc)
         ) {
             Snackbar.make(binding.root, getString(R.string.localizacion_toast_sin_apps_mapa), Snackbar.LENGTH_LONG).show()
         }
@@ -1718,11 +1739,19 @@ class LocalizacionFragment : Fragment(), OnMapReadyCallback, SensorEventListener
         _binding?.gpsStatusRow?.isVisible = false
     }
 
-    private companion object {
+    companion object {
         /** Metros a los que se busca al tocar el mapa y al pedir la más cercana. */
-        const val ALCANCE_TOQUE = 400.0
-        const val ALCANCE_CERCANA = 5000.0
-        const val MAXIMO_MARCADORES = 1500
-        const val LADO_ROTULO = 9
+        private const val ALCANCE_TOQUE = 400.0
+        private const val ALCANCE_CERCANA = 5000.0
+        private const val MAXIMO_MARCADORES = 1500
+        private const val LADO_ROTULO = 9
+        private const val ARG_LOCALIZACION = "localizacion"
+        private const val ARG_MEDIDOR = "medidor"
+        private const val ARG_NISE = "nise"
+        private const val ARG_DIRECCION = "direccion"
+
+        /** Para abrir el mapa en un medidor. */
+        fun deMedidor(localizacion: String, medidor: String, nise: String, direccion: String) =
+            bundleOf(ARG_LOCALIZACION to localizacion, ARG_MEDIDOR to medidor, ARG_NISE to nise, ARG_DIRECCION to direccion)
     }
 }

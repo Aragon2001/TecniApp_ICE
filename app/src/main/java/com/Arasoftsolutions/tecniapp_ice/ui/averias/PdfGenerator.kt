@@ -146,6 +146,7 @@ object PdfGenerator {
                 InfoRow(context.getString(R.string.averia_pdf_table_label_address), geocodedAddress),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_affectation), affectation),
                 InfoRow(context.getString(R.string.averia_pdf_table_label_event_date), eventDate),
+                InfoRow(context.getString(R.string.averia_restablecido), item.restablecido(context) { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(it)) }),
                 if (item.manual) InfoRow(context.getString(R.string.averia_registrada_por), item.registradaPor?.ifBlank { null } ?: emptyValue) else null,
 
                 if (item.tipoAfectacion == TipoAfectacion.CLIENTE) {

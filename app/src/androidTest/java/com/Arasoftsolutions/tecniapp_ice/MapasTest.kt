@@ -118,6 +118,15 @@ class MapasTest {
                     com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed.leer("031001,1020980,-8379130,L91120|031002,1021020,-8379080,A100+T25|031003,1020930,-8379180")
             }
             Thread.sleep(2500); capturar("mapaPostes")
+            // Un medidor tocado queda elegido con su localización completa.
+            escenario.onActivity {
+                val m = com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed.leerMedidores("0102", "03100112,1020985,-8379125|03100114,1021000,-8379110")
+                @Suppress("UNCHECKED_CAST")
+                (vm.medidores as MutableLiveData<List<com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PuntoMedidor>>).value = m
+                vm.elegirMedidorDelMapa(m[0])
+                assertEquals("010203100112", vm.localizacion.value?.medidor)
+            }
+            Thread.sleep(3500); capturar("mapaMedidores")
             repeat(2) { vez ->
                 escenario.onActivity { a -> a.findViewById<android.view.View>(R.id.actionStreetView).performClick() }
                 Thread.sleep(9000); capturar("mapaCalle${vez + 1}")

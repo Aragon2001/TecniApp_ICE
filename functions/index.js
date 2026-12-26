@@ -528,7 +528,10 @@ exports.ordenarPorRegion = onValueWritten(
 
 // ─── RED ELÉCTRICA ──
 
-const redPedida = (en, now) => (!en || (en > 0 && now - en > DIA_MS) ? now : en);
+/** Última carga del mapa del ICE. Lo que se buscó antes y no se halló se vuelve a buscar: actualizarla al cargar otra región. */
+const CARGA_RED = Date.parse("2026-12-26T06:00:00Z");
+const faltaRed = (en, now) => !en || (en > 0 && (now - en > DIA_MS || (en < CARGA_RED && now >= CARGA_RED)));
+const redPedida = (en, now) => (faltaRed(en, now) ? now : en);
 const niseDe = (v) => { const n = String(v ?? "").trim().replace(/^0+/, ""); return /^\d{3,10}$/.test(n) ? n : ""; };
 
 /**
@@ -855,7 +858,7 @@ exports.syncAveriasYNotificar = onSchedule(
       const destino = (id) => enlazadas[id]?.caso || id;
       const [resueltasEnApp, redDe] = await Promise.all([
         resueltasPorTecnico(dbA, averias, last, now, destino),
-        serviciosDe(averias.filter((a) => { const en = last[String(a.noCaso || "").trim()]?.redEn; return !en || (en > 0 && now - en > DIA_MS); })),
+        serviciosDe(averias.filter((a) => faltaRed(last[String(a.noCaso || "").trim()]?.redEn, now))),
       ]);
 
       for (const a of averias) {

@@ -132,6 +132,7 @@ class AveriasAdapter(
         private val tvKmFinal: TextView = view.findViewById(R.id.tvKmFinal)
         // Fechas
         private val tvFechaEvento: TextView = view.findViewById(R.id.tvFechaEvento)
+        private val tvRestablecido: TextView = view.findViewById(R.id.tvRestablecidoFecha)
         private val tvFechaInicio: TextView = view.findViewById(R.id.tvFechaInicio)
         private val tvFechaLlegada: TextView = view.findViewById(R.id.tvFechaLlegada)
         private val tvFechaFin: TextView = view.findViewById(R.id.tvFechaFin)
@@ -286,6 +287,7 @@ class AveriasAdapter(
             val finMs = item.horaFinal ?: item.horaAtencionFinal
 
             tvFechaEvento.text = fechaEvento
+            tvRestablecido.text = item.restablecido(itemView.context) { fmtFull.format(Date(it)) }
             tvHora.text = if (DateUtils.isToday(item.fechaMillis)) fmtTime.format(Date(item.fechaMillis)) else fechaEvento
             tvFechaInicio.text = inicioMs?.let { fmtTime.format(Date(it)) } ?: empty
             tvFechaLlegada.text = llegadaMs?.let { fmtTime.format(Date(it)) } ?: empty

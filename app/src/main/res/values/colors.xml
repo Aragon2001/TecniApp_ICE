@@ -208,4 +208,5 @@
     <!-- Leyendas del mapa: llevan borde blanco y se leen igual de día y de noche. -->
     <color name="rotulo_mapa">#0E1B2A</color>
     <color name="rotulo_mapa_nota">#7B1FA2</color>
+    <color name="rotulo_mapa_medidor">#B3261E</color>
 </resources>

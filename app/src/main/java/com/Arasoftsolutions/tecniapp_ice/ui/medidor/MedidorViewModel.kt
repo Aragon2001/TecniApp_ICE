@@ -3,6 +3,10 @@ package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Senas
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ServicioRemoto
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
@@ -194,6 +198,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 if (local != null) {
+                    enlazar(local)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -243,6 +248,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                 val remoto = delCatalogo ?: enLaRed(trimmed, displayName)
 
                 if (remoto != null) {
+                    enlazar(remoto)
                     if (delCatalogo != null) withContext(Dispatchers.IO) { repository.insertarMedidor(delCatalogo) }
                     _uiState.update {
                         it.copy(
@@ -298,9 +304,11 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** En la red eléctrica completa, que no trae el nombre del cliente. No se guarda en el catálogo. */
     private suspend fun enLaRed(numero: String, subregion: String?): MedidorEntity? = try {
-        withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = numero) }?.l?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }?.padStart(12, '0')?.let { l ->
+        withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = numero) ?: ServicioRemoto.buscar(nise = numero) }?.takeIf { r -> r.l.any(Char::isDigit) }?.let { r ->
+            val l = r.l.filter(Char::isDigit).padStart(12, '0')
             fun parte(a: Int, b: Int) = l.substring(a, b).toInt().toString()
-            MedidorEntity(numero, parte(4, 7), "", l.toLong(), parte(10, 12), parte(7, 10), parte(0, 4), subregion)
+            // Lo escrito puede ser el NISE: se muestra el medidor que tiene ese servicio.
+            MedidorEntity(r.m.ifBlank { numero }, parte(4, 7), "", l.toLong(), parte(10, 12), parte(7, 10), parte(0, 4), subregion)
         }
     } catch (e: TimeoutCancellationException) {
         null
@@ -308,6 +316,38 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
         throw e
     } catch (e: Exception) {
         null
+    }
+
+    private var enlaceJob: Job? = null
+
+    /** NISE, dirección y punto del medidor. Sin señal queda lo que ya esté en el teléfono. */
+    private fun enlazar(m: MedidorEntity) {
+        enlaceJob?.cancel()
+        val registrada = m.localizacion?.takeIf { it > 0 }?.toString()?.padStart(12, '0').orEmpty()
+        _uiState.update { it.copy(enlace = EnlaceMedidor(cargando = true, localizacion = registrada)) }
+        enlaceJob = viewModelScope.launch(ErrorReporter.handler) {
+            val red = try {
+                withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = m.medidorNumber) }
+            } catch (e: TimeoutCancellationException) {
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val delMapa = red?.l?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }?.padStart(12, '0')
+            val l = delMapa ?: registrada
+            val app = getApplication<Application>()
+            val punto = if (l.length != 12) null else PostesRed.medidoresDe(app, l.take(4)).firstOrNull { it.localizacion == l }?.let { Coordenada(it.lat, it.lng) }
+                ?: PostesRed.de(app, l)?.poste?.let { Coordenada(it.lat, it.lng) }
+            val direccion = red?.d.orEmpty().ifEmpty {
+                if (l.length != 12) "" else withContext(Dispatchers.IO) { Senas.de(app, AveriaEntity(caseId = "", localizacion = l, lat = punto?.lat, lng = punto?.lng)) }
+            }
+            _uiState.update {
+                if (it.medidor != m) it
+                else it.copy(enlace = EnlaceMedidor(false, red?.nise.orEmpty(), l, registrada.takeIf { r -> r.isNotEmpty() && delMapa != null && r != delMapa }.orEmpty(), direccion, punto))
+            }
+        }
     }
 
     fun obtenerMedidorActual(): MedidorEntity? = _uiState.value.medidor
@@ -576,9 +616,20 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+/** Lo que une al medidor con el mapa del ICE. [localizacion]: la del mapa, de 12 dígitos; [catalogo]: la registrada, si es otra. */
+data class EnlaceMedidor(
+    val cargando: Boolean = false,
+    val nise: String = "",
+    val localizacion: String = "",
+    val catalogo: String = "",
+    val direccion: String = "",
+    val punto: Coordenada? = null
+)
+
 data class MedidorUiState(
     val isLoading: Boolean = false,
     val medidor: MedidorEntity? = null,
+    val enlace: EnlaceMedidor = EnlaceMedidor(),
     val message: String? = null,
     val isReady: Boolean = false,
     val notFoundNumero: String? = null,

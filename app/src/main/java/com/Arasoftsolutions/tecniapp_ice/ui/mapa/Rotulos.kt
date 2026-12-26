@@ -17,18 +17,21 @@ import com.google.android.gms.maps.model.MarkerOptions
 
 /**
  * Leyenda junto a un punto del mapa. [nota]: segunda línea, en morado. [lado]: dp entre el punto y el texto.
- * [desde] y [hasta]: acercamiento en que se ve. [principal]: se coloca antes que las demás. [poste]: dibuja también su círculo.
+ * [desde] y [hasta]: acercamiento en que se ve. [principal]: se coloca antes que las demás. [figura]: lo que se dibuja en el punto.
  */
 data class Rotulo(
     val clave: Any, val texto: String, val lat: Double, val lng: Double, val lado: Int,
-    val nota: String = "", val desde: Float = 0f, val hasta: Float = 99f, val principal: Boolean = false, val poste: Boolean = false,
+    val nota: String = "", val desde: Float = 0f, val hasta: Float = 99f, val principal: Boolean = false, val figura: Figura = Figura.NINGUNA,
 )
+
+enum class Figura { NINGUNA, POSTE, MEDIDOR }
 
 /** Reglas de las leyendas. Son las mismas de la web (`src/logica/rotulos.ts`): cambiar las dos a la vez. */
 object ReglasRotulo {
     const val MAXIMO = 80
-    const val MAXIMO_POSTES = 250
+    const val MAXIMO_FIGURAS = 250
     const val ZOOM_POSTES = 17f
+    const val ZOOM_MEDIDORES = 18f
     private const val ANCHO_LETRA = 7.2f
     private const val ALTO_LINEA = 16f
     private const val AIRE = 3f
@@ -79,10 +82,11 @@ object ReglasRotulo {
 class Rotulos(private val context: Context, private val map: GoogleMap) {
     private var lista = emptyList<Rotulo>()
     private val textos = mutableMapOf<Rotulo, Marker>()
-    private val postes = mutableMapOf<Rotulo, Marker>()
+    private val figuras = mutableMapOf<Rotulo, Marker>()
     private val densidad = context.resources.displayMetrics.density
     private val letra = runCatching { ResourcesCompat.getFont(context, R.font.barlow_semibold) }.getOrNull()
-    private val circulo by lazy(::dibujarPoste)
+    private val poste by lazy { dibujarFigura("") }
+    private val medidor by lazy { dibujarFigura("M") }
 
     fun poner(nuevas: List<Rotulo>) {
         lista = nuevas
@@ -92,15 +96,15 @@ class Rotulos(private val context: Context, private val map: GoogleMap) {
     /** Tras `map.clear()`, que ya quitó los dibujos. */
     fun olvidar() {
         textos.clear()
-        postes.clear()
+        figuras.clear()
     }
 
     fun acomodar() {
         val limites = map.projection.visibleRegion.latLngBounds
         val zoom = map.cameraPosition.zoom
         val visibles = lista.filter { zoom >= it.desde && zoom < it.hasta && limites.contains(LatLng(it.lat, it.lng)) }
-        ajustar(postes, visibles.filter { it.poste }.take(ReglasRotulo.MAXIMO_POSTES)) {
-            MarkerOptions().anchor(0.5f, 0.5f).icon(circulo).zIndex(1f)
+        ajustar(figuras, visibles.filter { it.figura != Figura.NINGUNA }.take(ReglasRotulo.MAXIMO_FIGURAS)) {
+            MarkerOptions().anchor(0.5f, 0.5f).icon(if (it.figura == Figura.MEDIDOR) medidor else poste).zIndex(1f)
         }
         val caben = ReglasRotulo.queCaben(visibles) {
             val p = map.projection.toScreenLocation(LatLng(it.lat, it.lng))
@@ -121,7 +125,7 @@ class Rotulos(private val context: Context, private val map: GoogleMap) {
     }
 
     private fun dibujar(r: Rotulo): Bitmap {
-        val lineas = listOf(r.texto to R.color.rotulo_mapa, r.nota to R.color.rotulo_mapa_nota).filter { it.first.isNotEmpty() }
+        val lineas = listOf(r.texto to if (r.figura == Figura.MEDIDOR) R.color.rotulo_mapa_medidor else R.color.rotulo_mapa, r.nota to R.color.rotulo_mapa_nota).filter { it.first.isNotEmpty() }
         val pincel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 13 * densidad
             typeface = letra
@@ -144,14 +148,22 @@ class Rotulos(private val context: Context, private val map: GoogleMap) {
         return bitmap
     }
 
-    private fun dibujarPoste(): BitmapDescriptor {
-        val lado = 14 * densidad
+    private fun dibujarFigura(texto: String): BitmapDescriptor {
+        val lado = (if (texto.isEmpty()) 14 else 18) * densidad
         val bitmap = Bitmap.createBitmap(lado.toInt(), lado.toInt(), Bitmap.Config.ARGB_8888)
-        val pincel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.rotulo_mapa) }
+        val oscuro = ContextCompat.getColor(context, R.color.rotulo_mapa)
+        val pincel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = oscuro }
         val lienzo = Canvas(bitmap)
         lienzo.drawCircle(lado / 2, lado / 2, lado / 2 - 1, pincel)
         pincel.color = android.graphics.Color.WHITE
-        lienzo.drawCircle(lado / 2, lado / 2, lado / 2 - 2 * densidad, pincel)
+        lienzo.drawCircle(lado / 2, lado / 2, lado / 2 - (if (texto.isEmpty()) 2f else 1.25f) * densidad, pincel)
+        if (texto.isNotEmpty()) {
+            pincel.color = oscuro
+            pincel.typeface = letra
+            pincel.textSize = 12 * densidad
+            pincel.textAlign = Paint.Align.CENTER
+            lienzo.drawText(texto, lado / 2, lado / 2 + 4.2f * densidad, pincel)
+        }
         return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 }

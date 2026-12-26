@@ -26,6 +26,7 @@
     "pueblos": { ".read": "auth != null" },
     "abonados": { ".read": "auth != null" },
     "red": { "$pueblo": { ".read": "auth != null" } },
+    "puntos": { "$pueblo": { ".read": "auth != null" } },
     "resumenes": { ".read": "auth != null" }
   }
 }

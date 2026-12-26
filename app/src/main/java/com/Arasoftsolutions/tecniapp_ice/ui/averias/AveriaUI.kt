@@ -56,6 +56,7 @@ data class AveriaUI(
     /** De Aranda: el estado que escribe el ICE y sus horas. */
     val estadoIce: String = "",
     val salidaIce: Long? = null,
+    /** Cuándo volvió el servicio según el ICE. */
     val cierreIce: Long? = null,
     /** De la red eléctrica. */
     val red: Red = Red()
@@ -113,4 +114,12 @@ fun AveriaEntity.aUi(senas: String? = null): AveriaUI {
         numeroIce = numeroIce, manual = !registradaPorUid.isNullOrBlank(), registradaPor = registradaPor,
         estadoIce = estadoIce.orEmpty(), salidaIce = salidaIceMillis?.takeIf { it > 0 }, cierreIce = cierreIceMillis?.takeIf { it > 0 }, red = FichaServicio.red(redJson)
     )
+}
+
+/** Hora en que volvió el servicio, según el ICE. Misma regla en la web (`verRestablecido`). */
+fun AveriaUI.restablecido(context: android.content.Context, formato: (Long) -> String): String = when {
+    cierreIce != null -> formato(cierreIce)
+    Estado.fromLabel(estado) == Estado.RESUELTA || estadoClor.equals("RESUELTA", true) -> context.getString(com.Arasoftsolutions.tecniapp_ice.R.string.averia_restablecido_sin_hora)
+    Estado.fromLabel(estado) == Estado.ANULADA -> "—"
+    else -> context.getString(com.Arasoftsolutions.tecniapp_ice.R.string.averia_sin_restablecer)
 }

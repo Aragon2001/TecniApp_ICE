@@ -301,3 +301,18 @@ test("zonas: Guácimo recibe de noche un pueblo que de día es de Guápiles", as
   zonas.GUAPILES.pueblos["0483"] = "D";
   assert.deepEqual(await quien(75, "200", noche), ["guapiles"], "sin nadie en el turno, la agencia del ICE");
 });
+
+test("lo que no se halló antes de cargar el mapa se vuelve a buscar una sola vez", async () => {
+  const reloj = Date.now, a = { ...caso(81), nise: "900" };
+  const en = async (hora) => { Date.now = () => Date.parse(hora); try { await ciclo([{ ...a, observaciones: hora }]); } finally { Date.now = reloj; } };
+  await en("2026-12-26T05:49:00Z");
+  bases[AV].v.servidor.servicios = { 900: { l: "483081700058", c: "707 - 1" } };
+  await en("2026-12-26T06:30:00Z");
+  assert.equal(bases[AV].v.averias["2026-81"].red.c, "707 - 1");
+  const b = { ...caso(82), nise: "901" };
+  Date.now = () => Date.parse("2026-12-26T06:31:00Z");
+  try {
+    await ciclo([a, b]); await ciclo([a, { ...b, observaciones: "otra" }]);
+    assert.ok(!lecturas.some((l) => /servicios\/90[01]$/.test(l)), "sin datos nuevos no insiste cada minuto");
+  } finally { Date.now = reloj; }
+});

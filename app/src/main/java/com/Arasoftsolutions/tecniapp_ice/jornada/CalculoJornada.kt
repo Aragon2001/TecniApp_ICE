@@ -217,10 +217,10 @@ object HorasDeCaso {
     const val MAXIMO_ATENCION = 20 * 3_600_000L
 
     fun inicio(minuto: Int, previo: Long?, ahora: Long, zona: ZoneId): Long {
-        // Al corregir un caso anterior la hora sigue siendo de aquel día, no de hoy.
+        // Al corregir un caso anterior la hora sigue siendo de aquel día, no de hoy. Una que aún no llega es de la noche anterior.
         val dia = Instant.ofEpochMilli(previo ?: ahora).atZone(zona).toLocalDate()
         val propuesto = enDia(dia, minuto, zona)
-        return if (previo == null && propuesto > ahora + TOLERANCIA) enDia(dia.minusDays(1), minuto, zona) else propuesto
+        return if (propuesto > ahora + TOLERANCIA) enDia(dia.minusDays(1), minuto, zona) else propuesto
     }
 
     fun posterior(minuto: Int, inicio: Long, ahora: Long, zona: ZoneId): Long? {

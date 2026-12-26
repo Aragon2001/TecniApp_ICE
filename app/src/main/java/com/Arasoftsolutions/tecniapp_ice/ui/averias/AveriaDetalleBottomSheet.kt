@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
@@ -652,33 +653,32 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         }
 
         // Localización siempre visible en card principal
-        val locNumero = item.localizacion?.takeIf { it.isNotBlank() }
         b.tvLocalizacionLabel.isVisible = true
-        b.tvLocalizacionPrincipal.apply {
-            isVisible = true
-            text = locNumero ?: "—"
-        }
-        val direccionGps = item.direccion?.takeIf { it.isNotBlank() }
-        b.tvDireccionLabel.isVisible = !direccionGps.isNullOrBlank()
-        b.tvDireccionGps.apply {
-            isVisible = !direccionGps.isNullOrBlank()
-            text = direccionGps.orEmpty()
-        }
+        b.tvLocalizacionPrincipal.isVisible = true
+        ponerLugar(item.localizacion.orEmpty(), item.direccion.orEmpty())
 
         val fechaEvento = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(item.fechaMillis)
         b.tvFechaDetalle.text = fechaEvento
+        b.tvRestablecido.text = item.restablecido(requireContext()) { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(it) }
         bindRegistrada()
         fichaServicio.mostrar(item)
         bindIce()
     }
 
-    private val fichaServicio by lazy { FichaServicioView(this, b.contenedorFicha) }
+    private fun ponerLugar(localizacion: String, direccion: String) {
+        b.tvLocalizacionPrincipal.text = ReglasRotulo.codigo(localizacion).ifEmpty { localizacion.ifBlank { "—" } }
+        b.tvDireccionLabel.isVisible = direccion.isNotBlank()
+        b.tvDireccionGps.isVisible = direccion.isNotBlank()
+        b.tvDireccionGps.text = direccion
+    }
+
+    private val fichaServicio by lazy { FichaServicioView(this, b.contenedorFicha, ::ponerLugar) }
 
     /** Lo que el ICE escribe en Aranda sobre el avance del caso. */
     private fun bindIce() {
         val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         b.contenedorIce.removeAllViews()
-        val datos = listOf("Estado en el ICE" to item.estadoIce, "Salida del vehículo" to item.salidaIce?.let(formato::format), "Servicio restablecido" to item.cierreIce?.let(formato::format))
+        val datos = listOf("Estado en el ICE" to item.estadoIce, "Salida del vehículo" to item.salidaIce?.let(formato::format))
         if (datos.any { !it.second.isNullOrBlank() }) b.contenedorIce.tarjeta { pares(datos) }
     }
 

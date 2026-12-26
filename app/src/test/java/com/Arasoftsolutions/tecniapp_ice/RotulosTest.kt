@@ -18,6 +18,13 @@ class RotulosTest {
     }
 
     @Test
+    fun medidoresDeUnPueblo() {
+        val m = PostesRed.leerMedidores("4830", "81700058,1021577,-8369298|81700100,x,y").single()
+        assertEquals("4830-817-000-58", ReglasRotulo.codigo(m.localizacion))
+        assertEquals(10.21577, m.lat, 1e-9)
+    }
+
+    @Test
     fun noEncimaYPonePrimeroLasPrincipales() {
         fun r(t: String, x: Double, principal: Boolean = false) = Rotulo(t, t, 0.0, x, 8, principal = principal)
         val l = listOf(r("0310-003-044", 0.0), r("Calle 3", 5.0, true), r("0310-003-060", 300.0))

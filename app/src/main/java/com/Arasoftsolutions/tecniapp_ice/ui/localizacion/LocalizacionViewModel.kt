@@ -10,6 +10,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.LocalizacionesEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ServicioRemoto
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -68,6 +69,10 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
     private val _postes = MutableLiveData<List<Poste>>(emptyList())
     /** Postes del pueblo elegido, según el mapa del ICE. */
     val postes: LiveData<List<Poste>> = _postes
+
+    private val _medidores = MutableLiveData<List<PuntoMedidor>>(emptyList())
+    /** Medidores del pueblo elegido, según el mapa del ICE. */
+    val medidores: LiveData<List<PuntoMedidor>> = _medidores
 
     private val _streetViewState = MutableLiveData(StreetViewState.CLOSED)
     val streetViewState: LiveData<StreetViewState> = _streetViewState
@@ -157,6 +162,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         _calles.value = emptyList()
         _marcadoresCalles.value = emptyList()
         _postes.value = emptyList()
+        _medidores.value = emptyList()
         callesJob?.cancel()
         callesJob = viewModelScope.launch(ErrorReporter.handler) {
             _estado.value = Estado.Cargando
@@ -227,6 +233,7 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun elegirCalle(calle: OpcionCalle) {
         calleElegida = calle
+        cargarMedidores()
         val entidad = calle.entidad
         _localizacion.value = Localizacion(
             direccion = entidad.direccion.trim(),
@@ -246,6 +253,60 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         val opcion = opciones.firstOrNull { n in it.entidad.delPoste..it.entidad.alPoste } ?: opciones.firstOrNull() ?: return
         elegirCalle(opcion)
         _localizacion.value = _localizacion.value?.copy(latitud = p.lat, longitud = p.lng, delPoste = n, alPoste = n)
+    }
+
+    private var medidoresJob: Job? = null
+    private fun cargarMedidores() {
+        val pueblo = puebloElegido ?: return
+        if (!_medidores.value.isNullOrEmpty() || medidoresJob?.isActive == true) return
+        medidoresJob = viewModelScope.launch(ErrorReporter.handler) {
+            val l = PostesRed.medidoresDe(getApplication(), clave(pueblo.id))
+            if (puebloElegido == pueblo) _medidores.value = l
+        }
+    }
+
+    /** Llega desde la consulta de medidores: elige su pueblo y su calle, y pone el punto en el medidor. */
+    fun abrirMedidor(localizacion: String, numero: String, nise: String, direccion: String) {
+        val l = localizacion.filter(Char::isDigit).padStart(12, '0')
+        val id = l.take(4).toIntOrNull()?.takeIf { l.length == 12 } ?: return
+        viewModelScope.launch(ErrorReporter.handler) {
+            if (subregionActual == null) subregionActual = obtenerSubregion()
+            val nombre = repository.obtenerPuebloPorId(id)?.nombre.orEmpty()
+            elegirPueblo(OpcionPueblo(id, nombre))
+            callesJob?.join()
+            val punto = PostesRed.medidoresDe(getApplication(), l.take(4)).firstOrNull { it.localizacion == l }
+            val poste = PostesRed.de(getApplication(), l)?.poste
+            ponerMedidor(l, punto?.let { Coordenada(it.lat, it.lng) } ?: poste?.let { Coordenada(it.lat, it.lng) }, numero, nise, direccion)
+        }
+    }
+
+    /** Un medidor tocado en el mapa. Su número y su NISE se piden al servidor. */
+    fun elegirMedidorDelMapa(p: PuntoMedidor) {
+        ponerMedidor(p.localizacion, Coordenada(p.lat, p.lng), "", "", "")
+        viewModelScope.launch(ErrorReporter.handler) {
+            val r = try {
+                ServicioRemoto.en(p.localizacion).servicios.firstOrNull { it.l.filter(Char::isDigit).padStart(12, '0') == p.localizacion }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null // Sin señal queda la localización, que ya está en pantalla.
+            } ?: return@launch
+            val actual = _localizacion.value ?: return@launch
+            if (actual.medidor == p.localizacion) _localizacion.value = actual.copy(numeroMedidor = r.m, nise = r.nise)
+        }
+    }
+
+    private fun ponerMedidor(l: String, punto: Coordenada?, numero: String, nise: String, direccion: String) {
+        val calle = l.substring(4, 7).toInt()
+        val poste = l.substring(7, 10).toInt()
+        val opciones = _calles.value.orEmpty().filter { it.entidad.calle == calle }
+        elegirCalle(opciones.firstOrNull { poste in it.entidad.delPoste..it.entidad.alPoste } ?: opciones.firstOrNull()
+            ?: OpcionCalle(LocalizacionesEntity(id = 0, calle = calle, pueblo = l.take(4).toInt(), delPoste = poste, alPoste = poste), conPostes = false))
+        val base = _localizacion.value ?: return
+        _localizacion.value = base.copy(
+            direccion = base.direccion.ifBlank { direccion }, latitud = punto?.lat ?: base.latitud, longitud = punto?.lng ?: base.longitud,
+            delPoste = poste, alPoste = poste, medidor = l, numeroMedidor = numero, nise = nise
+        )
     }
 
     private fun clave(pueblo: Int) = pueblo.toString().padStart(4, '0')
@@ -298,6 +359,10 @@ class LocalizacionViewModel(app: Application) : AndroidViewModel(app) {
         val delPoste: Int,
         val alPoste: Int,
         val calleValor: Int,
+        /** Los 12 dígitos cuando el punto es un medidor y no un poste. */
+        val medidor: String = "",
+        val numeroMedidor: String = "",
+        val nise: String = "",
     )
 
     data class MarcadorCalle(

@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class Poste(val codigo: String, val lat: Double, val lng: Double, val lamparas: List<String>, val equipos: List<String>)
+/** Un medidor en el mapa: [localizacion] de 12 dígitos. */
+data class PuntoMedidor(val localizacion: String, val lat: Double, val lng: Double)
 data class PosteHallado(val poste: Poste, val exacto: Boolean)
 
 /** Postes de la red del ICE. Mismas reglas que `logica/postes.ts` en la web. */
@@ -25,6 +27,14 @@ object PostesRed {
         val lng = p.getOrNull(2)?.toDoubleOrNull() ?: return@mapNotNull null
         val e = p.getOrElse(3) { "" }.split('+').filter { it.isNotEmpty() }
         Poste(p[0], lat / 1e5, lng / 1e5, e.filter { it[0] in DE_LUZ }, e.filter { it[0] !in DE_LUZ })
+    }
+
+    /** Los medidores de un pueblo: `calleposteresto,lat,lng|…`. */
+    fun leerMedidores(pueblo: String, texto: String): List<PuntoMedidor> = texto.split('|').mapNotNull { t ->
+        val p = t.split(',')
+        val lat = p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
+        val lng = p.getOrNull(2)?.toDoubleOrNull() ?: return@mapNotNull null
+        PuntoMedidor(pueblo + p[0], lat / 1e5, lng / 1e5)
     }
 
     /** El poste de una localización; si ese número no existe, el más cercano de la misma calle. */
@@ -69,25 +79,37 @@ object PostesRed {
 
     private const val VIGENCIA = 90L * 86_400_000
     private val memoria = java.util.concurrent.ConcurrentHashMap<String, List<Poste>>()
+    private val medidores = java.util.concurrent.ConcurrentHashMap<String, List<PuntoMedidor>>()
 
     suspend fun delPueblo(context: Context, pueblo: String): List<Poste> {
         if (pueblo.length != 4) return emptyList()
         memoria[pueblo]?.let { return it }
-        return withContext(Dispatchers.IO) {
-            val archivo = File(File(context.filesDir, "postes").apply { mkdirs() }, "$pueblo.txt")
+        return bajar(context, "red", "postes", pueblo)?.let(::leer)?.also { memoria[pueblo] = it }.orEmpty()
+    }
+
+    /** Unos 25 KB por pueblo: se piden al elegir una calle o un medidor. */
+    suspend fun medidoresDe(context: Context, pueblo: String): List<PuntoMedidor> {
+        if (pueblo.length != 4) return emptyList()
+        medidores[pueblo]?.let { return it }
+        return bajar(context, "puntos", "medidores", pueblo)?.let { leerMedidores(pueblo, it) }?.also { medidores[pueblo] = it }.orEmpty()
+    }
+
+    /** `null` si no hay señal ni copia guardada. */
+    private suspend fun bajar(context: Context, nodo: String, carpeta: String, pueblo: String): String? =
+        withContext(Dispatchers.IO) {
+            val archivo = File(File(context.filesDir, carpeta).apply { mkdirs() }, "$pueblo.txt")
             val vigente = archivo.exists() && System.currentTimeMillis() - archivo.lastModified() < VIGENCIA
             if (!vigente) try {
-                val nodo = FirebaseDatabase.getInstance("https://tecniapp-ice-averias.firebaseio.com/").getReference("red").child(pueblo)
-                archivo.writeText(nodo.get().awaitRtdb(15_000L).getValue(String::class.java).orEmpty())
+                val origen = FirebaseDatabase.getInstance("https://tecniapp-ice-averias.firebaseio.com/").getReference(nodo).child(pueblo)
+                archivo.writeText(origen.get().awaitRtdb(15_000L).getValue(String::class.java).orEmpty())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Sin señal sirve la copia vencida: los postes casi nunca cambian.
-                if (!archivo.exists()) return@withContext emptyList()
+                if (!archivo.exists()) return@withContext null
             }
-            leer(archivo.readText()).also { memoria[pueblo] = it }
+            archivo.readText()
         }
-    }
 
     suspend fun de(context: Context, localizacion: String): PosteHallado? =
         posteDe(delPueblo(context, localizacion.filter(Char::isDigit).takeIf { it.length == 10 || it.length == 12 }?.take(4).orEmpty()), localizacion)

@@ -119,7 +119,10 @@ class ZonasViewModel(app: Application) : AndroidViewModel(app) {
             val mensaje = try {
                 ZonasAtencion.guardar(e.zona.copy(nombre = e.agencia), uid)
                 "Zona de ${e.agencia} guardada"
-            } catch (x: CancellationException) { throw x } catch (x: Exception) { ErrorReporter.registrar("guardar zona", x); "No se pudo guardar. Revisa la conexión e intenta de nuevo." }
+            } catch (x: CancellationException) { throw x } catch (x: Exception) { ErrorReporter.registrar("guardar zona", x)
+                if (x.message.orEmpty().contains("permission", true)) "El servidor no reconoce tu cuenta como jefatura. Los permisos se actualizan cada noche a las 2:00 a. m."
+                else "No se pudo guardar. Revisa la conexión e intenta de nuevo."
+            }
             _estado.update { it.copy(guardando = false, mensaje = mensaje) }
         }
     }

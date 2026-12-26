@@ -4,6 +4,13 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-26 (v1.4.7):**
+- Medidor ↔ mapa: la consulta acepta medidor o NISE y muestra NISE, localización, dirección y punto (`EnlaceMedidor` en `MedidorViewModel` ↔ web `useEnlace`). «Ver en el mapa» abre Localizaciones en ese medidor (`LocalizacionFragment.deMedidor` ↔ `state` de la ruta).
+- `tecniapp-ice-averias/puntos/{pueblo}`: código y coordenada de cada medidor, sin datos del cliente. Lo leen `PostesRed.medidoresDe` ↔ `useMedidoresDe` (copia de 90 días) y se dibuja desde el acercamiento 18.
+- Avería sin datos de la red: la ficha los pide por su NISE y completa localización y dirección arriba.
+- Hora de restablecido (`cierreIceMillis`, del ICE): `AveriaUI.restablecido` ↔ `verRestablecido`, en el caso, la lista y el PDF.
+- `CARGA_RED` en `functions/index.js`: actualizarla al cargar el mapa de otra región; así se vuelve a buscar lo que no se había hallado.
+
 **Cambios 2026-12-25 (v1.4.6):**
 - El ICE publica las averías nuevas cada 15 minutos (:00, :15, :30, :45); esa espera no depende de nosotros. En esos minutos `syncAveriasYNotificar` insiste cada 8 s, hasta unos 30 s.
 - Antes de enviar un aviso no se espera a Planillas más de 3 s; los roles se copian después de avisar.
