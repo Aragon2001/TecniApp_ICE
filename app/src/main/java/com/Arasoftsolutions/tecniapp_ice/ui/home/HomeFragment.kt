@@ -26,6 +26,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navOptions
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaPuebloBarraBinding
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.PuebloAverias
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealth
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
@@ -169,6 +171,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         view.findViewById<View>(R.id.card_luminarias_stat).setOnClickListener {
             ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
         }
+        view.findViewById<View>(R.id.aviso_solicitudes).setOnClickListener { abrirEncima(R.id.nav_planillas) }
         actionMedidor.setOnClickListener { abrirEncima(R.id.nav_medidor) }
         actionLuminarias?.setOnClickListener {
             ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
@@ -228,9 +231,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 }
 
                 launch {
-                    vm.averiasPendientesPorAgencia.collect { items ->
-                        updateAgencyChart(items)
-                    }
+                    vm.averiasPorPueblo.collect(::pintarPueblos)
+                }
+
+                launch {
+                    vm.solicitudesPorResponder.collect { n -> view.findViewById<View>(R.id.aviso_solicitudes).isVisible = n > 0 }
                 }
 
                 launch {
@@ -369,89 +374,24 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private data class BannerStyle(val bg: Int, val tint: Int, val label: Int, val detail: Int)
 
     // ═══════════════════════════════════════════════════════════════
-    //  MINI GRÁFICA DE AGENCIAS
+    //  AVERÍAS POR PUEBLO
     // ═══════════════════════════════════════════════════════════════
 
-    private fun updateAgencyChart(items: List<HomeViewModel.AveriasPendientesPorAgencia>) {
-        val container = layoutChartRows ?: return
-        container.removeAllViews()
-        val pending = items.filter { it.pendientes > 0 }
-            .sortedByDescending { it.pendientes }
-            .take(5)
-        view?.findViewById<View>(R.id.text_sin_pendientes)?.isVisible = pending.isEmpty()
-        if (pending.isEmpty()) return
-
-        val ctx = requireContext()
-        val dm = ctx.resources.displayMetrics
-        val dp4 = (4 * dm.density).toInt()
-        val dp8 = (8 * dm.density).toInt()
-        val dp10 = (10 * dm.density).toInt()
-        val maxCount = pending.maxOf { it.pendientes }.coerceAtLeast(1)
-
-        pending.forEachIndexed { index, item ->
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).also { it.bottomMargin = dp8 }
-            }
-
-            // Etiqueta de agencia
-            row.addView(TextView(ctx).apply {
-                text = item.agencia.split(" ").firstOrNull() ?: item.agencia
-                textSize = 15f
-                maxLines = 1
-                setTextColor(ContextCompat.getColor(ctx, R.color.dark_gray))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.30f)
-            })
-
-            // Barra proporcional
-            val pct = item.pendientes.toFloat() / maxCount.toFloat()
-            val barHeight = dp8 + dp4
-            val barContainer = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(0, barHeight, 0.60f)
-                    .also { it.marginStart = dp4; it.marginEnd = dp4 }
-            }
-            // Segmento coloreado
-            barContainer.addView(View(ctx).apply {
-                background = GradientDrawable().apply {
-                    setColor(ContextCompat.getColor(ctx, if (index == 0) R.color.primary else R.color.outline))
-                    cornerRadius = dp4.toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(0, barHeight, pct)
-            })
-            // Espacio vacío
-            if (pct < 1f) {
-                barContainer.addView(View(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, barHeight, 1f - pct)
-                })
-            }
-            row.addView(barContainer)
-
-            // Contador
-            row.addView(TextView(ctx).apply {
-                text = item.pendientes.toString()
-                textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.on_light))
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.10f)
-            })
-
-            // Animación de entrada escalonada
-            row.alpha = 0f
-            row.translationX = -(18f * dm.density)
-            container.addView(row)
-            row.animate()
-                .alpha(1f)
-                .translationX(0f)
-                .setStartDelay(index * 55L)
-                .setDuration(220)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
+    /** Barra de pendientes y, seguida, la de asignadas. */
+    private fun pintarPueblos(pueblos: List<PuebloAverias>) {
+        val filas = layoutChartRows ?: return
+        filas.removeAllViews()
+        view?.findViewById<View>(R.id.text_sin_pendientes)?.isVisible = pueblos.isEmpty()
+        val tope = pueblos.maxOfOrNull { it.abiertas } ?: return
+        pueblos.forEach { p ->
+            val f = PiezaPuebloBarraBinding.inflate(layoutInflater, filas, true)
+            f.tvNombre.text = p.nombre
+            f.tvCuenta.text = p.abiertas.toString()
+            f.tvDetalle.text = p.detalle
+            fun peso(v: View, n: Int) { v.layoutParams = (v.layoutParams as LinearLayout.LayoutParams).apply { weight = n.toFloat() }; v.isVisible = n > 0 }
+            peso(f.barraPendientes, p.pendientes)
+            peso(f.barraAsignadas, p.asignadas)
+            peso(f.resto, tope - p.abiertas)
         }
     }
 

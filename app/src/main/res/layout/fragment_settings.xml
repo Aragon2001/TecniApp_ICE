@@ -209,7 +209,6 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="@string/settings_notifications_summary_all"
                             android:textColor="?attr/colorOnSurfaceVariant" />
                     </LinearLayout>
 
@@ -227,7 +226,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="70dp"
                     android:layout_marginBottom="4dp"
-                    android:text="@string/settings_notifications_manage_agencies"
+                    android:text="@string/alertas_ver_pueblos"
                     app:icon="@drawable/ic_accounts"
                     app:iconGravity="textStart"
                     app:iconPadding="6dp" />

@@ -141,3 +141,20 @@ fun ViewGroup.buscador(titulo: String, valor: String): Pair<TextInputLayout, Mat
     til.hint = titulo
     til to (til.editText as MaterialAutoCompleteTextView).apply { id = View.generateViewId(); setText(valor, false) }
 }
+
+/** Primera letra del nombre y del primer apellido. En una persona con cuatro palabras, el apellido es la tercera. */
+fun inicialesDe(nombre: String): String = nombre.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { p ->
+    listOfNotNull(p.firstOrNull(), if (p.size > 3) p[2] else p.getOrNull(1)).joinToString("") { it.take(1).uppercase() }
+}
+
+/** Una persona agregada. Mismo aspecto que `Persona` en `ui/Formularios.tsx` de la web. */
+fun ViewGroup.persona(nombre: String, nota: String? = null, alQuitar: (() -> Unit)? = null): View = pieza<LinearLayout>(R.layout.pieza_persona).apply {
+    findViewById<TextView>(R.id.tvIniciales).text = inicialesDe(nombre)
+    findViewById<TextView>(R.id.tvPersona).text = nombre
+    findViewById<TextView>(R.id.tvNota).apply { text = nota; visibility = if (nota.isNullOrBlank()) View.GONE else View.VISIBLE }
+    findViewById<MaterialButton>(R.id.btnQuitar).apply {
+        visibility = if (alQuitar == null) View.GONE else View.VISIBLE
+        contentDescription = context.getString(R.string.planilla_quitar, nombre)
+        setOnClickListener { alQuitar?.invoke() }
+    }
+}

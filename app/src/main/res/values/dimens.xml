@@ -5,6 +5,8 @@
     <dimen name="street_view_handle_height">4dp</dimen>
     <dimen name="permission_card_stroke_pending">1dp</dimen>
     <dimen name="permission_card_stroke_granted">2dp</dimen>
+    <dimen name="espacio_seccion">16dp</dimen>
+    <dimen name="espacio_fila">10dp</dimen>
     <dimen name="padding_screen">16dp</dimen>
     <dimen name="max_content_width">9999dp</dimen>
     <dimen name="text_size_title">24sp</dimen>

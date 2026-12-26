@@ -205,37 +205,43 @@
                         </LinearLayout>
                     </HorizontalScrollView>
 
-                    <!-- Fila 3: Chips de agencia rápida (subregión del usuario) -->
+                    <!-- Pueblos que atiende la agencia, con lo que hay por hacer en cada uno -->
                     <LinearLayout
-                        android:id="@+id/rowAgenciasRapidas"
+                        android:id="@+id/rowPueblos"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
                         android:visibility="gone">
 
-                        <!-- tvAgenciasLabel retenido sin visibilidad para no romper binding -->
                         <TextView
-                            android:id="@+id/tvAgenciasLabel"
-                            android:layout_width="wrap_content"
+                            android:id="@+id/tvPueblos"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:visibility="gone"
-                            android:text="@string/averias_agencias_label"
-                            android:textSize="13sp" />
+                            android:layout_marginBottom="6dp"
+                            android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
 
                         <HorizontalScrollView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:scrollbars="none">
 
-                            <com.google.android.material.chip.ChipGroup
-                                android:id="@+id/chipGroupAgenciasRapidas"
+                            <LinearLayout
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                app:singleSelection="true"
-                                app:selectionRequired="false" />
+                                android:layout_height="wrap_content">
 
+                                <LinearLayout
+                                    android:id="@+id/listaPueblos"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnPueblosSin"
+                                    style="@style/Tecni.Button.Text"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content" />
+                            </LinearLayout>
                         </HorizontalScrollView>
                     </LinearLayout>
 

@@ -1173,15 +1173,13 @@ class AveriasRepository(private val db: AppDatabase) {
      */
     private suspend fun fetchDeltaChildren(
         regionVariants: List<String>,
-        tagsExtra: Set<String>,
         watermark: Long
     ): Pair<List<DataSnapshot>, List<Long>> {
         val variantSet = regionVariants.toHashSet()
         // Ventana de solape: re-trae los últimos minutos para tolerar relojes desincronizados
         // y updates fuera de orden sin perder cambios (costo despreciable, idempotente).
         val desde = (watermark - DELTA_OVERLAP_MS).coerceAtLeast(0L)
-        // Las agencias extra pueden ser de otra región: se piden también los cambios de esas.
-        val regiones = (regionVariants + dao.regionesDe(tagsExtra.toList())).map { ReglasZona.etiqueta(canonicalRegion(it)) }.filter { it.isNotEmpty() }.toSet()
+        val regiones = regionVariants.map { ReglasZona.etiqueta(canonicalRegion(it)) }.filter { it.isNotEmpty() }.toSet()
         val recibidos = try {
             regiones.flatMap { r -> firebaseRef.orderByChild("regLU").startAt("$r#${desde.toString().padStart(13, '0')}").endAt("$r#~").get().await().children }
         } catch (e: CancellationException) {
@@ -1192,21 +1190,17 @@ class AveriasRepository(private val db: AppDatabase) {
             firebaseRef.orderByChild("lastUpdated").startAt(desde.toDouble()).get().await().children.toList()
         }
         val delta = recibidos.filter { child ->
-            child.child("region").value?.toString() in variantSet ||
-                child.child("agenciaTag").value?.toString() in tagsExtra
+            child.child("region").value?.toString() in variantSet
         }
         Log.i(TAG, "[SCOPED_DELTA] desde=$desde recibidos=${recibidos.size} relevantes=${delta.size}")
         return delta to recibidos.mapNotNull { it.child("lastUpdated").value.asLongOrNull() }
     }
 
-    suspend fun pullFromFirebaseOnce(
-        extraAgencies: List<String> = emptyList()
-    ): PullResult = withContext(Dispatchers.IO) {
+    suspend fun pullFromFirebaseOnce(): PullResult = withContext(Dispatchers.IO) {
         val hadLocalData = dao.contar() > 0
         var regionSync: String? = null
         var marcaAnterior = 0L
         var marcasRecibidas: List<Long> = emptyList()
-        var tagsYaIncluidos: Set<String> = emptySet()
         try {
             Log.i(TAG, "[SCOPED_FLAG] useScopedAverias=$useScopedAverias")
             val finalChildren = if (!useScopedAverias) {
@@ -1245,8 +1239,7 @@ class AveriasRepository(private val db: AppDatabase) {
                 }
                 if (deltaWatermark != null) {
                     marcaAnterior = deltaWatermark
-                    tagsYaIncluidos = AveriasSyncState.agenciasDescargadas()
-                    val (relevantes, marcas) = fetchDeltaChildren(regionVariants, tagsYaIncluidos, deltaWatermark)
+                    val (relevantes, marcas) = fetchDeltaChildren(regionVariants, deltaWatermark)
                     marcasRecibidas = marcas
                     relevantes
                 } else {
@@ -1336,11 +1329,6 @@ class AveriasRepository(private val db: AppDatabase) {
 
             val newlyCreated = mergeChildrenIntoRoom(finalChildren)
 
-            // A16.2 (variante B): además de la región base, refrescar las agencias
-            // EXTRA que el usuario activó en preferencias. La agencia del perfil ya
-            // viene incluida en la consulta por región, así que se excluye del extra.
-            val extraNew = pullExtraAgencies(extraAgencies, tagsYaIncluidos)
-
             // Solo ahora que Room ya tiene los datos se da por cubierto ese tramo.
             regionSync?.let { region ->
                 val marca = AveriasSyncState.avanzar(marcaAnterior, marcasRecibidas, System.currentTimeMillis())
@@ -1350,7 +1338,7 @@ class AveriasRepository(private val db: AppDatabase) {
             // Nota: no eliminamos localmente si el caso no viene en Firebase.
             // La fuente ICE puede tener averías que aún no están replicadas en Firebase
             // y eliminarlas provoca que desaparezcan (especialmente Pendientes/Asignadas).
-            PullResult(newlyCreated + extraNew, hadLocalData)
+            PullResult(newlyCreated, hadLocalData)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -1368,93 +1356,7 @@ class AveriasRepository(private val db: AppDatabase) {
     }
 
     /**
-     * consulta acotada por agenciaTag (una sola agencia) y hace merge a Room.
-     * Reutiliza el mismo merge que la sync por región. Solo descarga las averías de esa
-     * agencia (naturalmente escopeado), no la región completa ni el feed nacional.
-     */
-    private suspend fun fetchAgencyChildren(agenciaTag: String): List<DataSnapshot> {
-        val snap = firebaseRef.orderByChild("agenciaTag").equalTo(agenciaTag).get().await()
-        val children = snap.children.toList()
-        Log.i(TAG, "[SCOPED_AGENCY] tag=$agenciaTag count=${children.size}")
-        return children
-    }
-
-    /**
-     * refresca en cada ciclo del worker las agencias EXTRA de preferencias.
-     * Omite la agencia base del perfil (ya la trae la región) y evita repetir tags.
-     */
-    private suspend fun pullExtraAgencies(
-        agencies: List<String>,
-        yaIncluidas: Set<String>
-    ): List<AveriaEntity> {
-        if (agencies.isEmpty()) return emptyList()
-        val baseTag = resolveSyncScope().agenciaTag
-        val result = mutableListOf<AveriaEntity>()
-        val seenTags = mutableSetOf<String>()
-        for (name in agencies) {
-            val tag = normTag(name)
-            if (tag.isBlank()) continue
-            if (!baseTag.isNullOrBlank() && tag == baseTag) continue
-            if (!seenTags.add(tag)) continue
-            // Ya descargada: sus cambios llegaron en el delta. Bajarla entera cada 15 min era el
-            // mayor gasto por teléfono de quienes siguen varias agencias.
-            if (tag in yaIncluidas) continue
-            runCatching {
-                result += mergeChildrenIntoRoom(fetchAgencyChildren(tag))
-                AveriasSyncState.marcarAgencia(tag, descargada = true)
-            }.onFailure { Log.e(TAG, "[SCOPED_AGENCY] pull extra falló tag=$tag", it) }
-        }
-        return result
-    }
-
-    /**
-     * sync inmediata de UNA agencia recién agregada a preferencias (sin esperar el
-     * ciclo de 15 min de AveriasSyncWorker). Omite la agencia base del perfil para no
-     * duplicar la descarga que ya hace la sync por región.
-     */
-    suspend fun syncAgencyDelta(agencyName: String): PullResult = withContext(Dispatchers.IO) {
-        val tag = normTag(agencyName)
-        if (tag.isBlank()) return@withContext PullResult(emptyList(), false)
-        val baseTag = resolveSyncScope().agenciaTag
-        if (!baseTag.isNullOrBlank() && tag == baseTag) {
-            Log.i(TAG, "[SCOPED_AGENCY_ADD] skip=base_agency tag=$tag")
-            return@withContext PullResult(emptyList(), false)
-        }
-        val hadLocalData = dao.contar() > 0
-        try {
-            Log.i(TAG, "[SCOPED_AGENCY_ADD] start tag=$tag agency='$agencyName'")
-            val newlyCreated = mergeChildrenIntoRoom(fetchAgencyChildren(tag))
-            AveriasSyncState.marcarAgencia(tag, descargada = true)
-            Log.i(TAG, "[SCOPED_AGENCY_ADD] done tag=$tag nuevos=${newlyCreated.size}")
-            PullResult(newlyCreated, hadLocalData)
-        } catch (t: Throwable) {
-            Log.e(TAG, "[SCOPED_AGENCY_ADD] failed tag=$tag", t)
-            PullResult(emptyList(), hadLocalData)
-        }
-    }
-
-    /**
-     * al desactivar una agencia EXTRA de preferencias, purga de Room sus averías
-     * (ya sincronizadas). Nunca purga la agencia base del perfil. Devuelve cuántas borró.
-     */
-    suspend fun purgeAgency(agencyName: String): Int = withContext(Dispatchers.IO) {
-        val tag = normTag(agencyName)
-        if (tag.isBlank()) return@withContext 0
-        val baseTag = resolveSyncScope().agenciaTag
-        if (!baseTag.isNullOrBlank() && tag == baseTag) {
-            Log.w(TAG, "[SCOPED_AGENCY_REMOVE] skip_purge=base_agency tag=$tag")
-            return@withContext 0
-        }
-        val deleted = dao.deleteByAgencia(tag)
-        AveriasSyncState.marcarAgencia(tag, descargada = false)
-        Log.i(TAG, "[SCOPED_AGENCY_REMOVE] tag=$tag borradas=$deleted")
-        deleted
-    }
-
-    /**
-     * Merge de una lista de snapshots de averías a Room, reutilizado por la sync por
-     * región (pullFromFirebaseOnce) y por la sync por agencia. Devuelve las
-     * averías nuevas creadas (para notificación).
+     * Merge de una lista de snapshots de averías a Room, y devuelve las averías nuevas (para notificación).
      */
     @VisibleForTesting
     internal suspend fun mergeChildrenIntoRoom(children: List<DataSnapshot>): List<AveriaEntity> {

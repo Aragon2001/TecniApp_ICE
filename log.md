@@ -1333,3 +1333,12 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - **Luminarias:** sección rehecha en la app y la web. Reporte, atención, corrección y devolución con reglas claras; aviso de poste ya reparado y de varias en la misma calle; machote de una hoja con revisión previa; el material vuelve al camión correcto.
 - Localizaciones: se escribe el número de poste para ir al punto exacto, y aparecen las calles que el catálogo no traía. Medidores: también se busca en la red completa.
 - Escala nacional: la app baja solo los cambios de sus regiones y las averías cerradas pasan a un historial.
+
+## 2026-12-26 · v1.4.8 — averías por pueblo, cuadrillas y solicitudes
+
+- ✅ Filtros y avisos por los pueblos que atiende la agencia, con cuántas hay pendientes, asignadas y en atención en cada uno.
+- ✅ Asignar a mí o a una cuadrilla de la agencia, en una hoja nueva.
+- ✅ La solicitud a otra cuadrilla quedaba en «Enviando…»: ahora sale de una vez, dice si llegó y se puede cancelar. Quien la recibe llena horas, kilometraje, materiales y compañeros.
+- ✅ Logo del ICE en Inicio; técnicos con iniciales; consulta de medidor por medidor, NISE o cliente (web).
+- ✅ El medidor instalado reemplaza al retirado en la red eléctrica, para las próximas búsquedas.
+- 🔄 Para la 1.4.9: consulta por NISE o cliente en la app, avería nueva por Aranda y medidor, corrección del medidor, documento para el centro de operación, cliente arriba en la ficha y entrega de materiales entre camiones.

@@ -88,7 +88,7 @@
     <string name="home_quick_action_inventario">Inventario</string>
     <string name="home_quick_actions_title">Accesos rápidos</string>
     <string name="home_card_luminarias_title">Luminarias</string>
-    <string name="home_chart_title">Pendientes por agencia</string>
+    <string name="home_chart_title">Averías por pueblo</string>
     <string name="home_sync_blocked_offline">Sin conexión. La sincronización no está disponible.</string>
 
     <!-- Estados de salud de red -->
@@ -167,8 +167,6 @@
     <string name="averia_resolver">Resolver</string>
     <string name="averia_exportar_pdf">Exportar PDF</string>
     <string name="averia_asignar_mi">Asignar a mí</string>
-    <string name="averia_asignar_cuadrilla">Asignar a una cuadrilla</string>
-    <string name="averia_asignar_cuadrilla_sin_camiones">No hay camiones disponibles para asignar.</string>
     <string name="averia_localizacion_label_hint">Localización</string>
     <string name="averia_tecnicos_atendieron">Técnicos que atendieron</string>
     <string name="averia_tecnico_autocomplete_hint">Buscar técnico</string>
@@ -192,9 +190,6 @@
     <string name="averias_mapa_titulo">Mapa</string>
     <string name="averias_mapa_abrir_averia">Ver avería</string>
     <string name="averias_mapa_mi_ubicacion">Mi ubicación</string>
-    <!-- Filtro rápido de agencias -->
-    <string name="averias_agencia_rapida_todas">Todas</string>
-    <string name="averias_agencias_label">Agencias:</string>
 
     <!-- PermissionsActivity — pantalla guiada de permisos -->
     <string name="permissions_title">Permisos necesarios</string>
@@ -214,15 +209,7 @@
     <string name="perm_reason_location">Georreferencia de postes, navegación en campo y seguimiento de cuadrillas.</string>
     <string name="perm_title_install_packages">Instalar actualizaciones</string>
     <string name="perm_reason_install_packages">Permite recibir e instalar actualizaciones de la app directamente desde ICE.</string>
-    <string name="averia_notificacion_switch_label">Recibir notificaciones</string>
-    <string name="averia_notificacion_filtro_titulo">Agencias de tu región</string>
-    <string name="averia_notificacion_filtro_vacio">No hay agencias disponibles para esta región.</string>
-    <string name="averia_notificacion_filtro_desactivado">Activa las notificaciones para elegir las agencias.</string>
     <string name="averia_notificacion_menu">Notificaciones</string>
-    <string name="averia_notificacion_sheet_title">Alertas de averías</string>
-    <string name="averia_notificacion_region_label">Región: %1$s</string>
-    <string name="averia_notificacion_todas_regiones">Todas las regiones</string>
-    <string name="averia_notificacion_selecciona_agencias">Activa las agencias de las que quieres recibir alertas.</string>
     <string name="averia_notification_pref_enabled_title">Notificaciones activadas</string>
     <string name="averia_notification_pref_enabled_body">Recibirás alertas de nuevas averías según tus preferencias.</string>
     <string name="averia_notification_pref_disabled_title">Notificaciones desactivadas</string>
@@ -395,10 +382,6 @@
     <!-- Ajustes -->
     <string name="settings_section_notifications">Notificaciones</string>
     <string name="settings_notifications_toggle">Alertas de averías</string>
-    <string name="settings_notifications_summary_all">Recibirás avisos de todas las agencias.</string>
-    <string name="settings_notifications_summary_filtered">Notificar solo agencias: %1$s</string>
-    <string name="settings_notifications_manage_agencies">Gestionar agencias favoritas</string>
-    <string name="settings_notifications_saved">Preferencias guardadas. Actualizaremos tus alertas al instante.</string>
     <string name="settings_sync_now">Sincronizar ahora</string>
     <string name="settings_clear_cache">Borrar caché y recargar</string>
     <string name="settings_clear_cache_in_progress">Borrando caché…</string>
@@ -1084,4 +1067,28 @@
     <string name="medidor_localizacion_distinta">Según el mapa del ICE. En el catálogo está como %1$s.</string>
     <string name="localizacion_medidor">Medidor</string>
     <string name="localizacion_medidor_numero">Medidor %1$s</string>
+
+    <!-- Pueblos, asignación y avisos -->
+    <string name="averias_filtrar_pueblo">Pueblo</string>
+    <string name="averias_filtro_pueblo_todos">Todos los pueblos</string>
+    <string name="averias_pueblos_de">Pueblos que atiende %1$s</string>
+    <string name="averias_pueblos_region">Pueblos de la región</string>
+    <string name="averias_pueblos_todos">Todos</string>
+    <string name="averias_pueblos_menos">Ver menos</string>
+    <string name="averias_pueblos_sin">Ver %1$d sin averías</string>
+    <string name="averia_asignar_titulo">Asignar avería</string>
+    <string name="averia_cuadrillas">Cuadrillas</string>
+    <string name="averia_cuadrillas_de">Cuadrillas de %1$s</string>
+    <string name="averia_cuadrillas_otras">Otras agencias</string>
+    <string name="averia_cuadrillas_ver_otras">Ver las de otras agencias (%1$d)</string>
+    <string name="averia_cuadrillas_ninguna">No hay vehículos registrados en tu agencia.</string>
+    <string name="averia_cuadrilla_buscando">Buscando integrantes…</string>
+    <string name="averia_cuadrilla_sin_gente">Sin integrantes en la app</string>
+    <string name="averia_cuadrilla_guardia">De guardia</string>
+    <string name="alertas_titulo">Alertas de averías</string>
+    <string name="alertas_recibir">Recibir notificaciones</string>
+    <string name="alertas_sin_zona">" Cuando la jefatura elija sus pueblos en Zonas de atención, aparecerán aquí."</string>
+    <string name="alertas_ver_pueblos">Ver los pueblos</string>
+    <string name="home_logo_ice">Logo del ICE</string>
+    <string name="home_solicitudes">Otra cuadrilla indicó que trabajaron juntos. Completa tus datos.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.programacion
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.persona
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import com.Arasoftsolutions.tecniapp_ice.R
 import androidx.core.content.ContextCompat
@@ -22,7 +23,6 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetProgramacionDeta
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialAdapter
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSeleccionado
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.firebase.auth.FirebaseAuth
@@ -394,16 +394,8 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
 
     private fun renderTecnicos() {
         binding.chipsTecnicos.removeAllViews()
-        tecnicosSeleccionados.values.forEach { tecnico ->
-            val chip = Chip(requireContext()).apply {
-                text = tecnico.nombre
-                isCloseIconVisible = true
-                setOnCloseIconClickListener {
-                    tecnicosSeleccionados.remove(tecnico.uid)
-                    renderTecnicos()
-                }
-            }
-            binding.chipsTecnicos.addView(chip)
+        tecnicosSeleccionados.values.toList().forEach { tecnico ->
+            binding.chipsTecnicos.persona(tecnico.nombre) { tecnicosSeleccionados.remove(tecnico.uid); renderTecnicos() }
         }
     }
 

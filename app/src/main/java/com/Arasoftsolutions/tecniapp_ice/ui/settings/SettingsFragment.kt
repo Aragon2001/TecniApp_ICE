@@ -27,22 +27,23 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.AppSyncCoordinator
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.Synchronizer
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.resumen
-import com.Arasoftsolutions.tecniapp_ice.databinding.DialogNotificationFiltersBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentSettingsBinding
 import com.Arasoftsolutions.tecniapp_ice.notifications.SyncStatusNotifications
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.AlertasSheet
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.PueblosAverias
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.SyncDialogFragment
 import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.Arasoftsolutions.tecniapp_ice.session.SessionManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -56,14 +57,11 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
-    private var notificationDialog: BottomSheetDialog? = null
     private var syncDialog: SyncDialogFragment? = null
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val dataStore by lazy { DataStoreManager.getInstance(requireContext()) }
     private val roomRepository by lazy { RoomRepository.getInstance(requireContext()) }
     private val synchronizer by lazy { Synchronizer(roomRepository) }
-    private var availableNotificationAgencies: List<String> = emptyList()
-    private var userRegionNameForNotifications: String? = null
     private var manualSyncInProgress = false
     private var cacheClearInProgress = false
     private var medidoresUpdateInProgress = false
@@ -87,7 +85,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     private fun setupNotificationPreferences() {
         val enabled = AveriaNotificationPreferences.areNotificationsEnabled(requireContext())
         binding.switchNotificaciones.isChecked = enabled
-        updateNotificationSummary()
 
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             dataStore.setNotificationsEnabled(enabled)
@@ -98,10 +95,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 dataStore.setNotificationsEnabled(isChecked)
             }
-            updateNotificationSummary()
         }
 
-        binding.btnNotificationAgencies.setOnClickListener { showNotificationDialog() }
+        binding.btnNotificationAgencies.setOnClickListener { AlertasSheet.mostrar(parentFragmentManager) }
 
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -109,7 +105,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                     if (binding.switchNotificaciones.isChecked != value) {
                         binding.switchNotificaciones.isChecked = value
                     }
-                    updateNotificationSummary()
                 }
             }
         }
@@ -120,24 +115,10 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     val uid = auth.currentUser?.uid
-                    val agenciasFlow = if (uid != null) {
-                        roomRepository.observarUsuario(uid)
-                            .flatMapLatest { user ->
-                                userRegionNameForNotifications = user?.regionNombre?.takeIf { it.isNotBlank() }
-                                val regionId = user?.region?.takeIf { it.isNotBlank() }
-                                if (regionId != null) roomRepository.observarAgencias(regionId)
-                                else roomRepository.observarAgenciasCatalogo()
-                            }
-                    } else {
-                        roomRepository.observarAgenciasCatalogo()
-                    }
-                    agenciasFlow.collect { agencias ->
-                        availableNotificationAgencies = agencias
-                            .map { it.nombre.trim() }
-                            .filter { it.isNotBlank() }
-                            .distinctBy { it.lowercase(Locale.getDefault()) }
-                            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-                    }
+                    combine(if (uid != null) roomRepository.observarUsuario(uid) else flowOf(null), ZonasAtencion.zonas) { user, zonas ->
+                        val agencia = user?.agencia?.trim().orEmpty()
+                        PueblosAverias.resumenDeAvisos(agencia, PueblosAverias.zonaDe(agencia, zonas))
+                    }.collect { binding.textNotificationSummary.text = it }
                 }
             }
         }
@@ -329,86 +310,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             binding.textAccountAgency.text = user?.agencia?.takeIf { it.isNotBlank() }
                 ?: getString(R.string.settings_account_agency_placeholder)
         }
-    }
-
-    private fun updateNotificationSummary() {
-        val agencies = AveriaNotificationPreferences.getSelectedAgencies(requireContext())
-        binding.textNotificationSummary.text = if (agencies.isEmpty()) {
-            getString(R.string.settings_notifications_summary_all)
-        } else {
-            getString(R.string.settings_notifications_summary_filtered, agencies.joinToString(", "))
-        }
-    }
-
-    private fun showNotificationDialog() {
-        val dialogBinding = DialogNotificationFiltersBinding.inflate(layoutInflater)
-        dialogBinding.switchNotifications.isChecked = binding.switchNotificaciones.isChecked
-
-        val dialog = BottomSheetDialog(requireContext())
-        dialog.setContentView(dialogBinding.root)
-
-        // Etiqueta de región
-        val regionLabel = userRegionNameForNotifications
-            ?: getString(R.string.averia_notificacion_todas_regiones)
-        dialogBinding.tvUserRegionLabel.text =
-            getString(R.string.averia_notificacion_region_label, regionLabel)
-
-        // Construir chips toggle con las agencias de la región del usuario
-        fun buildToggleChips() {
-            val selected = AveriaNotificationPreferences.getSelectedAgencies(requireContext())
-                .map { it.lowercase(Locale.getDefault()) }.toSet()
-            val group = dialogBinding.chipGroupRegionAgencias
-            group.removeAllViews()
-            val agencies = availableNotificationAgencies
-            if (agencies.isEmpty()) {
-                dialogBinding.tvNotificationFiltersEmpty.isVisible = true
-                return
-            }
-            dialogBinding.tvNotificationFiltersEmpty.isVisible = false
-            agencies.forEach { agency ->
-                val chip = Chip(requireContext()).apply {
-                    text = agency
-                    isCheckable = true
-                    isChecked = selected.contains(agency.lowercase(Locale.getDefault()))
-                }
-                group.addView(chip)
-            }
-        }
-
-        dialogBinding.switchNotifications.setOnCheckedChangeListener { _, isChecked ->
-            binding.switchNotificaciones.isChecked = isChecked
-            AveriaNotificationPreferences.setNotificationsEnabled(requireContext(), isChecked)
-            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                dataStore.setNotificationsEnabled(isChecked)
-            }
-            val alpha = if (isChecked) 1f else 0.5f
-            dialogBinding.chipGroupRegionAgencias.alpha = alpha
-            val group = dialogBinding.chipGroupRegionAgencias
-            for (i in 0 until group.childCount) {
-                (group.getChildAt(i) as? Chip)?.isEnabled = isChecked
-            }
-            updateNotificationSummary()
-        }
-
-        dialogBinding.btnGuardarNotificaciones.setOnClickListener {
-            val selected = mutableSetOf<String>()
-            val group = dialogBinding.chipGroupRegionAgencias
-            for (i in 0 until group.childCount) {
-                val chip = group.getChildAt(i) as? Chip ?: continue
-                if (chip.isChecked) selected.add(chip.text.toString())
-            }
-            AveriaNotificationPreferences.setSelectedAgencies(requireContext(), selected)
-            updateNotificationSummary()
-            Toast.makeText(requireContext(), R.string.settings_notifications_saved, Toast.LENGTH_SHORT)
-                .show()
-            dialog.dismiss()
-        }
-
-        dialog.setOnDismissListener { notificationDialog = null }
-
-        notificationDialog = dialog
-        buildToggleChips()
-        dialog.show()
     }
 
     private fun updateAdminPrivilegesLabel(enabled: Boolean) {
@@ -695,8 +596,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        notificationDialog?.dismiss()
-        notificationDialog = null
         dismissSyncDialog()
         _binding = null
     }

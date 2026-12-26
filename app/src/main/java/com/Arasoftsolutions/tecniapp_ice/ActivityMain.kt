@@ -242,6 +242,7 @@ class ActivityMain : AppCompatActivity() {
 
         if (intent.getBooleanExtra(AvisosPlanilla.EXTRA_ABRIR, false)) {
             intent.removeExtra(AvisosPlanilla.EXTRA_ABRIR)
+            PlanillaDeepLink.solicitud = intent.getStringExtra(AvisosPlanilla.EXTRA_SOLICITUD)
             PlanillaDeepLink.dia = intent.getStringExtra(AvisosPlanilla.EXTRA_DIA)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val navController = findNavController(R.id.nav_host_fragment_content_main)
             if (navController.currentDestination?.id != R.id.nav_planillas) {

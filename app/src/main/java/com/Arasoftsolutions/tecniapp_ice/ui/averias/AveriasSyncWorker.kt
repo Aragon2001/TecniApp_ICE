@@ -69,10 +69,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 runCatching { ZonasAtencion.actualizar() }.onFailure { if (it is CancellationException) throw it }
 
                 // 2. Refresca Room desde Firebase cuando aplique.
-                //    A16.2 (variante B): además de la región/agencia del perfil, refresca las
-                //    agencias EXTRA que el usuario activó en preferencias de notificación.
-                val extraAgencies = AveriaNotificationPreferences.getSelectedAgencies(applicationContext)
-                val pullResult = repo.pullFromFirebaseOnce(extraAgencies)
+                val pullResult = repo.pullFromFirebaseOnce()
                 pullResult.error?.let { throw it }
 
                 // Respaldo por si no llegó el aviso inmediato. Solo lo pendiente y reciente: la primera
@@ -82,7 +79,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                     Estado.fromLabel(it.estado) == Estado.PENDIENTE && it.fechaInicioMillis >= desde
                 }
                 if (recientes.isNotEmpty() && AveriaNotificationPreferences.debeAvisar(applicationContext)) {
-                    val agencias = AveriaNotificationPreferences.normalizedAgencies(applicationContext)
+                    val agencias = agenciaDe(auth.currentUser?.uid?.let { RoomRepository.getInstance(applicationContext).obtenerUsuario(it) })
                     AveriaNotificationDispatcher.notifyNewCases(
                         applicationContext,
                         recientes.filter { shouldNotifyForAgency(it, agencias) }

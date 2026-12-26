@@ -122,12 +122,6 @@ function normTag(x) {
     .replace(/^_+|_+$/g, "");
 }
 
-function toStringArray(v) {
-  if (!v) return [];
-  if (Array.isArray(v)) return v;
-  return [String(v)];
-}
-
 function toBooleanOrDefault(v, fallback = true) {
   if (v === null || v === undefined) return fallback;
   if (typeof v === "boolean") return v;
@@ -234,27 +228,19 @@ function hasMeaningfulChanges(existing, payload) {
   });
 }
 
-/** `agencias`: las que atienden la avería en este momento (ver `agenciasQueAtienden`). */
+/**
+ * `agencias`: las que atienden la avería en este momento (ver `agenciasQueAtienden`). A cada persona le
+ * llegan los pueblos que atiende su agencia; quien no tiene agencia recibe los de su región.
+ */
 function userWantsThisAveria(user, agencias, averiaRegionTag) {
-  // La app guarda las agencias sin espacios ("puertoviejo") y la avería trae "PUERTO_VIEJO": se comparan
-  // sin separadores y con la misma holgura que `shouldNotifyForAgency` en la app.
+  // Un perfil puede decir "Puerto Viejo de Sarapiquí" y el ICE "PUERTO_VIEJO": misma holgura que `laAtiende` en la app.
   const compacta = (v) => normTag(v).replace(/_/g, "");
-  const agencyList = toStringArray(user?.notificationAgencies)
-    .map(compacta)
-    .filter(Boolean);
-
-  if (agencyList.length > 0) {
-    return agencias.map(compacta).some((g) => g && agencyList.some((a) => g.includes(a) || a.includes(g)));
-  }
+  const suya = compacta(user?.agencia || user?.agenciaId);
+  if (suya) return agencias.map(compacta).some((g) => g && (g.includes(suya) || suya.includes(g)));
 
   const userRegionTag = normTag(user?.region || user?.regionId || "");
   if (userRegionTag) {
     return (REGION_DE_PERFIL[userRegionTag] || userRegionTag) === averiaRegionTag;
-  }
-
-  const fallbackAgency = normTag(user?.agenciaId || user?.agencia || "");
-  if (fallbackAgency) {
-    return agencias.includes(fallbackAgency);
   }
 
   return true;
@@ -450,8 +436,8 @@ async function sendFcmChunked(tokens, data, tokenToUid, dbU, { horas = 12 } = {}
    `servidor/` solo lo leen las funciones.
    ========================================================= */
 const { getStorage } = require("firebase-admin/storage");
-const { gzipSync } = require("node:zlib");
-const servidor = (ruta) => dbAverias.ref(`servidor/${ruta}`);
+const { gzipSync, gunzipSync } = require("node:zlib");
+const servidor = (ruta) => dbAverias.ref(ruta ? `servidor/${ruta}` : "servidor");
 const BUCKET = "tecniapp-ice.firebasestorage.app";
 
 /** Orden por región y hora del cambio en un solo índice. La misma clave arma `claveRegion` en la app y la web. */
@@ -462,27 +448,40 @@ function perfilDeAviso(u) {
   const tokens = u ? extractUserTokens(u) : [];
   if (!tokens.length) return null;
   return sinNulos({
-    fcmTokens: tokens, region: u.region || u.regionId || null, agencia: u.agenciaId || u.agencia || null, placaVehiculo: u.placaVehiculo || null,
-    notificationAgencies: toStringArray(u.notificationAgencies).length ? toStringArray(u.notificationAgencies) : null,
+    fcmTokens: tokens, region: u.region || u.regionId || null, agencia: u.agencia || u.agenciaId || null, placaVehiculo: u.placaVehiculo || null,
     notificationEnabled: toBooleanOrDefault(u.notificationEnabled, true),
   });
 }
 
 /** El perfil dice «HUETAR» y la avería «Huetar Atlántica»: se comparan con el nombre de la avería. */
 const REGION_DE_PERFIL = { HUETAR: "HUETAR_ATLANTICA", CARIBE: "HUETAR_ATLANTICA", ATLANTICA: "HUETAR_ATLANTICA", ATLANTICO: "HUETAR_ATLANTICA", HUETAR_ATLANTICO: "HUETAR_ATLANTICA", NORTE: "HUETAR_NORTE" };
-/** Sin región, o con agencias elegidas (que pueden ser de otra), va además al grupo que se lee siempre. */
+/** Sin región va al grupo que se lee siempre. */
 function gruposDe(perfil) {
   if (!perfil) return [];
-  if (perfil.notificationAgencies || !perfil.region) return ["VARIAS"];
+  if (!perfil.region) return ["VARIAS"];
   const tag = normTag(perfil.region);
   return [REGION_DE_PERFIL[tag] || tag];
 }
 
 function cambiosDeIndice(uid, antes, ahora) {
   const cambios = {}, rutas = (p) => [...gruposDe(p).map((g) => `regiones/${g}/${uid}`), ...(p?.placaVehiculo && normalizarPlacaCuadrilla(p.placaVehiculo) ? [`placas/${normalizarPlacaCuadrilla(p.placaVehiculo)}/${uid}`] : [])];
-  rutas(antes).forEach((r) => { cambios[r] = null; });
+  // «VARIAS» también: ahí quedaron quienes elegían agencias favoritas en versiones anteriores.
+  [`regiones/VARIAS/${uid}`, ...rutas(antes)].forEach((r) => { cambios[r] = null; });
   rutas(ahora).forEach((r) => { cambios[r] = ahora; });
   return cambios;
+}
+
+/** Quién va en cada vehículo de una agencia, para que la jefatura asigne sin descargar todos los perfiles. */
+function integranteDe(u) {
+  const placa = normalizarPlacaCuadrilla(u?.placaVehiculo), agencia = normTag(u?.agencia || u?.agenciaId);
+  if (!placa || !agencia || u.activo === false) return null;
+  return { agencia, datos: { nombre: [u.nombre, u.apellidos].filter(Boolean).join(" ").trim() || "Sin nombre", placa } };
+}
+
+function cambiosDeCuadrilla(uid, antes, ahora) {
+  const a = integranteDe(antes), b = integranteDe(ahora);
+  if (JSON.stringify(a) === JSON.stringify(b)) return {};
+  return { ...(a && { [`${a.agencia}/${uid}`]: null }), ...(b && { [`${b.agencia}/${uid}`]: b.datos }) };
 }
 
 /** El índice vale desde que `mantenimientoDiario` lo arma completo; antes se leen los perfiles como siempre. */
@@ -504,6 +503,8 @@ async function personasDePlaca(placa) {
 exports.indexarPersona = onValueWritten(
   { region: "us-central1", ref: "/usuarios/{uid}", instance: "tecniapp-ice-user" },
   async (event) => {
+    const equipo = cambiosDeCuadrilla(event.params.uid, event.data.before.val(), event.data.after.val());
+    if (Object.keys(equipo).length) await dbAverias.ref("cuadrillas").update(equipo);
     const antes = perfilDeAviso(event.data.before.val()), ahora = perfilDeAviso(event.data.after.val());
     if (JSON.stringify(antes) === JSON.stringify(ahora)) return null;
     await servidor("").update(cambiosDeIndice(event.params.uid, antes, ahora));
@@ -593,10 +594,17 @@ exports.contactoDeAveria = onCall({ region: "us-central1", maxInstances: 10 }, a
   }
   await anotarConsulta(uid, "contacto", caseId, 60);
   // Sin NISE, por la localización: solo si en ese punto hay un único servicio se sabe de quién es.
-  const deLugar = niseDe(a.nise) ? [] : await nisesEn(a.localizacion), nise = niseDe(a.nise) || (deLugar.length === 1 ? deLugar[0] : "");
+  const corregido = await niseCorregido(a), suyo = corregido || niseDe(a.nise);
+  const deLugar = suyo ? [] : await nisesEn(a.localizacion), nise = suyo || (deLugar.length === 1 ? deLugar[0] : "");
   const c = nise ? (await servidor(`clientes/${nise}`).get()).val() : null;
   return { cliente: String(c?.n || ""), telefonos: c?.t ? String(c.t).split(",") : [] };
 });
+
+/** Si el técnico corrigió el medidor del reporte, el servicio es el de ese medidor y no el del NISE reportado. */
+async function niseCorregido(a) {
+  const medidor = niseDe(a.numeroMedidor);
+  return medidor && medidor !== niseDe(a.red?.m) ? niseDe((await servidor(`medidores/${medidor}`).get()).val()) : "";
+}
 
 /** Los servicios conectados en un poste. */
 async function nisesEn(localizacion) {
@@ -620,6 +628,45 @@ exports.consultarServicio = onCall({ region: "us-central1", maxInstances: 10 }, 
   const s = nise ? (await servidor(`servicios/${nise}`).get()).val() : null;
   const d = await senasDe(s?.l);
   return { servicio: s ? { ...s, ...(d && { d }), nise } : null };
+});
+
+/**
+ * Nombres de los clientes en un solo archivo, una línea por servicio: se lee una vez por instancia y se busca
+ * en memoria. Buscar en la base obligaría a bajarla completa en cada consulta.
+ */
+let nombres = null;
+function leerNombres() {
+  nombres ??= (async () => {
+    const archivo = getStorage().bucket(BUCKET).file(`servidor/nombres/${CARGA_RED}.gz`);
+    if ((await archivo.exists())[0]) return gunzipSync((await archivo.download())[0]).toString();
+    const clientes = (await servidor("clientes").get()).val() || {};
+    const texto = Object.entries(clientes).filter(([, c]) => c?.n).map(([nise, c]) => `${normTag(c.n).replace(/_/g, " ")}\t${nise}`).sort().join("\n");
+    if (texto) await archivo.save(gzipSync(texto), { resumable: false, contentType: "application/gzip" });
+    return texto;
+  })().catch((e) => { nombres = null; throw e; });
+  return nombres;
+}
+
+const MAX_CLIENTES = 20;
+/** Servicios de quien tenga todas esas palabras en el nombre. Sin teléfonos; cada consulta queda anotada. */
+exports.buscarCliente = onCall({ region: "us-central1", maxInstances: 3, memory: "512MiB" }, async (request) => {
+  const { uid } = await personaActiva(request);
+  const palabras = normTag(request.data?.nombre).split("_").filter(Boolean).slice(0, 6);
+  if (palabras.join("").length < 4) throw new HttpsError("invalid-argument", "Escribe al menos cuatro letras del nombre.");
+  await anotarConsulta(uid, "cliente", palabras.join(" ").slice(0, 60), 100);
+  const texto = `\n${await leerNombres()}\n`, hallados = [], larga = [...palabras].sort((a, b) => b.length - a.length)[0];
+  let n = 0;
+  for (let i = texto.indexOf(larga); i >= 0;) {
+    const inicio = texto.lastIndexOf("\n", i) + 1, fin = texto.indexOf("\n", i), [nombre, nise] = texto.slice(inicio, fin).split("\t");
+    // Cada palabra desde su comienzo: «ANA» no trae a todas las «SUSANA».
+    if (palabras.every((p) => ` ${nombre}`.includes(` ${p}`))) { n += 1; if (hallados.length < MAX_CLIENTES) hallados.push(nise); }
+    i = texto.indexOf(larga, fin);
+  }
+  const clientes = await Promise.all(hallados.map(async (nise) => {
+    const [c, s] = await Promise.all([servidor(`clientes/${nise}/n`).get(), servidor(`servicios/${nise}`).get()]).then((l) => l.map((x) => x.val()));
+    return { nise, cliente: String(c || ""), medidor: String(s?.m || ""), localizacion: String(s?.l || "") };
+  }));
+  return { clientes, n };
 });
 
 // ─── HISTORIAL Y RESÚMENES ──
@@ -692,17 +739,21 @@ exports.mantenimientoDiario = onSchedule(
     const parte = async (nombre, tarea) => { try { await tarea(); } catch (e) { console.error(`mantenimiento ${nombre}`, e?.message); } };
 
     await parte("personas", async () => {
-      const users = await todas(), indice = { regiones: {}, placas: {} }, roles = {};
+      const users = await todas(), indice = { regiones: {}, placas: {} }, roles = {}, cuadrillas = {};
       for (const [uid, u] of Object.entries(users)) {
         for (const [ruta, p] of Object.entries(cambiosDeIndice(uid, null, perfilDeAviso(u)))) {
+          if (!p) continue;
           const [clase, grupo] = ruta.split("/");
           (indice[clase][grupo] ??= {})[uid] = p;
         }
+        const en = integranteDe(u);
+        if (en) (cuadrillas[en.agencia] ??= {})[uid] = en.datos;
         const rol = u?.activo === false ? null : rolPlanilla(u);
         if (rol) roles[uid] = rol;
       }
       await servidor("").update({ ...indice, indiceEn: ahora });
       await dbAverias.ref("roles").set(roles);
+      await dbAverias.ref("cuadrillas").set(cuadrillas);
       await conLimite(dbPlanilla.ref("roles").set(roles));
     });
 
@@ -1321,6 +1372,29 @@ async function avisarCambioMedidor(caseId, cambio) {
   }
 }
 
+/**
+ * El medidor nuevo queda unido al mismo servicio, para que las próximas búsquedas lo encuentren. Se anota aparte
+ * porque una carga nueva del mapa del ICE traería otra vez el número viejo.
+ */
+async function registrarMedidorNuevo(caseId, cambio) {
+  const nuevo = niseDe(cambio?.medidorInstalado), anterior = niseDe(cambio?.medidorAnterior);
+  // Sin lectura no se instaló nada: solo se corrigió un número mal reportado.
+  if (!nuevo || nuevo === anterior || !cambio.lecturaNueva) return;
+  const a = (await dbAverias.ref(`averias/${caseId}`).get()).val() || {};
+  const nise = niseDe(anterior && (await servidor(`medidores/${anterior}`).get()).val()) || niseDe(a.nise);
+  const servicio = nise ? (await servidor(`servicios/${nise}`).get()).val() : null;
+  const actual = niseDe(servicio?.m);
+  // Solo si el retirado es el que ese servicio tenía, y el nuevo no está ya en otro.
+  if (!servicio || (actual && actual !== anterior && actual !== nuevo)) return;
+  const dueno = niseDe((await servidor(`medidores/${nuevo}`).get()).val());
+  if (dueno && dueno !== nise) { console.warn(`medidor ya registrado en otro servicio, caso=${caseId}`); return; }
+  await servidor("").update({
+    [`medidores/${nuevo}`]: nise, ...(anterior && { [`medidores/${anterior}`]: null }), [`servicios/${nise}/m`]: nuevo,
+    [`cambiosMedidor/${nise}`]: { de: anterior || null, a: nuevo, caso: caseId, en: Date.now() },
+  });
+  if (a.red) await dbAverias.ref(`averias/${caseId}/red/m`).set(nuevo);
+}
+
 // Sale cuando el dato llega al servidor, aunque el técnico lo haya guardado sin señal horas antes.
 exports.avisarCambioMedidor = onValueWritten(
   { region: "us-central1", ref: "/averias/{caseId}/cambioMedidorJson", instance: "tecniapp-ice-averias", secrets: [MAIL_USER, MAIL_PASS], retry: true },
@@ -1330,6 +1404,7 @@ exports.avisarCambioMedidor = onValueWritten(
     let cambio;
     try { cambio = JSON.parse(texto); } catch { return; }
     try {
+      await registrarMedidorNuevo(event.params.caseId, cambio);
       await avisarCambioMedidor(event.params.caseId, cambio);
     } catch (e) {
       console.error(`avisarCambioMedidor caso=${event.params.caseId}`, e?.code || e);
@@ -1551,14 +1626,14 @@ exports.notifyAveriaAsignada = onValueWritten(
 // ─── PLANILLAS ──────────────────────────────────
 
 /** Envía un aviso de planillas; la app lo muestra y sincroniza. */
-async function avisarPlanilla(destinatarios, id, clase, titulo, texto, dia = "") {
+async function avisarPlanilla(destinatarios, id, clase, titulo, texto, dia = "", caso = "") {
   const recipients = destinatarios.flatMap(({ uid, user }) =>
     extractUserTokens(user).map((token) => ({ uid, token }))
   );
   if (!recipients.length) return;
   await sendFcmChunked(
     [...new Set(recipients.map((r) => r.token))],
-    { type: "PLANILLA", id: String(id), clase, titulo, texto, dia },
+    { type: "PLANILLA", id: String(id), clase, titulo, texto, dia, caso },
     new Map(recipients.map((r) => [r.token, r.uid])),
     dbUsers
   );
@@ -1569,26 +1644,28 @@ exports.notifyColaboracion = onValueWritten(
   { region: "us-central1", ref: "/colaboraciones/{placa}/{id}/estado", instance: "tecniapp-ice-planilla" },
   async (event) => {
     const estado = event.data.after.val();
-    if (!estado || estado === event.data.before.val()) return null;
+    // Al cancelar no se avisa: la solicitud desaparece de la lista de la otra cuadrilla.
+    if (!estado || estado === "CANCELADA" || estado === event.data.before.val()) return null;
     try {
       const { placa, id } = event.params;
       const c = (await dbPlanilla.ref(`colaboraciones/${placa}/${id}`).get()).val();
       if (!c) return null;
       if (estado === "PENDIENTE") {
-        const users = (await dbUsers.ref("usuarios").get()).val() || {};
-        const cuadrilla = Object.entries(users)
-          .filter(([, u]) => u && normalizarPlacaCuadrilla(u.placaVehiculo) === placa)
+        const cuadrilla = Object.entries(await personasDePlaca(placa))
+          .filter(([uid, u]) => u && uid !== c.origenUid && normalizarPlacaCuadrilla(u.placaVehiculo) === placa)
           .map(([uid, user]) => ({ uid, user }));
+        // Quien envió la solicitud espera este dato para saber si hay alguien del otro lado.
+        await dbPlanilla.ref(`colaboraciones/${placa}/${id}/avisados`).set(cuadrilla.filter(({ user }) => extractUserTokens(user).length).length);
         await avisarPlanilla(
           cuadrilla, id, "COLABORACION", `La cuadrilla ${c.placaOrigen} trabajó contigo`,
-          `${c.titulo || "Trabajo compartido"}. Completa las horas y los datos de tu cuadrilla.`
+          `${c.titulo || "Trabajo compartido"}. Completa tus horas, kilometraje, materiales y compañeros.`
         );
       } else {
         const user = (await dbUsers.ref(`usuarios/${c.origenUid}`).get()).val();
         await avisarPlanilla(
           [{ uid: c.origenUid, user: user || {} }], id, "COLABORACION",
           estado === "COMPLETADA" ? `La cuadrilla ${placa} completó sus datos` : `La cuadrilla ${placa} indicó que no participó`,
-          String(c.titulo || "Trabajo compartido")
+          String(c.titulo || "Trabajo compartido"), "", c.tipo === "AVERIA" ? String(c.referencia || "") : ""
         );
       }
     } catch (e) {

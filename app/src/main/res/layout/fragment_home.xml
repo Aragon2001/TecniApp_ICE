@@ -25,6 +25,18 @@
                 android:importantForAccessibility="no"
                 android:src="@drawable/ilustracion_poste" />
 
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_gravity="end|top"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="20dp"
+                android:background="@drawable/bg_logo_ice"
+                android:contentDescription="@string/home_logo_ice"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ice" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -152,6 +164,34 @@
                         app:backgroundTint="@color/on_siguiente" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:id="@+id/aviso_solicitudes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_aviso_info"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_car"
+                    app:tint="@color/on_state_info" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:text="@string/home_solicitudes"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                    android:textColor="@color/on_state_info" />
+            </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_sin_casos"

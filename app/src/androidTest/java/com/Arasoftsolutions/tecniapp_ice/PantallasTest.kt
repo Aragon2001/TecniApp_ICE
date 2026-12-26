@@ -192,6 +192,34 @@ class PantallasTest {
         }
     }
 
+    /** Asignar una avería y la hoja de alertas abren y sobreviven a un giro. */
+    @Test
+    fun asignarYAlertasAbren() {
+        assumeTrue(FirebaseAuth.getInstance().currentUser == null)
+        val db = com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase.getInstance(InstrumentationRegistry.getInstrumentation().targetContext)
+        val caso = com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity(caseId = "PRUEBA-1", estado = "Pendiente", agencia = "Guácimo", fechaInicioMillis = System.currentTimeMillis())
+        kotlinx.coroutines.runBlocking { db.averiaDao().upsertAll(listOf(caso)) }
+        try {
+            val lista = com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment()
+            abrirCon(lista) { escenario ->
+                capturar("averias_pueblos")
+                escenario.onActivity { com.Arasoftsolutions.tecniapp_ice.ui.averias.AsignarSheet.nueva("PRUEBA-1").showNow(lista.childFragmentManager, "asignar") }
+                Thread.sleep(1200); capturar("asignar")
+                escenario.onActivity {
+                    val hoja = lista.childFragmentManager.findFragmentByTag("asignar") as androidx.fragment.app.DialogFragment
+                    assertTrue(hoja.requireView().findViewById<android.widget.TextView>(R.id.tvCaso).text.contains("PRUEBA-1"))
+                    hoja.dismissNow()
+                    com.Arasoftsolutions.tecniapp_ice.ui.averias.AlertasSheet().showNow(lista.childFragmentManager, "alertas")
+                }
+                Thread.sleep(1200); capturar("alertas")
+                escenario.recreate()
+                Thread.sleep(800)
+            }
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM averias WHERE caseId = 'PRUEBA-1'")
+        }
+    }
+
     @Test
     fun principalSinSesionNoSeCierra() {
         assumeTrue(FirebaseAuth.getInstance().currentUser == null)

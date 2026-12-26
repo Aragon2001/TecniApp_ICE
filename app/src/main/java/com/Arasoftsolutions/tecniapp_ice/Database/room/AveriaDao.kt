@@ -240,17 +240,6 @@ fun observe(
     """)
     suspend fun actualizarCambioMedidorJson(caseId: String, json: String?, lastUpdated: Long)
 
-    /**
-     * purga las averías de una agencia EXTRA (de preferencias) al desactivarla.
-     * Solo borra las ya sincronizadas (isSynced = 1) para no perder trabajo local
-     * pendiente de subir. Devuelve la cantidad de filas eliminadas.
-     */
-    @Query("DELETE FROM averias WHERE agenciaTag = :agenciaTag AND isSynced = 1")
-    suspend fun deleteByAgencia(agenciaTag: String): Int
-
-    @Query("SELECT DISTINCT region FROM averias WHERE region IS NOT NULL AND agenciaTag IN (:tags)")
-    suspend fun regionesDe(tags: List<String>): List<String>
-
     @Query("UPDATE averias SET direccion = :direccion WHERE caseId = :caseId")
     suspend fun actualizarDireccion(caseId: String, direccion: String)
 }

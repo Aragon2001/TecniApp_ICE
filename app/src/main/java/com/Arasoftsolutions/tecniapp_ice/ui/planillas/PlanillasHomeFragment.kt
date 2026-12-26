@@ -1,5 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import kotlinx.coroutines.delay
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoColaboracion
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.isVisible
@@ -19,6 +23,10 @@ import kotlinx.coroutines.launch
 object PlanillaDeepLink {
     @Volatile
     var dia: LocalDate? = null
+
+    /** Solicitud de otra cuadrilla cuyo formulario se abre de una vez. */
+    @Volatile
+    var solicitud: String? = null
 
     internal fun consumir(): LocalDate? = dia.also { dia = null }
 }
@@ -45,6 +53,22 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
     override fun onResume() {
         super.onResume()
         PlanillaDeepLink.consumir()?.let(vm::irA)
+        PlanillaDeepLink.solicitud?.let { id -> PlanillaDeepLink.solicitud = null; abrirSolicitud(id) }
+    }
+
+    /** El aviso puede llegar antes que la solicitud: se espera a que baje. */
+    private fun abrirSolicitud(id: String) = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+        val repo = JornadaRepository.getInstance(requireContext())
+        JornadaWorker.ahora(requireContext())
+        repeat(20) {
+            val c = repo.colaboracion(id)
+            if (c != null) {
+                if (c.estado == EstadoColaboracion.PENDIENTE.name && !childFragmentManager.isStateSaved && childFragmentManager.findFragmentByTag("colaboracion") == null)
+                    ColaboracionSheet.nueva(id).show(childFragmentManager, "colaboracion")
+                return@launch
+            }
+            delay(700L)
+        }
     }
 
     private fun mostrar(id: Int) {

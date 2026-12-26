@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.jornada
 
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
@@ -10,6 +11,8 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.CuadrillasAverias
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.clave
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.largo
@@ -24,9 +27,14 @@ import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCatalogo
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCuadrilla.normalizarPlaca
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -154,6 +162,16 @@ class JornadaRepository private constructor(private val app: Context) {
     suspend fun guardarGuardia(placa: String, g: Guardia) {
         require(placa.isNotBlank()) { "Asigna un vehículo a tu perfil para configurar la guardia." }
         dao.guardarConfig(ConfigJornadaEntity(GUARDIA + placa, JornadaMapeo.json(g), pendiente = true))
+    }
+
+    /** Cuáles de esas cuadrillas están de guardia ahora. Sin red, las que se sepan. */
+    suspend fun deGuardia(placas: List<String>, ahora: Long = System.currentTimeMillis()): Set<String> = coroutineScope {
+        placas.map { placa ->
+            async {
+                val g = try { JornadaMapeo.guardia(JornadaMapeo.texto(remoto.child("guardias").child(normalizarPlaca(placa)).get().awaitRtdb(10_000L))) } catch (e: CancellationException) { throw e } catch (_: Exception) { guardia(normalizarPlaca(placa)) }
+                placa.takeIf { g?.enGuardia(ahora) == true }
+            }
+        }.awaitAll().filterNotNull().toSet()
     }
 
     suspend fun enGuardia(ahora: Long = System.currentTimeMillis()): Boolean =
@@ -347,24 +365,48 @@ class JornadaRepository private constructor(private val app: Context) {
     fun observarColaboraciones(referencia: String) = dao.observarColaboraciones(referencia)
     suspend fun colaboracion(id: String) = dao.colaboracion(id)
 
-    suspend fun invitarCuadrilla(
-        tipo: TipoTramo, referencia: String, titulo: String, lugar: String?,
-        placaDestino: String, inicio: Long, fin: Long?, pideKm: Boolean, pideMateriales: Boolean
-    ) {
+    /** Guarda la solicitud y la envía enseguida. Devuelve qué pasó, para decírselo a quien la pidió. */
+    suspend fun invitarCuadrilla(tipo: TipoTramo, referencia: String, titulo: String, lugar: String?, placaDestino: String, inicio: Long, fin: Long?): String = withContext(Dispatchers.IO) {
         val yo = trabajador() ?: error("Vuelve a iniciar sesión.")
         val destino = normalizarPlaca(placaDestino)
+        require(yo.placa.isNotBlank()) { "Tu perfil no tiene vehículo: sin él la otra cuadrilla no puede responderte." }
         require(destino.isNotBlank()) { "Elige la cuadrilla que colaboró." }
         require(destino != yo.placa) { "Esa es tu propia cuadrilla: agrega a tus compañeros en Técnicos." }
         // El id sale del caso y las dos placas: invitar dos veces no duplica la solicitud.
         val id = "${clave(referencia)}_${yo.placa}_$destino"
         check(dao.colaboracion(id)?.estado != EstadoColaboracion.COMPLETADA.name) { "Esa cuadrilla ya completó sus datos." }
-        dao.guardarColaboracion(
-            ColaboracionEntity(
-                id = id, tipo = tipo.name, referencia = referencia, titulo = titulo, lugar = lugar,
-                placaOrigen = yo.placa, placaDestino = destino, origenUid = yo.uid, origenNombre = yo.nombre,
-                inicio = inicio, fin = fin, pideKm = pideKm, pideMateriales = pideMateriales
-            )
+        val c = ColaboracionEntity(
+            id = id, tipo = tipo.name, referencia = referencia, titulo = titulo, lugar = lugar,
+            placaOrigen = yo.placa, placaDestino = destino, origenUid = yo.uid, origenNombre = yo.nombre, inicio = inicio, fin = fin
         )
+        dao.guardarColaboracion(c)
+        JornadaWorker.ahora(app)
+        val nodo = remoto.child("colaboraciones").child(destino).child(id)
+        val enviada = try {
+            // `avisados` lo escribe el servidor al avisar: se borra para no leer el de un envío anterior.
+            nodo.updateChildren(JornadaMapeo.mapa(c) + ("avisados" to null)).awaitRtdb(8_000L)
+            dao.marcarColaboracionSubida(id, c.updatedAt)
+            true
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { ErrorReporter.registrar("solicitud", e); false }
+        CuadrillasAverias.resultadoSolicitud(placaDestino, enviada, if (enviada) avisados(nodo) else null)
+    }
+
+    /** A cuántas personas les llegó; nulo si el servidor no contesta a tiempo. */
+    private suspend fun avisados(nodo: DatabaseReference): Int? {
+        repeat(5) {
+            delay(1_600L)
+            val n = try { nodo.child("avisados").get().awaitRtdb(3_000L).value as? Number } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (n != null) return n.toInt()
+        }
+        return null
+    }
+
+    /** Kilometraje que ya tiene anotado ese vehículo. */
+    suspend fun ultimaLectura(placa: String): Double? = VehiculoPlacaUtils.parsePlacaLong(placa)?.let { db.vehiculoDao().buscarPorPlaca(it) }?.kmActual?.takeIf { it > 0 }
+
+    suspend fun cancelarColaboracion(id: String) {
+        val previa = dao.colaboracion(id)?.takeIf { it.estado == EstadoColaboracion.PENDIENTE.name } ?: return
+        dao.guardarColaboracion(previa.copy(estado = EstadoColaboracion.CANCELADA.name, pendiente = true, updatedAt = System.currentTimeMillis()))
         JornadaWorker.ahora(app)
     }
 
@@ -383,6 +425,7 @@ class JornadaRepository private constructor(private val app: Context) {
                 respNombre = yo.nombre, pendiente = true, updatedAt = System.currentTimeMillis()
             )
         )
+        VehiculoRepository.getInstance(app).lecturaDeCaso(previa.placaDestino, kmFin)
         AveriasRepository(db).consumirEnColaboracion(previa.referencia, previa.placaDestino, materiales, yo.uid, yo.nombre)
         armarDia(inicio.diaCr())
         JornadaWorker.ahora(app)

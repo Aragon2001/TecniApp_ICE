@@ -1,5 +1,9 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialesSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.CuadrillasAverias
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -26,6 +30,8 @@ class ColaboracionSheet : HojaPlanilla(R.layout.sheet_colaboracion) {
     private var inicio = 0
     private var fin = 0
     private val materiales = LinkedHashMap<String, MaterialUso>()
+    private var elegidos: () -> List<TecnicoAtencion> = { emptyList() }
+    private var pintarMateriales: () -> Unit = {}
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -52,31 +58,40 @@ class ColaboracionSheet : HojaPlanilla(R.layout.sheet_colaboracion) {
                 R.string.planilla_colab_origen, c.placaOrigen, c.origenNombre, dia.larga(),
                 c.inicio.hora(), c.fin?.hora() ?: getString(R.string.planilla_en_curso)
             )
-            b.bloqueKm.isVisible = c.pideKm
-            b.bloqueMateriales.isVisible = c.pideMateriales
             b.etInicio.setOnClickListener { elegirHora(inicio, getString(R.string.planilla_hora_inicio)) { inicio = it; pintarHoras() } }
             b.etFin.setOnClickListener { elegirHora(fin, getString(R.string.planilla_hora_fin)) { fin = it; pintarHoras() } }
             pintarHoras()
 
-            equipo.agregar(yo.comoTecnico())
+            repo.ultimaLectura(yo.placa)?.let { b.tvUltimaLectura.isVisible = true; b.tvUltimaLectura.text = getString(R.string.planilla_colab_ultima_lectura, "%,.0f".format(ES_CR, it)) }
+            // Al girar el teléfono se conserva lo escrito.
+            savedInstanceState?.getString("tecnicos")?.let(TecnicosSerializer::fromJson)?.forEach(equipo::agregar) ?: equipo.agregar(yo.comoTecnico())
+            elegidos = { equipo.lista }
             equipo.preparar(repo.tecnicos())
-            val inventario = if (c.pideMateriales) repo.materialesDelVehiculo(yo.placa).filter { it.cantidadDisponible > 0 } else emptyList()
+            pintarMateriales = {
+                b.chipsMateriales.removeAllViews()
+                materiales.values.toList().forEach { m -> b.chipsMateriales.addView(fichaQuitable(b.chipsMateriales, "${m.cantidad} × ${m.descripcion}") { materiales.remove(m.codigo); pintarMateriales() }) }
+                b.cbSinMateriales.isVisible = materiales.isEmpty()
+                b.tilMaterial.isVisible = materiales.isNotEmpty() || !b.cbSinMateriales.isChecked
+            }
+            savedInstanceState?.getString("materiales")?.let(MaterialesSerializer::fromJson)?.forEach { materiales[it.codigo] = it }
+            b.cbSinMateriales.setOnCheckedChangeListener { _, _ -> pintarMateriales() }
+            pintarMateriales()
+            val inventario = repo.materialesDelVehiculo(yo.placa).filter { it.cantidadDisponible > 0 }
             b.tilMaterial.isEnabled = inventario.isNotEmpty()
             if (inventario.isEmpty()) b.tilMaterial.helperText = getString(R.string.planilla_sin_inventario)
             b.actMaterial.buscarEn(inventario, { "${it.descripcionMaterial} · ${it.codigoMaterial}" }) {
                 b.actMaterial.setText("", false)
-                pedirCantidad(b, it)
+                pedirCantidad(it)
             }
 
             b.btnGuardar.setOnClickListener { boton ->
                 val (desde, hasta) = rango(dia, inicio, fin)
                 val kmInicio = b.etKmInicio.texto().toDoubleOrNull()
                 val kmFin = b.etKmFin.texto().toDoubleOrNull()
-                if (!b.tilFin.exigir(fin != inicio, R.string.planilla_horas_iguales)) return@setOnClickListener
-                if (!b.tilFin.exigir(hasta <= System.currentTimeMillis() + 60_000, R.string.planilla_hora_futura)) return@setOnClickListener
-                if (!b.tilKmInicio.exigir(!c.pideKm || kmInicio != null, R.string.planilla_falta_km)) return@setOnClickListener
-                if (!b.tilKmFin.exigir(!c.pideKm || (kmFin != null && kmFin >= (kmInicio ?: 0.0)), R.string.planilla_km_menor)) return@setOnClickListener
-                if (!b.tilTecnico.exigir(equipo.lista.isNotEmpty(), R.string.planilla_falta_tecnico)) return@setOnClickListener
+                val falta = CuadrillasAverias.faltaEnRespuesta(fin != inicio && hasta <= System.currentTimeMillis() + 60_000, kmInicio, kmFin, equipo.lista.size, materiales.size, b.cbSinMateriales.isChecked)
+                b.tvFalta.isVisible = falta != null
+                b.tvFalta.text = falta
+                if (falta != null) return@setOnClickListener
                 guardarYCerrar(boton) {
                     repo.responderColaboracion(c.id, desde, hasta, kmInicio, kmFin, equipo.lista, materiales.values.toList(), b.etDetalle.texto())
                 }
@@ -92,7 +107,7 @@ class ColaboracionSheet : HojaPlanilla(R.layout.sheet_colaboracion) {
         }
     }
 
-    private fun pedirCantidad(b: SheetColaboracionBinding, m: InventarioItemEntity) {
+    private fun pedirCantidad(m: InventarioItemEntity) {
         val (vista, campo) = campoDeDialogo(
             getString(R.string.planilla_cantidad_de, m.cantidadDisponible.toInt()), InputType.TYPE_CLASS_NUMBER, "1"
         )
@@ -106,7 +121,7 @@ class ColaboracionSheet : HojaPlanilla(R.layout.sheet_colaboracion) {
                 }
                 if (materiales.containsKey(m.codigoMaterial)) return@setPositiveButton
                 materiales[m.codigoMaterial] = MaterialUso(m.codigoMaterial, m.descripcionMaterial, cantidad)
-                b.chipsMateriales.addView(fichaQuitable(b.chipsMateriales, "$cantidad × ${m.descripcionMaterial}") { materiales.remove(m.codigoMaterial) })
+                pintarMateriales()
             }.show()
     }
 
@@ -114,6 +129,8 @@ class ColaboracionSheet : HojaPlanilla(R.layout.sheet_colaboracion) {
         super.onSaveInstanceState(outState)
         outState.putInt("inicio", inicio)
         outState.putInt("fin", fin)
+        outState.putString("tecnicos", elegidos().ifEmpty { null }?.let(TecnicosSerializer::toJson))
+        outState.putString("materiales", MaterialesSerializer.toJson(materiales.values.toList()))
     }
 
     companion object {

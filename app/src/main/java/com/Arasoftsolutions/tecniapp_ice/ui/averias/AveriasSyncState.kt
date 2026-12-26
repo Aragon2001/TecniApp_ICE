@@ -15,7 +15,6 @@ internal object AveriasSyncState {
     private const val PREFS = "averias_sync_state"
     private const val KEY_REGION = "region"
     private const val KEY_WATERMARK = "watermark"
-    private const val KEY_AGENCIAS = "agencias_extra"
 
     /** Pasado este tiempo, bajar la región es más barato que el historial nacional de cambios. */
     private const val MAX_DELTA_MS = 7 * 24 * 60 * 60_000L
@@ -42,16 +41,6 @@ internal object AveriasSyncState {
     }
 
     fun sinRegistro(): Boolean = prefs?.contains(KEY_REGION) != true
-
-    @Synchronized
-    fun agenciasDescargadas(): Set<String> = prefs?.getStringSet(KEY_AGENCIAS, null)?.toSet().orEmpty()
-
-    @Synchronized
-    fun marcarAgencia(tag: String, descargada: Boolean) {
-        val actuales = agenciasDescargadas()
-        val nuevas = if (descargada) actuales + tag else actuales - tag
-        if (nuevas != actuales) prefs?.edit()?.putStringSet(KEY_AGENCIAS, nuevas)?.apply()
-    }
 
     fun reiniciar() {
         prefs?.edit()?.clear()?.apply()

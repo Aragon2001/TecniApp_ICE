@@ -25,21 +25,4 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
     </com.google.android.material.textfield.TextInputLayout>
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/swPideKm"
-        android:text="@string/planilla_pedir_km"
-        android:minHeight="56dp"
-        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
-        android:checked="true"
-        android:layout_marginTop="6dp"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/swPideMateriales"
-        android:text="@string/planilla_pedir_materiales"
-        android:minHeight="56dp"
-        android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
-        android:checked="true"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
 </LinearLayout>

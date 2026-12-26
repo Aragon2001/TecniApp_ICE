@@ -23,6 +23,7 @@
         "pueblos": { "$pueblo": { ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)" } }
       }
     },
+    "cuadrillas": { "$agencia": { ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'" } },
     "pueblos": { ".read": "auth != null" },
     "abonados": { ".read": "auth != null" },
     "red": { "$pueblo": { ".read": "auth != null" } },

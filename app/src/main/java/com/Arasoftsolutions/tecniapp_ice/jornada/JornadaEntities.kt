@@ -8,7 +8,7 @@ enum class TipoTramo { LABOR, AVERIA, LUMINARIA, PROGRAMACION, COLABORACION }
 
 enum class EstadoPlanilla { ABIERTA, ENVIADA, APROBADA, DEVUELTA }
 
-enum class EstadoColaboracion { PENDIENTE, COMPLETADA, RECHAZADA }
+enum class EstadoColaboracion { PENDIENTE, COMPLETADA, RECHAZADA, CANCELADA }
 
 /** Un rato de trabajo de una persona. [fin] nulo significa que sigue en curso. */
 @Entity(tableName = "jornada_tramo", primaryKeys = ["uid", "id"], indices = [Index("uid", "dia")])

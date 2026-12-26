@@ -14,10 +14,18 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealth
 import com.Arasoftsolutions.tecniapp_ice.network.NetworkHealthMonitor
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCuadrilla
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.PuebloAverias
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.PueblosAverias
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.agenciaDe
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.estadoEnMapa
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.normalizeAveriaText
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.TipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.inferirTipoVehiculo
@@ -51,37 +59,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val usuario: StateFlow<UserEntity?> = _usuario.asStateFlow()
     private var usuarioObserverStarted = false
 
-    data class AveriasPendientesPorAgencia(val agencia: String, val pendientes: Int)
-
     data class DashboardStats(
         val averiasAsignadas: Int = 0,
         val averiasResueltasHoy: Int = 0,
         val luminariasPendientes: Int = 0,
-        val agenciasConPendientes: Int = 0,
         val vehiculoValorEtm: Double? = null,
         val usaKilometraje: Boolean = true,
         val registroEtmPendiente: Boolean = false,
-        val lastSyncMillis: Long? = null,
-        val averiasPorAgencia: List<AveriasPendientesPorAgencia> = emptyList()
+        val lastSyncMillis: Long? = null
     )
 
     /** Estado de salud de la red en tiempo real. */
     val networkHealth: StateFlow<NetworkHealth> = networkMonitor.health
         .stateIn(viewModelScope, sharing, networkMonitor.health.value)
-
-    private val agenciasSeleccionadas: StateFlow<List<String>> =
-        AveriaNotificationPreferences.selectedAgenciesFlow(app)
-            .stateIn(viewModelScope, sharing, emptyList())
-
-    private val agenciasPreferidas: StateFlow<List<String>> =
-        combine(agenciasSeleccionadas, usuario) { agencias, user ->
-            if (agencias.isNotEmpty()) {
-                agencias
-            } else {
-                listOfNotNull(user?.agencia?.takeIf { it.isNotBlank() }
-                    ?: user?.subregion?.takeIf { it.isNotBlank() })
-            }
-        }.stateIn(viewModelScope, sharing, emptyList())
 
     private val averias: StateFlow<List<AveriaEntity>> =
         // Solo las abiertas y las de hoy: observar la tabla completa cargaba en memoria todo el
@@ -139,25 +129,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, sharing, 0)
 
-    val averiasPendientesPorAgencia: StateFlow<List<AveriasPendientesPorAgencia>> =
-        combine(averias, agenciasPreferidas) { lista, agencias ->
-            val pendientes = lista.filter { averia ->
-                Estado.fromLabel(averia.estado).let { it != Estado.RESUELTA && it != Estado.ANULADA }
-            }
-            if (agencias.isNotEmpty()) {
-                agencias.map { agencia ->
-                    val normalized = normalizeAveriaText(agencia)
-                    val count = if (normalized.isBlank()) 0
-                    else pendientes.count { averia -> shouldNotifyForAgency(averia, setOf(normalized)) }
-                    AveriasPendientesPorAgencia(agencia, count)
-                }
-            } else {
-                pendientes
-                    .groupBy { it.agencia ?: it.nombreAgencia ?: "Sin agencia" }
-                    .map { (agencia, items) -> AveriasPendientesPorAgencia(agencia, items.size) }
-                    .sortedByDescending { it.pendientes }
-            }
-        }.stateIn(viewModelScope, sharing, emptyList())
+    /** Los cinco pueblos de su agencia con más averías abiertas. */
+    val averiasPorPueblo: StateFlow<List<PuebloAverias>> =
+        combine(averias, usuario, repo.observarTodosLosPueblos(), ZonasAtencion.zonas) { lista, user, catalogo, _ ->
+            val suya = agenciaDe(user)
+            PueblosAverias.porPueblo(lista.filter { shouldNotifyForAgency(it, suya) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }, emptyList(), PueblosAverias.nombres(catalogo)).take(5)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, sharing, emptyList())
+
+    /** Solicitudes de otras cuadrillas que faltan por completar. */
+    val solicitudesPorResponder: StateFlow<Int> =
+        usuario.map { ProgramacionCuadrilla.normalizarPlaca(it?.placaVehiculo) }.distinctUntilChanged()
+            .flatMapLatest { placa -> if (placa.isBlank()) flowOf(emptyList()) else JornadaRepository.getInstance(getApplication()).observarSolicitudes(placa) }
+            .map { it.size }.stateIn(viewModelScope, sharing, 0)
 
     private val placaVehiculo: StateFlow<String?> =
         usuario
@@ -241,7 +224,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val asignadas: Int,
         val resueltas: Int,
         val luminarias: Int,
-        val porAgencia: List<AveriasPendientesPorAgencia>,
         val etm: Double?
     )
 
@@ -250,10 +232,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             averiasAsignadasCount,
             averiasResueltasHoyCount,
             luminariasPendientesCount,
-            averiasPendientesPorAgencia,
             valorEtmActual
-        ) { asignadas, resueltas, luminarias, porAgencia, etm ->
-            PartialStats(asignadas, resueltas, luminarias, porAgencia, etm)
+        ) { asignadas, resueltas, luminarias, etm ->
+            PartialStats(asignadas, resueltas, luminarias, etm)
         },
         combine(tipoVehiculo, registroEtmPendiente, lastManualSync) { t, r, l -> Triple(t, r, l) }
     ) { partial, triple ->
@@ -262,8 +243,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             averiasAsignadas = partial.asignadas,
             averiasResueltasHoy = partial.resueltas,
             luminariasPendientes = partial.luminarias,
-            averiasPorAgencia = partial.porAgencia,
-            agenciasConPendientes = partial.porAgencia.count { it.pendientes > 0 },
             vehiculoValorEtm = partial.etm,
             usaKilometraje = tipo.usaKilometraje,
             registroEtmPendiente = reg,

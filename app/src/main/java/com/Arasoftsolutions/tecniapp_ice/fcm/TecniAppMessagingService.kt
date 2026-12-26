@@ -11,7 +11,6 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreference
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasForegroundTracker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.shouldNotifyForAgency
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -62,7 +61,8 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         if (data["type"] == "PLANILLA") {
             AvisosPlanilla.mostrar(
                 this, data["id"].orEmpty().hashCode(), TipoAviso.dePlanilla(data["clase"]),
-                data["titulo"].orEmpty(), data["texto"].orEmpty(), data["dia"]
+                data["titulo"].orEmpty(), data["texto"].orEmpty(), data["dia"],
+                solicitud = data["id"]?.takeIf { data["clase"] == "COLABORACION" }, caso = data["caso"]?.ifBlank { null }
             )
             JornadaWorker.ahora(this)
             return
@@ -101,7 +101,7 @@ class TecniAppMessagingService : FirebaseMessagingService() {
         // Con la lista abierta, el cambio a resuelta ya se ve; lo nuevo y lo asignado sí debe sonar.
         if (resuelta && AveriasForegroundTracker.isAveriasVisible) return
 
-        // Una avería asignada a la cuadrilla no depende de las preferencias de agencias.
+        // Una avería asignada a la cuadrilla no depende de si la persona activó los avisos.
         if (evento == "averia_asignada") {
             AveriaNotificationDispatcher.notifyAssignedCase(this, averia)
             return
@@ -113,14 +113,7 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             return
         }
 
-        val agencyFilters = AveriaNotificationPreferences.normalizedAgencies(this)
-        // El servidor ya calculó quién la atiende en este turno; sin ese dato, con las zonas del teléfono.
-        val atienden = data["atiende"]?.split(',')?.filter { it.isNotBlank() }?.ifEmpty { null } ?: ZonasAtencion.atienden(averia)
-        if (!shouldNotifyForAgency(averia, agencyFilters, atienden)) {
-            Log.d(TAG, "Filtrado por agencia para caseId=$caseId")
-            return
-        }
-
+        // De quién es ya lo decidió el servidor: solo envía las de los pueblos que atiende su agencia.
         if (resuelta) {
             AveriaNotificationDispatcher.notifyResolvedCases(this, listOf(averia))
         } else {

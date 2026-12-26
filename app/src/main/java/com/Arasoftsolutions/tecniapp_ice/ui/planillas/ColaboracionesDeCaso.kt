@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import kotlinx.coroutines.CancellationException
+import androidx.core.view.isVisible
+import android.widget.Button
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
@@ -38,6 +41,11 @@ class ColaboracionesDeCaso(
                         val f = ItemColaboracionBinding.inflate(LayoutInflater.from(contenedor.context), contenedor, true)
                         f.tvCuadrilla.text = pantalla.getString(R.string.planilla_cuadrilla_placa, c.placaDestino)
                         f.tvCuadrillaDatos.text = datos(c)
+                        f.btnCancelar.isVisible = c.estado == EstadoColaboracion.PENDIENTE.name
+                        f.btnCancelar.setOnClickListener { boton ->
+                            boton.isEnabled = false
+                            dueno.lifecycleScope.launch(ErrorReporter.handler) { repo.cancelarColaboracion(c.id) }
+                        }
                     }
                 }
             }
@@ -45,13 +53,13 @@ class ColaboracionesDeCaso(
     }
 
     private fun datos(c: ColaboracionEntity): String = when (c.estado) {
-        EstadoColaboracion.PENDIENTE.name -> pantalla.getString(R.string.planilla_colab_esperando)
+        EstadoColaboracion.PENDIENTE.name -> pantalla.getString(if (c.pendiente) R.string.planilla_colab_por_enviar else R.string.planilla_colab_esperando)
         EstadoColaboracion.RECHAZADA.name -> pantalla.getString(R.string.planilla_colab_rechazada)
         else -> listOfNotNull(
             c.respInicio?.let { a -> c.respFin?.let { z -> "${a.hora()} a ${z.hora()}" } },
             TecnicosSerializer.fromJson(c.respTecnicosJson).joinToString { it.nombre },
             c.respKmInicio?.let { a -> c.respKmFin?.let { z -> "%.0f km".format(ES_CR, z - a) } },
-            MaterialesSerializer.fromJson(c.respMaterialesJson).joinToString { "${it.cantidad} × ${it.descripcion}" },
+            MaterialesSerializer.fromJson(c.respMaterialesJson).joinToString { "${it.cantidad} × ${it.descripcion}" }.ifEmpty { pantalla.getString(R.string.planilla_colab_sin_materiales) },
             c.respDetalle
         ).filter { it.isNotBlank() }.joinToString("\n")
     }
@@ -80,14 +88,24 @@ class ColaboracionesDeCaso(
                     b.tilCuadrilla.error = pantalla.getString(R.string.planilla_elige_cuadrilla)
                     return@setOnClickListener
                 }
+                val enviar = it as Button
+                fun ocupado(si: Boolean) {
+                    enviar.isEnabled = !si
+                    enviar.setText(if (si) R.string.planilla_enviando else R.string.planilla_enviar_solicitud)
+                    b.actCuadrilla.isEnabled = !si
+                }
+                ocupado(true)
                 pantalla.viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
                     try {
-                        repo.invitarCuadrilla(tipo, referencia, titulo, lugar, c.placa, inicio, fin, b.swPideKm.isChecked, b.swPideMateriales.isChecked)
+                        val resultado = repo.invitarCuadrilla(tipo, referencia, titulo, lugar, c.placa, inicio, fin)
                         dialogo.dismiss()
-                    } catch (e: IllegalStateException) {
-                        b.tilCuadrilla.error = e.message
-                    } catch (e: IllegalArgumentException) {
-                        b.tilCuadrilla.error = e.message
+                        avisar(resultado)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ErrorReporter.registrar("solicitud", e)
+                        ocupado(false)
+                        b.tilCuadrilla.error = if (e is IllegalStateException || e is IllegalArgumentException) e.message else pantalla.getString(R.string.planilla_colab_fallo)
                     }
                 }
             }

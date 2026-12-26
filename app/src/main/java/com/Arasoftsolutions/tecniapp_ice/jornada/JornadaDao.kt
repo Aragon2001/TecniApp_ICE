@@ -58,7 +58,7 @@ interface JornadaDao {
     @Query("SELECT * FROM jornada_colaboracion WHERE placaDestino = :placa AND estado = 'PENDIENTE' ORDER BY inicio DESC")
     fun observarSolicitudes(placa: String): Flow<List<ColaboracionEntity>>
 
-    @Query("SELECT * FROM jornada_colaboracion WHERE referencia = :referencia ORDER BY updatedAt")
+    @Query("SELECT * FROM jornada_colaboracion WHERE referencia = :referencia AND estado != 'CANCELADA' ORDER BY updatedAt")
     fun observarColaboraciones(referencia: String): Flow<List<ColaboracionEntity>>
 
     @Query("SELECT * FROM jornada_colaboracion WHERE id = :id")
@@ -67,7 +67,7 @@ interface JornadaDao {
     @Query("SELECT * FROM jornada_colaboracion WHERE pendiente = 1")
     suspend fun colaboracionesPorSubir(): List<ColaboracionEntity>
 
-    @Query("SELECT * FROM jornada_colaboracion WHERE origenUid = :uid AND aplicada = 0 AND estado != 'RECHAZADA' AND pendiente = 0 AND updatedAt >= :desde")
+    @Query("SELECT * FROM jornada_colaboracion WHERE origenUid = :uid AND aplicada = 0 AND estado NOT IN ('RECHAZADA', 'CANCELADA') AND pendiente = 0 AND updatedAt >= :desde")
     suspend fun colaboracionesEsperando(uid: String, desde: Long): List<ColaboracionEntity>
 
     @Query("SELECT * FROM jornada_colaboracion WHERE placaDestino = :placa AND estado = 'COMPLETADA' AND respInicio BETWEEN :desde AND :hasta")

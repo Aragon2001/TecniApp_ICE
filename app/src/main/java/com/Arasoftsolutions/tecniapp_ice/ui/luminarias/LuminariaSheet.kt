@@ -234,7 +234,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         hora(CampoLuminaria.INICIO, "Hora de inicio", { d.inicio }) { d.inicio = it }
         hora(CampoLuminaria.FIN, "Hora final", { d.fin }) { d.fin = it }
         val (_, companero) = buscador("Quién más participó", "")
-        val grupo = ChipGroup(context).also { addView(it) }
+        val grupo = LinearLayout(context).also { it.orientation = LinearLayout.VERTICAL; addView(it, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
         selector = SelectorTecnicos(grupo, companero).apply { preparar(e.tecnicos); d.companeros.forEach(::agregar) }
     }
 

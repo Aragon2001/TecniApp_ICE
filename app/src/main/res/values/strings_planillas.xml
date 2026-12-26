@@ -29,9 +29,7 @@
     <string name="planilla_vehiculo_cuadrilla">Vehículo de la otra cuadrilla</string>
     <string name="planilla_guardar">Guardar</string>
     <string name="planilla_eliminar">Quitar de la planilla</string>
-    <string name="planilla_invitar_ayuda">Le llegará un aviso para completar sus datos. Quedará ligada a este trabajo y a sus horas.</string>
-    <string name="planilla_pedir_km">Pedir kilometraje</string>
-    <string name="planilla_pedir_materiales">Pedir materiales usados</string>
+    <string name="planilla_invitar_ayuda">Recibirán un aviso para completar sus horas, kilometraje, materiales y compañeros.</string>
     <string name="planilla_colab_titulo">Datos de tu cuadrilla</string>
     <string name="planilla_kilometraje">Kilometraje</string>
     <string name="planilla_km_inicial">Km inicial</string>
@@ -39,9 +37,9 @@
     <string name="planilla_quienes">Quiénes participaron</string>
     <string name="planilla_materiales">Materiales usados</string>
     <string name="planilla_buscar_material">Buscar material del vehículo</string>
-    <string name="planilla_detalle_colab">Qué hizo tu cuadrilla</string>
-    <string name="planilla_colab_guardar">Guardar y cerrar nuestra parte</string>
-    <string name="planilla_colab_rechazar">No participamos en este trabajo</string>
+    <string name="planilla_detalle_colab">Qué hicieron</string>
+    <string name="planilla_colab_guardar">Enviar datos</string>
+    <string name="planilla_colab_rechazar">No participamos</string>
     <string name="planilla_guardia_anterior">Guardia anterior</string>
     <string name="planilla_guardia_siguiente">Guardia siguiente</string>
     <string name="planilla_atenciones">Averías atendidas</string>
@@ -136,8 +134,8 @@
     <string name="planilla_agregar_material">Agregar</string>
     <string name="planilla_cantidad_invalida">La cantidad debe estar entre 1 y lo disponible.</string>
     <string name="planilla_cuadrilla_placa">Cuadrilla %1$s</string>
-    <string name="planilla_colab_esperando">Esperando que completen sus datos</string>
-    <string name="planilla_colab_rechazada">Indicaron que no participaron</string>
+    <string name="planilla_colab_esperando">Enviada. Esperando sus datos</string>
+    <string name="planilla_colab_rechazada">Indicó que no participó</string>
     <string name="planilla_colab_sin_inicio">Primero registra la hora de inicio del trabajo.</string>
     <string name="planilla_enviar_solicitud">Enviar solicitud</string>
     <string name="planilla_aviso_en_curso">Labor en curso. Toca para finalizarla.</string>
@@ -172,4 +170,13 @@
     <string name="planilla_importar_vacio">El archivo no tiene labores.</string>
     <string name="planilla_importadas">%1$d labores cargadas para toda la subregión.</string>
     <string name="planilla_importar_error">No se pudo cargar. Revisa el archivo y la conexión.</string>
+    <string name="planilla_colab_por_enviar">Por enviar</string>
+    <string name="planilla_colab_cancelar">Cancelar</string>
+    <string name="planilla_colab_sin_materiales">Sin materiales</string>
+    <string name="planilla_colab_no_materiales">No usamos materiales</string>
+    <string name="planilla_colab_quienes">¿Quiénes de tu cuadrilla trabajaron?</string>
+    <string name="planilla_colab_ultima_lectura">Última lectura de tu vehículo: %1$s km</string>
+    <string name="planilla_colab_fallo">No se pudo enviar. Revisa la conexión e intenta de nuevo.</string>
+    <string name="planilla_enviando">Enviando…</string>
+    <string name="planilla_horas">Horas</string>
 </resources>

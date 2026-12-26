@@ -642,12 +642,11 @@
                     android:textAppearance="?attr/textAppearanceTitleSmall"
                     android:textStyle="bold" />
 
-                <com.google.android.material.chip.ChipGroup
+                <LinearLayout
                     android:id="@+id/chipGroupTecnicos"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:singleLine="false"
-                    app:singleSelection="false" />
+                    android:orientation="vertical" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilTecnicoBuscar"

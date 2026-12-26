@@ -12,8 +12,6 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Toast
-import android.widget.CompoundButton
 import androidx.core.content.ContextCompat
 import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
@@ -28,15 +26,15 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.DialogNotificationFiltersBinding
+import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaPuebloBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriasFiltrosBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
 import com.google.android.material.datepicker.MaterialDatePicker
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.chip.Chip
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,8 +63,6 @@ class AveriasFragment : Fragment() {
 
     private val vm: AveriasViewModel by viewModels()
     private lateinit var adapter: AveriasAdapter
-    private var notificationSheet: BottomSheetDialog? = null
-    private var notificationSheetScope: CoroutineScope? = null
     private var filtrosSheet: BottomSheetDialog? = null
     private var filtrosSheetScope: CoroutineScope? = null
     private val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
@@ -107,7 +103,7 @@ class AveriasFragment : Fragment() {
             override fun onMenuItemSelected(item: MenuItem): Boolean {
                 return when (item.itemId) {
                     R.id.action_notification_filters -> {
-                        showNotificationFiltersSheet()
+                        AlertasSheet.mostrar(childFragmentManager)
                         true
                     }
 
@@ -144,6 +140,8 @@ class AveriasFragment : Fragment() {
                 if (caso != null && _b != null && !childFragmentManager.isStateSaved) showDetalle(caso)
             }
         }
+
+        b.btnPueblosSin.setOnClickListener { verTodosLosPueblos.value = !verTodosLosPueblos.value }
 
         b.btnFiltrosAvanzados.setOnClickListener {
             showFiltrosAvanzadosSheet()
@@ -183,21 +181,10 @@ class AveriasFragment : Fragment() {
             }
         }
 
-        // Chips de agencia rápida (preferidas si existen, si no subregión del usuario)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.agenciasRapidas.collectLatest { agencias ->
-                    buildAgenciaChips(agencias)
-                }
-            }
-        }
-
-        // Sincronizar chip seleccionado con el estado del ViewModel
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.agenciaSeleccionada.collectLatest { agencia ->
-                    syncAgenciaChipSelection(agencia.id)
-                }
+                combine(vm.pueblos, vm.puebloSeleccionado, vm.agenciaSeleccionada, verTodosLosPueblos) { pueblos, elegido, agencia, todos -> { pintarPueblos(pueblos, elegido, agencia, todos); refreshFiltroResumenUI() } }
+                    .collectLatest { it() }
             }
         }
 
@@ -382,40 +369,7 @@ class AveriasFragment : Fragment() {
             return
         }
 
-        val options = arrayOf(
-            getString(R.string.averia_asignar_mi),
-            getString(R.string.averia_asignar_cuadrilla)
-        )
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.averia_asignar)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> vm.assignToSelf(item)
-                    1 -> showCrewSelectionDialog(item)
-                }
-            }
-            .show()
-    }
-
-    private fun showCrewSelectionDialog(item: AveriaUI) {
-        val vehiculos = vm.vehiculosDisponibles.value
-            .map { it.placa.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-
-        if (vehiculos.isEmpty()) {
-            Snackbar.make(b.root, R.string.averia_asignar_cuadrilla_sin_camiones, Snackbar.LENGTH_LONG).show()
-            return
-        }
-
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.averia_asignar_cuadrilla)
-            .setItems(vehiculos.toTypedArray()) { _, which ->
-                vehiculos.getOrNull(which)?.let { selected ->
-                    vm.assignToVehiculo(item, selected)
-                }
-            }
-            .show()
+        if (childFragmentManager.findFragmentByTag("asignar") == null) AsignarSheet.nueva(item.id).show(childFragmentManager, "asignar")
     }
 
     private fun handleResolver(item: AveriaUI) {
@@ -435,87 +389,6 @@ class AveriasFragment : Fragment() {
         }
         vm.onRevertirAnulada(item)
     }
-
-    private fun showNotificationFiltersSheet() {
-        notificationSheet?.let {
-            if (!it.isShowing) it.show()
-            return
-        }
-
-        val sheetBinding = DialogNotificationFiltersBinding.inflate(layoutInflater)
-        val dialog = BottomSheetDialog(requireContext()).apply {
-            setContentView(sheetBinding.root)
-        }
-
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        notificationSheetScope = scope
-        notificationSheet = dialog
-
-        // Etiqueta de región del usuario
-        val regionLabel = vm.userRegionLabel.value.takeIf { it.isNotBlank() }
-            ?: getString(R.string.averia_notificacion_todas_regiones)
-        sheetBinding.tvUserRegionLabel.text =
-            getString(R.string.averia_notificacion_region_label, regionLabel)
-
-        // Construir chips toggle con las agencias de la región del usuario
-        val initialSelected = vm.notificationAgencies.value.map { it.lowercase() }.toSet()
-        buildRegionToggleChips(sheetBinding, vm.notificationRegionAgencies.value, initialSelected)
-
-        // Si las agencias no estaban listas al abrir el sheet, reconstruir en cuanto lleguen
-        scope.launch {
-            vm.notificationRegionAgencies.collectLatest { regionAgencias ->
-                val group = sheetBinding.chipGroupRegionAgencias
-                if (regionAgencias.isNotEmpty() && group.childCount == 0) {
-                    val sel = vm.notificationAgencies.value.map { it.lowercase() }.toSet()
-                    buildRegionToggleChips(sheetBinding, regionAgencias, sel)
-                    applyNotificationEnabledState(sheetBinding, vm.notificationsEnabled.value)
-                }
-            }
-        }
-
-        // Switch
-        val switchListener = CompoundButton.OnCheckedChangeListener { _, isChecked ->
-            vm.setNotificationsEnabled(isChecked)
-        }
-        val initialEnabled = vm.notificationsEnabled.value
-        sheetBinding.switchNotifications.isChecked = initialEnabled
-        applyNotificationEnabledState(sheetBinding, initialEnabled)
-        sheetBinding.switchNotifications.setOnCheckedChangeListener(switchListener)
-
-        // Reactivo: cambio de estado del switch
-        scope.launch {
-            vm.notificationsEnabled.collectLatest { enabled ->
-                if (sheetBinding.switchNotifications.isChecked != enabled) {
-                    sheetBinding.switchNotifications.setOnCheckedChangeListener(null)
-                    sheetBinding.switchNotifications.isChecked = enabled
-                    sheetBinding.switchNotifications.setOnCheckedChangeListener(switchListener)
-                }
-                applyNotificationEnabledState(sheetBinding, enabled)
-            }
-        }
-
-        // Guardar: recolectar chips marcados y persistir
-        sheetBinding.btnGuardarNotificaciones.setOnClickListener {
-            val selected = mutableSetOf<String>()
-            val group = sheetBinding.chipGroupRegionAgencias
-            for (i in 0 until group.childCount) {
-                val chip = group.getChildAt(i) as? Chip ?: continue
-                if (chip.isChecked) selected.add(chip.text.toString())
-            }
-            vm.setNotificationAgencies(selected)
-            Toast.makeText(requireContext(), R.string.settings_notifications_saved, Toast.LENGTH_SHORT).show()
-            dialog.dismiss()
-        }
-
-        dialog.setOnDismissListener {
-            notificationSheetScope?.cancel()
-            notificationSheetScope = null
-            notificationSheet = null
-        }
-
-        dialog.show()
-    }
-
 
     // ─── Estado local del filtro de fecha+hora (dentro del sheet) ───
     private var filtroDateStart: Long? = null   // UTC millis del DatePicker
@@ -625,12 +498,23 @@ class AveriasFragment : Fragment() {
             }, hora.hour, hora.minute, true).show()
         }
 
+        // ── Pueblo ──
+        scope.launch {
+            combine(vm.pueblos, vm.puebloSeleccionado) { pueblos, elegido -> pueblos to elegido }.collectLatest { (pueblos, elegido) ->
+                val nombres = listOf(getString(R.string.averias_filtro_pueblo_todos)) + pueblos.map { if (it.abiertas > 0) "${it.nombre} (${it.abiertas})" else it.nombre }
+                sheetBinding.actvFiltroPueblo.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, nombres))
+                sheetBinding.actvFiltroPueblo.setText(nombres[pueblos.indexOfFirst { it.codigo == elegido } + 1], false)
+                sheetBinding.actvFiltroPueblo.setOnItemClickListener { _, _, pos, _ -> vm.setPueblo(pueblos.getOrNull(pos - 1)?.codigo) }
+            }
+        }
+
         // ── Agencia ──
-        val agencias = vm.agencias.value.map { it.nombreVisible }
-        sheetBinding.actvFiltroAgencia.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, agencias)
-        )
-        sheetBinding.actvFiltroAgencia.setText(vm.agenciaSeleccionada.value.nombreVisible, false)
+        scope.launch {
+            combine(vm.agencias, vm.agenciaSeleccionada) { a, b -> a to b }.collectLatest { (agencias, elegida) ->
+                sheetBinding.actvFiltroAgencia.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, agencias.map { it.nombreVisible }))
+                sheetBinding.actvFiltroAgencia.setText(elegida.nombreVisible, false)
+            }
+        }
         sheetBinding.actvFiltroAgencia.setOnItemClickListener { _, _, pos, _ -> vm.setAgenciaIndex(pos) }
 
         // ── Región ──
@@ -643,31 +527,8 @@ class AveriasFragment : Fragment() {
 
         // ── Visibilidad por rol ──
         val rol = vm.usuarioActual.value?.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-        val isSupervisorOrAdmin = Rol.esJefatura(rol)
-        sheetBinding.cardFiltroAgencia.visibility =
-            if (isSupervisorOrAdmin) View.VISIBLE else View.GONE
         sheetBinding.cardFiltroRegion.visibility =
             if (Rol.esAdministrador(rol)) View.VISIBLE else View.GONE
-
-        // ── Pre-selección de región/agencia del usuario (solo técnicos) ──
-        if (!isSupervisorOrAdmin) {
-            val userRegionIdx = vm.getUserDefaultRegionIndex()
-            if (userRegionIdx > 0) {
-                vm.setRegionIndex(userRegionIdx)
-                scope.launch {
-                    vm.agencias.collectLatest { updatedAgencias ->
-                        val agenciaIdx = vm.getUserDefaultAgenciaIndex()
-                        val agenciasNames = updatedAgencias.map { it.nombreVisible }
-                        sheetBinding.actvFiltroAgencia.setAdapter(
-                            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, agenciasNames)
-                        )
-                        sheetBinding.actvFiltroAgencia.setText(
-                            agenciasNames.getOrElse(agenciaIdx) { agenciasNames.firstOrNull().orEmpty() }, false
-                        )
-                    }
-                }
-            }
-        }
 
         // ── Limpiar todo ──
         // La región NO se limpia para técnicos/supervisores — no tienen control para
@@ -686,9 +547,7 @@ class AveriasFragment : Fragment() {
                 vm.setRegionIndex(0)
                 sheetBinding.actvFiltroRegion.setText(regiones.firstOrNull().orEmpty(), false)
             }
-            // Limpiar agencia a "Todas" dentro de la región actual
-            vm.setAgenciaIndex(0)
-            sheetBinding.actvFiltroAgencia.setText(vm.agencias.value.firstOrNull()?.nombreVisible.orEmpty(), false)
+            vm.volverASuAgencia()
         }
 
         // ── Aplicar ──
@@ -752,8 +611,10 @@ class AveriasFragment : Fragment() {
         val range = vm.fechaFiltroState.value
         val hayRegion = !vm.regionSeleccionada.value.id.isNullOrEmpty()
             && !vm.regionSeleccionada.value.nombreVisible.contains("todas", ignoreCase = true)
-        val hayAgencia = !vm.agenciaSeleccionada.value.id.isNullOrEmpty()
-            && !vm.agenciaSeleccionada.value.nombreVisible.contains("todas", ignoreCase = true)
+        // La agencia solo se dice cuando no es la propia: lo de cada día son sus pueblos.
+        val agencia = vm.agenciaSeleccionada.value.nombreVisible
+        val otraAgencia = normalizeAveriaText(agencia) != normalizeAveriaText(vm.agenciaPropia)
+        val pueblo = vm.puebloSeleccionado.value
 
         val partes = buildList {
             if (range != null) {
@@ -761,7 +622,8 @@ class AveriasFragment : Fragment() {
                 val e = dateFormatter.format(Date((range.finExclusiveMillis - 1).coerceAtLeast(range.inicioMillis)))
                 add("$s → $e")
             }
-            if (hayAgencia) add("${vm.agenciaSeleccionada.value.nombreVisible}")
+            if (pueblo != null) vm.pueblos.value.firstOrNull { it.codigo == pueblo }?.let { add(it.nombre) }
+            if (otraAgencia) add(agencia)
             if (hayRegion) add("${vm.regionSeleccionada.value.nombreVisible}")
         }
 
@@ -832,138 +694,38 @@ class AveriasFragment : Fragment() {
         }
     }
 
-    private fun buildRegionToggleChips(
-        sheetBinding: DialogNotificationFiltersBinding,
-        regionAgencies: List<AgenciaUI>,
-        selectedAgencies: Set<String>
-    ) {
-        val group = sheetBinding.chipGroupRegionAgencias
-        group.removeAllViews()
-        if (regionAgencies.isEmpty()) {
-            sheetBinding.tvNotificationFiltersEmpty.visibility = View.VISIBLE
-            return
+    // ─── Pueblos que atiende la agencia ────────────────────────────────────────
+    private val verTodosLosPueblos = MutableStateFlow(false)
+
+    private fun pintarPueblos(pueblos: List<PuebloAverias>, elegido: String?, agencia: AgenciaUI, todos: Boolean) {
+        b.rowPueblos.isVisible = pueblos.isNotEmpty()
+        b.tvPueblos.text = if (agencia.id == null) getString(R.string.averias_pueblos_region) else getString(R.string.averias_pueblos_de, agencia.nombreVisible)
+        b.listaPueblos.removeAllViews()
+        val con = pueblos.filter { it.abiertas > 0 || it.codigo == elegido }
+        fun boton(p: PuebloAverias, codigo: String?) {
+            val activo = codigo == elegido
+            val f = PiezaPuebloBinding.inflate(layoutInflater, b.listaPueblos, true)
+            fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
+            f.root.setCardBackgroundColor(color(if (activo) R.color.primary else R.color.surface))
+            f.root.isSelected = activo
+            f.tvNombre.text = p.nombre
+            f.tvCuenta.text = p.abiertas.toString()
+            f.tvDetalle.text = p.detalle
+            f.tvNombre.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface))
+            f.tvCuenta.setTextColor(color(if (activo) R.color.on_primary else R.color.primary))
+            f.tvDetalle.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface_variant))
+            f.root.setOnClickListener { vm.setPueblo(codigo.takeIf { !activo }) }
         }
-        sheetBinding.tvNotificationFiltersEmpty.visibility = View.GONE
-        regionAgencies.forEach { agencia ->
-            val nombre = agencia.nombreVisible
-            val chip = Chip(requireContext()).apply {
-                text = nombre
-                isCheckable = true
-                isChecked = selectedAgencies.contains(nombre.lowercase())
-            }
-            group.addView(chip)
-        }
+        boton(PuebloAverias("", getString(R.string.averias_pueblos_todos), pueblos.sumOf { it.pendientes }, pueblos.sumOf { it.asignadas }), null)
+        (if (todos) pueblos else con).forEach { boton(it, it.codigo) }
+        val sin = pueblos.size - con.size
+        b.btnPueblosSin.isVisible = sin > 0
+        b.btnPueblosSin.text = if (todos) getString(R.string.averias_pueblos_menos) else getString(R.string.averias_pueblos_sin, sin)
     }
 
-    // ─── Chips de agencia rápida ───────────────────────────────────────────────
-
-    private fun buildAgenciaChips(agencias: List<AgenciaUI>) {
-        val group = b.chipGroupAgenciasRapidas
-        group.removeAllViews()
-
-        val hasAgencias = agencias.isNotEmpty()
-        b.rowAgenciasRapidas.isVisible = hasAgencias
-        if (!hasAgencias) return
-
-        // Chip "Todas"
-        val chipTodas = Chip(requireContext()).apply {
-            text = getString(R.string.averias_agencia_rapida_todas)
-            isCheckable = true
-            isChecked = vm.agenciaSeleccionada.value.id == null
-            chipBackgroundColor = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(
-                    ContextCompat.getColor(requireContext(), R.color.primary),
-                    ContextCompat.getColor(requireContext(), R.color.surface)
-                )
-            )
-            setTextColor(ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(
-                    ContextCompat.getColor(requireContext(), R.color.on_primary),
-                    ContextCompat.getColor(requireContext(), R.color.primary)
-                )
-            ))
-        }
-        chipTodas.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                vm.setAgenciaIndex(0) // índice 0 = "Todas las agencias"
-            }
-        }
-        group.addView(chipTodas)
-
-        agencias.forEach { agencia ->
-            val chip = Chip(requireContext()).apply {
-                text = agencia.nombreVisible
-                tag = agencia.id
-                isCheckable = true
-                chipBackgroundColor = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(
-                        ContextCompat.getColor(requireContext(), R.color.primary),
-                        ContextCompat.getColor(requireContext(), R.color.surface)
-                    )
-                )
-                setTextColor(ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(
-                        ContextCompat.getColor(requireContext(), R.color.on_primary),
-                        ContextCompat.getColor(requireContext(), R.color.primary)
-                    )
-                ))
-            }
-            chip.setOnCheckedChangeListener { _, checked ->
-                if (checked) {
-                    val idx = vm.agencias.value.indexOfFirst { it.id == agencia.id }
-                    if (idx >= 0) vm.setAgenciaIndex(idx)
-                    else vm.setAgencia(agencia) // agencia de prefs de notif fuera del dropdown actual
-                } else {
-                    // El chip se desmarcó (el usuario tocó el ya seleccionado); volver a "Todas"
-                    vm.setAgenciaIndex(0)
-                }
-            }
-            group.addView(chip)
-        }
-    }
-
-    private fun syncAgenciaChipSelection(agenciaId: String?) {
-        val group = b.chipGroupAgenciasRapidas
-        for (i in 0 until group.childCount) {
-            val chip = group.getChildAt(i) as? Chip ?: continue
-            chip.isChecked = if (agenciaId == null) {
-                i == 0 // primer chip = "Todas"
-            } else {
-                chip.tag == agenciaId
-            }
-        }
-    }
-
-    private fun applyNotificationEnabledState(
-        sheetBinding: DialogNotificationFiltersBinding,
-        enabled: Boolean
-    ) {
-        val alpha = if (enabled) 1f else 0.5f
-        sheetBinding.tvNotificationFilterTitle.alpha = alpha
-        sheetBinding.tvNotificationSwitchHelper.text = if (enabled) {
-            getString(R.string.averia_notificacion_selecciona_agencias)
-        } else {
-            getString(R.string.averia_notificacion_filtro_desactivado)
-        }
-        val group = sheetBinding.chipGroupRegionAgencias
-        group.alpha = alpha
-        for (i in 0 until group.childCount) {
-            (group.getChildAt(i) as? Chip)?.isEnabled = enabled
-        }
-        sheetBinding.tvNotificationFiltersEmpty.alpha = alpha
-    }
 
 
     override fun onDestroyView() {
-        notificationSheet?.setOnDismissListener(null)
-        notificationSheet?.dismiss()
-        notificationSheet = null
-        notificationSheetScope?.cancel()
-        notificationSheetScope = null
         filtrosSheet?.setOnDismissListener(null)
         filtrosSheet?.dismiss()
         filtrosSheet = null

@@ -7,9 +7,6 @@ import android.util.Log
 import androidx.core.content.edit
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * Gestor centralizado de preferencias de notificaciones de averías.
@@ -18,15 +15,14 @@ import kotlinx.coroutines.flow.callbackFlow
  * no borre las configuraciones del usuario. Solo se sincronizan a Firebase
  * cuando el usuario ha configurado explícitamente sus preferencias.
  *
- * Firebase path: /usuarios/{uid}/notificationAgencies : ["GUACIMO","GUAPILES",...]
- *                /usuarios/{uid}/notificationEnabled  : true/false
+ * De qué averías se avisa no se elige aquí: son las de los pueblos que atiende su agencia (`ReglasZona`).
+ * Firebase path: /usuarios/{uid}/notificationEnabled : true/false
  */
 object AveriaNotificationPreferences {
 
     private const val PREFS_BASE = "averia_notif_v2"
     private const val LEGACY_PREFS = "averia_notification_prefs"
     private const val KEY_ENABLED = "notifications_enabled"
-    private const val KEY_AGENCIES = "notifications_agencies"
     private const val KEY_SOLO_GUARDIA = "solo_en_guardia"
     private const val KEY_HAS_EXPLICIT_DATA = "has_explicit_data"
 
@@ -50,18 +46,12 @@ object AveriaNotificationPreferences {
     }
 
     private fun migrateLegacyIfNeeded(context: Context, uid: String, userPrefs: SharedPreferences) {
-        if (userPrefs.contains(KEY_ENABLED) || userPrefs.contains(KEY_AGENCIES)) return
+        if (userPrefs.contains(KEY_ENABLED)) return
         val legacy = context.applicationContext.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
-        if (!legacy.contains(KEY_AGENCIES) && !legacy.contains(KEY_ENABLED)) return
-        val legacyAgencies = legacy.getStringSet(KEY_AGENCIES, emptySet()) ?: emptySet()
-        val legacyEnabled = legacy.getBoolean(KEY_ENABLED, true)
-        if (legacyAgencies.isNotEmpty() || !legacyEnabled) {
-            userPrefs.edit {
-                putBoolean(KEY_ENABLED, legacyEnabled)
-                putStringSet(KEY_AGENCIES, legacyAgencies)
-                putBoolean(KEY_HAS_EXPLICIT_DATA, true)
-            }
-            Log.d(TAG, "Migradas ${legacyAgencies.size} agencias del prefs global al usuario $uid")
+        if (legacy.getBoolean(KEY_ENABLED, true)) return
+        userPrefs.edit {
+            putBoolean(KEY_ENABLED, false)
+            putBoolean(KEY_HAS_EXPLICIT_DATA, true)
         }
     }
 
@@ -92,46 +82,6 @@ object AveriaNotificationPreferences {
         pushFiltersToFirebase(context)
     }
 
-    fun getSelectedAgencies(context: Context): List<String> {
-        val stored = prefs(context).getStringSet(KEY_AGENCIES, emptySet()) ?: emptySet()
-        return stored.map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-    }
-
-    fun setSelectedAgencies(context: Context, agencies: Collection<String>) {
-        // capturamos el estado previo ANTES de escribir para poder diferenciar
-        // qué agencias se agregaron vs. se quitaron y disparar sync/purga en consecuencia.
-        val previous = getSelectedAgencies(context)
-        val cleaned = agencies.map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-        prefs(context).edit {
-            putStringSet(KEY_AGENCIES, cleaned.toSet())
-            putBoolean(KEY_HAS_EXPLICIT_DATA, true)
-        }
-        pushFiltersToFirebase(context)
-        // sync inmediata de las agencias EXTRA agregadas / purga de las quitadas.
-        AveriaExtraAgencySyncCoordinator.onSelectionChanged(context, previous, cleaned)
-    }
-
-    fun selectedAgenciesFlow(context: Context): Flow<List<String>> = callbackFlow {
-        val preferences = prefs(context)
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_AGENCIES) {
-                trySend(getSelectedAgencies(context)).isSuccess
-            }
-        }
-        trySend(getSelectedAgencies(context)).isSuccess
-        preferences.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-
-    fun normalizedAgencies(context: Context): Set<String> =
-        getSelectedAgencies(context).map { normalizeAveriaText(it) }
-            .filter { it.isNotBlank() }
-            .toSet()
-
     fun hasExplicitData(context: Context): Boolean =
         prefs(context).getBoolean(KEY_HAS_EXPLICIT_DATA, false)
 
@@ -148,20 +98,12 @@ object AveriaNotificationPreferences {
             return
         }
 
-        val enabled = areNotificationsEnabled(context)
-        val agencies = normalizedAgencies(context).toList().sorted()
-
-        val updates = hashMapOf<String, Any>(
-            "notificationEnabled" to enabled,
-            "notificationAgencies" to agencies
-        )
-
         FirebaseDatabase.getInstance("https://tecniapp-ice-user.firebaseio.com/")
             .getReference("usuarios")
             .child(uid)
-            .updateChildren(updates)
+            .updateChildren(mapOf("notificationEnabled" to areNotificationsEnabled(context)))
             .addOnFailureListener { e ->
-                Log.e(TAG, "No se pudo sincronizar notificationAgencies", e)
+                Log.e(TAG, "No se pudo sincronizar notificationEnabled", e)
             }
     }
 }

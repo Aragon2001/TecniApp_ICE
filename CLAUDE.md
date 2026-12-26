@@ -4,6 +4,14 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 2026-12-26 (v1.4.8):**
+- Averías por pueblo: ya no hay agencias favoritas. Lo que se ve y lo que avisa sale de los pueblos que atiende la agencia según la hora (zonas de atención); sin pueblos configurados, de la agencia que asigna el ICE. Reglas en `ui/averias/PueblosAverias.kt` ↔ web `logica/pueblos.ts`; las conserva también `functions/index.js`.
+- Asignar: `AsignarSheet` ↔ `paginas/averias/Asignar.tsx`, con las cuadrillas de la agencia (`cuadrillas/{AGENCIA}/{uid}` en `tecniapp-ice-averias`, las llena `mantenimientoDiario`). Reglas en `CuadrillasAverias.kt` ↔ `logica/cuadrillas.ts`.
+- Solicitud a otra cuadrilla: `invitarCuadrilla` envía de una vez y dice a cuántas personas llegó (`avisados`, lo escribe `notifyColaboracion`). La otra cuadrilla llena horas, kilometraje, materiales y compañeros; se puede cancelar (`CANCELADA`).
+- `buscarCliente` busca servicios por nombre; sin teléfonos y con cada consulta anotada. Por ahora solo la usa la web.
+- Medidor instalado (cambio con lectura): `registrarMedidorNuevo` actualiza `servidor/medidores` y `servidor/servicios`, y lo anota en `servidor/cambiosMedidor/{nise}` para volver a aplicarlo tras una carga del mapa.
+- Técnicos agregados: `ViewGroup.persona` en `ui/common/Piezas.kt`.
+
 **Cambios 2026-12-26 (v1.4.7):**
 - Medidor ↔ mapa: la consulta acepta medidor o NISE y muestra NISE, localización, dirección y punto (`EnlaceMedidor` en `MedidorViewModel` ↔ web `useEnlace`). «Ver en el mapa» abre Localizaciones en ese medidor (`LocalizacionFragment.deMedidor` ↔ `state` de la ruta).
 - `tecniapp-ice-averias/puntos/{pueblo}`: código y coordenada de cada medidor, sin datos del cliente. Lo leen `PostesRed.medidoresDe` ↔ `useMedidoresDe` (copia de 90 días) y se dibuja desde el acercamiento 18.
@@ -26,7 +34,6 @@
 - Street View: el aviso de cambio de foto llega nulo cuando no hay fotos cerca, aunque Google lo declare no nulo. El parámetro de la lambda debe llevar `StreetViewPanoramaLocation?`; sin eso la app se cierra.
 - Íconos de Street View y de navegar: `drawable/ic_street_view.xml` e `ic_navegar_maps.xml`; en la web, `public/mapas/street-view.svg` y `navegar.svg`. Mismo dibujo.
 - La dirección no viene del ICE: la app la pide al teléfono y la web la toma del catálogo de calles (`src/logica/direccion.ts`, repetida en `avisos-sw.js`).
-- Agencias favoritas: en la web, como en la app, los botones de Averías y el mapa muestran solo esas.
 - `ErrorReporter` guarda también los cierres nativos (Android 11+) y se comparte desde Ajustes, «Compartir informe de fallos».
 - Aviso ampliado: el mapa va antes del texto, porque Android recorta por abajo. Los avisos tienen su propio tope de mapas (20 al día por teléfono; el resto de la app, 8).
 
@@ -50,7 +57,6 @@
 - Avisos: ícono y color salen de `notifications/TipoAviso.kt` (`ic_aviso_*`). La web usa los mismos: `public/avisos-sw.js` (datos) y `node herramientas/avisos.mjs` (imágenes). Cambiar los dos a la vez.
 - Actualización: `update/Actualizador` lleva el avance (`Paso`) y lo muestran `ActualizacionSheet` y la barra de avisos; `UpdateDownloadManager` ya no existe. Sin pantallas abiertas pide instalar sin confirmar (Android 12+); aun así Play Protect detiene la primera instalación de cada versión que no conoce y ofrece analizarla (comprobado con Android 16). Eso solo se evita distribuyendo por Google.
 - La web tiene las mismas pantallas de Perfil, Ajustes, Acerca de y Políticas. Los textos legales salen de `res/xml` con `node herramientas/textos.mjs`: al cambiarlos, volver a generarlos.
-- Agencias favoritas (`notificationAgencies`): se guardan sin espacios ni tildes; `userWantsThisAveria` compara igual que `shouldNotifyForAgency`.
 - Pruebas: `AvisosTest`, `InstalacionTest` (androidTest) y `DescargaActualizacionTest`.
 - Reglas de `tecniapp-ice-programacion` en `firebase/rules/programacion.json`. Esa base no puede comprobar el rol: exige sesión, orden a nombre propio y que nadie la borre.
 - Una orden que el servidor rechaza ya no queda `PENDING` en silencio: se deshace y se avisa (`ProgramacionRepository.subir`).

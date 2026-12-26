@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import kotlinx.coroutines.flow.first
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import kotlinx.coroutines.flow.flowOn
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AgenciaEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioConVehiculo
@@ -124,8 +126,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         private const val PREFS_NAME = "app_preferences"
         private const val PREF_REGION_ID = "averias_pref_region_id"
         private const val PREF_REGION_NAME = "averias_pref_region_name"
-        private const val PREF_AGENCIA_ID = "averias_pref_agencia_id"
-        private const val PREF_AGENCIA_NAME = "averias_pref_agencia_name"
     }
 
     private val db = AppDatabase.getInstance(app)
@@ -145,20 +145,9 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _notificationsEnabled = MutableStateFlow(AveriaNotificationPreferences.areNotificationsEnabled(app))
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
-    private val _notificationAgencies = MutableStateFlow(AveriaNotificationPreferences.getSelectedAgencies(app))
-    val notificationAgencies: StateFlow<List<String>> = _notificationAgencies.asStateFlow()
-    private val _notificationSuggestions = MutableStateFlow<List<String>>(emptyList())
-    val notificationSuggestions: StateFlow<List<String>> = _notificationSuggestions.asStateFlow()
-    private val _notificationRegionAgencies = MutableStateFlow<List<AgenciaUI>>(emptyList())
-    val notificationRegionAgencies: StateFlow<List<AgenciaUI>> = _notificationRegionAgencies.asStateFlow()
-    private val _userRegionLabel = MutableStateFlow("")
-    val userRegionLabel: StateFlow<String> = _userRegionLabel.asStateFlow()
     /** Agencias de la subregión del usuario (catálogo completo) */
     private val _agenciasSubregion = MutableStateFlow<List<AgenciaUI>>(emptyList())
     val agenciasSubregion: StateFlow<List<AgenciaUI>> = _agenciasSubregion.asStateFlow()
-    /** Chips rápidos: agencias preferidas (notif.) si existen, si no subregión */
-    private val _agenciasRapidas = MutableStateFlow<List<AgenciaUI>>(emptyList())
-    val agenciasRapidas: StateFlow<List<AgenciaUI>> = _agenciasRapidas.asStateFlow()
 
     private val _regiones = MutableStateFlow(listOf(RegionUI(null, allRegionsLabel)))
     val regiones: StateFlow<List<RegionUI>> = _regiones.asStateFlow()
@@ -195,8 +184,9 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     private var usuarioObserverStarted = false
     private var pendingRegionId: String? = prefs.getString(PREF_REGION_ID, null)
     private var pendingRegionName: String? = prefs.getString(PREF_REGION_NAME, null)
-    private var pendingAgencyId: String? = prefs.getString(PREF_AGENCIA_ID, null)
-    private var pendingAgencyName: String? = prefs.getString(PREF_AGENCIA_NAME, null)
+    // Siempre abre en los pueblos de la agencia propia; otra se elige en Filtros.
+    private var pendingAgencyId: String? = null
+    private var pendingAgencyName: String? = null
     private var catalogosSyncAttempted = false
     private var tecnicosSyncAttempted = false
     private var filtersTouchedByUser = false
@@ -211,8 +201,14 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         val region: RegionUI,
         val agencia: AgenciaUI,
         val fecha: FechaFiltro?,
-        val hora: HoraFiltro? = null
+        val hora: HoraFiltro? = null,
+        val pueblo: String? = null
     )
+
+    private val _pueblo = MutableStateFlow<String?>(null)
+    /** Código del pueblo elegido, o nulo si se ven todos. */
+    val puebloSeleccionado: StateFlow<String?> = _pueblo.asStateFlow()
+    fun setPueblo(codigo: String?) { _pueblo.value = codigo }
 
     private val fechaFiltro = MutableStateFlow<FechaFiltro?>(null)
     val fechaFiltroState: StateFlow<FechaFiltro?> = fechaFiltro.asStateFlow()
@@ -231,6 +227,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             FilterConfig(qv, est, regionSel, agenciaSel, fechaSel)
         }
             .combine(horaFiltro) { config, hora -> config.copy(hora = hora) }
+            .combine(_pueblo) { config, pueblo -> config.copy(pueblo = pueblo) }
             // Al cambiar las zonas, o cada cinco minutos por si cambió el turno, se vuelve a filtrar.
             .combine(combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }) { config, _ -> config }
             .flatMapLatest { config ->
@@ -240,10 +237,19 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                             matchesEstado(entity, config.estado) &&
                                     matchesRegion(entity, config.region) &&
                                     matchesAgencia(entity, config.agencia) &&
+                                    (config.pueblo == null || PueblosAverias.codigoDe(entity) == config.pueblo) &&
                                     matchesFecha(entity, config.fecha, config.hora)
                         }
                     }
             }
+
+    /** Averías abiertas en los pueblos de la agencia elegida, aunque alguno esté sin averías. */
+    val pueblos: StateFlow<List<PuebloAverias>> =
+        combine(repo.observeParaInicio(System.currentTimeMillis()), _agenciaSeleccionada, _regionSeleccionada, combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }, roomRepo.observarTodosLosPueblos()) { lista, agencia, region, zonas, catalogo ->
+            val abiertas = lista.filter { matchesRegion(it, region) && matchesAgencia(it, agencia) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }
+            val suyos = if (agencia.id == null) emptyList() else PueblosAverias.delTurno(PueblosAverias.zonaDe(agencia.nombreVisible, zonas), System.currentTimeMillis())
+            PueblosAverias.porPueblo(abiertas, suyos, PueblosAverias.nombres(catalogo))
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val uiState: StateFlow<AveriasUiState> =
         combine(filteredAverias, _addresses, isLoading) { list, addresses, loading ->
@@ -334,7 +340,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                 if (user != null) {
                     pendingUser = user
                     refreshPendingSelection()
-                    refreshSubregionAgencias()
+                    _agenciasSubregion.value = buildSubregionAgencias()
                     val regionItems = _regiones.value
                     if (regionItems.isNotEmpty()) {
                         applyPendingSelectionsIfPossible(regionItems)
@@ -364,26 +370,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         fechaFiltro.value = FechaFiltro(inicioMillis, finExclusiveMillis)
     }
 
-    fun getUserDefaultRegionIndex(): Int {
-        val user = _usuario.value ?: return 0
-        val userRegionId = user.region?.trim()
-        val userRegionNombre = user.regionNombre?.trim()
-        return _regiones.value.indexOfFirst { region ->
-            (userRegionId != null && region.id?.equals(userRegionId, ignoreCase = true) == true) ||
-            (userRegionNombre != null && region.nombreVisible.equals(userRegionNombre, ignoreCase = true))
-        }.takeIf { it >= 0 } ?: 0
-    }
-
-    fun getUserDefaultAgenciaIndex(): Int {
-        val user = _usuario.value ?: return 0
-        val userAgenciaId = user.agenciaId?.trim()
-        val userAgenciaNombre = user.agencia?.trim()
-        return _agencias.value.indexOfFirst { ag ->
-            (userAgenciaId != null && ag.id?.equals(userAgenciaId, ignoreCase = true) == true) ||
-            (userAgenciaNombre != null && ag.nombreVisible.equals(userAgenciaNombre, ignoreCase = true))
-        }.takeIf { it >= 0 } ?: 0
-    }
-
     fun observarInventarioPorPlaca(placa: String?): Flow<List<InventarioConVehiculo>> {
         val texto = placa?.trim().orEmpty()
         if (texto.isBlank()) return flowOf(emptyList<InventarioConVehiculo>())
@@ -408,40 +394,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return roomRepo.observarUltimoKilometraje(normalizado)
     }
 
-    fun setNotificationsEnabled(enabled: Boolean) {
-        if (_notificationsEnabled.value == enabled) return
-        _notificationsEnabled.value = enabled
-        AveriaNotificationPreferences.setNotificationsEnabled(getApplication(), enabled)
-        AveriaNotifications.notifyPreferenceToggle(getApplication(), enabled)
-        viewModelScope.launch(ErrorReporter.handler) { dataStore.setNotificationsEnabled(enabled) }
-        // Emitir notificación local al activar/desactivar alertas
-    }
-
-    fun setNotificationAgencies(agencies: Set<String>) {
-        AveriaNotificationPreferences.setSelectedAgencies(getApplication(), agencies)
-        _notificationAgencies.value = AveriaNotificationPreferences.getSelectedAgencies(getApplication())
-        refreshAgenciasRapidas()
-    }
-
-    private fun updateNotificationRegionAgencies() {
-        val user = _usuario.value
-        val userRegionId = user?.region?.takeIf { it.isNotBlank() }
-        val userRegionName = user?.regionNombre?.takeIf { it.isNotBlank() }
-            ?: _regionSeleccionada.value.nombreVisible.takeIf { it != allRegionsLabel }
-
-        val effectiveRegionId = userRegionId ?: _regionSeleccionada.value.id
-        val agenciasParaNotif = buildAgencias(effectiveRegionId).drop(1)
-        _notificationRegionAgencies.value = agenciasParaNotif
-
-        val sugerencias = agenciasParaNotif.map { it.nombreVisible }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
-        _notificationSuggestions.value = sugerencias
-
-        if (!userRegionName.isNullOrBlank() && userRegionName != allRegionsLabel) {
-            _userRegionLabel.value = userRegionName
-        }
-    }
-
     fun setRegionIndex(idx: Int) = viewModelScope.launch(ErrorReporter.handler) {
         filtersTouchedByUser = true
         val regiones = _regiones.value
@@ -464,7 +416,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                     opcion.nombreVisible.equals(actualNombre, ignoreCase = true)
         } ?: selectPendingAgency(nuevasAgencias)
         _agenciaSeleccionada.emit(agenciaPorDefecto)
-        savePreferredAgency(agenciaPorDefecto)
+        _pueblo.value = null
         clearPendingAgencySelection()
     }
 
@@ -473,17 +425,15 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         val agencias = _agencias.value
         val selected = agencias.getOrNull(idx) ?: agencias.first()
         _agenciaSeleccionada.emit(selected)
-        savePreferredAgency(selected)
+        _pueblo.value = null
         clearPendingAgencySelection()
     }
 
-    /** Selecciona una agencia directamente (para chips rápidos cuya agencia puede no estar
-     *  en la lista del dropdown filtrado, ej. agencias de notificación de otra subregión). */
-    fun setAgencia(agencia: AgenciaUI) = viewModelScope.launch(ErrorReporter.handler) {
-        filtersTouchedByUser = true
-        _agenciaSeleccionada.emit(agencia)
-        savePreferredAgency(agencia)
-        clearPendingAgencySelection()
+    /** Quita pueblo y agencia elegidos: quedan los pueblos de la agencia propia. */
+    fun volverASuAgencia() {
+        _pueblo.value = null
+        val suya = normalizeAveriaText(agenciaPropia)
+        _agencias.value.let { todas -> _agenciaSeleccionada.value = todas.firstOrNull { suya.isNotEmpty() && normalizeAveriaText(it.nombreVisible) == suya } ?: todas.first() }
     }
 
     fun resetMedidorEstado() {
@@ -705,6 +655,21 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Vehículos con que se puede asignar en la subregión de quien asigna. */
+    suspend fun vehiculosDeSubregion(): List<VehiculoUI> = withContext(Dispatchers.IO) {
+        val sub = _usuario.value?.let { it.subregion?.trim()?.ifEmpty { null } ?: it.subregionNombre?.trim() }.orEmpty()
+        val todos = db.vehiculoDao().getAll().filter { it.placaRaw.isNotBlank() || it.placa > 0 }
+        todos.filter { sub.isEmpty() || it.subregion.isNullOrBlank() || normalizeAveriaText(it.subregion) == normalizeAveriaText(sub) }.ifEmpty { todos }
+            .map { VehiculoUI(it.placaRaw.ifBlank { it.placa.toString() }, it.agencia) }.distinctBy { it.placa }
+    }
+
+    /** Con [integrantes] nulo solo usa lo que está en el teléfono. */
+    suspend fun cuadrillas(vehiculos: List<VehiculoUI>, integrantes: List<Integrante>?): List<CuadrillaAverias> = withContext(Dispatchers.IO) {
+        val casos = repo.observeParaInicio(System.currentTimeMillis()).first().map { it.vehiculoAsignado to it.estadoEnMapa() }
+        val guardia = if (integrantes == null) emptySet() else JornadaRepository.getInstance(getApplication()).deGuardia(vehiculos.map { it.placa })
+        CuadrillasAverias.armar(vehiculos, integrantes.orEmpty(), casos, guardia)
+    }
+
     val placaPropia: String get() = _usuario.value?.placaVehiculo?.trim().orEmpty()
     val agenciaPropia: String get() = _usuario.value?.agencia?.trim().orEmpty()
 
@@ -889,9 +854,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     repo.syncPendientesConFirebase()
-                    repo.pullFromFirebaseOnce(
-                        AveriaNotificationPreferences.getSelectedAgencies(getApplication())
-                    ).error?.let { throw it }
+                    runCatching { ZonasAtencion.actualizar() }
+                    repo.pullFromFirebaseOnce().error?.let { throw it }
                 }
                 roomRepo.refreshUsuarioActual()
             }
@@ -1080,32 +1044,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         return emptyList()
     }
 
-    /** Actualiza agencias de subregión y chips rápidos. */
-    private fun refreshSubregionAgencias() {
-        _agenciasSubregion.value = buildSubregionAgencias()
-        refreshAgenciasRapidas()
-    }
-
-    /** Chips rápidos: muestra agencias preferidas (notificaciones) si el usuario las configuró;
-     *  si no, muestra todas las agencias de la subregión/región del usuario. */
-    private fun refreshAgenciasRapidas() {
-        val preferred = AveriaNotificationPreferences.getSelectedAgencies(getApplication())
-        if (preferred.isNotEmpty()) {
-            val preferredUI = preferred.mapNotNull { prefName ->
-                val found = cachedAgencias.firstOrNull { ag ->
-                    ag.nombre.equals(prefName, ignoreCase = true) ||
-                    ag.id.equals(prefName, ignoreCase = true)
-                }
-                val id = found?.id?.takeIf { it.isNotBlank() } ?: prefName
-                val nombre = found?.nombre?.takeIf { it.isNotBlank() } ?: prefName
-                AgenciaUI(id, nombre)
-            }
-            _agenciasRapidas.value = preferredUI
-        } else {
-            _agenciasRapidas.value = _agenciasSubregion.value
-        }
-    }
-
     private fun observeCatalogos() {
         viewModelScope.launch(ErrorReporter.handler) {
             roomRepo.observarCatalogosGenerales().collectLatest { (regiones, subregiones, agencias) ->
@@ -1132,8 +1070,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                         .map { RegionUI(it.id, it.nombre) }
                 _regiones.emit(regionItems)
 
-                updateNotificationRegionAgencies()
-                refreshSubregionAgencias()
+                _agenciasSubregion.value = buildSubregionAgencias()
 
                 val applied = applyPendingSelectionsIfPossible(regionItems)
                 if (!applied) {
@@ -1159,10 +1096,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun selectPendingAgency(options: List<AgenciaUI>): AgenciaUI {
         if (options.isEmpty()) return AgenciaUI(null, allAgenciesLabel)
-        val pendingId = pendingAgencyId?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(PREF_AGENCIA_ID, null)?.takeIf { it.isNotBlank() }
-        val pendingName = pendingAgencyName?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(PREF_AGENCIA_NAME, null)?.takeIf { it.isNotBlank() }
+        val pendingId = pendingAgencyId?.takeIf { it.isNotBlank() } ?: _usuario.value?.agenciaId?.takeIf { it.isNotBlank() }
+        val pendingName = pendingAgencyName?.takeIf { it.isNotBlank() } ?: _usuario.value?.agencia?.trim()?.takeIf { it.isNotEmpty() }
         return options.firstOrNull { agency ->
             (pendingId != null && agency.id?.equals(pendingId, ignoreCase = true) == true) ||
                     (pendingName != null && agency.nombreVisible.equals(pendingName, ignoreCase = true))
@@ -1181,18 +1116,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }.apply()
     }
 
-    private fun savePreferredAgency(agency: AgenciaUI) {
-        prefs.edit().apply {
-            if (agency.id.isNullOrBlank()) {
-                remove(PREF_AGENCIA_ID)
-                remove(PREF_AGENCIA_NAME)
-            } else {
-                putString(PREF_AGENCIA_ID, agency.id)
-                putString(PREF_AGENCIA_NAME, agency.nombreVisible)
-            }
-        }.apply()
-    }
-
     private fun clearPendingAgencySelection() {
         pendingAgencyId = null
         pendingAgencyName = null
@@ -1206,12 +1129,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (pendingRegionName.isNullOrBlank()) {
             pendingRegionName = prefs.getString(PREF_REGION_NAME, null)?.takeIf { it.isNotBlank() }
-        }
-        if (pendingAgencyId.isNullOrBlank()) {
-            pendingAgencyId = prefs.getString(PREF_AGENCIA_ID, null)?.takeIf { it.isNotBlank() }
-        }
-        if (pendingAgencyName.isNullOrBlank()) {
-            pendingAgencyName = prefs.getString(PREF_AGENCIA_NAME, null)?.takeIf { it.isNotBlank() }
         }
 
         val hasPendingPreference = !pendingRegionId.isNullOrBlank() ||
@@ -1261,7 +1178,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         _agenciaSeleccionada.emit(agency)
 
         savePreferredRegion(targetRegion)
-        savePreferredAgency(agency)
         clearPendingSelections()
         return true
     }

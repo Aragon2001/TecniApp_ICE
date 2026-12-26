@@ -170,16 +170,9 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     private fun observeAverias() {
         val cutoff = System.currentTimeMillis() - twoDaysMillis
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            // Obtener agencias preferidas del usuario
-            val preferredRaw = AveriaNotificationPreferences.getSelectedAgencies(requireContext())
-            val preferredNorm = preferredRaw.map { normalizeAveriaText(it) }.toSet()
-
-            // Si no hay preferidas, usar agencia asignada del perfil
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val user = uid?.let { roomRepo.observarUsuario(it).first() }
-            val fallbackAgency: String? = if (preferredNorm.isEmpty()) {
-                user?.agencia?.takeIf { it.isNotBlank() } ?: user?.agenciaId?.takeIf { it.isNotBlank() }
-            } else null
+            val suya = agenciaDe(user)
 
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 repo.observeParaInicio(cutoff).collectLatest { averias ->
@@ -203,8 +196,8 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
                             VehiculoPlacaUtils.mismaPlaca(av.vehiculoAsignado, user?.placaVehiculo)
                         if (propia) return@filter true
 
-                        // Las de sus agencias, según las zonas de atención.
-                        shouldNotifyForAgency(av, preferredNorm.ifEmpty { setOfNotNull(fallbackAgency?.let { normalizeAveriaText(it) }) })
+                        // Las de los pueblos que atiende su agencia.
+                        shouldNotifyForAgency(av, suya)
                     }
                     renderMarkers(filtered)
                 }
@@ -278,9 +271,6 @@ class AveriasMapFragment : Fragment(), OnMapReadyCallback {
     }
 
     /** La central puede haberla resuelto aunque el estado del técnico diga otra cosa. */
-    private fun AveriaEntity.estadoEnMapa(): Estado =
-        if (estadoClor.equals("RESUELTA", ignoreCase = true)) Estado.RESUELTA else Estado.fromLabel(estado)
-
     private fun buildSnippet(averia: AveriaEntity): String = buildString {
         averia.nombreAgencia?.takeIf { it.isNotBlank() }?.let { append(it) }
         averia.estado.takeIf { it.isNotBlank() }?.let {

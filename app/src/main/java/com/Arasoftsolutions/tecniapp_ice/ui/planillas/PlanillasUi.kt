@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.persona
+import android.view.View
+import android.widget.LinearLayout
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -180,8 +183,8 @@ internal fun <T> AutoCompleteTextView.buscarEn(lista: List<T>, texto: (T) -> Str
     setOnItemClickListener { _, _, posicion, _ -> alElegir(adaptador.elegido(posicion)) }
 }
 
-/** Personas elegidas, como fichas que se pueden quitar. */
-internal class SelectorTecnicos(private val grupo: ChipGroup, private val campo: AutoCompleteTextView) {
+/** Personas elegidas, una debajo de otra, que se pueden quitar. */
+internal class SelectorTecnicos(private val grupo: LinearLayout, private val campo: AutoCompleteTextView) {
     private val elegidos = LinkedHashMap<String, TecnicoAtencion>()
     val lista: List<TecnicoAtencion> get() = elegidos.values.toList()
 
@@ -194,7 +197,8 @@ internal class SelectorTecnicos(private val grupo: ChipGroup, private val campo:
         val clave = t.cedula?.trim()?.ifBlank { null } ?: t.uid ?: t.nombre.paraBuscar()
         if (clave.isBlank() || elegidos.containsKey(clave)) return
         elegidos[clave] = t
-        grupo.addView(fichaQuitable(grupo, t.nombre) { elegidos.remove(clave) })
+        var fila: View? = null
+        fila = grupo.persona(t.nombre, t.cedula) { elegidos.remove(clave); grupo.removeView(fila) }
     }
 }
 

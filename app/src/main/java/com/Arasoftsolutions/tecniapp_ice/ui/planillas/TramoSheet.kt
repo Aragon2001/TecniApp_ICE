@@ -148,8 +148,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                     repo.guardarTramo(nuevo)
                     cuadrilla?.let { c ->
                         repo.invitarCuadrilla(
-                            TipoTramo.LABOR, nuevo.id, nuevo.labor, nuevo.lugar, c.placa, nuevo.inicio, nuevo.fin,
-                            pideKm = true, pideMateriales = true
+                            TipoTramo.LABOR, nuevo.id, nuevo.labor, nuevo.lugar, c.placa, nuevo.inicio, nuevo.fin
                         )
                     }
                     if (enCurso) AvisoLaborEnCurso.mostrar(requireContext(), nuevo)

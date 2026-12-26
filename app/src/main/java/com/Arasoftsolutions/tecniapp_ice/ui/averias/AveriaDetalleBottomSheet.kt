@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.persona
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
@@ -1797,23 +1798,14 @@ private fun configureButtonsForRules(
         }
         b.tvTecnicosTitulo.text = buildTecnicosResumenTitulo()
         val editable = inputsEditable
-        tecnicosSeleccionados.forEach { (key, tecnico) ->
-            val chip = Chip(requireContext()).apply {
-                text = tecnico.nombre.ifBlank { tecnico.cedula }
-                isCloseIconVisible = editable
-                isEnabled = editable
-                if (editable) {
-                    setOnCloseIconClickListener {
-                        tecnicosSeleccionados.remove(key)
-                        tecnicosQuitados += key
-                        renderTecnicos()
-                        refreshResolvedEditionState()
-                    }
-                } else {
-                    setOnCloseIconClickListener(null)
-                }
+        tecnicosSeleccionados.toList().forEach { (key, tecnico) ->
+            val quitar = {
+                tecnicosSeleccionados.remove(key)
+                tecnicosQuitados += key
+                renderTecnicos()
+                refreshResolvedEditionState()
             }
-            b.chipGroupTecnicos.addView(chip)
+            b.chipGroupTecnicos.persona(tecnico.nombre.ifBlank { tecnico.cedula.orEmpty() }, tecnico.cedula.takeIf { tecnico.nombre.isNotBlank() }, quitar.takeIf { editable })
         }
         val tieneTecnicos = tecnicosSeleccionados.isNotEmpty()
         val hasPrincipal = item.atendidoPor.isNotBlank() || !item.atendidoPorUid.isNullOrBlank()
