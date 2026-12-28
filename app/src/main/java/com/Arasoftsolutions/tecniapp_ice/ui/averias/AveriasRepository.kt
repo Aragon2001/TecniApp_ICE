@@ -1204,9 +1204,9 @@ class AveriasRepository(private val db: AppDatabase) {
 
     /** Descuenta del vehículo invitado el material que gastó en el caso de otra cuadrilla. */
     suspend fun consumirEnColaboracion(
-        caseId: String, placa: String, materiales: List<MaterialUso>, uid: String, nombre: String
+        caseId: String, placa: String, materiales: List<MaterialUso>, uid: String, nombre: String, previos: List<MaterialUso> = emptyList()
     ) = withContext(Dispatchers.IO) {
-        guardadoMutex.withLock { aplicarConsumo(caseId, placa, emptyList(), materiales, uid, nombre) }
+        guardadoMutex.withLock { aplicarConsumo(caseId, placa, previos, materiales, uid, nombre) }
     }
 
     private suspend fun aplicarConsumo(

@@ -8,6 +8,8 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.Trabajador
+import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
 import com.Arasoftsolutions.tecniapp_ice.reportes.ReportesRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.firebase.database.DataSnapshot
@@ -30,7 +32,7 @@ import org.json.JSONObject
 /** Lo gastado por un camión, las aprobaciones y las solicitudes de descargo. Igual que `datos/descargo.ts` en la web. */
 object Descargos {
     private const val DIA = 86_400_000L
-    private const val VENTANA_MS = 90 * DIA
+    const val VENTANA_MS = 90 * DIA
     private val base get() = FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS)
 
     private fun <T> observar(q: () -> Query, leer: (DataSnapshot) -> T?): Flow<List<T>> = callbackFlow {
@@ -49,7 +51,8 @@ object Descargos {
 
     fun firmas(cuadrilla: String): Flow<List<FirmaDeGasto>> = observar({ base.getReference("gastos").child(cuadrilla) }) { s ->
         val estado = EstadoGasto.entries.firstOrNull { it.name == s.t("estado") }
-        if (estado == null) null else FirmaDeGasto(s.key.orEmpty(), estado, s.t("uid"), s.t("nombre"), s.t("referencia"), s.n("en"), s.materiales(), s.t("nota"))
+        if (estado == null) null else FirmaDeGasto(s.key.orEmpty(), estado, s.t("uid"), s.t("nombre"), s.t("referencia"), s.n("en"), s.materiales(), s.t("nota"),
+            s.n("cuando").takeIf { it > 0 }?.let { LaborGastada(s.t("lugar"), it, s.t("orden")) })
     }
 
     fun solicitudes(cuadrilla: String): Flow<List<Descargo>> =
@@ -107,6 +110,15 @@ object Descargos {
         JornadaWorker.ahora(context)
     }
 
+    /** Anota el material de una labor. Sube igual que lo demás, también sin señal. */
+    fun avisarLabor(context: Context, yo: Trabajador, t: TramoEntity, placa: String, materiales: List<MaterialUso>) {
+        val m = ReglasDescargo.juntar(materiales.map { MaterialEntrega(it.codigo, it.descripcion.ifBlank { it.codigo }, it.cantidad.toDouble()) })
+        val nodo = JSONObject().put("uid", yo.uid).put("nombre", yo.nombre.take(120)).put("referencia", t.labor.take(80).ifBlank { "Labor" }).put("estado", EstadoGasto.RETIRADO.name).put("en", System.currentTimeMillis())
+            .put("cuando", t.inicio).put("lugar", t.lugar.orEmpty().take(120)).put("orden", t.ordenSap.orEmpty())
+            .put("materiales", JSONArray(m.map { JSONObject().put("codigo", it.codigo).put("descripcion", it.descripcion).put("cantidad", it.cantidad) }))
+        guardados(context).edit().putString("${Entregas.cuadrilla(placa)}/${t.id}", nodo.toString()).apply()
+    }
+
     private fun guardados(context: Context) = context.applicationContext.getSharedPreferences("gastos_por_avisar", Context.MODE_PRIVATE)
 
     /** Sube lo anotado por esta persona. Lo llama la sincronización de planillas. */
@@ -116,7 +128,7 @@ object Descargos {
             val o = JSONObject(texto as? String ?: return@forEach)
             if (o.optString("uid") != uid) return@forEach
             val m = o.getJSONArray("materiales")
-            val nodo = listOf("uid", "nombre", "referencia", "estado", "en").associateWith { o.get(it) } +
+            val nodo = (listOf("uid", "nombre", "referencia", "estado", "en") + listOf("cuando", "lugar", "orden").filter(o::has)).associateWith { o.get(it) } +
                 ("materiales" to (0 until m.length()).map { i -> m.getJSONObject(i).let { x -> mapOf("codigo" to x.getString("codigo"), "descripcion" to x.getString("descripcion"), "cantidad" to x.getDouble("cantidad")) } })
             base.getReference("gastos").child(ruta).setValue(nodo).awaitRtdb()
             // Si mientras subía se guardó otro cambio, ese se queda para la próxima.

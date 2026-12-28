@@ -46,6 +46,8 @@ data class Ubicado(val lat: Double, val lng: Double, val margen: Float = 0f, val
 interface EventosMapa {
     fun alListo(motor: MotorMapa) = Unit
     fun alMover(l: Limites, zoom: Double) = Unit
+    /** La persona movió el mapa con los dedos. */
+    fun alArrastrar() = Unit
     fun alTocarAveria(id: String) = Unit
     fun alTocarRed(datos: Map<String, String>, punto: Coordenada) = Unit
     fun alTocarVacio(punto: Coordenada) = Unit
@@ -92,6 +94,7 @@ class MotorMapa(caja: ViewGroup, private val dueno: LifecycleOwner, estado: Bund
         m.setMaxZoomPreference(21.0)
         if (nuevo) m.cameraPosition = CameraPosition.Builder().target(LatLng(CENTRO.lat, CENTRO.lng)).zoom(7.5).build()
         m.addOnCameraIdleListener(::avisar)
+        m.addOnCameraMoveStartedListener { if (it == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) eventos.alArrastrar() }
         m.addOnMapClickListener { p -> tocar(m, p); true }
         dueno.lifecycleScope.launch(ErrorReporter.handler) {
             val oscuro = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

@@ -52,6 +52,10 @@ import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaPdf
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillasHomeFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.RevisionSheet
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.TramoSheet
+import com.Arasoftsolutions.tecniapp_ice.jornada.LaborEntity
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.TrabajoLabor
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.detalleCompleto
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.runBlocking
@@ -154,6 +158,36 @@ class PlanillasTest {
         }
         migraciones.runMigrationsAndValidate("migracion", 33, true, AppDatabase.MIGRATION_31_32, AppDatabase.MIGRATION_32_33).use { nueva ->
             nueva.query("SELECT localizacion FROM luminaria_reparacion WHERE id = 5 AND horaInicio IS NULL").use { assertTrue(it.moveToFirst()) }
+        }
+    }
+
+    @Test
+    fun migracionDe35A36ConservaLasLabores() {
+        migraciones.createDatabase("migracion36", 35).use { it.execSQL("INSERT INTO jornada_labor (id, nombre, categoria, ultimoUso) VALUES ('sap_1', 'Poda', '', 0)") }
+        migraciones.runMigrationsAndValidate("migracion36", 36, true, AppDatabase.MIGRATION_35_36).use { nueva ->
+            nueva.query("SELECT nombre FROM jornada_labor WHERE id = 'sap_1' AND circuito IS NULL").use { assertTrue(it.moveToFirst()) }
+        }
+    }
+
+    @Test
+    fun laLaborLlevaSusDatosYSuOrden() = runBlocking {
+        db.jornadaDao().renovarOrdenes(listOf(
+            LaborEntity("sap_101", "Manto de aisladores Guápiles", "Orden SAP", "101", circuito = "707-4"),
+            LaborEntity("sap_102", "Manto de aisladores Cariari", "Orden SAP", "102", circuito = "707-3"),
+            LaborEntity("cir_707-4", "Guápiles", "Circuito"), LaborEntity("cir_707-3", "Cariari", "Circuito")
+        ))
+        assertEquals("Guápiles", repo.circuitos()["707-4"])
+        assertTrue(repo.labores().none { it.id.startsWith("cir_") })
+        val c = CatalogoLabores.de(app)
+        val x = TrabajoLabor("Mantener_Aisladores", ct = "707-4")
+        repo.guardarTramo(labor(7 * 60, 9 * 60).copy(labor = c.nombreDe(x.a, null), ordenSap = "101", trabajoJson = CatalogoLabores.escribir(x)))
+        val t = repo.tramos(UID, dia, dia).single()
+        assertEquals("707-4", CatalogoLabores.leerTrabajo(t.trabajoJson)?.ct)
+        assertTrue(t.detalleCompleto.orEmpty().contains("707-4"))
+        listOf(false, true).forEach { noche ->
+            val s = if (noche) "_n" else ""
+            hoja(noche, "h_labor$s") { TramoSheet.editar(dia, t.id) }
+            hoja(noche, "h_labor_nueva$s") { TramoSheet.nueva(dia, null, null) }
         }
     }
 

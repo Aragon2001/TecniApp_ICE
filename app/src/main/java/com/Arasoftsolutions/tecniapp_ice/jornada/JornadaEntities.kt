@@ -35,7 +35,9 @@ data class TramoEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     /** Planilla 08: minutos de traslado antes de llegar al plantel y después de salir. */
     val trasladoAntes: Int? = null,
-    val trasladoDespues: Int? = null
+    val trasladoDespues: Int? = null,
+    /** Qué se hizo en una labor, en JSON (`TrabajoLabor`). */
+    val trabajoJson: String? = null
 ) {
     /** [contrato]: el de la persona; sin él se cuenta solo el tiempo efectivo. */
     fun intervalo(ahora: Long, contrato: Contrato? = null): Intervalo =
@@ -94,7 +96,9 @@ data class LaborEntity(
     val categoria: String = "",
     val ordenSap: String? = null,
     val agencia: String? = null,
-    val ultimoUso: Long = 0
+    val ultimoUso: Long = 0,
+    /** Códigos separados por coma; vacío si la orden sirve en todos. */
+    val circuito: String? = null
 )
 
 /** Parámetros y guardias, en JSON: son pocos y se leen siempre enteros. */

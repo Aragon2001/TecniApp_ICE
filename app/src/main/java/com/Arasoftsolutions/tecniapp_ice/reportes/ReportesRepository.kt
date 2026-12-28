@@ -1,6 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.reportes
 
 import android.content.Context
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.detalleCompleto
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
@@ -72,12 +74,12 @@ class ReportesRepository(context: Context) {
         val tipo = TipoTramo.values().firstOrNull { it.name == t.tipo } ?: TipoTramo.LABOR
         val tecnicos = TecnicosSerializer.fromJson(t.participantesJson)
         return Trabajo(
-            id = t.id, tipo = tipo, inicio = t.inicio, fin = t.fin, referencia = t.referencia, lugar = t.lugar, detalle = t.detalle, placa = t.placa,
+            id = t.id, tipo = tipo, inicio = t.inicio, fin = t.fin, referencia = t.referencia, lugar = t.lugar, detalle = t.detalleCompleto, placa = t.placa,
             titulo = if (tipo == TipoTramo.AVERIA) "Avería ${a?.numero ?: t.referencia.orEmpty()}".trim() else t.labor,
             tecnicos = tecnicos.joinToString("\n") { it.nombre }, kmInicio = t.kmInicio, kmFin = t.kmFin,
             trasladoAntes = t.trasladoAntes ?: 0, trasladoDespues = t.trasladoDespues ?: 0,
             // En un caso de otro vehículo se ve lo que se usó, aunque no salga del inventario propio.
-            materiales = propios.ifEmpty { leerMateriales(a?.materialesDetalleJson ?: l?.materialesJson, nombres) },
+            materiales = propios.ifEmpty { if (tipo == TipoTramo.LABOR) deLabor(t) else leerMateriales(a?.materialesDetalleJson ?: l?.materialesJson, nombres) },
             caso = a?.let {
                 Caso(
                     numero = it.numero, reportada = it.fechaInicioMillis, salida = it.atencionHoraInicioMillis, llegada = it.horaLlegadaMillis, final = it.atencionHoraFinalMillis,
@@ -91,6 +93,8 @@ class ReportesRepository(context: Context) {
             editado = t.editado
         )
     }
+
+    private fun deLabor(t: TramoEntity) = CatalogoLabores.leerTrabajo(t.trabajoJson)?.m.orEmpty().map { Material(it.codigo, it.descripcion.ifBlank { it.codigo }, it.cantidad.toDouble()) }
 
     /** Lo que salió del vehículo. Sin vehículo asignado, lo de los casos que atendió la persona. */
     private suspend fun gastos(yo: Trabajador, desde: Long, hasta: Long, vehiculos: List<VehiculoEntity>, nombres: Map<String, String>): List<Gasto> {

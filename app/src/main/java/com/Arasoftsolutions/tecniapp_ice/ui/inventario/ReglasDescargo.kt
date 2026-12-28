@@ -16,11 +16,13 @@ enum class EstadoDescargo(val texto: String) { SOLICITADO("Falta descargarlo en 
 
 /** Un trabajo: avería, luminaria, orden o colaboración. [trabajo] es la misma clave de la planilla. */
 data class GastoDeTrabajo(val trabajo: String, val tipo: TipoTramo, val referencia: String, val lugar: String, val cuando: Long, val materiales: List<MaterialEntrega>, val orden: String = "") {
-    val titulo: String get() = "${when (tipo) { TipoTramo.AVERIA -> "Avería"; TipoTramo.LUMINARIA -> "Luminaria"; TipoTramo.COLABORACION -> "Colaboración"; else -> "Orden" }} ${Formatos.arandaCorto(referencia)}"
+    val titulo: String get() = "${when (tipo) { TipoTramo.AVERIA -> "Avería"; TipoTramo.LUMINARIA -> "Luminaria"; TipoTramo.COLABORACION -> "Colaboración"; TipoTramo.LABOR -> "Labor:"; else -> "Orden" }} ${Formatos.arandaCorto(referencia)}"
 }
 
 /** Material de un camión que usó otra cuadrilla: lo aprueba el camión. */
-data class FirmaDeGasto(val trabajo: String, val estado: EstadoGasto, val uid: String, val nombre: String, val referencia: String, val en: Long, val materiales: List<MaterialEntrega>, val nota: String = "")
+data class FirmaDeGasto(val trabajo: String, val estado: EstadoGasto, val uid: String, val nombre: String, val referencia: String, val en: Long, val materiales: List<MaterialEntrega>, val nota: String = "",
+    /** Material del propio camión en una labor: no se aprueba, pero se descarga. */ val labor: LaborGastada? = null)
+data class LaborGastada(val lugar: String, val cuando: Long, val orden: String)
 
 data class Descargo(
     val id: String, val placa: String, val estado: EstadoDescargo, val gastos: List<GastoDeTrabajo>, val uid: String, val nombre: String, val creada: Long, val updatedAt: Long,
@@ -55,6 +57,11 @@ object ReglasDescargo {
         val de = firmas.associateBy { it.trabajo }
         return gastos.map { g -> g.copy(materiales = juntar(g.materiales).map { it.copy(cantidad = dos(it.cantidad - (pedido[g.trabajo to it.codigo] ?: 0.0))) }.filter { it.cantidad > 0 }) }
             .filter { it.materiales.isNotEmpty() }.sortedBy { it.cuando }.map { PorDescargar(it, de[it.trabajo]) }
+    }
+
+    /** El material de las labores viaja junto a las aprobaciones, porque la planilla es de cada persona. */
+    fun deLabores(firmas: List<FirmaDeGasto>, desde: Long): List<GastoDeTrabajo> = firmas.mapNotNull { f ->
+        f.labor?.takeIf { f.materiales.isNotEmpty() && it.cuando >= desde }?.let { GastoDeTrabajo(f.trabajo, TipoTramo.LABOR, f.referencia, it.lugar, it.cuando, f.materiales, it.orden) }
     }
 
     /** El número con que SAP nombra la avería; nulo si no la registró el ICE. */

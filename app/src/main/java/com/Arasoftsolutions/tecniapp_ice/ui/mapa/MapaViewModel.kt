@@ -321,13 +321,17 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun sugerir(texto: String): List<Sugerencia> = withContext(Dispatchers.Default) {
         val q = camara?.first?.centro?.let(::calleCercana)?.takeIf { it.second < 5000 }?.first
-        BuscarMapa.sugerir(texto, donde.let { DondeBuscar(it.pueblos, it.calles, it.averias, q?.pueblo?.toString()?.padStart(4, '0').orEmpty()) })
+        val pueblo = BuscarMapa.puebloEscrito(texto, donde.pueblos.keys)
+        val medidores = if (pueblo.isEmpty()) null else PostesRed.medidoresDe(getApplication(), pueblo).map { it.localizacion }.ifEmpty { null }
+        BuscarMapa.sugerir(texto, donde.let { DondeBuscar(it.pueblos, it.calles, it.averias, q?.pueblo?.toString()?.padStart(4, '0').orEmpty(), medidores) })
     }
 
     fun recientes(): List<Sugerencia> = runCatching {
         val l = JSONArray(prefs.getString("recientes", "[]"))
         (0 until l.length()).map { l.getJSONArray(it) }.map { Sugerencia(QueSugiere.valueOf(it.getString(0)), it.getString(1), it.getString(2), it.getString(3)) }
     }.getOrDefault(emptyList())
+
+    fun olvidarRecientes() = prefs.edit().remove("recientes").apply()
 
     private fun recordar(s: Sugerencia) {
         // El nombre de un cliente no se deja escrito en el teléfono.
@@ -358,6 +362,7 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
                         elegir(Elegido.DeRed(f?.datos ?: mapOf("que" to "transformador", "n" to s.valor), p), 18.0)
                     }
                 }
+                QueSugiere.SERVICIO -> irAlServicio(Red(l = s.valor), "")
                 QueSugiere.MEDIDOR -> irAlServicio(ServicioRemoto.buscar(medidor = s.valor), "Ese medidor no está en el mapa del ICE.")
                 QueSugiere.NISE -> irAlServicio(ServicioRemoto.buscar(nise = s.valor), "Ese NISE no está en el mapa del ICE.")
                 QueSugiere.CLIENTE -> ServicioRemoto.buscarCliente(s.valor).lista.let { if (it.isEmpty()) avisar("No hay clientes con ese nombre.") else dar(Paso.Clientes(it)) }

@@ -104,7 +104,7 @@ internal fun filaTramo(
         t.referencia?.takeIf { t.esAtencion }?.let { "Caso $it" },
         t.ordenSap?.let { "Orden $it" },
         t.lugar,
-        t.detalle
+        t.detalleCompleto
     ).filter { it.isNotBlank() }.joinToString(" · ")
     b.tvDetalle.isVisible = b.tvDetalle.text.isNotBlank()
     val minutos = ((intervalo.fin - intervalo.inicio) / CalculoJornada.MINUTO).toInt()

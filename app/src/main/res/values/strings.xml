@@ -150,7 +150,6 @@
     <string name="averias_buscando_region">Buscando en toda la región.</string>
     <string name="averias_buscando_agencia">Buscando en todo lo que atiende tu agencia, de día y de noche.</string>
     <string name="averia_de_otra_zona">De otra zona de atención</string>
-    <string name="averias_pueblos_sin_titulo">Sin averías</string>
     <string name="averias_filtrar">Filtrar</string>
     <string name="averias_filtrar_agencia">Agencia</string>
     <string name="averias_filtros_avanzados">Filtros</string>
@@ -924,9 +923,10 @@
     <string name="averias_filtro_pueblo_todos">Todos los pueblos</string>
     <string name="averias_pueblos_de">Pueblos que atiende %1$s</string>
     <string name="averias_pueblos_region">Pueblos de la región</string>
+    <string name="averias_pueblos">Pueblos</string>
+    <string name="averias_pueblos_dia_noche">Día y noche</string>
+    <string name="averias_pueblos_abrir">Ver todos los pueblos y el turno</string>
     <string name="averias_pueblos_todos">Todos</string>
-    <string name="averias_pueblos_menos">Ver menos</string>
-    <string name="averias_pueblos_sin">Ver los %1$d pueblos sin averías</string>
     <string name="averia_asignar_titulo">Asignar avería</string>
     <string name="averia_cuadrillas">Cuadrillas</string>
     <string name="averia_cuadrillas_de">Cuadrillas de %1$s</string>
@@ -977,6 +977,7 @@
     <string name="bitacora_sin_resultados">Nada con esa búsqueda.</string>
     <string name="mapa_buscar">Localización, avería, medidor, pueblo…</string>
     <string name="mapa_borrar">Borrar</string>
+    <string name="mapa_borrar_recientes">Borrar búsquedas recientes</string>
     <string name="mapa_sin_sugerencias">Nada con eso. Prueba con la localización completa, por ejemplo 4830-817-1.</string>
     <string name="mapa_capas">Qué mostrar en el mapa</string>
     <string name="mapa_cercano">El poste más cercano a mí</string>

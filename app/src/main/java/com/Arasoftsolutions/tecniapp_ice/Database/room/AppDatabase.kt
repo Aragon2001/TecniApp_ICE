@@ -64,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun jornadaDao(): JornadaDao
 
     companion object {
-        const val SCHEMA_VERSION = 35
+        const val SCHEMA_VERSION = 36
 
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -254,6 +254,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE jornada_tramo ADD COLUMN trabajoJson TEXT")
+                db.execSQL("ALTER TABLE jornada_labor ADD COLUMN circuito TEXT")
+            }
+        }
+
         val MIGRATION_34_35 = object : Migration(34, 35) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 mapOf(
@@ -340,7 +347,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_31_32,
                         MIGRATION_32_33,
                         MIGRATION_33_34,
-                        MIGRATION_34_35
+                        MIGRATION_34_35,
+                        MIGRATION_35_36
                     )
                     .fallbackToDestructiveMigrationFrom(true, 23)
                     .fallbackToDestructiveMigrationOnDowngrade(true)

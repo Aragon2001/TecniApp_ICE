@@ -1,0 +1,93 @@
+package com.Arasoftsolutions.tecniapp_ice
+
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.OrdenSap
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.TrabajoLabor
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.EstadoGasto
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.FirmaDeGasto
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.LaborGastada
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.ReglasDescargo
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Los mismos casos que `labores.test.ts` en la web. */
+class LaboresTest {
+    private val c = CatalogoLabores(File("src/main/res/raw/labores.json").readText())
+    private val lista = CatalogoLabores.leerOrdenes(listOf(
+        "C;707-4;Guápiles", "C;707-3;Cariari", "101;707-4;MANTO DE AISLADORES GUAPILES", "102;707-3;MANTO DE AISLADORES CARIARI", "103;;SUSPENDER SERVICIO GENERAL",
+        "104;707-3;SUSPENDER SERVICIO CARIARI", "basura", "105;707-4;MEJORA; RED"
+    ).joinToString("\n"))
+    private val ordenes = lista.first
+
+    @Test fun leeLaListaDeOrdenes() {
+        assertEquals(listOf("101", "102", "103", "104", "105"), ordenes.map { it.orden })
+        assertEquals("MEJORA; RED", ordenes[4].nombre)
+        assertEquals("Guápiles", lista.second["707-4"])
+    }
+
+    @Test fun laOrdenSaleDelTrabajoYDelCircuito() {
+        fun de(a: String, ct: String?) = c.ordenesPara(a, null, ct, ordenes).map { it.orden }
+        assertEquals(listOf("101"), de("Mantener_Aisladores", "707-4"))
+        assertEquals(2, de("Mantener_Aisladores", null).size)
+        assertEquals(listOf("104"), de("Suspension", "707-3"))
+        assertEquals(listOf("103"), de("Suspension", "709-1"))
+        assertTrue(de("Apoyo_Interno", null).isEmpty())
+        assertEquals(listOf("707-3", "707-4"), c.circuitosPara("Mantener_Aisladores", null, ordenes))
+    }
+
+    @Test fun unaOrdenDiceQueTrabajoEs() {
+        assertEquals(TrabajoLabor("Mantener_Aisladores", ct = "707-4"), c.trabajoDeOrden(ordenes[0]))
+        assertNull(c.trabajoDeOrden(OrdenSap("1", "ALGO RARO", emptyList())))
+    }
+
+    @Test fun muestraSoloLosCamposQueTocan() {
+        val s = TrabajoLabor("Suspension", d = mapOf("cantidad" to "5"))
+        assertEquals(listOf("cantidad", "usaSellos"), c.camposDe(s).map { it.id })
+        val con = s.copy(d = s.d + mapOf("usaSellos" to "Sí", "selloInstalado" to " 99 "))
+        assertTrue(c.camposDe(con).size > 3)
+        assertEquals(mapOf("cantidad" to "5", "usaSellos" to "No"), c.limpio(con.copy(d = con.d + ("usaSellos" to "No"))).d)
+        assertEquals("cantidad", c.faltaEn(TrabajoLabor("Suspension"))?.campo)
+        assertEquals("Escribe solo números.", c.faltaEn(TrabajoLabor("Suspension", d = mapOf("cantidad" to "x")))?.mensaje)
+        assertNull(c.faltaEn(s))
+        assertEquals("s", c.faltaEn(TrabajoLabor("Lectura"))?.campo)
+        assertEquals("a", c.faltaEn(TrabajoLabor("No_existe"))?.campo)
+    }
+
+    @Test fun seGuardaYSeLeeIgual() {
+        val x = c.limpio(TrabajoLabor("Suspension", d = mapOf("cantidad" to "5"), ct = "707-4", f = listOf("nube://a"), m = listOf(MaterialUso("1", "Sello", 2), MaterialUso("2", "", 0))))
+        assertEquals(1, x.m.size)
+        val json = CatalogoLabores.escribir(x)
+        assertEquals(x, CatalogoLabores.leerTrabajo(json))
+        assertEquals("Cantidad: 5. Circuito: 707-4", c.resumenDe(x))
+        assertEquals("Barrio Lomas. Cantidad: 5. Circuito: 707-4", c.detalleCompleto("Barrio Lomas.", json))
+        assertNull(CatalogoLabores.leerTrabajo("{"))
+        assertEquals("", c.detalleCompleto(null, null))
+    }
+
+    @Test fun todoSePuedeElegirYTieneNombre() {
+        assertTrue(c.elegibles.size > 100)
+        c.elegibles.forEach { l -> assertTrue(l.texto in c.nombreDe(l.a, l.s)); c.camposDe(TrabajoLabor(l.a, l.s)) }
+    }
+
+    @Test fun laMismaRegionConOtroNombre() {
+        assertTrue(RtdbNodeResolver.mismaRegion("huetar", "Huetar Atlántica"))
+        assertFalse(RtdbNodeResolver.mismaRegion("huetar", "Chorotega"))
+    }
+
+    @Test fun elMaterialDeUnaLaborSeDescarga() {
+        val m = listOf(MaterialEntrega("1", "Fusible", 2.0))
+        fun firma(id: String, l: LaborGastada?) = FirmaDeGasto(id, EstadoGasto.RETIRADO, "u", "Ana", "Mantenimiento", 50, m, labor = l)
+        val r = ReglasDescargo.deLabores(listOf(firma("a", LaborGastada("Guácimo", 100, "101")), firma("b", LaborGastada("", 10, "")), firma("c", null)), 60)
+        assertEquals(1, r.size)
+        assertEquals(TipoTramo.LABOR, r[0].tipo)
+        assertEquals("101", r[0].orden)
+    }
+}

@@ -3,12 +3,17 @@ package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.speech.RecognizerIntent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.navigation.fragment.findNavController
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioItemEntity
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetTramoBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
@@ -22,18 +27,38 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
 import com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto
 import com.Arasoftsolutions.tecniapp_ice.jornada.minutoDelDia
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
+import com.Arasoftsolutions.tecniapp_ice.ui.common.SelectorEvidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.evidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
+import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.CuadrosRed
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Posicion
+import com.Arasoftsolutions.tecniapp_ice.ui.materiales.MaterialMetadataRules
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-/** Registrar o corregir un rato de trabajo. El orden es: horas, labor, detalle y con quién. */
+/** Registrar o corregir un trabajo de la planilla. Mismo orden, reglas y textos que `EditarLabor.tsx` en la web. */
 class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
 
     private val repo by lazy { JornadaRepository.getInstance(requireContext()) }
     private val dia by lazy { LocalDate.parse(requireArguments().getString(DIA)) }
     private var inicio = 0
     private var fin = 0
-    private var ordenElegida: Pair<String, String?>? = null
     private var cuadrilla: Cuadrilla? = null
     private var original: TramoEntity? = null
     private var parametros = ParametrosJornada()
@@ -47,10 +72,34 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
 
     private var contrato: Contrato? = null
 
+    private val catalogo by lazy { CatalogoLabores.de(requireContext()) }
+    private var trabajo: TrabajoLabor? = null
+    /** Al cambiar de trabajo se conservan el material y las fotos ya puestas. */
+    private var anterior: TrabajoLabor? = null
+    /** La orden que escribió la persona no se cambia sola. */
+    private var ordenAMano = false
+    private var tipoElegido = ""
+    private var falta: FaltaLabor? = null
+    private var ordenes: List<OrdenSap> = emptyList()
+    private var circuitos: Map<String, String> = emptyMap()
+    private var inventario: List<InventarioItemEntity> = emptyList()
+    private var previos: List<MaterialUso> = emptyList()
+    private var propia = true
+    private var esLabor = true
+    private var poniendoOrden = false
+    private var buscandoCircuito: Job? = null
+    private var equipo: SelectorTecnicos? = null
+    private val b get() = SheetTramoBinding.bind(requireView())
+
+    private val fotos = SelectorEvidencias(this) { uri, _ -> trabajo = trabajo?.let { it.copy(f = it.f + uri) }; pintarFotos() }
+    private val permiso = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) ubicar() else avisar(getString(R.string.planilla_sin_ubicacion))
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val b = SheetTramoBinding.bind(view)
-        val equipo = SelectorTecnicos(b.chipsTecnicos, b.actTecnico)
+        val equipo = SelectorTecnicos(b.chipsTecnicos, b.actTecnico).also { equipo = it }
         val esHoy = dia == JornadaRepository.hoy()
 
         fun pintarHoras() {
@@ -71,9 +120,16 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         b.etInicio.setOnClickListener { elegirHora(inicio, getString(R.string.planilla_hora_inicio)) { inicio = it; pintarHoras() } }
         b.etFin.setOnClickListener { elegirHora(fin, getString(R.string.planilla_hora_fin)) { fin = it; pintarHoras() } }
         b.swEnCurso.setOnCheckedChangeListener { _, _ -> pintarHoras() }
-        b.actLabor.doAfterTextChanged { b.tilLabor.error = null }
         listOf(b.tilTrasladoIr, b.tilTrasladoVolver).forEach { til -> til.editText?.doAfterTextChanged { til.error = null; pintarHoras() } }
         b.tilDetalle.setEndIconOnClickListener { dictar() }
+        b.tilLugar.setEndIconOnClickListener { if (Posicion.hayPermiso(requireContext())) ubicar() else permiso.launch(Posicion.PERMISOS) }
+        b.btnFoto.setOnClickListener { fotos.abrir() }
+        savedInstanceState?.let {
+            trabajo = CatalogoLabores.leerTrabajo(it.getString(TRABAJO))
+            anterior = CatalogoLabores.leerTrabajo(it.getString(ANTERIOR))
+            ordenAMano = it.getBoolean(A_MANO)
+            tipoElegido = it.getString(TIPO).orEmpty()
+        }
 
         lanzar {
             val yo = repo.trabajador() ?: return@lanzar dismissAllowingStateLoss()
@@ -94,7 +150,9 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                     ?: if (esHoy) maxOf(ahoraMinuto(), inicio) else parametros.salida
             }
 
-            val esLabor = t == null || t.tipo == TipoTramo.LABOR.name
+            esLabor = t == null || t.tipo == TipoTramo.LABOR.name
+            propia = t == null || t.id.startsWith("LA_${yo.uid}_")
+            previos = CatalogoLabores.leerTrabajo(t?.trabajoJson)?.m.orEmpty()
             if (t != null) {
                 b.tvTitulo.text = if (esLabor) getString(R.string.planilla_editar_labor) else t.labor
                 b.tvContexto.isVisible = !esLabor
@@ -106,43 +164,51 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                     b.etDetalle.setText(t.detalle)
                     b.etTrasladoIr.setText(t.trasladoAntes?.toString())
                     b.etTrasladoVolver.setText(t.trasladoDespues?.toString())
-                    b.swEnCurso.isChecked = t.fin == null
+                    b.swEnCurso.isChecked = t.fin == null && !requireArguments().getBoolean(TERMINAR)
+                    trabajo = CatalogoLabores.leerTrabajo(t.trabajoJson)
+                    ordenAMano = !t.ordenSap.isNullOrBlank()
                 }
                 b.btnEliminar.isVisible = true
                 b.btnEliminar.setOnClickListener { confirmarEliminar(it, t) }
             }
             b.swEnCurso.isVisible = esHoy && (t == null || t.fin == null)
             // Lo que viene de otro módulo se corrige allá; aquí solo las horas y la orden.
-            b.tilLabor.isVisible = esLabor
-            b.tilLugar.isVisible = esLabor
             b.bloqueTecnicos.isVisible = esLabor
             b.bloqueCuadrilla.isVisible = esLabor
             pintarHoras()
 
-            val previos = TecnicosSerializer.fromJson(t?.participantesJson)
-            previos.filterNot(yo::es).forEach(equipo::agregar)
+            val companeros = if (savedInstanceState == null) t?.participantesJson else savedInstanceState.getString(TECNICOS)
+            TecnicosSerializer.fromJson(companeros).filterNot(yo::es).forEach(equipo::agregar)
             equipo.preparar(repo.tecnicos().filterNot(yo::es))
-            b.actCuadrilla.buscarEn(repo.cuadrillas(), { it.texto }) { cuadrilla = it }
+            val cuadrillas = repo.cuadrillas()
+            cuadrilla = cuadrilla ?: cuadrillas.firstOrNull { it.texto == b.actCuadrilla.texto() }
+            b.actCuadrilla.buscarEn(cuadrillas, { it.texto }) { cuadrilla = it }
             b.actCuadrilla.doAfterTextChanged { if (it?.toString() != cuadrilla?.texto) cuadrilla = null }
-            b.actLabor.buscarEn(
-                repo.labores().sortedByDescending { it.ultimoUso },
-                { listOfNotNull(it.nombre, it.ordenSap).joinToString(" · ") }
-            ) { l ->
-                b.actLabor.setText(l.nombre, false)
-                b.etOrden.setText(l.ordenSap)
-                ordenElegida = l.nombre to l.ordenSap
-            }
+            val labores = repo.labores().sortedByDescending { it.ultimoUso }
+            ordenes = labores.mapNotNull { l -> l.ordenSap?.ifBlank { null }?.let { OrdenSap(it, l.nombre, l.circuito.orEmpty().split(",").filter(String::isNotEmpty)) } }
+            circuitos = repo.circuitos()
+            inventario = repo.materialesDelVehiculo(t?.placa?.ifBlank { null } ?: yo.placa).filter { it.cantidadDisponible > 0 || previos.any { p -> p.codigo == it.codigoMaterial } }
+            prepararLabor(labores)
+            pintarTrabajo()
+            pintarMateriales()
+            pintarFotos()
 
             b.btnGuardar.setOnClickListener { boton ->
                 val labor = b.actLabor.texto()
                 val enCurso = b.swEnCurso.isVisible && b.swEnCurso.isChecked
                 val (desde, hasta) = rango(dia, inicio, fin)
                 val ahora = System.currentTimeMillis()
-                if (!b.tilLabor.exigir(!esLabor || labor.isNotBlank(), R.string.planilla_falta_labor)) return@setOnClickListener
+                if (!b.tilLabor.exigir(!esLabor || trabajo != null || labor.isNotBlank(), R.string.planilla_falta_labor)) return@setOnClickListener
+                // Mientras sigue en curso basta con saber qué se está haciendo.
+                falta = trabajo?.let(catalogo::faltaEn)?.takeIf { !enCurso || it.campo == "a" || it.campo == "s" }
                 if (!b.tilInicio.exigir(desde <= ahora, R.string.planilla_hora_futura)) return@setOnClickListener
                 if (!b.tilFin.exigir(enCurso || fin != inicio, R.string.planilla_horas_iguales)) return@setOnClickListener
                 if (!b.tilFin.exigir(enCurso || hasta <= ahora + 60_000, R.string.planilla_hora_futura)) return@setOnClickListener
                 if (!b.tilCuadrilla.exigir(b.actCuadrilla.texto().isBlank() || cuadrilla != null, R.string.planilla_elige_cuadrilla)) return@setOnClickListener
+                if (falta != null) { pintarTrabajo(); irAFalta(); return@setOnClickListener }
+                if (!b.tilDetalle.exigir(enCurso || trabajo?.let(catalogo::pideDetalle) != true || b.etDetalle.texto().isNotBlank(), R.string.planilla_falta_detalle)) return@setOnClickListener
+                val listo = trabajo?.let(catalogo::limpio)
+                val nombre = listo?.let { catalogo.nombreDe(it.a, it.s) } ?: labor
                 val ir = b.etTrasladoIr.texto().ifBlank { "0" }.toInt()
                 val volver = b.etTrasladoVolver.texto().ifBlank { "0" }.toInt()
                 listOf(b.tilTrasladoIr to ir, b.tilTrasladoVolver to volver).firstOrNull { it.second > parametros.trasladoMaximo }?.let { (til, _) ->
@@ -152,12 +218,13 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                 guardarYCerrar(boton) {
                     val base = t ?: TramoEntity(
                         id = JornadaRepository.nuevoIdLabor(yo.uid), uid = yo.uid, dia = dia.toString(),
-                        inicio = desde, fin = null, tipo = TipoTramo.LABOR.name, labor = labor
+                        inicio = desde, fin = null, tipo = TipoTramo.LABOR.name, labor = nombre
                     )
                     val nuevo = base.copy(
-                        inicio = desde, fin = if (enCurso) null else hasta, labor = if (esLabor) labor else base.labor,
+                        inicio = desde, fin = if (enCurso) null else hasta, labor = if (esLabor) nombre else base.labor,
                         ordenSap = b.etOrden.texto().ifBlank { null }, detalle = b.etDetalle.texto().ifBlank { null },
-                        lugar = if (esLabor) b.etLugar.texto().ifBlank { null } else base.lugar,
+                        lugar = if (!esLabor) base.lugar else b.etLugar.texto().takeIf { it.isNotBlank() && listo?.let(catalogo::deOficina) != true },
+                        trabajoJson = if (esLabor) listo?.let(CatalogoLabores::escribir) else base.trabajoJson,
                         participantesJson = if (esLabor) TecnicosSerializer.toJson(listOf(yo.comoTecnico()) + equipo.lista)
                         else base.participantesJson,
                         trasladoAntes = ir.takeIf { it > 0 }, trasladoDespues = volver.takeIf { it > 0 }
@@ -183,6 +250,246 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         super.onSaveInstanceState(outState)
         outState.putInt(INICIO, inicio)
         outState.putInt(FIN, fin)
+        outState.putString(TRABAJO, trabajo?.let(CatalogoLabores::escribir))
+        outState.putString(ANTERIOR, anterior?.let(CatalogoLabores::escribir))
+        outState.putBoolean(A_MANO, ordenAMano)
+        outState.putString(TIPO, tipoElegido)
+        outState.putString(TECNICOS, equipo?.lista?.ifEmpty { null }?.let(TecnicosSerializer::toJson))
+    }
+
+    // ─── Qué se hizo ────────────────────────────────────────────────────────
+
+    private class Opcion(val texto: String, val nota: String, val alElegir: () -> Unit)
+
+    private fun prepararLabor(labores: List<com.Arasoftsolutions.tecniapp_ice.jornada.LaborEntity>) {
+        val opciones = catalogo.elegibles.map { l -> Opcion(l.texto, l.nota) { elegir(l.a, l.s) } } + labores.map { l ->
+            Opcion(l.nombre, listOfNotNull(l.categoria.ifBlank { null }, l.ordenSap?.let { "Orden $it" }).joinToString(" · ")) {
+                val orden = l.ordenSap?.ifBlank { null }
+                b.actLabor.setText(l.nombre, false)
+                ponerOrden(orden)
+                ordenAMano = orden != null
+                orden?.let { o -> ordenes.firstOrNull { it.orden == o } }?.let(catalogo::trabajoDeOrden)?.let { conLoPuesto(it.a, it.s, it.ct) }
+            }
+        }
+        b.actLabor.buscarEn(opciones, { listOf(it.texto, it.nota).filter(String::isNotBlank).joinToString(" · ") }) { it.alElegir() }
+        b.actLabor.doAfterTextChanged { b.tilLabor.error = null; pintarTipos() }
+        b.etOrden.doAfterTextChanged { if (!poniendoOrden) ordenAMano = true; notaDeOrden() }
+        b.etDetalle.doAfterTextChanged { b.tilDetalle.error = null }
+        b.etLugar.doAfterTextChanged { b.tilLugar.error = null; buscarCircuito() }
+        b.actMaterial.buscarEn(inventario, { "${it.descripcionMaterial} · ${it.codigoMaterial}" }) { m ->
+            b.actMaterial.setText("", false)
+            val ya = trabajo?.m?.firstOrNull { it.codigo == m.codigoMaterial }
+            pedirCantidad(ya ?: MaterialUso(m.codigoMaterial, m.descripcionMaterial, 1))
+        }
+        notaDeOrden()
+    }
+
+    private fun elegir(a: String, s: String?) { ordenAMano = false; conLoPuesto(a, s, null) }
+
+    private fun conLoPuesto(a: String, s: String?, ct: String?) {
+        val p = trabajo ?: anterior
+        trabajo = TrabajoLabor(a, s, m = p?.m.orEmpty(), f = p?.f.orEmpty(), ct = ct ?: p?.ct, sc = p?.sc.takeIf { ct == null })
+        falta = null
+        pintarTrabajo(); pintarMateriales(); pintarFotos(); buscarCircuito()
+    }
+
+    private fun ponerOrden(orden: String?) {
+        if (b.etOrden.texto() == orden.orEmpty()) return
+        poniendoOrden = true
+        b.etOrden.setText(orden)
+        poniendoOrden = false
+    }
+
+    private fun notaDeOrden() {
+        val o = b.etOrden.texto()
+        b.tilOrden.helperText = ordenes.firstOrNull { it.orden == o }?.nombre ?: getString(R.string.planilla_orden_ayuda)
+    }
+
+    private fun pintarTipos() {
+        if (trabajo != null) return
+        b.cajaTrabajo.apply {
+            removeAllViews()
+            if (!esLabor || b.actLabor.texto().isNotBlank()) return
+            texto(getString(R.string.planilla_por_tipo), R.style.TextAppearance_Tecni_TitleSmall, tenue = true)
+            opcionesCortas(catalogo.procesos, tipoElegido) { tipoElegido = if (it == tipoElegido) "" else it; pintarTipos() }
+            catalogo.actividades.filter { it.proceso == tipoElegido }.forEach { a -> fila(a.nombre, "") { elegir(a.id, null) } }
+        }
+    }
+
+    private fun pintarTrabajo() {
+        val b = b
+        val x = trabajo
+        val a = x?.let { catalogo.actividadDe(it.a) }
+        val aparte = a?.modulo
+        b.tilLabor.isVisible = esLabor && x == null
+        b.bloqueDatos.isVisible = aparte == null
+        b.btnGuardar.isVisible = aparte == null
+        b.bloqueExtra.isVisible = x != null
+        b.tilLugar.isVisible = esLabor && (x == null || !catalogo.deOficina(x))
+        if (x == null || a == null) { b.cajaTrabajo.removeAllViews(); pintarTipos(); pintarCampos(); return }
+        b.cajaTrabajo.apply {
+            removeAllViews()
+            aviso(catalogo.nombreDe(x.a, x.s), "\n" + catalogo.nombreDeProceso(x.a), TonoAviso.INFO)
+            if (esLabor) boton(getString(R.string.planilla_cambiar_trabajo), R.drawable.ic_edit) {
+                anterior = trabajo; trabajo = null; ordenAMano = false; falta = null
+                b.actLabor.setText("", false); ponerOrden(null); pintarTrabajo()
+            }
+            if (aparte != null) {
+                val averias = aparte == "averias"
+                aviso("", getString(if (averias) R.string.planilla_va_en_averia else R.string.planilla_va_en_luminaria), TonoAviso.INFO)
+                boton(getString(if (averias) R.string.planilla_ir_averias else R.string.planilla_ir_luminarias)) {
+                    findNavController().navigate(if (averias) R.id.nav_averias else R.id.nav_luminarias)
+                    dismissAllowingStateLoss()
+                }
+            } else if (a.subs.isNotEmpty() && catalogo.subDe(x.a, x.s) == null) {
+                rotulo(getString(R.string.planilla_cual))
+                opcionesCortas(a.subs.map { it.id to it.nombre }, x.s) { s -> ordenAMano = false; falta = null; trabajo = trabajo?.copy(s = s); pintarTrabajo() }
+                errorDe("s")
+            }
+        }
+        pintarCampos()
+    }
+
+    private fun LinearLayout.rotulo(t: String) { texto(t, R.style.TextAppearance_Tecni_TitleSmall).setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0) }
+    private fun ViewGroup.errorDe(campo: String) {
+        falta?.takeIf { it.campo == campo }?.let { f -> texto(f.mensaje).apply { setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.error)); tag = FALTA } }
+    }
+
+    /** Los datos de ese trabajo y, aparte, el circuito y la orden, para no perder lo que se está escribiendo. */
+    private fun pintarCampos() {
+        val caja = b.cajaCampos
+        caja.removeAllViews()
+        val x = trabajo ?: return ordenAutomatica()
+        catalogo.camposDe(x).forEach { c ->
+            val valor = x.d[c.id].orEmpty()
+            fun poner(v: String) { trabajo = trabajo?.let { it.copy(d = it.d + (c.id to v)) }; if (falta?.campo == c.id) falta = null }
+            val error = falta?.takeIf { it.campo == c.id }?.mensaje
+            fun marcar(til: TextInputLayout) { if (error != null) { til.error = error; til.tag = FALTA } }
+            when {
+                c.opciones.isEmpty() -> marcar(caja.campo(c.nombre, valor, if (c.numero) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 120) { poner(it) })
+                c.opciones.size > 7 -> marcar(caja.lista(c.nombre, listOf("" to getString(R.string.planilla_sin_indicar)) + c.opciones.map { it to it }, valor) { poner(it); pintarCampos() })
+                else -> {
+                    caja.rotulo(c.nombre)
+                    caja.opcionesCortas(c.opciones.map { it to it }, valor) { poner(if (it == valor) "" else it); pintarCampos() }
+                    caja.errorDe(c.id)
+                }
+            }
+        }
+        caja.addView(LinearLayout(caja.context).apply { orientation = LinearLayout.VERTICAL; tag = CIRCUITO }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        pintarCircuito()
+    }
+
+    private fun nombreDeCircuito(c: String) = listOfNotNull(c, circuitos[c]).joinToString(" ")
+
+    private fun pintarCircuito() {
+        ordenAutomatica()
+        val x = trabajo ?: return
+        b.tilLugar.helperText = x.ct?.let { c -> "Circuito ${nombreDeCircuito(c)}" + x.sc?.ifBlank { null }?.let { ", sección $it" }.orEmpty() }
+        val caja = b.cajaCampos.findViewWithTag<LinearLayout>(CIRCUITO) ?: return
+        caja.removeAllViews()
+        val suyos = catalogo.circuitosPara(x.a, x.s, ordenes)
+        if (suyos.size > 1) caja.lista(getString(R.string.planilla_circuito), suyos.map { it to nombreDeCircuito(it) }, x.ct) { c -> ordenAMano = false; trabajo = trabajo?.copy(ct = c, sc = null); pintarCircuito() }
+        val posibles = catalogo.ordenesPara(x.a, x.s, x.ct, ordenes)
+        if (posibles.size in 2..6) caja.lista(getString(R.string.planilla_para_que_orden), posibles.map { it.orden to it.nombre }, b.etOrden.texto()) { ponerOrden(it); ordenAMano = true }
+    }
+
+    private fun ordenAutomatica() {
+        val x = trabajo
+        if (x == null) { b.tilLugar.helperText = null; return }
+        if (!ordenAMano) ponerOrden(catalogo.ordenesPara(x.a, x.s, x.ct, ordenes).singleOrNull()?.orden)
+    }
+
+    /** El circuito sale de la localización, con la red del mapa del ICE. */
+    private fun buscarCircuito() {
+        buscandoCircuito?.cancel()
+        val lugar = b.etLugar.texto()
+        if (trabajo == null || lugar.count(Char::isDigit) < 10) return
+        buscandoCircuito = lanzar {
+            delay(500)
+            val p = try { CuadrosRed.circuitoDe(requireContext(), lugar) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (p != null && p.circuito.isNotEmpty()) { trabajo = trabajo?.copy(ct = p.circuito, sc = p.seccion.ifBlank { null }); pintarCircuito() }
+        }
+    }
+
+    private fun ubicar() {
+        b.tilLugar.isEnabled = false
+        lanzar {
+            val u = Posicion.ahora(requireContext())
+            val p = u?.let { try { CuadrosRed.posteCerca(requireContext(), Coordenada(it.lat, it.lng)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+            b.tilLugar.isEnabled = true
+            when {
+                u == null -> avisar(getString(R.string.planilla_sin_ubicacion))
+                p == null -> b.tilLugar.error = getString(R.string.planilla_sin_poste)
+                else -> {
+                    b.etLugar.setText(p.localizacion)
+                    buscandoCircuito?.cancel()
+                    trabajo = trabajo?.let { it.copy(ct = p.circuito.ifBlank { it.ct }, sc = p.seccion.ifBlank { null }) }
+                    pintarCircuito()
+                }
+            }
+        }
+    }
+
+    private fun irAFalta() {
+        val v = view?.findViewWithTag<View>(FALTA) ?: return
+        v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height)) }
+    }
+
+    // ─── Materiales y fotos ─────────────────────────────────────────────────
+
+    private fun pintarMateriales() {
+        val b = b
+        b.chipsMateriales.removeAllViews()
+        b.tilMaterial.isVisible = propia
+        b.tilMaterial.isEnabled = inventario.isNotEmpty()
+        b.tilMaterial.helperText = if (inventario.isEmpty()) getString(R.string.planilla_sin_inventario) else null
+        trabajo?.m.orEmpty().forEach { m ->
+            val sello = m.selloNumero?.ifBlank { null }?.let { " · " + getString(R.string.material_sello_detalle, it) }.orEmpty()
+            b.chipsMateriales.addView(fichaQuitable(b.chipsMateriales, "${m.cantidad} × ${m.descripcion.ifBlank { m.codigo }}$sello") { ponerMaterial(m.copy(cantidad = 0)) }.apply {
+                isCloseIconVisible = propia
+                if (propia) setOnClickListener { pedirCantidad(m) }
+            })
+        }
+    }
+
+    private fun ponerMaterial(m: MaterialUso) {
+        trabajo = trabajo?.let { x ->
+            x.copy(m = if (m.cantidad <= 0) x.m.filterNot { it.codigo == m.codigo } else if (x.m.any { it.codigo == m.codigo }) x.m.map { if (it.codigo == m.codigo) m else it } else x.m + m)
+        }
+        pintarMateriales()
+    }
+
+    /** Lo que esta labor ya había descontado sigue contando como disponible para ella. */
+    private fun pedirCantidad(m: MaterialUso) {
+        val hay = (inventario.firstOrNull { it.codigoMaterial == m.codigo }?.cantidadDisponible ?: 0.0).toInt() + previos.filter { it.codigo == m.codigo }.sumOf { it.cantidad }
+        val (vista, campo) = campoDeDialogo(getString(R.string.planilla_cantidad_de, hay), InputType.TYPE_CLASS_NUMBER, m.cantidad.toString())
+        MaterialAlertDialogBuilder(requireContext()).setTitle(m.descripcion.ifBlank { m.codigo }).setView(vista)
+            .setNegativeButton(R.string.planilla_volver, null)
+            .setPositiveButton(R.string.planilla_agregar_material) { _, _ ->
+                val n = campo.texto().toIntOrNull() ?: 0
+                if (n !in 1..hay) avisar(getString(R.string.planilla_cantidad_invalida))
+                else if (MaterialMetadataRules.requiresSealNumber(m.codigo, m.descripcion)) pedirSello(m.copy(cantidad = n))
+                else ponerMaterial(m.copy(cantidad = n))
+            }.show()
+    }
+
+    private fun pedirSello(m: MaterialUso) {
+        val (vista, campo) = campoDeDialogo(getString(R.string.material_sello_numero_hint), InputType.TYPE_CLASS_TEXT, m.selloNumero.orEmpty())
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.material_sello_numero_title).setView(vista)
+            .setNegativeButton(R.string.planilla_volver, null)
+            .setPositiveButton(R.string.planilla_agregar_material) { _, _ ->
+                val n = campo.texto()
+                if (n.isBlank()) avisar(getString(R.string.material_sello_numero_error)) else ponerMaterial(m.copy(selloNumero = n))
+            }.show()
+    }
+
+    private fun pintarFotos() {
+        if (view == null) return
+        b.fotos.evidencias(this, trabajo?.f.orEmpty()) { uri ->
+            EvidenciaStore.olvidar(requireContext(), uri)
+            trabajo = trabajo?.let { it.copy(f = it.f - uri) }
+            pintarFotos()
+        }
     }
 
     private fun confirmarEliminar(boton: View, t: TramoEntity) {
@@ -217,10 +524,21 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         private const val ID = "id"
         private const val INICIO = "inicio"
         private const val FIN = "fin"
+        private const val TERMINAR = "terminar"
+        private const val TRABAJO = "trabajo"
+        private const val ANTERIOR = "anterior"
+        private const val A_MANO = "aMano"
+        private const val TIPO = "tipo"
+        private const val TECNICOS = "tecnicos"
+        private const val FALTA = "falta"
+        private const val CIRCUITO = "circuito"
 
         fun nueva(dia: LocalDate, inicio: Long?, fin: Long?) = TramoSheet().apply {
             arguments = bundleOf(DIA to dia.toString(), INICIO to (inicio?.minutoDelDia() ?: -1), FIN to (fin?.minutoDelDia() ?: -1))
         }
+
+        /** Para terminar una labor en curso a la que le faltan datos. */
+        fun terminar(dia: LocalDate, id: String) = TramoSheet().apply { arguments = bundleOf(DIA to dia.toString(), ID to id, TERMINAR to true) }
 
         fun editar(dia: LocalDate, id: String) = TramoSheet().apply { arguments = bundleOf(DIA to dia.toString(), ID to id) }
     }

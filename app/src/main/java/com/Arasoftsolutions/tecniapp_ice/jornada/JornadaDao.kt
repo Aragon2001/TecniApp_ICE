@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionEntity
@@ -87,6 +88,17 @@ interface JornadaDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun agregarLabores(labores: List<LaborEntity>)
+
+    /** Las órdenes que ya no vienen en la lista se quitan; las nuevas conservan cuándo se usaron. */
+    @Transaction
+    suspend fun renovarOrdenes(labores: List<LaborEntity>) {
+        val usos = labores().associate { it.id to it.ultimoUso }
+        quitarOrdenes()
+        agregarLabores(labores.map { it.copy(ultimoUso = usos[it.id] ?: 0) })
+    }
+
+    @Query("DELETE FROM jornada_labor WHERE id LIKE 'sap!_%' ESCAPE '!' OR id LIKE 'cir!_%' ESCAPE '!'")
+    suspend fun quitarOrdenes()
 
     @Query("UPDATE jornada_labor SET ultimoUso = :ahora WHERE nombre = :nombre")
     suspend fun marcarUso(nombre: String, ahora: Long)

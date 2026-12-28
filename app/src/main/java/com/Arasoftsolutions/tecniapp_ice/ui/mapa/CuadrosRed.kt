@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+data class PosteDeCircuito(val localizacion: String, val circuito: String, val seccion: String)
+
 /** Los cuadros de la red: se bajan al verlos y quedan en el teléfono, así el mapa sirve sin conexión. */
 object CuadrosRed {
     private const val DIA = 86_400_000L
@@ -61,6 +63,18 @@ object CuadrosRed {
         val cambios = pueblos.flatMap { p -> com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LamparasCambiadas.delPueblo(c, p).map { (poste, x) -> p + poste to x } }.toMap()
         return RedDetalle(r.secundaria, r.postes, r.trafos, RedMapa.conCambios(r.lamparas, cambios))
     }
+    /** El poste del mapa más cercano, con su circuito y sección; nulo si no hay ninguno a menos de [m] metros. */
+    suspend fun posteCerca(c: Context, p: Coordenada, m: Double = 60.0): PosteDeCircuito? {
+        val lat = m / 111_000
+        val lng = m / 109_000
+        val postes = RedMapa.detalle(varios(c, Nivel.DETALLE, RedMapa.cuadrosEn(Limites(p.lat - lat, p.lng - lng, p.lat + lat, p.lng + lng), Nivel.DETALLE))).postes
+        return postes.filter { it["l"].isNotEmpty() }.map { it to com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles.metros(p, it.punto) }.filter { it.second <= m }.minByOrNull { it.second }
+            ?.let { (f, _) -> PosteDeCircuito(ReglasRotulo.codigo(f["l"]), f["ct"].filterNot(Char::isWhitespace), f["s"]) }
+    }
+    /** El circuito de una localización, según la red del ICE. */
+    suspend fun circuitoDe(c: Context, localizacion: String): PosteDeCircuito? =
+        com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed.de(c, localizacion)?.let { posteCerca(c, Coordenada(it.poste.lat, it.poste.lng), 40.0) }
+
     /** Los equipos de protección de un circuito. */
     suspend fun protecciones(c: Context, circuito: String): String? = pedir(c, "protecciones/$circuito")
     suspend fun transformador(c: Context, numero: String): Coordenada? = pedir(c, "transformadores/${RedMapa.grupoDeTransformador(numero)}")?.let { RedMapa.transformadorEn(it, numero) }

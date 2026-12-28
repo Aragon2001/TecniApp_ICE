@@ -205,58 +205,45 @@
                         </LinearLayout>
                     </HorizontalScrollView>
 
-                    <!-- Pueblos que atiende la agencia, con lo que hay por hacer en cada uno -->
+                    <!-- Pueblos que atiende la agencia en un solo renglón; el botón abre la lista completa -->
                     <LinearLayout
                         android:id="@+id/rowPueblos"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:orientation="vertical"
+                        android:layout_marginEnd="-16dp"
+                        android:gravity="center_vertical"
                         android:visibility="gone">
 
-                        <TextView
-                            android:id="@+id/tvPueblos"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
-                            android:textColor="?attr/colorOnSurfaceVariant" />
-
-                        <LinearLayout
-                            android:id="@+id/turnos"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:visibility="gone" />
-
-                        <LinearLayout
-                            android:id="@+id/listaPueblos"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="-8dp"
-                            android:orientation="vertical" />
-
-                        <TextView
-                            android:id="@+id/tvPueblosSin"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginVertical="4dp"
-                            android:text="@string/averias_pueblos_sin_titulo"
-                            android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
-                            android:visibility="gone" />
-
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/pueblosSin"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            app:chipSpacingHorizontal="8dp"
-                            app:chipSpacingVertical="8dp" />
-
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPueblosSin"
-                            style="@style/Tecni.Button.Text"
+                            android:id="@+id/btnPueblos"
+                            style="@style/Tecni.Button.Segmento"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="8dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="12dp"
+                            app:icon="@drawable/ic_location"
+                            app:iconPadding="6dp" />
+
+                        <HorizontalScrollView
+                            android:id="@+id/scrollPueblos"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:clipToPadding="false"
+                            android:paddingEnd="16dp"
+                            android:requiresFadingEdge="horizontal"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/listaPueblos"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </HorizontalScrollView>
                     </LinearLayout>
 
                     <TextView

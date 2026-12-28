@@ -48,6 +48,7 @@ class TecniApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores.iniciar(this)
         ErrorReporter.install(this)
         applicationScope.launch(Dispatchers.IO) { ErrorReporter.registrarCierresDelSistema(this@TecniApp) }
         RtdbNodeResolver.init(this)

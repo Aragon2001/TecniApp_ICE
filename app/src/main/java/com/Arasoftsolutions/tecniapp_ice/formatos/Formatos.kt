@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.formatos
 
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.detalleCompleto
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.Extra
@@ -61,7 +62,7 @@ object Formatos {
             val t = l[x.indice]
             val tipo = CalculoJornada.tipoDeJornada(x.inicio, x.fin)
             fun marca(n: TipoJornada) = if (tipo == n) "X" else ""
-            val detalle = frases(t.labor, t.detalle, t.lugar)
+            val detalle = frases(t.labor, t.detalleCompleto, t.lugar)
             val extra = porque(x)
             val caso = listOfNotNull(
                 t.referencia?.takeIf { t.tipo != TipoTramo.LABOR.name && it.isNotBlank() && it != t.lugar }?.let { "Caso ${arandaCorto(it)}" },

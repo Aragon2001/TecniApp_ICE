@@ -1,24 +1,17 @@
 {
-  "version": "1.4.9",
+  "version": "1.4.10",
   "portada": {
     "adios": ["La libreta", "La bitácora", "El cuaderno"],
     "titulo": "El futuro es hoy",
     "texto": "No más papel. El ICE se transforma: cada avería, cada hora y cada material, ahora en digital."
   },
   "novedades": [
-    { "titulo": "Actualiza las averías al instante", "texto": "Baja la lista con el dedo, o toca actualizar, y se consulta directo al ICE. Arriba dice de qué hora son los datos.", "ir": "averias" },
-    { "titulo": "Localización y pueblo primero", "texto": "Cada avería muestra en negrita la localización y el pueblo; el número de Aranda va debajo. Con Filtros ves solo tus pueblos, los de día o los de noche.", "ir": "averias" },
-    { "titulo": "Averías de una misma falla", "texto": "Al abrir un caso sale cuáles comparten transformador, sección, calle o recloser. Puedes unirlas y resolverlas juntas.", "ir": "averias" },
-    { "titulo": "Formulario más corto", "texto": "Cliente, medidor, sección y dirección se llenan solos. Anota lo que se dañó, a qué hora volvió el servicio y el kilometraje.", "ir": "averias" },
-    { "titulo": "Un solo mapa con toda la red", "texto": "Averías, localizaciones, líneas, postes, transformadores y luminarias. Las fases salen como R, S y T. Elige qué ver en Capas y busca con la localización completa.", "ir": "mapa" },
-    { "titulo": "Luminarias por ruta", "texto": "Ordena la lista desde donde estás hasta la lámpara más cercana y mira las que faltan en la misma calle. Al cambiar una, queda registrada la nueva.", "ir": "luminarias" },
-    { "titulo": "Entregas y descargos de material", "texto": "Lo que te entregan lo confirmas tú. Lo gastado y no descargado queda en Por descargar, para pedir el descargo en SAP.", "ir": "inventario" },
-    { "titulo": "Vehículo con historial y gráficas", "texto": "Lecturas, mantenimientos y daños en un solo lugar. Corrige un error, mira el uso por mes y expórtalo en PDF o Excel.", "ir": "vehiculo" },
-    { "titulo": "Planilla con 01 y 08", "texto": "Cada salida extra se clasifica sola. Desde aquí salen la hoja de horas extras y el reporte de guardia, con las órdenes SAP del año.", "ir": "planilla" },
-    { "titulo": "Documentos sin descargarlos", "texto": "Los PDF, los Excel y las fotos se abren dentro de TecniApp. Desde ahí los descargas o los compartes si hace falta.", "ir": "reportes" },
-    { "titulo": "Personal y camiones a cargo", "texto": "Define rol, agencia y vehículo de cada persona, y qué camiones están disponibles. Cada cambio queda en la bitácora.", "ir": "empleados", "rol": "jefatura" },
-    { "titulo": "Qué pueblos atiende cada agencia", "texto": "Elige los pueblos de día y de noche. En una catástrofe activa el modo de emergencia: es temporal y queda registrado.", "ir": "zonas", "rol": "jefatura" },
-    { "titulo": "Tablero por técnico y cuadrilla", "texto": "Tiempos de llegada y reparación, continuidad del servicio y las líneas donde conviene podar. La orden de poda se abre ya escrita.", "ir": "tablero", "rol": "jefatura" }
+    { "titulo": "Registra cualquier trabajo", "texto": "Busca la labor o la orden SAP, o elígela por tipo. Pide solo los datos de ese trabajo, con materiales y fotos. Reemplaza la encuesta de Survey.", "ir": "planilla" },
+    { "titulo": "La orden SAP se pone sola", "texto": "Escribe la localización o usa tu ubicación: con el circuito y el trabajo, TecniApp encuentra la orden.", "ir": "planilla" },
+    { "titulo": "El material de una labor también se descarga", "texto": "Lo que usas en una labor sale de tu camión y aparece en Por descargar, con su orden.", "ir": "inventario" },
+    { "titulo": "El mapa encuentra medidores", "texto": "Escribe la localización completa y llega al medidor, no solo al poste. Al borrar la búsqueda, el mapa queda limpio.", "ir": "mapa" },
+    { "titulo": "Pueblos en un solo renglón", "texto": "Los filtros ocupan menos. Toca Pueblos para ver la lista completa y elegir los que quieras.", "ir": "averias" },
+    { "titulo": "Las labores, con todos sus datos", "texto": "Al revisar una planilla ves qué se hizo, el circuito y la orden. Los informes suman también el material.", "ir": "reportes", "rol": "jefatura" }
   ],
   "temas": [
     { "titulo": "Averías", "ir": "averias", "puntos": [

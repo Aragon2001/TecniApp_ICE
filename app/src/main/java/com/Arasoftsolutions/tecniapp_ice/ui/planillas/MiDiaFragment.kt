@@ -107,6 +107,8 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         b.btnAccionDia.setOnClickListener { v ->
             if (enCurso == null) {
                 FirmaSheet.nueva(e.dia).show(childFragmentManager, "firma")
+            } else if (CatalogoLabores.de(requireContext()).faltaAlTerminar(enCurso)) {
+                TramoSheet.terminar(e.dia, enCurso.id).show(childFragmentManager, "tramo")
             } else {
                 v.isEnabled = false
                 viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {

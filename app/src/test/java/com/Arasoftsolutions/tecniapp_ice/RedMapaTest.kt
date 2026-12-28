@@ -87,4 +87,17 @@ class RedMapaTest {
         assertEquals(listOf(QueSugiere.CALLE, QueSugiere.CLIENTE), BuscarMapa.sugerir("san luis", d).map { it.que })
         assertEquals("4830", BuscarMapa.sugerir("jimenez", d)[0].valor)
     }
+
+    @Test
+    fun laLocalizacionDeUnMedidorSeEncuentra() {
+        fun titulos(t: String, m: List<String>?) = BuscarMapa.sugerir(t, DondeBuscar(pueblos, medidores = m)).map { it.titulo }
+        val m = listOf("483081700150", "483081700132", "483081700232")
+        assertEquals(listOf("Medidor 4830-817-001-32", "Poste 4830-817-001-00", "Medidor 4830-817-001-50", "Calle 4830-817", "Jiménez"), titulos("4830-817-1-32", m))
+        assertEquals("Medidor 4830-817-001-50", titulos("483081700150", m)[0])
+        // Sin conexión se ofrece igual; si se sabe que no existe, no.
+        assertEquals("Medidor 4830-817-001-44", titulos("4830-817-1-44", null)[0])
+        assertEquals("Poste 4830-817-001-00", titulos("4830-817-1-44", m)[0])
+        assertEquals(listOf("Poste 4830-817-001", "Medidor 4830-817-001-32", "Medidor 4830-817-001-50"), titulos("4830-817-1", m).take(3))
+        assertEquals(listOf("4830", "", ""), listOf("4830-817-1", "4830-8", "453822").map { BuscarMapa.puebloEscrito(it, pueblos.keys) })
+    }
 }

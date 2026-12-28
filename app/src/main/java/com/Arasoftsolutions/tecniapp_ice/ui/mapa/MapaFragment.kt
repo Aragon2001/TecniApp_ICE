@@ -37,6 +37,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.aUi
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.localizacionEfectiva
 import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
 import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
 import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
 import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
@@ -147,6 +148,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         pendientes.toList().also { pendientes.clear() }.forEach(::dar)
     }
     override fun alMover(l: Limites, zoom: Double) = vm.alMover(l, zoom)
+    override fun alArrastrar() = dejarDeBuscar()
     override fun alTocarAveria(id: String) { dejarDeBuscar(); vm.elegirAveria(id) }
     override fun alTocarRed(datos: Map<String, String>, punto: Coordenada) { dejarDeBuscar(); vm.elegirDeLaRed(datos, punto) }
     override fun alTocarVacio(punto: Coordenada) { if (b.etBuscar.hasFocus()) dejarDeBuscar() else vm.tocarVacio(punto) }
@@ -223,7 +225,9 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
     // ─── Buscar ──
 
     private fun armarBuscador() {
-        b.etBuscar.setOnFocusChangeListener { _, si -> alVolver.isEnabled = si || vm.elegido.value != null; if (si) { if (calle?.abierta == true) cerrarCalle(); sugerir() } else b.cajaSugerencias.isVisible = false }
+        b.etBuscar.setOnFocusChangeListener { _, si -> alVolver.isEnabled = si || vm.elegido.value != null; if (si) { if (calle?.abierta == true) cerrarCalle(); sugerir() } else cerrarSugerencias() }
+        // Volver a tocar el campo las muestra otra vez, aunque no haya perdido el foco.
+        b.etBuscar.setOnClickListener { sugerir() }
         b.etBuscar.doAfterTextChanged { b.btnBorrar.isVisible = !it.isNullOrEmpty(); sugerir() }
         b.btnBorrar.setOnClickListener { b.etBuscar.setText("") }
         b.etBuscar.setOnEditorActionListener { _, accion, _ -> (accion == EditorInfo.IME_ACTION_SEARCH).also { if (it) sugeridas.firstOrNull()?.let(::elegirSugerencia) } }
@@ -234,6 +238,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         sugiriendo?.cancel()
         sugiriendo = lanzar {
             delay(120)
+            if (!b.etBuscar.hasFocus()) return@lanzar
             val t = b.etBuscar.text.toString().trim()
             sugeridas = if (t.isEmpty()) vm.recientes() else vm.sugerir(t)
             b.sugerencias.removeAllViews()
@@ -245,24 +250,27 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
                 i.root.setOnClickListener { elegirSugerencia(s) }
             }
             if (sugeridas.isEmpty() && t.isNotEmpty()) b.sugerencias.texto(getString(R.string.mapa_sin_sugerencias), tenue = true).apply { val p = resources.getDimensionPixelSize(R.dimen.espacio_fila); setPadding(p, p, p, p) }
-            b.cajaSugerencias.isVisible = b.sugerencias.childCount > 0
+            if (t.isEmpty() && sugeridas.isNotEmpty()) b.sugerencias.boton(getString(R.string.mapa_borrar_recientes)) { vm.olvidarRecientes(); dejarDeBuscar() }
+            // Traer los medidores puede tardar: si mientras tanto dejó de buscar, no se muestra nada.
+            b.cajaSugerencias.isVisible = b.etBuscar.hasFocus() && b.sugerencias.childCount > 0
         }
     }
+    private fun cerrarSugerencias() { sugiriendo?.cancel(); b.cajaSugerencias.isVisible = false }
     private fun iconoDe(q: QueSugiere) = when (q) {
         QueSugiere.POSTE -> R.drawable.ic_poste
         QueSugiere.CALLE -> R.drawable.ic_location
         QueSugiere.PUEBLO -> R.drawable.map_24px
         QueSugiere.AVERIA -> R.drawable.ic_menu_averias
         QueSugiere.TRANSFORMADOR -> R.drawable.ic_notification_bolt
-        QueSugiere.MEDIDOR, QueSugiere.NISE -> R.drawable.ic_menu_medidor
+        QueSugiere.MEDIDOR, QueSugiere.SERVICIO, QueSugiere.NISE -> R.drawable.ic_menu_medidor
         QueSugiere.CLIENTE -> R.drawable.ic_person
     }
     private fun elegirSugerencia(s: Sugerencia) { dejarDeBuscar(); vm.buscar(s) }
     private fun dejarDeBuscar() {
         if (!b.etBuscar.hasFocus()) return
-        sugiriendo?.cancel()
         b.etBuscar.setText("")
         b.etBuscar.clearFocus()
+        cerrarSugerencias()
         (requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(b.etBuscar.windowToken, 0)
     }
 

@@ -116,7 +116,7 @@ internal object PlanillaPdf {
         Columna("Fecha", 48f) { LocalDate.parse(it.t.dia).corta() },
         Columna("Inicio", 36f) { it.t.inicio.hora() },
         Columna("Fin", 36f) { it.t.fin?.hora().orEmpty() },
-        Columna("Labor", 158f) { frases(it.t.labor, it.t.detalle) },
+        Columna("Labor", 158f) { frases(it.t.labor, it.t.detalleCompleto) },
         Columna("Caso u orden", 84f) { DocumentoPlanilla.referencia(it.t) },
         Columna("Lugar", 98f) { it.t.lugar.orEmpty() },
         Columna("Participaron", 124f) { DocumentoPlanilla.compas(it.t) },
@@ -333,7 +333,7 @@ internal object PlanillaExcel {
                 documentos.flatMap { d ->
                     d.filas.map { (t, horas) ->
                         listOf(t.dia, d.nombre, d.cedula, t.inicio.hora(), t.fin?.hora(), t.tipo.lowercase(), t.labor,
-                            t.referencia?.takeIf { t.esAtencion }?.let(Formatos::arandaCorto), t.ordenSap, t.lugar, t.detalle, DocumentoPlanilla.compas(t), t.placa,
+                            t.referencia?.takeIf { t.esAtencion }?.let(Formatos::arandaCorto), t.ordenSap, t.lugar, t.detalleCompleto, DocumentoPlanilla.compas(t), t.placa,
                             t.kmInicio, t.kmFin, h(horas.ordinarias), h(horas.extras), h(horas.feriado))
                     }
                 }

@@ -26,6 +26,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialesSerializer
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCatalogo
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCuadrilla.normalizarPlaca
 import com.google.firebase.auth.FirebaseAuth
@@ -233,7 +234,18 @@ class JornadaRepository private constructor(private val app: Context) {
                 if (!nuevo.eliminado && nuevo.labor.isNotBlank()) dao.marcarUso(nuevo.labor, nuevo.updatedAt)
             }
         }
+        guardarMateriales(yo, previo, tramo)
         JornadaWorker.ahora(app)
+    }
+
+    /** Descuenta del camión el material de una labor propia y lo deja listo para el descargo. Los compañeros solo la ven. */
+    private suspend fun guardarMateriales(yo: Trabajador, previo: TramoEntity?, tramo: TramoEntity) {
+        val antes = previo?.takeIf { !it.eliminado }?.let { CatalogoLabores.leerTrabajo(it.trabajoJson)?.m }.orEmpty()
+        val ahora = tramo.takeIf { !it.eliminado }?.let { CatalogoLabores.leerTrabajo(it.trabajoJson)?.m }.orEmpty()
+        val placa = (tramo.placa ?: previo?.placa ?: yo.placa).ifBlank { return }
+        if (!tramo.id.startsWith("LA_${yo.uid}_") || (antes.isEmpty() && ahora.isEmpty())) return
+        AveriasRepository(db).consumirEnColaboracion(tramo.id, placa, ahora, yo.uid, yo.nombre, antes)
+        Descargos.avisarLabor(app, yo, tramo, placa, ahora)
     }
 
     suspend fun eliminarTramo(tramo: TramoEntity) = guardarTramo(tramo.copy(eliminado = true, editado = true))
@@ -472,12 +484,15 @@ class JornadaRepository private constructor(private val app: Context) {
 
     suspend fun labores(): List<LaborEntity> {
         val guardadas = dao.labores()
-        if (guardadas.any { it.id.startsWith("base_") }) return guardadas
+        if (guardadas.any { it.id.startsWith("base_") }) return guardadas.filterNot { it.id.startsWith(CIRCUITO) }
         dao.agregarLabores(ProgramacionCatalogo.TIPOS_LABOR.map { LaborEntity("base_" + clave(it), it, "General") })
         return dao.labores()
     }
 
-    /** Órdenes SAP y labores propias de la subregión. Pesa unos 160 KB: se baja una vez al mes. */
+    /** Cómo se llama cada circuito, para elegirlo. */
+    suspend fun circuitos(): Map<String, String> = dao.labores().filter { it.id.startsWith(CIRCUITO) }.associate { it.id.removePrefix(CIRCUITO) to it.nombre }
+
+    /** Órdenes SAP y labores propias de la subregión. La lista resumida pesa unos 55 KB: se baja una vez al mes. */
     suspend fun actualizarCatalogo(forzar: Boolean = false): Int = withContext(Dispatchers.IO) {
         val yo = trabajador() ?: return@withContext 0
         val preferencias = DataStoreManager.getInstance(app)
@@ -486,12 +501,16 @@ class JornadaRepository private constructor(private val app: Context) {
         val nuevas = mutableListOf<LaborEntity>()
 
         val raiz = FirebaseDatabase.getInstance(URL_ORDENES).reference.child("pm_catalogos")
-        val region = RtdbNodeResolver.claves(raiz)?.firstOrNull { RtdbNodeResolver.normalizar(it) == yo.region }
+        val region = RtdbNodeResolver.claves(raiz)?.firstOrNull { RtdbNodeResolver.mismaRegion(it, yo.region) }
         val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) }.orEmpty()
         // Un mismo catálogo puede cubrir varias subregiones de la región.
         val sub = subs.firstOrNull { RtdbNodeResolver.normalizar(it).orEmpty() in yo.subregion } ?: subs.firstOrNull()
         if (region != null && sub != null) {
-            raiz.child(region).child(sub).child("ordenesSap").get().awaitRtdb(CATALOGO_ESPERA_MS).children.forEach { o ->
+            val (ordenes, circuitos) = CatalogoLabores.leerOrdenes(raiz.child(region).child(sub).child("lista").get().awaitRtdb(CATALOGO_ESPERA_MS).value?.toString().orEmpty())
+            if (ordenes.isNotEmpty()) dao.renovarOrdenes(
+                ordenes.map { LaborEntity("sap_" + clave(it.orden), it.nombre.enOracion(), "Orden SAP", it.orden, circuito = it.circuitos.joinToString(",").ifEmpty { null }) } +
+                    circuitos.map { (codigo, nombre) -> LaborEntity(CIRCUITO + codigo, nombre, "Circuito") }
+            ) else raiz.child(region).child(sub).child("ordenesSap").get().awaitRtdb(CATALOGO_ESPERA_MS).children.forEach { o ->
                 val orden = o.child("ordenSap").value?.toString() ?: return@forEach
                 val nombre = o.texto("nombreSap")?.replace(Regex("\\s+"), " ")?.enOracion() ?: return@forEach
                 nuevas += LaborEntity(
@@ -769,7 +788,8 @@ class JornadaRepository private constructor(private val app: Context) {
         private const val URL_ORDENES = "https://tecniapp-ice-ordenes.firebaseio.com/"
         private const val PARAMETROS = "parametros"
         private const val GUARDIA = "guardia:"
-        private const val META_CATALOGO = "labores"
+        private const val META_CATALOGO = "labores_v3"
+        private const val CIRCUITO = "cir_"
         private const val CATALOGO_VIGENCIA_MS = 30 * 24 * 3_600_000L
         private const val CATALOGO_ESPERA_MS = 45_000L
         private const val COLABORACION_VENTANA_MS = 30 * 24 * 3_600_000L

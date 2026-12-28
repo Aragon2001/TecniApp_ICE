@@ -74,7 +74,7 @@ internal object JornadaMapeo {
         "ordenSap" to t.ordenSap, "referencia" to t.referencia, "detalle" to t.detalle, "lugar" to t.lugar,
         "placa" to t.placa, "participantes" to t.participantesJson, "kmInicio" to t.kmInicio, "kmFin" to t.kmFin,
         "editado" to t.editado.takeIf { it }, "eliminado" to t.eliminado.takeIf { it }, "updatedAt" to t.updatedAt,
-        "trasladoAntes" to t.trasladoAntes, "trasladoDespues" to t.trasladoDespues
+        "trasladoAntes" to t.trasladoAntes, "trasladoDespues" to t.trasladoDespues, "trabajo" to t.trabajoJson
     )
 
     fun tramo(s: DataSnapshot, uid: String): TramoEntity? {
@@ -98,7 +98,8 @@ internal object JornadaMapeo {
             eliminado = s.logico("eliminado"),
             updatedAt = s.largo("updatedAt") ?: 0,
             trasladoAntes = s.largo("trasladoAntes")?.toInt(),
-            trasladoDespues = s.largo("trasladoDespues")?.toInt()
+            trasladoDespues = s.largo("trasladoDespues")?.toInt(),
+            trabajoJson = s.texto("trabajo")
         )
     }
 

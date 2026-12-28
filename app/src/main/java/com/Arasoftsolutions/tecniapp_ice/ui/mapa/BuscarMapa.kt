@@ -2,20 +2,24 @@ package com.Arasoftsolutions.tecniapp_ice.ui.mapa
 
 import java.text.Normalizer
 
-enum class QueSugiere { POSTE, CALLE, PUEBLO, AVERIA, TRANSFORMADOR, MEDIDOR, NISE, CLIENTE }
+enum class QueSugiere { POSTE, CALLE, PUEBLO, AVERIA, TRANSFORMADOR, MEDIDOR, SERVICIO, NISE, CLIENTE }
 /** [valor]: la localización, el número o el código que hay que abrir. */
 data class Sugerencia(val que: QueSugiere, val valor: String, val titulo: String, val nota: String)
 class CalleDe(val pueblo: Int, val calle: Int, val direccion: String)
 class AveriaDe(val id: String, val numero: String, val lugar: String, val texto: String)
-/** [actual]: el pueblo que se está viendo. */
-class DondeBuscar(val pueblos: Map<String, String> = emptyMap(), val calles: List<CalleDe> = emptyList(), val averias: List<AveriaDe> = emptyList(), val actual: String = "")
+/** [actual]: el pueblo que se está viendo. [medidores]: las localizaciones de los medidores del pueblo escrito; nulo si no se pudieron traer. */
+class DondeBuscar(val pueblos: Map<String, String> = emptyMap(), val calles: List<CalleDe> = emptyList(), val averias: List<AveriaDe> = emptyList(), val actual: String = "", val medidores: List<String>? = null)
 
 /** Sugerencias del buscador del mapa. Mismas reglas que `logica/buscarMapa.ts` en la web. */
 object BuscarMapa {
+    private const val MEDIDORES = 6
     private val TILDES = Regex("\\p{M}+")
     private fun plano(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).replace(TILDES, "").lowercase()
     private fun cuatro(n: Int) = n.toString().padStart(4, '0')
     private fun tres(n: Int) = n.toString().padStart(3, '0')
+
+    /** El pueblo del que hacen falta los medidores: solo cuando ya se escribió hasta el poste. */
+    fun puebloEscrito(texto: String, pueblos: Set<String>): String = (RedMapa.entender(texto, pueblos) as? Busqueda.Localizacion)?.takeIf { it.poste.isNotEmpty() }?.pueblo.orEmpty()
 
     fun sugerir(texto: String, d: DondeBuscar): List<Sugerencia> {
         val b = RedMapa.entender(texto, d.pueblos.keys) ?: return emptyList()
@@ -30,7 +34,14 @@ object BuscarMapa {
             is Busqueda.Localizacion -> {
                 if (b.poste.isNotEmpty()) {
                     val l = b.pueblo + b.calle + b.poste + b.resto
-                    poner(QueSugiere.POSTE, l, "Poste ${ReglasRotulo.codigo(l)}", senas(b.pueblo, b.calle).ifEmpty { nombre(b.pueblo) })
+                    val nota = senas(b.pueblo, b.calle).ifEmpty { nombre(b.pueblo) }
+                    fun medidor(x: String) = poner(QueSugiere.SERVICIO, x, "Medidor ${ReglasRotulo.codigo(x)}", nota)
+                    // Los que terminan en 32, 50… son medidores conectados a ese poste.
+                    val suyos = d.medidores?.filter { it.startsWith(l.take(10)) }
+                    val deMedidor = b.resto.isNotEmpty() && b.resto != "00"
+                    if (deMedidor && (suyos == null || l in suyos)) medidor(l)
+                    poner(QueSugiere.POSTE, l, "Poste ${ReglasRotulo.codigo(l.take(10) + if (deMedidor) "00" else b.resto)}", nota)
+                    if (deMedidor || (suyos?.size ?: 0) <= MEDIDORES) suyos?.sorted()?.take(MEDIDORES)?.forEach(::medidor)
                     d.averias.filter { l in it.texto }.take(3).forEach(::averia)
                 }
                 val hayCalle = (b.calle.toIntOrNull() ?: 0) > 0

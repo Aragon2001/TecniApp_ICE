@@ -1,5 +1,10 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.databinding.SheetFormularioBinding
+import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -10,7 +15,6 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.Space
 import androidx.core.content.ContextCompat
 import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
@@ -26,7 +30,6 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaOpcionCortaBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaPuebloBinding
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.google.android.material.button.MaterialButton
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
@@ -44,7 +47,6 @@ class AveriasFragment : Fragment() {
 
     companion object {
         private const val CADA_CUANTO_ICE_MS = 3 * 60_000L
-        private const val POCOS_PUEBLOS = 8
         const val ARG_INITIAL_ESTADO = "initial_estado"
     }
 
@@ -129,7 +131,7 @@ class AveriasFragment : Fragment() {
             }
         }
 
-        b.btnPueblosSin.setOnClickListener { verTodosLosPueblos.value = !verTodosLosPueblos.value }
+        b.btnPueblos.setOnClickListener { abrirPueblos() }
 
         b.btnFiltrosAvanzados.setOnClickListener {
             if (childFragmentManager.findFragmentByTag("filtros") == null) FiltrosSheet().show(childFragmentManager, "filtros")
@@ -140,7 +142,7 @@ class AveriasFragment : Fragment() {
 
         b.etBuscar.addTextChangedListener { text ->
             vm.setQuery(text?.toString().orEmpty())
-            pintarPueblos(vm.pueblos.value, vm.filtros.value, vm.agenciaSeleccionada.value, b.turnos.childCount > 0, verTodosLosPueblos.value)
+            pintarPueblos(vm.pueblos.value, vm.filtros.value, hayTurnos)
         }
 
         // Recycler
@@ -175,7 +177,7 @@ class AveriasFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { vm.nombresPueblo.collect { adapter.pueblos = it } }
-                combine(vm.pueblos, vm.filtros, vm.agenciaSeleccionada, vm.conTurnos, verTodosLosPueblos) { pueblos, f, agencia, turnos, todos -> { pintarPueblos(pueblos, f, agencia, turnos, todos); pintarFiltros(f, agencia) } }
+                combine(vm.pueblos, vm.filtros, vm.agenciaSeleccionada, vm.conTurnos) { pueblos, f, agencia, turnos -> { pintarPueblos(pueblos, f, turnos); pintarFiltros(f, agencia) } }
                     .collectLatest { it() }
             }
         }
@@ -403,61 +405,61 @@ class AveriasFragment : Fragment() {
     }
 
     // ─── Pueblos que atiende la agencia ────────────────────────────────────────
-    private val verTodosLosPueblos = MutableStateFlow(false)
+    /** Vuelve a dibujar la lista completa mientras está abierta. */
+    private var refrescarHoja: (() -> Unit)? = null
+    private var hayTurnos = false
 
-    private fun pintarPueblos(pueblos: List<PuebloAverias>, f: Filtros, agencia: AgenciaUI, conTurnos: Boolean, todos: Boolean) {
-        val ctx = requireContext()
-        fun color(id: Int) = ContextCompat.getColor(ctx, id)
+    /** Un solo renglón que se desliza: todos, el elegido y los que tienen averías. */
+    private fun pintarPueblos(pueblos: List<PuebloAverias>, f: Filtros, conTurnos: Boolean) {
+        hayTurnos = conTurnos
         val buscando = !b.etBuscar.text.isNullOrBlank()
         b.rowPueblos.isVisible = !buscando && (pueblos.isNotEmpty() || conTurnos)
         b.tvBuscando.isVisible = buscando
         b.tvBuscando.setText(if (Rol.esJefatura(vm.usuarioActual.value?.rol)) R.string.averias_buscando_region else R.string.averias_buscando_agencia)
+        refrescarHoja?.invoke()
         if (buscando) return
-        b.tvPueblos.text = if (agencia.id == null) getString(R.string.averias_pueblos_region) else getString(R.string.averias_pueblos_de, agencia.nombreVisible)
-
-        b.turnos.isVisible = conTurnos
-        b.turnos.removeAllViews()
-        if (conTurnos) FiltrosAverias.TURNOS.forEach { (codigo, nombre) ->
-            PiezaOpcionCortaBinding.inflate(layoutInflater, b.turnos, true).root.apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setPadding(0, paddingTop, 0, paddingBottom)
-                text = nombre
-                isChecked = codigo == f.turno
-                setOnClickListener { isChecked = codigo == f.turno; vm.setTurno(codigo) }
-            }
-        }
-
-        // Dos columnas, para que el nombre se lea completo aunque ocupe dos renglones.
-        val columnas = if (!dosPaneles && resources.configuration.screenWidthDp >= 600) 3 else 2
-        val con = pueblos.filter { it.abiertas > 0 || it.codigo == f.pueblo }
-        val botones = listOf(PuebloAverias("", getString(R.string.averias_pueblos_todos), pueblos.sumOf { it.pendientes }, pueblos.sumOf { it.asignadas })) + con
+        b.btnPueblos.text = if (f.turno == "T") getString(R.string.averias_pueblos_dia_noche) else FiltrosAverias.TURNOS.firstOrNull { it.first == f.turno && f.turno.isNotEmpty() }?.second ?: getString(R.string.averias_pueblos)
+        b.btnPueblos.contentDescription = getString(R.string.averias_pueblos_abrir)
         b.listaPueblos.removeAllViews()
-        botones.chunked(columnas).forEach { enFila ->
-            val fila = LinearLayout(ctx).also { b.listaPueblos.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
-            enFila.forEach { p ->
+        val con = pueblos.filter { it.abiertas > 0 && it.codigo != f.pueblo }
+        (listOf(todosLosPueblos(pueblos)) + pueblos.filter { it.codigo == f.pueblo } + con).forEach { p ->
+            PiezaOpcionCortaBinding.inflate(layoutInflater, b.listaPueblos, true).root.apply {
                 val activo = p.codigo == f.pueblo
-                val v = PiezaPuebloBinding.inflate(layoutInflater, fila, true)
-                v.root.setCardBackgroundColor(color(if (activo) R.color.primary else R.color.surface))
-                v.root.isSelected = activo
-                v.tvNombre.text = p.nombre
-                v.tvCuenta.text = p.abiertas.toString()
-                v.tvDetalle.text = p.detalle
-                v.tvNombre.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface))
-                v.tvCuenta.setTextColor(color(if (activo) R.color.on_primary else R.color.primary))
-                v.tvDetalle.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface_variant))
-                v.root.setOnClickListener { vm.setPueblo(if (activo) "" else p.codigo) }
+                minHeight = (44 * resources.displayMetrics.density).toInt()
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = (8 * resources.displayMetrics.density).toInt()
+                text = "${p.nombre}  ${p.abiertas}"
+                contentDescription = "${p.nombre}: ${p.detalle}"
+                isChecked = activo
+                setOnClickListener { isChecked = activo; vm.setPueblo(if (activo) "" else p.codigo); b.scrollPueblos.smoothScrollTo(0, 0) }
             }
-            repeat(columnas - enFila.size) { fila.addView(Space(ctx), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() }) }
         }
+    }
+    private fun todosLosPueblos(l: List<PuebloAverias>) = PuebloAverias("", getString(R.string.averias_pueblos_todos), l.sumOf { it.pendientes }, l.sumOf { it.asignadas })
 
-        val sin = pueblos - con.toSet()
-        val ver = todos || sin.size <= POCOS_PUEBLOS
-        b.pueblosSin.removeAllViews()
-        b.pueblosSin.isVisible = sin.isNotEmpty() && ver
-        if (ver) sin.forEach { p -> b.pueblosSin.addView((layoutInflater.inflate(R.layout.pieza_opcion_corta, b.pueblosSin, false) as MaterialButton).apply { id = View.generateViewId(); isCheckable = false; text = p.nombre; setOnClickListener { vm.setPueblo(p.codigo) } }) }
-        b.tvPueblosSin.isVisible = sin.isNotEmpty() && ver
-        b.btnPueblosSin.isVisible = sin.size > POCOS_PUEBLOS
-        b.btnPueblosSin.text = if (todos) getString(R.string.averias_pueblos_menos) else getString(R.string.averias_pueblos_sin, sin.size)
+    /** La lista completa, con el turno y los pueblos sin averías. */
+    private fun abrirPueblos() {
+        val hoja = BottomSheetDialog(requireContext())
+        val h = SheetFormularioBinding.inflate(layoutInflater)
+        hoja.setContentView(h.root)
+        hoja.behavior.skipCollapsed = true
+        hoja.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        h.btnGuardar.isVisible = false
+        h.btnCerrar.setOnClickListener { hoja.dismiss() }
+        val agencia = vm.agenciaSeleccionada.value
+        h.tvTitulo.text = if (agencia.id == null) getString(R.string.averias_pueblos_region) else getString(R.string.averias_pueblos_de, agencia.nombreVisible)
+        fun pintar() {
+            val f = vm.filtros.value
+            val pueblos = vm.pueblos.value
+            h.contenido.removeAllViews()
+            if (hayTurnos) h.contenido.opcionesCortas(FiltrosAverias.TURNOS, f.turno) { vm.setTurno(it) }
+            fun poner(p: PuebloAverias) = h.contenido.fila(p.nombre + if (p.codigo == f.pueblo) " (elegido)" else "", p.detalle) { vm.setPueblo(p.codigo); hoja.dismiss() }
+            poner(todosLosPueblos(pueblos))
+            pueblos.forEach(::poner)
+        }
+        pintar()
+        refrescarHoja = ::pintar
+        hoja.setOnDismissListener { refrescarHoja = null }
+        hoja.show()
     }
 
     override fun onDestroyView() {

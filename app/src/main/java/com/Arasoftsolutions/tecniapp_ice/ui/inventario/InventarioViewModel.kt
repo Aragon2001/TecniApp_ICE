@@ -111,7 +111,7 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
             val encargado = if (mio && !yo.esSupervisor) runCatching { jornada.encargados(listOf(cuadrilla))[cuadrilla] }.getOrNull() else null
             combine(Descargos.firmas(cuadrilla), Descargos.solicitudes(cuadrilla)) { firmas, solicitudes ->
                 DescargoUiState(
-                    placa, ReglasDescargo.porDescargar(Descargos.gastado(getApplication(), v), firmas, solicitudes), firmas.sortedByDescending { it.en }, solicitudes.sortedByDescending { it.creada },
+                    placa, ReglasDescargo.porDescargar(Descargos.gastado(getApplication(), v) + ReglasDescargo.deLabores(firmas, System.currentTimeMillis() - Descargos.VENTANA_MS), firmas, solicitudes), firmas.sortedByDescending { it.en }, solicitudes.sortedByDescending { it.creada },
                     mio, yo.esSupervisor || (mio && (encargado.isNullOrBlank() || encargado == yo.uid)), listo = true
                 )
             }.onStart { emit(DescargoUiState(placa, puede = mio)) }
