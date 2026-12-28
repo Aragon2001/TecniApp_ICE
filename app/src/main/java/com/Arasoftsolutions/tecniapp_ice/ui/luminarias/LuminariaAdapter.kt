@@ -21,7 +21,7 @@ internal object TextoLuminaria {
     private val fechaHora = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT)
     fun fecha(ms: Long): String = synchronized(fecha) { fecha.format(ms) }
     fun fechaHora(ms: Long?): String = ms?.let { synchronized(fechaHora) { fechaHora.format(it) } }.orEmpty()
-    fun lamparas(l: Luminaria): String = "${l.cantidad} ${if (l.cantidad == 1) "lámpara" else "lámparas"}" + ReglasLuminaria.nombreFalla(l.falla).let { if (it.isEmpty()) "" else " · $it" }
+    fun lamparas(l: Luminaria): String = (if (l.cantidad < 1) "Sin contar" else "${l.cantidad} ${if (l.cantidad == 1) "lámpara" else "lámparas"}") + ReglasLuminaria.nombreFalla(l.falla).let { if (it.isEmpty()) "" else " · $it" }
     fun hace(l: Luminaria): String = when (val d = ReglasLuminaria.dias(l.fechaRegistro)) { 0 -> "Hoy"; 1 -> "Hace 1 día"; else -> "Hace $d días" }
     fun estado(l: Luminaria): String = if (!l.reparada) "Pendiente" else if (l.funcionaba) "Funcionaba" else "Reparada"
     fun poste(e: EstadoLuminarias, localizacion: String): String =

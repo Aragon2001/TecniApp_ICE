@@ -15,29 +15,33 @@
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Segmento"
             android:id="@+id/btnMiDia"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_weight="1"
+            android:paddingHorizontal="8dp"
             android:text="@string/planilla_tab_dia"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Segmento"
             android:id="@+id/btnMisHoras"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_weight="1"
+            android:paddingHorizontal="8dp"
             android:text="@string/planilla_tab_horas"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Segmento"
             android:id="@+id/btnGuardia"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_weight="1"
+            android:paddingHorizontal="8dp"
             android:text="@string/planilla_tab_guardia"
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Segmento"
             android:id="@+id/btnEquipo"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_weight="1"
+            android:paddingHorizontal="8dp"
             android:text="@string/planilla_tab_equipo"
             android:visibility="gone"
             android:layout_height="wrap_content" />

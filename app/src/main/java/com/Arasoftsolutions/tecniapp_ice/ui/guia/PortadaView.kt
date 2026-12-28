@@ -21,7 +21,7 @@ class PortadaView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private fun color(id: Int) = ContextCompat.getColor(context, id)
     private val fondo = Paint()
     private val pista = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = color(R.color.paisaje_cable); alpha = 76; strokeWidth = 2f; style = Paint.Style.STROKE }
-    private val chispa = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = color(R.color.marca_rayo) }
+    private val chispa = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = color(R.color.siguiente) }
     private val pistas = listOf("M40,800V730L85,685V640", "M360,800V740L310,690V655", "M130,800V760L165,725V690", "M270,800V770L235,735V705", "M60,0V60L105,105V150", "M340,0V90L290,140V210", "M200,0V110")
         .map { PathParser.createPathFromPathData(it) }.map { it to PathMeasure(it, false) }
     private val punto = FloatArray(2)
@@ -61,7 +61,7 @@ class PortadaView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
 /** Una palabra que se tacha de izquierda a derecha. */
 class TachadoView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : MaterialTextView(context, attrs) {
-    private val raya = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.marca_rayo); strokeWidth = 4 * resources.displayMetrics.density }
+    private val raya = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.siguiente); strokeWidth = 4 * resources.displayMetrics.density }
     var tachado = 1f
         set(v) { field = v; invalidate() }
 

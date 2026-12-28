@@ -71,7 +71,8 @@ class LoginActivity : AppCompatActivity() {
         const val TAG = "LoginActivity"
 
         /** Última escena del paisaje: la luminaria encendida. */
-        const val ESCENA_NOCTURNA = 3f
+        /** Algo antes del centro, para que el farol no tape el nombre del ICE. */
+        const val ESCENA_NOCTURNA = 2.91f
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

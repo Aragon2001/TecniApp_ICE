@@ -17,6 +17,8 @@
 - **Guía:** recorrido de novedades y guía de funciones salen de `res/raw/guia.json` ↔ `recursos/guia.json` (mismo archivo; una prueba lo compara). En cada versión, cambiar `version` y `novedades`. `ui/guia/` ↔ `ui/Recorrido.tsx` y `paginas/Guia.tsx`.
 - **Documentos oficiales:** `formatos/Membrete.kt` (y `Emisor`) ↔ `Membrete` en `pdf.ts` y `emisor.ts`: encabezado, pie, quién lo emitió y total de páginas en todos los PDF. En la app cada PDF se arma dos veces para saber el total.
 - **Entrada:** `ui/bienvenida/ArranqueView` ↔ `Arranque` en `ui/Marca.tsx`. Los cables terminan en la punta de cada aislador; claro por defecto.
+- **Portada del recorrido:** `portada` en `guia.json`; `PortadaView` ↔ `Portada` en `ui/Recorrido.tsx`. Crédito del mapa: ícono en el mapa y «Acerca de» (`about_overview.xml`).
+- **Letra de la web:** la misma de la app (Barlow Medium y Bold; cifras Semi Condensed), en `src/index.css`.
 - Pruebas web: `pruebas/documentos.mjs` dibuja todos los PDF con datos largos y falla si algo sale recortado o encimado; `pruebas/guia.mjs`, el recorrido. Las demás usan `pruebas/chrome.mjs`.
 
 **Cambios 2026-12-26 (v1.4.8):**

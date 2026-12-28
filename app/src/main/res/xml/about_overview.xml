@@ -109,6 +109,13 @@
         </paragraph>
     </section>
 
+    <section title="Mapas">
+        <paragraph>
+            Datos del mapa © colaboradores de OpenStreetMap, con licencia ODbL
+            (openstreetmap.org/copyright). Diseño de OpenMapTiles, servido por OpenFreeMap.
+        </paragraph>
+    </section>
+
     <section title="Soporte y Contacto">
         <paragraph>
             Para consultas, reportes de errores o asistencia técnica comunícate con nosotros a
