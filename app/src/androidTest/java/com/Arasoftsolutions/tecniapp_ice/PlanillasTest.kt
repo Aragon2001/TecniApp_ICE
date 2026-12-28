@@ -12,6 +12,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.aUi
 import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
@@ -258,6 +259,24 @@ class PlanillasTest {
                     hoja.render(imagen, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
                     guardar("pdf_$n", imagen)
                 }
+            }
+        }
+        // Los demás documentos oficiales, con el mismo membrete.
+        val t0 = base.first().inicio
+        val caso = com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity(caseId = "IM-1501483-3-453822", estado = "Resuelta", fechaInicioMillis = t0)
+        val hoja = caso.aUi().copy(
+            observaciones = "Se despejó la rama y se cambió el fusible. ".repeat(40), causa = "Rama sobre la línea", atendidoPor = "Ana Mora Prueba",
+            horaAtencionInicio = t0 + 1_200_000, horaLlegada = t0 + 2_400_000, restablecidoMillis = t0 + 6_000_000, horaAtencionFinal = t0 + 7_200_000
+        ).let { com.Arasoftsolutions.tecniapp_ice.ui.averias.HojaDeAveria.armar(it, com.Arasoftsolutions.tecniapp_ice.ui.averias.CatalogoTrabajo.de(app), emptyMap(), "Sin hora") }
+        val horas = com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras("Ana Mora Prueba", "101110111", "TNE1A", "1510", "Guácimo", null)
+        val formatos = com.Arasoftsolutions.tecniapp_ice.formatos.Formatos.deGuardia("Guápiles", dia, dia.plusDays(6), listOf(com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia(horas, true, base)), p, dia)
+        val averia = File(carpeta, "averia.pdf").also { f -> f.outputStream().use { com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaPdf(app, hoja, listOf("content://otra" to null)).escribir(it) } }
+        val oficial = File(carpeta, "formatos.pdf").also { f -> f.outputStream().use { com.Arasoftsolutions.tecniapp_ice.formatos.FormatoPdf(app).escribir(formatos, it) } }
+        for (f in listOf(averia, oficial)) PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->
+            for (n in 0 until r.pageCount) r.openPage(n).use { h ->
+                val imagen = Bitmap.createBitmap(h.width * 2, h.height * 2, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+                h.render(imagen, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                guardar("pdf_${f.nameWithoutExtension}_$n", imagen)
             }
         }
         val excel = File(carpeta, "planilla.xlsx")

@@ -22,7 +22,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
         private fun dia(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZONA_CR).format(DIA)
         fun diaYHora(ms: Long) = "${dia(ms)} ${horaTexto(ms.minutoDelDia())}"
 
-        /** Quienes atendieron, sin repetir; primero la persona a cargo. */
+        /** Quienes atendieron, sin repetir; primero quien fue encargado. */
         fun atendieron(a: AveriaUI): List<Atendio> {
             val cargo = a.atendidoPor.trim()
             val suyo = a.tecnicosAtendieron.firstOrNull { (!it.uid.isNullOrBlank() && it.uid == a.atendidoPorUid) || it.nombre.trim().equals(cargo, true) }
@@ -66,7 +66,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
                 a.cambio?.let { add(Datos("Cambio de medidor", listOf("Medidor retirado" to it.medidorAnterior.orEmpty().ifBlank { "Sin número" }, "Lectura final" to it.lecturaAnterior.orEmpty().ifBlank { "No visible" }, "Medidor instalado" to it.medidorInstalado, "Lectura inicial" to it.lecturaNueva.orEmpty()))) }
                 add(Cuadro("Materiales utilizados", listOf(Columna("Código", 18f), Columna("Descripción", 46f), Columna("Detalle", 24f), Columna("Cantidad", 12f, true)),
                     a.materialesDetalle.filter { it.cantidad > 0 }.map { listOf(it.codigo, it.descripcion.ifBlank { it.codigo }, detalle(it), it.cantidad.toString()) }))
-                add(Cuadro("Técnicos que atendieron", listOf(Columna("Cédula", 22f), Columna("Nombre completo", 54f), Columna("Función", 24f)), atendieron(a).map { listOf(it.cedula.ifEmpty { "Sin registrar" }, it.nombre, if (it.aCargo) "A cargo" else "Acompañante") }))
+                add(Cuadro("Técnicos que atendieron", listOf(Columna("Cédula", 22f), Columna("Nombre completo", 54f), Columna("Función", 24f)), atendieron(a).map { listOf(it.cedula.ifEmpty { "Sin registrar" }, it.nombre, if (it.aCargo) "Encargado" else "Miembro") }))
                 a.reporte?.let { add(Datos("Reportado a la jefatura", listOf("Trabajo" to c.nombreDeTrabajo(it.tipo), "Detalle" to it.detalle))) }
             }
             return HojaDeAveria(Lugar.titulo(a, pueblos), a.numero, if (a.estadoClor.equals("RESUELTA", true)) "Resuelta" else a.estado,

@@ -74,6 +74,22 @@ class PantallasTest {
         }
     }
 
+    /** La portada del recorrido: el papel se tacha y al final se puede empezar. */
+    @Test
+    fun portadaDelRecorrido() {
+        assumeTrue(FirebaseAuth.getInstance().currentUser == null)
+        ActivityScenario.launch(RegistroActivity::class.java).use { escenario ->
+            lateinit var v: com.Arasoftsolutions.tecniapp_ice.databinding.PiezaPortadaBinding
+            escenario.onActivity { a -> v = com.Arasoftsolutions.tecniapp_ice.ui.guia.portadaDe(a, com.Arasoftsolutions.tecniapp_ice.ui.guia.Guia.de(a), 13); a.setContentView(v.root) }
+            Thread.sleep(1000); capturar("portada_1")
+            Thread.sleep(3000); capturar("portada_2")
+            escenario.onActivity {
+                assertTrue(v.btnEmpezar.isShown && v.resto.alpha == 1f && v.titulo.alpha == 1f)
+                assertTrue((0 until v.adios.childCount).all { (v.adios.getChildAt(it) as com.Arasoftsolutions.tecniapp_ice.ui.guia.TachadoView).tachado == 1f })
+            }
+        }
+    }
+
     /** Lista, detalle, creación con error y visita que queda pendiente. No guarda nada. */
     @Test
     fun luminariasMuestraListaFormularioYErrores() {

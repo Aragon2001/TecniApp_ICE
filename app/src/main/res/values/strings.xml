@@ -42,13 +42,12 @@
     <string name="menu_programacion">Programación</string>
     <string name="menu_settings">Ajustes</string>
     <string name="menu_guia">Guía de TecniApp</string>
-    <string name="guia_detalle">Qué hace cada pantalla y cómo se usa.</string>
+    <string name="guia_detalle">El futuro es hoy: qué hace cada pantalla y cómo se usa.</string>
     <string name="guia_novedades">Ver lo nuevo</string>
     <string name="guia_buscar">Buscar en la guía</string>
     <string name="guia_vacio">No hay nada con esas palabras. Prueba con una sola, como planilla o medidor.</string>
     <string name="guia_abrir">Abrir %1$s</string>
-    <string name="recorrido_titulo">Lo nuevo en TecniApp %1$s</string>
-    <string name="recorrido_texto">Un recorrido de %1$d pasos por las pantallas que cambiaron. Puedes salir en cualquier momento y verlo después en Más.</string>
+    <string name="recorrido_portada">TecniApp %1$s. %2$d novedades, pantalla por pantalla. También están en Más.</string>
     <string name="recorrido_ahora_no">Ahora no</string>
     <string name="recorrido_salir">Salir</string>
     <string name="recorrido_cerrar">Cerrar</string>

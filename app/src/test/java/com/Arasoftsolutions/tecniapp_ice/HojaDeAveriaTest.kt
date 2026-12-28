@@ -32,7 +32,7 @@ class HojaDeAveriaTest {
     }
 
     @Test fun unaFilaPorTecnicoConSuCedula() {
-        assertEquals(listOf(listOf("111", "Persona Uno", "A cargo"), listOf("222", "Persona Dos", "Acompañante")), filas(caso, "Técnicos que atendieron"))
+        assertEquals(listOf(listOf("111", "Persona Uno", "Encargado"), listOf("222", "Persona Dos", "Miembro")), filas(caso, "Técnicos que atendieron"))
     }
 
     @Test fun soloLoQueAplica() {

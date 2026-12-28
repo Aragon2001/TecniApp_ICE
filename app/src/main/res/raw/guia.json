@@ -1,5 +1,10 @@
 {
   "version": "1.4.9",
+  "portada": {
+    "adios": ["La libreta", "La bitácora", "El cuaderno"],
+    "titulo": "El futuro es hoy",
+    "texto": "No más papel. El ICE se transforma: cada avería, cada hora y cada material, ahora en digital."
+  },
   "novedades": [
     { "titulo": "Actualiza las averías al instante", "texto": "Baja la lista con el dedo, o toca actualizar, y se consulta directo al ICE. Arriba dice de qué hora son los datos.", "ir": "averias" },
     { "titulo": "Localización y pueblo primero", "texto": "Cada avería muestra en negrita la localización y el pueblo; el número de Aranda va debajo. Con Filtros ves solo tus pueblos, los de día o los de noche.", "ir": "averias" },
@@ -20,7 +25,7 @@
       ["Tomar un caso", "Abre la avería y toca Iniciar atención. Se guarda la hora y queda a tu nombre."],
       ["Registrar la llegada y el servicio", "Marca la llegada y la hora en que volvió la luz. En cada paso puedes anotar el kilometraje."],
       ["Anotar lo que se dañó", "Elige el equipo (poste, transformador, fusible, línea) y completa sus datos. Salen en la hoja que se envía al operador."],
-      ["Sumar compañeros", "Agrega a quienes trabajaron contigo. En la hoja sale la cédula de cada uno."],
+      ["Sumar miembros de la cuadrilla", "Agrega a quienes trabajaron contigo. En la hoja sale la cédula de cada uno."],
       ["Pedir ayuda a otra cuadrilla", "Envía la solicitud desde el caso. La otra cuadrilla llena sus propias horas, kilometraje y materiales."],
       ["Registrar una avería nueva", "Úsalo si el caso todavía no llegó del ICE. Al llegar el número oficial, se unen solos."],
       ["Traer un caso de Aranda", "En el correo o en Aranda toca Compartir y elige TecniApp: el formulario se abre lleno."],

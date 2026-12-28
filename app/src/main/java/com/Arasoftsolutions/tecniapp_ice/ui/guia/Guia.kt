@@ -6,6 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
 
+/** El papel que se deja y lo que viene. */
+data class Portada(val adios: List<String>, val titulo: String, val texto: String)
 data class Paso(val titulo: String, val texto: String, val ir: String, val rol: String)
 data class Punto(val titulo: String, val texto: String, val rol: String)
 data class Tema(val titulo: String, val ir: String, val rol: String, val puntos: List<Punto>)
@@ -14,6 +16,7 @@ data class Tema(val titulo: String, val ir: String, val rol: String, val puntos:
 class Guia(json: String) {
     private val datos = JSONObject(json)
     val version: String = datos.getString("version")
+    val portada = datos.getJSONObject("portada").let { p -> Portada(p.getJSONArray("adios").let { l -> List(l.length(), l::getString) }, p.getString("titulo"), p.getString("texto")) }
     private val novedades = datos.getJSONArray("novedades").cada { Paso(it.getString("titulo"), it.getString("texto"), it.getString("ir"), it.optString("rol")) }
     private val temas = datos.getJSONArray("temas").cada { t ->
         val l = t.getJSONArray("puntos")
