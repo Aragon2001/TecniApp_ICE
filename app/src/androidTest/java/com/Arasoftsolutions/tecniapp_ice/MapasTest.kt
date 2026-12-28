@@ -109,7 +109,9 @@ class MapasTest {
                 Thread.sleep(9000); capturar("mapa1")
                 val l = "%04d03100300".format(PUEBLO)
                 en { vm.elegir(Elegido.DePoste(l, Coordenada(10.2109, -83.78976)), 18.0) }
-                Thread.sleep(8000); capturar("mapa_poste")
+                // El emulador a veces tarda en mover el mapa: se espera a que cargue, no un tiempo fijo.
+                for (i in 1..40) { if (en { vm.red.value.detalle.postes.size } == 12) break; Thread.sleep(1000) }
+                Thread.sleep(2000); capturar("mapa_poste")
                 assertEquals(12, en { vm.red.value.detalle.postes.size })
                 assertTrue(en { vista(R.id.tarjeta).isShown })
                 en { vm.elegirDeLaRed(mapOf("que" to "primaria", "t" to "A", "f" to "RST", "c" to "336 ACSR", "ct" to "707-1", "s" to "102"), Coordenada(10.2115, -83.7896)) }
