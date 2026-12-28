@@ -4,7 +4,7 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-**Cambios 1.4.9 (en la rama `pruebas/1.4.8`, sin publicar):** detalle en `PLAN-1.5.md`; el pedido literal, en `PLAN-mensajes.md` (no va al repositorio).
+**Cambios 1.4.9 (publicada el 2026-12-28):** detalle en `PLAN-1.5.md`; el pedido literal, en `PLAN-mensajes.md` (no va al repositorio).
 - **Room v35.** La avería guarda causa, protección, daños, restablecido, reporte a la jefatura y a cuál está unida.
 - **Trabajo de una avería:** catálogo en `res/raw/trabajo.json` ↔ `recursos/trabajo.json`; reglas en `ui/averias/Danos.kt` ↔ `logica/danos.ts`. La hoja al operador sale de `HojaDeAveria`/`DocumentoAveria` ↔ `hojaAveria.ts`/`pdf.ts` (`PdfGenerator` ya no existe).
 - **Misma falla y recloser:** `Fallas.kt` ↔ `fallas.ts`, `Protecciones.kt` ↔ `protecciones.ts`. Los equipos de cada circuito están en `tecniapp-ice-averias/mapa/protecciones/{circuito}`; los genera `herramientas/red.py`.

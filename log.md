@@ -1345,7 +1345,7 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 
 ---
 
-## 1.4.9 (2026-12-28), sin publicar
+## 1.4.9 (2026-12-28), publicada
 
 - Averías: trabajo con catálogo de daños, restablecido, misma falla y mismo recloser, consulta directa al ICE, descarga solo de lo que atiende cada agencia.
 - Mapa único con OpenStreetMap y la red del ICE. Crédito del mapa en un ícono y en «Acerca de».
