@@ -1342,3 +1342,15 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - ✅ Logo del ICE en Inicio; técnicos con iniciales; consulta de medidor por medidor, NISE o cliente (web).
 - ✅ El medidor instalado reemplaza al retirado en la red eléctrica, para las próximas búsquedas.
 - 🔄 Para la 1.4.9: consulta por NISE o cliente en la app, avería nueva por Aranda y medidor, corrección del medidor, documento para el centro de operación, cliente arriba en la ficha y entrega de materiales entre camiones.
+
+---
+
+## 1.4.9 (2026-12-28), sin publicar
+
+- Averías: trabajo con catálogo de daños, restablecido, misma falla y mismo recloser, consulta directa al ICE, descarga solo de lo que atiende cada agencia.
+- Mapa único con OpenStreetMap y la red del ICE. Crédito del mapa en un ícono y en «Acerca de».
+- Materiales con aprobación y descargo, planillas 01 y 08, tablero por persona y cuadrilla, roles y bitácora.
+- Documentos con membrete, quién los emitió y páginas. Recorrido de novedades con portada.
+- Corregido al revisar capturas: pestañas cortadas en Planillas, farol sobre el nombre del ICE en el ingreso, «0 lámparas».
+- Pruebas: 39 de las funciones, 173 de la web, 18 guiones en navegador y los 4 emuladores.
+- Orden para publicar: reglas, funciones, `mapa/` en `tecniapp-ice-averias` (líneas, detalle, transformadores, protecciones y versión), web y app.

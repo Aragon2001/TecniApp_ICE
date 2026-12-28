@@ -113,15 +113,17 @@
     <string name="network_health_unstable_detail">La red fluctúa. Evita operaciones críticas hasta estabilizarse.</string>
 
     <!-- Onboarding -->
-    <string name="marca_lema">Trabajo de campo del ICE</string>
     <string name="marca_ice">Instituto Costarricense\nde Electricidad</string>
     <string name="admin_vehiculo_error_cambio_placa">La placa no se puede cambiar. Crea otro vehículo y elimina este.</string>
-    <string name="ingreso_correo">Correo electrónico</string>
+    <string name="arranque_nombre" translatable="false">TecniApp</string>
+    <string name="ingreso_detalle">Gestión del trabajo de campo: averías, luminarias, materiales, vehículos y planillas.</string>
+    <string name="ingreso_uso">Uso exclusivo del personal del ICE. Versión %1$s.</string>
+    <string name="ingreso_correo">Correo</string>
     <string name="ingreso_contrasena">Contraseña</string>
     <string name="ingreso_entrar">Iniciar sesión</string>
     <string name="ingreso_entrando">Entrando…</string>
     <string name="ingreso_olvide">Olvidé mi contraseña</string>
-    <string name="ingreso_crear_cuenta">Crear una cuenta</string>
+    <string name="ingreso_crear_cuenta">Crear cuenta</string>
     <string name="ingreso_error_correo">Escribe un correo válido, por ejemplo nombre@correo.com.</string>
     <string name="ingreso_error_contrasena">Escribe tu contraseña.</string>
     <string name="ingreso_error_credenciales">El correo o la contraseña no coinciden.</string>

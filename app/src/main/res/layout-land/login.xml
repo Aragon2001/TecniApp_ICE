@@ -1,80 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Igual a `Entrada.tsx` en la web. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/raiz"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
+    android:baselineAligned="false"
     android:orientation="horizontal">
 
-    <FrameLayout
+    <LinearLayout
+        android:id="@+id/franja"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.1">
-
-        <com.Arasoftsolutions.tecniapp_ice.ui.bienvenida.PaisajeView
-            android:id="@+id/paisaje"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:importantForAccessibility="no" />
+        android:layout_weight="1"
+        android:background="@color/marca_fondo"
+        android:orientation="vertical"
+        android:padding="32dp">
 
         <include
             android:id="@+id/ice"
             layout="@layout/pieza_ice"
             android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            style="@style/TextAppearance.Tecni.HeadlineLarge"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="24dp"
-            android:layout_marginTop="24dp" />
-    </FrameLayout>
+            android:layout_marginTop="40dp"
+            android:text="@string/arranque_nombre"
+            android:textColor="@color/white" />
+
+        <TextView
+            style="@style/TextAppearance.Tecni.BodyLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/ingreso_detalle"
+            android:textColor="@color/white" />
+    </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/raiz"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:clipToPadding="false">
+        android:layout_weight="1.1"
+        android:clipToPadding="false"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="24dp"
+            android:paddingHorizontal="40dp"
+            android:paddingTop="40dp"
             android:paddingBottom="24dp">
 
-            <LinearLayout
+            <TextView
+                style="@style/TextAppearance.Tecni.HeadlineMedium"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/marca_en_linea" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/TextAppearance.Tecni.HeadlineMedium"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:accessibilityHeading="true"
-                        android:text="@string/app_name" />
-
-                    <TextView
-                        style="@style/TextAppearance.Tecni.BodyLarge"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/marca_lema"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-                </LinearLayout>
-            </LinearLayout>
+                android:accessibilityHeading="true"
+                android:text="@string/ingreso_entrar" />
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/til_email"
@@ -82,8 +69,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:hint="@string/ingreso_correo"
-                app:errorEnabled="true">
+                android:hint="@string/ingreso_correo">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/email_edit_text"
@@ -100,9 +86,9 @@
                 style="@style/Tecni.TextInput.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:hint="@string/ingreso_contrasena"
-                app:endIconMode="password_toggle"
-                app:errorEnabled="true">
+                app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/password_edit_text"
@@ -119,15 +105,16 @@
                 style="@style/Tecni.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="16dp"
                 android:text="@string/ingreso_entrar" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/forgot_password_button"
                 style="@style/Tecni.Button.Text"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="48dp"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="12dp"
+                android:paddingHorizontal="0dp"
                 android:text="@string/ingreso_olvide" />
 
             <com.google.android.material.button.MaterialButton
@@ -137,6 +124,19 @@
                 android:layout_height="56dp"
                 android:layout_marginTop="12dp"
                 android:text="@string/ingreso_crear_cuenta" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/uso"
+                style="@style/TextAppearance.Tecni.BodySmall"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>

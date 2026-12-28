@@ -69,10 +69,6 @@ class LoginActivity : AppCompatActivity() {
         const val SYNC_KEY_LOGGED_IN = "is_logged_in"
 
         const val TAG = "LoginActivity"
-
-        /** Última escena del paisaje: la luminaria encendida. */
-        /** Algo antes del centro, para que el farol no tape el nombre del ICE. */
-        const val ESCENA_NOCTURNA = 2.91f
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,20 +95,20 @@ class LoginActivity : AppCompatActivity() {
 
         vista = LoginBinding.inflate(layoutInflater)
         setContentView(vista.root)
-        // El paisaje llega hasta la barra de estado; el teclado no debe tapar el formulario.
+        // La franja llega hasta la barra de estado; el teclado no debe tapar el formulario.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        val margen = vista.franja.paddingTop
         ViewCompat.setOnApplyWindowInsetsListener(vista.raiz) { v, insets ->
             v.updatePadding(
                 bottom = insets.getInsets(WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.navigationBars()).bottom
             )
-            vista.ice.root.translationY = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top.toFloat()
+            vista.franja.updatePadding(top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top + margen)
             insets
         }
-        vista.paisaje.posicion = ESCENA_NOCTURNA
-        vista.paisaje.post { vista.paisaje.lanzarDestello() }
 
+        vista.uso.text = getString(R.string.ingreso_uso, BuildConfig.VERSION_NAME)
         vista.signInButton.setOnClickListener { signIn() }
         vista.registerButton.setOnClickListener { startActivity(Intent(this, RegistroActivity::class.java)) }
         vista.forgotPasswordButton.setOnClickListener { forgotPassword() }
