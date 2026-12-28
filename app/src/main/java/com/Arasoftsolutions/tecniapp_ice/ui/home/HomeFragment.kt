@@ -3,12 +3,9 @@ package com.Arasoftsolutions.tecniapp_ice.ui.home
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -37,6 +34,8 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncWorker
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Lugar
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.aUi
 import com.Arasoftsolutions.tecniapp_ice.ui.modal.SyncDialogFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.TipoVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
@@ -280,7 +279,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 }
 
                 launch {
-                    vm.siguiente.collect { averia -> pintarSiguiente(view, averia) }
+                    kotlinx.coroutines.flow.combine(vm.siguiente, vm.nombresPueblo) { a, n -> a to n }.collect { (averia, nombres) -> pintarSiguiente(view, averia, nombres) }
                 }
 
                 // ── Banner de salud de red ─────────────────────────
@@ -781,7 +780,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }.start()
     }
 
-    private fun pintarSiguiente(root: View, averia: AveriaEntity?) {
+    private fun pintarSiguiente(root: View, averia: AveriaEntity?, nombres: Map<String, String>) {
         root.findViewById<View>(R.id.card_siguiente).isVisible = averia != null
         root.findViewById<View>(R.id.card_sin_casos).isVisible = averia == null
         if (averia == null) return
@@ -789,13 +788,13 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         root.findViewById<TextView>(R.id.text_siguiente_etiqueta).setText(
             if (enAtencion) R.string.home_siguiente_en_atencion else R.string.home_siguiente
         )
-        root.findViewById<TextView>(R.id.text_siguiente_causa).text =
-            listOf(averia.causaClor, averia.causa, averia.observacionesClor)
-                .firstOrNull { !it.isNullOrBlank() }
-                ?: getString(R.string.averia_caso_format, averia.numero)
-        root.findViewById<TextView>(R.id.text_siguiente_lugar).text =
-            listOf(averia.localizacion ?: averia.direccion, averia.nombreAgencia ?: averia.agencia)
-                .filter { !it.isNullOrBlank() }.joinToString(" · ")
+        val a = averia.aUi()
+        val lugar = Lugar.titulo(a, nombres)
+        root.findViewById<TextView>(R.id.text_siguiente_causa).text = lugar
+        root.findViewById<TextView>(R.id.text_siguiente_lugar).text = listOf(
+            averia.numero, a.direccion.orEmpty().takeIf { it != lugar }.orEmpty(),
+            averia.clientesAfectados?.takeIf { it.isNotBlank() && it != "0" }?.let { "$it clientes afectados" } ?: a.agencia
+        ).filter { it.isNotBlank() }.joinToString(" · ")
         root.findViewById<View>(R.id.btn_siguiente).setOnClickListener {
             ejecutarOperacionSiRegistroCompleto {
                 AveriaDeepLink.pendingCaseId = averia.caseId

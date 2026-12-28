@@ -19,7 +19,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionCuadrilla
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.PuebloAverias
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.PueblosAverias
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.agenciaDe
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.agenciaQueVe
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.estadoEnMapa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -38,7 +38,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Locale
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -113,6 +112,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             )
         }.stateIn(viewModelScope, sharing, null)
 
+    val nombresPueblo: StateFlow<Map<String, String>> = repo.observarTodosLosPueblos().map { PueblosAverias.nombres(it) }.stateIn(viewModelScope, sharing, emptyMap())
+
     val averiasResueltasHoyCount: StateFlow<Int> =
         combine(averias, usuarioUid) { lista, uid ->
             if (uid.isNullOrBlank()) 0
@@ -129,10 +130,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.stateIn(viewModelScope, sharing, 0)
 
-    /** Los cinco pueblos de su agencia con más averías abiertas. */
+    /** Los cinco pueblos que ve con más averías abiertas. */
     val averiasPorPueblo: StateFlow<List<PuebloAverias>> =
         combine(averias, usuario, repo.observarTodosLosPueblos(), ZonasAtencion.zonas) { lista, user, catalogo, _ ->
-            val suya = agenciaDe(user)
+            val suya = agenciaQueVe(user)
             PueblosAverias.porPueblo(lista.filter { shouldNotifyForAgency(it, suya) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }, emptyList(), PueblosAverias.nombres(catalogo)).take(5)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, sharing, emptyList())
 

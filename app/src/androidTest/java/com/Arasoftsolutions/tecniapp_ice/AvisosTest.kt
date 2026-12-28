@@ -13,6 +13,7 @@ import com.Arasoftsolutions.tecniapp_ice.notifications.SyncStatusNotifications
 import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
 import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationDispatcher
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.LugarDeAviso
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
@@ -54,9 +55,9 @@ class AvisosTest {
             "descripcion" to "Ramas sobre la línea", "supervisor" to "Jefatura", "lat" to "10.21", "lng" to "-83.68"
         )
         listOf<Triple<String, TipoAviso, () -> Unit>>(
-            Triple("averia", TipoAviso.AVERIA_NUEVA) { AveriaNotificationDispatcher.notifyNewCases(app, listOf(caso)) },
-            Triple("asignada", TipoAviso.AVERIA_ASIGNADA) { AveriaNotificationDispatcher.notifyAssignedCase(app, caso.copy(vehiculoAsignado = "9559")) },
-            Triple("resuelta", TipoAviso.AVERIA_RESUELTA) { AveriaNotificationDispatcher.notifyResolvedCases(app, listOf(caso.copy(estado = "Resuelta", causa = "Rama"))) },
+            Triple("averia", TipoAviso.AVERIA_NUEVA) { AveriaNotificationDispatcher.notifyNewCases(app, listOf(caso), emptyMap()) },
+            Triple("asignada", TipoAviso.AVERIA_ASIGNADA) { AveriaNotificationDispatcher.notifyAssignedCase(app, caso.copy(vehiculoAsignado = "9559"), LugarDeAviso()) },
+            Triple("resuelta", TipoAviso.AVERIA_RESUELTA) { AveriaNotificationDispatcher.notifyResolvedCases(app, listOf(caso.copy(estado = "Resuelta", causa = "Rama")), emptyMap()) },
             Triple("programacion", TipoAviso.PROGRAMACION) { ProgramacionNotifications.notifyAsignada(app, "o1", orden) },
             Triple("aprobada", TipoAviso.PLANILLA_APROBADA) { AvisosPlanilla.mostrar(app, 1, TipoAviso.dePlanilla("PLANILLA_APROBADA"), "Planilla del 20/12/2026 aprobada", "Revisada por la jefatura.") },
             Triple("devuelta", TipoAviso.PLANILLA_DEVUELTA) { AvisosPlanilla.mostrar(app, 2, TipoAviso.dePlanilla("PLANILLA_DEVUELTA"), "Planilla del 20/12/2026 devuelta", "Falta una hora.") },
@@ -96,7 +97,7 @@ class AvisosTest {
             fechaInicioMillis = System.currentTimeMillis(), lat = 10.2147, lng = -83.7871
         )
         barra.cancelAll()
-        AveriaNotificationDispatcher.notifyNewCases(app, listOf(caso))
+        AveriaNotificationDispatcher.notifyNewCases(app, listOf(caso), emptyMap())
         Thread.sleep(700)
         @Suppress("DEPRECATION")
         assertTrue("sin mapa", barra.activeNotifications.first { it.id == caso.caseId.hashCode() }.notification.bigContentView != null)

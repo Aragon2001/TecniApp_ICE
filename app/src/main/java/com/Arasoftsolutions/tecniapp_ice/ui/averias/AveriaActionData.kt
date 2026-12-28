@@ -78,6 +78,15 @@ object CambioMedidorSerializer {
         put("fechaCambio", data.fechaCambio)
     }.toString()
 
+    fun fromJson(json: String?): CambioMedidorData? = runCatching {
+        val o = JSONObject(json!!)
+        fun t(k: String) = if (o.isNull(k)) null else o.optString(k).ifBlank { null }
+        CambioMedidorData(
+            t("numeroCaso").orEmpty(), t("medidorAnterior"), t("medidorInstalado")!!, o.optBoolean("lecturaAnteriorVisible"), t("lecturaAnterior"), t("lecturaNueva"),
+            t("materialUsado"), t("tecnicoUid"), t("tecnicoNombre"), t("fechaCambio").orEmpty()
+        )
+    }.getOrNull()
+
     fun toFirebaseMap(data: CambioMedidorData): Map<String, Any?> = hashMapOf(
         "numeroCaso" to data.numeroCaso,
         "medidorAnterior" to data.medidorAnterior,
@@ -118,13 +127,21 @@ data class AveriaActionData(
     val tecnicos: List<TecnicoAtencion>,
     val tipoAfectacion: TipoAfectacion,
     val numeroMedidor: String?,
+    /** El que tenía el servicio antes de instalar otro. */
+    val medidorAnterior: String? = null,
     val medidorCalle: String?,
     val medidorPueblo: String?,
     val medidorMetros: String?,
     val medidorPoste: String?,
     val evidencias: List<EvidenciaFoto>,
     /** Claves de los técnicos que la persona sacó del caso; los que falten por otra razón se conservan. */
-    val tecnicosQuitados: Set<String> = emptySet()
+    val tecnicosQuitados: Set<String> = emptySet(),
+    val restablecidoMillis: Long? = null,
+    val kilometrajeRestablecido: Double? = null,
+    val causaTipo: String? = null,
+    val proteccion: String? = null,
+    val danos: List<Dano> = emptyList(),
+    val reporte: ReporteSupervisor? = null
 )
 
 /**

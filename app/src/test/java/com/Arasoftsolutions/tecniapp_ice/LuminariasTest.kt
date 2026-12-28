@@ -9,7 +9,9 @@ import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.DatosLuminaria
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.FilaMachote
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.Luminaria
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.QuienLuminaria
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.ReglasLuminaria
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.instalada
 import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.Resultado
 import com.Arasoftsolutions.tecniapp_ice.ui.tablero.Abonados
 import com.Arasoftsolutions.tecniapp_ice.ui.tablero.CalculoTablero
@@ -108,9 +110,31 @@ class LuminariasTest {
         assertEquals("2 LED de 30 a 90 W", PostesRed.verLamparas(p[0].lamparas))
     }
 
+    @Test fun losReportesDeLaMismaCalleVanPorPoste() {
+        val otras = listOf(base, base.copy(id = 2, localizacion = "0102030051"), base.copy(id = 3, localizacion = "0102030009"), base.copy(id = 4, localizacion = "0102031009"), base.copy(id = 5, localizacion = "0102030010", estado = "REPARADA"))
+        assertEquals(listOf(3L, 2L), ReglasLuminaria.deLaCalle(base, otras).map { it.id })
+    }
+
+    @Test fun laLamparaNuevaReemplazaALaQueSeQuito() {
+        assertEquals(listOf("L91120", "A100", "C150"), ReglasLuminaria.trasElCambio(listOf("A100", "C150", "C150"), "C150", "L91120", 1))
+        assertEquals(listOf("L3090", "L3090"), ReglasLuminaria.trasElCambio(listOf("A100", "A100"), "A100", "L3090", 2))
+        assertEquals(listOf("L3090"), ReglasLuminaria.trasElCambio(emptyList(), "", "L3090", 1))
+        assertEquals("LED de 91 a 120 W, n.° 123", ReglasLuminaria.verInstalada(base.copy(instaladaJson = """{"codigo":"L91120","numero":"123"}""").instalada!!))
+        assertEquals(listOf(null, null, null), listOf("", "{}", null).map { base.copy(instaladaJson = it).instalada })
+    }
+
+    @Test fun laRutaRecorreMenosCamino() {
+        fun p(id: Int, lat: Double) = id to Coordenada(lat, -83.0)
+        val desde = Coordenada(10.0, -83.0)
+        assertEquals(listOf(1, 2, 3), ReglasLuminaria.ordenarRuta(desde, listOf(p(3, 10.03), p(1, 10.01), p(2, 10.02))).map { it.first })
+        // El más cercano cada vez iría 1, 2, 3 y volvería hasta el 4: conviene empezar por el 4.
+        assertEquals(listOf(4, 1, 2, 3), ReglasLuminaria.ordenarRuta(desde, listOf(p(1, 10.01), p(2, 10.03), p(3, 10.07), p(4, 9.985))).map { it.first })
+        assertEquals("https://www.google.com/maps/dir/?api=1&destination=10.020000,-83.000000&waypoints=10.010000,-83.000000&travelmode=driving", ReglasLuminaria.enlaceDeRuta(listOf(Coordenada(10.01, -83.0), Coordenada(10.02, -83.0))))
+    }
+
     @Test fun laFichaDiceQueHayEnElPosteYDondeEstaElTransformador() {
         val postes = PostesRed.leer("031000,1021000,-8379500,F|031001,1021000,-8379400,T25+L3090|031050,1023000,-8379500")
-        assertEquals(listOf("Circuito" to "707 - 2", "Fase" to "A", "Voltaje" to "120-240 V", "Medidor" to "1"), FichaServicio.datosDeRed(Red(c = "707 - 2", f = "A", v = "120-240", m = "1")))
+        assertEquals(listOf("Circuito" to "707 - 2", "Fase" to "R", "Voltaje" to "120-240 V", "Medidor" to "1"), FichaServicio.datosDeRed(Red(c = "707 - 2", f = "A", v = "120-240", m = "1")))
         assertEquals(listOf("Poste" to "031-000", "En el poste" to "Fusible", "Transformador más cercano" to "25 kVA, poste 031-001 a 109 m"), FichaServicio.datosDelPoste(postes, "010203100000")?.filas)
         assertEquals(listOf("Poste" to "031-001", "En el poste" to "Transformador de 25 kVA", "Alumbrado" to "1 LED de 30 a 90 W"), FichaServicio.datosDelPoste(postes, "0102031001")?.filas)
         assertNull(FichaServicio.datosDelPoste(postes, "0102031050")?.transformador)

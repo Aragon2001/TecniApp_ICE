@@ -80,7 +80,10 @@ android {
     }
 
     buildTypes {
+        // Las bibliotecas del mapa pesan por cada tipo de procesador: los teléfonos usan ARM y los emuladores x86.
+        debug { ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") } }
         release {
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             // Solo firma con la config real si hay credenciales disponibles (CI o
             // local.properties); si no, cae al comportamiento por defecto de Gradle
@@ -157,6 +160,8 @@ dependencies {
        ========================================================= */
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)
+    // OpenStreetMap sin clave ni tope; Google queda para Street View.
+    implementation("org.maplibre.gl:android-sdk:11.13.5")
 
     /* =========================================================
        Firebase

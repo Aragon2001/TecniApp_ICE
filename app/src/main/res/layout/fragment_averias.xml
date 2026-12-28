@@ -222,28 +222,51 @@
                             android:textAppearance="@style/TextAppearance.Tecni.LabelLarge"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
-                        <HorizontalScrollView
+                        <LinearLayout
+                            android:id="@+id/turnos"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:scrollbars="none">
+                            android:layout_marginBottom="8dp"
+                            android:visibility="gone" />
 
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content">
+                        <LinearLayout
+                            android:id="@+id/listaPueblos"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="-8dp"
+                            android:orientation="vertical" />
 
-                                <LinearLayout
-                                    android:id="@+id/listaPueblos"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
+                        <TextView
+                            android:id="@+id/tvPueblosSin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginVertical="4dp"
+                            android:text="@string/averias_pueblos_sin_titulo"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                            android:visibility="gone" />
 
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnPueblosSin"
-                                    style="@style/Tecni.Button.Text"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                            </LinearLayout>
-                        </HorizontalScrollView>
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/pueblosSin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:chipSpacingHorizontal="8dp"
+                            app:chipSpacingVertical="8dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPueblosSin"
+                            style="@style/Tecni.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvBuscando"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:visibility="gone" />
 
                     <!-- Fila 4: Resumen compacto de filtros activos (fecha, agencia, región) -->
                     <!-- Se muestra solo cuando hay filtros activos; el texto lo actualiza el Fragment -->
@@ -252,64 +275,12 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
                         android:paddingHorizontal="2dp"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="13sp"
                         android:visibility="gone"
                         tools:text="01/06 09:00 → 30/06 18:00 · Agencia: Guácimo"
                         tools:visibility="visible" />
-
-                    <!-- Dropdowns ocultos (para compatibilidad con Fragment: región y agencia) -->
-                    <!-- Se gestionan desde el bottom sheet de filtros, pero se mantienen en el árbol
-                         para que el Fragment pueda acceder a sus valores sin romper la lógica. -->
-                    <LinearLayout
-                        android:id="@+id/spinnersRow"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="0dp"
-                        android:orientation="horizontal"
-                        android:visibility="gone">
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilRegion"
-                            style="@style/Tecni.Dropdown.Pill"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:hint="@string/averias_filtrar_region"
-                            app:endIconMode="dropdown_menu">
-
-                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                                android:id="@+id/actvRegion"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="none"
-                                android:singleLine="true"
-                                android:textSize="14sp" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:id="@+id/tilAgencia"
-                            style="@style/Tecni.Dropdown.Pill"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:hint="@string/averias_filtrar_agencia"
-                            app:endIconMode="dropdown_menu">
-
-                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                                android:id="@+id/actvAgencia"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="none"
-                                android:singleLine="true"
-                                android:textSize="14sp" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                    </LinearLayout>
 
                 </LinearLayout>
 
@@ -327,6 +298,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvDatosIce"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="6dp"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:visibility="gone" />
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/recyclerViewAverias"

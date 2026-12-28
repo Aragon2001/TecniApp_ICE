@@ -12,13 +12,17 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentEquipoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemEquipoBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formato
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
+import com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
-import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -45,7 +49,8 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         }
         b.refrescarEquipo.setOnRefreshListener { vm.cargarEquipo() }
         b.btnParametros.setOnClickListener { ParametrosSheet().show(childFragmentManager, "parametros") }
-        b.btnExportarEquipo.setOnClickListener { elegirPeriodo(b) }
+        b.btnExportarEquipo.setOnClickListener { elegirPeriodo(b, ::exportar) }
+        b.btnFormatosEquipo.setOnClickListener { elegirPeriodo(b, ::elegirFormato) }
         childFragmentManager.setFragmentResultListener(RevisionSheet.REVISADA, viewLifecycleOwner) { _, _ -> vm.cargarEquipo() }
         if (savedInstanceState == null) vm.cargarEquipo()
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
@@ -61,7 +66,7 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         b.refrescarEquipo.isRefreshing = e.cargando
         b.tvFechaEquipo.text = if (e.dia == hoy) getString(R.string.planilla_hoy, e.dia.corta()) else e.dia.larga()
         b.btnSiguienteEquipo.isEnabled = e.dia < hoy
-        val horas = e.planillas.associateWith { q -> CalculoJornada.clasificar(q.tramos.map { it.intervalo(ahora) }, p) }
+        val horas = e.planillas.associateWith { q -> CalculoJornada.clasificar(q.tramos.map { it.intervalo(ahora, q.contrato) }, p) }
         val enviadas = e.planillas.filter { it.estado == EstadoPlanilla.ENVIADA }
         b.tvPersonas.text = e.planillas.size.toString()
         b.tvPorRevisar.text = enviadas.size.toString()
@@ -82,7 +87,7 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         f.tvNombre.text = q.nombre
         f.tvDatos.text = listOf(q.placa, h.resumen()).filter { it.isNotBlank() }.joinToString(" · ")
         f.tvEstado.pintarEstado(q.estado)
-        val sinRegistrar = CalculoJornada.huecos(q.dia, q.tramos.map { it.intervalo(ahora) }, p, ahora)
+        val sinRegistrar = CalculoJornada.huecos(q.dia, q.tramos.map { it.intervalo(ahora, q.contrato) }, p, ahora)
             .sumOf { (it.fin - it.inicio) / CalculoJornada.MINUTO }.toInt()
         f.tvAlerta.isVisible = sinRegistrar > 0
         f.tvAlerta.text = getString(R.string.planilla_sin_registrar_tiempo, duracionTexto(sinRegistrar))
@@ -111,7 +116,7 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
             }.show()
     }
 
-    private fun elegirPeriodo(b: FragmentEquipoBinding) {
+    private fun elegirPeriodo(b: FragmentEquipoBinding, hacer: (FragmentEquipoBinding, LocalDate, LocalDate) -> Unit) {
         val selector = MaterialDatePicker.Builder.dateRangePicker().setTitleText(R.string.planilla_exportar_equipo).build()
         selector.addOnPositiveButtonClickListener { rango ->
             fun dia(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
@@ -121,21 +126,44 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
                 Snackbar.make(b.root, getString(R.string.planilla_periodo_largo, MAX_DIAS), Snackbar.LENGTH_LONG).show()
                 return@addOnPositiveButtonClickListener
             }
-            descargarPlanilla(b.btnExportarEquipo, excel = true) {
-                val p = vm.repo.parametros()
-                val periodo = "${desde.corta()} al ${hasta.corta()}"
-                vm.repo.equipo(desde, hasta).groupBy { it.uid }.values.map { dias ->
-                    val ultima = dias.last()
-                    DocumentoPlanilla(
-                        getString(R.string.planilla_doc_diaria), periodo, ultima.nombre, ultima.cedula, ultima.placa, ultima.agencia,
-                        dias.flatMap { it.tramos }, p,
-                        // Un período se da por aprobado solo si todos sus días lo están.
-                        estado = dias.map { it.estado }.distinct().singleOrNull() ?: EstadoPlanilla.ABIERTA
-                    )
-                }.sortedBy { it.nombre }
-            }
+            hacer(b, desde, hasta)
         }
         selector.show(childFragmentManager, "periodo")
+    }
+
+    private fun exportar(b: FragmentEquipoBinding, desde: LocalDate, hasta: LocalDate) = descargarPlanilla(b.btnExportarEquipo, excel = true) {
+        val p = vm.repo.parametros()
+        porPersona(desde, hasta).map { dias ->
+            val u = dias.last()
+            DocumentoPlanilla(
+                getString(R.string.planilla_doc_diaria), "${desde.corta()} al ${hasta.corta()}", u.nombre, u.cedula, u.placa, u.agencia, dias.flatMap { it.tramos }, p,
+                // Un período se da por aprobado solo si todos sus días lo están.
+                estado = dias.map { it.estado }.distinct().singleOrNull() ?: EstadoPlanilla.ABIERTA,
+                contrato = u.contrato, puesto = u.puesto, centroGestor = u.centroGestor
+            )
+        }
+    }
+
+    private suspend fun porPersona(desde: LocalDate, hasta: LocalDate) = vm.repo.equipo(desde, hasta).groupBy { it.uid }.values.sortedBy { it.last().nombre }
+
+    /** Horas extras o guardia de todo el equipo, en el formato oficial. */
+    private fun elegirFormato(b: FragmentEquipoBinding, desde: LocalDate, hasta: LocalDate) {
+        val opciones = listOf("Horas extras en PDF" to (false to false), "Horas extras en Excel" to (false to true), "Guardia y horas extras en PDF" to (true to false), "Guardia y horas extras en Excel" to (true to true))
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.planilla_formatos_equipo).setNegativeButton(android.R.string.cancel, null)
+            .setItems(opciones.map { it.first }.toTypedArray()) { _, i ->
+                val (guardia, excel) = opciones[i].second
+                descargarFormatos(b.btnFormatosEquipo, Documentos.nombre(if (guardia) "Guardia" else "Horas extras", "${desde.corta()} al ${hasta.corta()}"), excel) { formatos(guardia, desde, hasta) }
+            }.show()
+    }
+
+    private suspend fun formatos(guardia: Boolean, desde: LocalDate, hasta: LocalDate): List<Formato> {
+        val p = vm.repo.parametros()
+        val hoy = JornadaRepository.hoy()
+        val personas = porPersona(desde, hasta).map { dias -> dias.last().let { PersonaDeHoras(it.nombre, it.cedula, it.puesto, it.centroGestor, it.agencia, it.contrato) } to dias }
+        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, dias.flatMap { it.tramos }, p, hoy).conNombre(q.nombre) }
+        val encargados = vm.repo.encargados(personas.map { it.second.last().placa }.distinct())
+        val subregion = vm.repo.trabajador()?.nombreSubregion.orEmpty()
+        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, dias.flatMap { it.tramos }.filter { it.esAtencion }) }, p, hoy)
     }
 
     private companion object {

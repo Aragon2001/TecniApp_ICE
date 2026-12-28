@@ -169,6 +169,7 @@ fun observe(
           medidorMetros = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorMetros END,
           medidorPoste = CASE WHEN registradaPorUid IS NULL THEN NULL ELSE medidorPoste END,
           evidenciasJson = NULL,
+          restablecidoMillis = NULL, kilometrajeRestablecido = NULL, causaTipo = NULL, proteccion = NULL, danosJson = NULL, emergencia = NULL,
           lastUpdated = :lastUpdated,
           isSynced = 0
         WHERE caseId = :caseId
@@ -190,6 +191,27 @@ fun observe(
         nuevoEstado: String = "Anulada",
         lastUpdated: Long
     )
+
+    /** Lo que se hizo en la red; acompaña a [actualizarAtencion]. */
+    @Query(
+        """
+        UPDATE averias SET restablecidoMillis = :restablecido, kilometrajeRestablecido = :km, causaTipo = :causaTipo, proteccion = :proteccion,
+          danosJson = :danos, reporteSupervisorJson = :reporte, emergencia = :emergencia
+        WHERE caseId = :caseId
+        """
+    )
+    suspend fun actualizarTrabajo(caseId: String, restablecido: Long?, km: Double?, causaTipo: String?, proteccion: String?, danos: String?, reporte: String?, emergencia: String?)
+
+    /** Solo si nadie lo cambió mientras se enviaba. */
+    @Query("UPDATE averias SET reporteSupervisorJson = :limpio WHERE caseId = :caseId AND reporteSupervisorJson = :enviado")
+    suspend fun reporteEnviado(caseId: String, limpio: String?, enviado: String?)
+
+    @Query("UPDATE averias SET vinculadaA = :principal, lastUpdated = :lastUpdated, isSynced = 0 WHERE caseId = :caseId")
+    suspend fun vincular(caseId: String, principal: String?, lastUpdated: Long)
+
+    /** Las que empezaron cerca de esa hora o están unidas al mismo caso. */
+    @Query("SELECT * FROM averias WHERE fechaInicioMillis BETWEEN :desde AND :hasta OR caseId = :principal OR vinculadaA = :principal")
+    fun observarFalla(desde: Long, hasta: Long, principal: String): Flow<List<AveriaEntity>>
 
     /** [lastUpdated] es la versión subida: si el caso se editó durante la subida, sigue pendiente. */
     @Query("UPDATE averias SET isSynced = 1, porCrear = 0 WHERE caseId = :caseId AND lastUpdated = :lastUpdated")
@@ -226,6 +248,10 @@ fun observe(
 
     @Query("SELECT MAX(lastUpdated) FROM averias WHERE lastUpdated <= :hasta")
     suspend fun maxLastUpdated(hasta: Long): Long?
+
+    /** Las que registró un técnico y ya tienen el número del ICE. */
+    @Query("SELECT * FROM averias WHERE numeroIce IN (:numeros)")
+    suspend fun conNumeros(numeros: List<String>): List<AveriaEntity>
 
     /** Hasta 999 ids por llamada (límite de SQLite). */
     @Query("SELECT * FROM averias WHERE caseId IN (:caseIds)")

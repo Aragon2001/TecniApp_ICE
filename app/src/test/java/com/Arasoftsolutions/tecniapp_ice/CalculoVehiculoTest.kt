@@ -39,6 +39,13 @@ class CalculoVehiculoTest {
     }
 
     @Test
+    fun elUsoPorMesNoCuentaLaLecturaEquivocada() {
+        val l = listOf(hace(90, 1_000.0), hace(40, 1_600.0), hace(30, 99_999.0), hace(28, 2_000.0), hace(3, 2_500.0))
+        assertEquals(listOf(0.0, 0.0, 1_000.0, 500.0), CalculoVehiculo.usoPorMes(l, ahora, 4).map { it.second })
+        assertTrue(CalculoVehiculo.usoPorMes(listOf(hace(3, 2_500.0)), ahora).isEmpty())
+    }
+
+    @Test
     fun soloCuentaElUltimoServicioDeCadaTipo() {
         val v = vence(
             servicio(TipoServicio.ACEITE, 400, 5_000.0, 10_000.0), servicio(TipoServicio.ACEITE, 10, 20_000.0, 25_000.0),

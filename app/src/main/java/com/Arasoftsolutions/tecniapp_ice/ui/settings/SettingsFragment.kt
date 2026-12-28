@@ -1,10 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.settings
 
-import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
-import android.content.Context.MODE_PRIVATE
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -76,7 +74,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         setupNotificationPreferences()
         setupSyncPreferences()
         setupAppearancePreferences()
-        setupAdminPreferences()
         setupAccountSection()
         setupUpdateSection()
         setupLegalSection()
@@ -240,39 +237,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         }
     }
 
-    private fun setupAdminPreferences() {
-        binding.groupAdminPrivileges.isVisible = false
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            val user = withContext(Dispatchers.IO) {
-                auth.currentUser?.uid?.let { uid ->
-                    RoomRepository.getInstance(requireContext()).obtenerUsuario(uid)
-                }
-            }
-            val rol = user?.rol?.trim()?.lowercase(Locale.getDefault())
-            val isAdmin = Rol.esAdministrador(rol)
-            binding.groupAdminPrivileges.isVisible = isAdmin
-            if (!isAdmin) return@launch
-
-            binding.switchAdminPrivileges.setOnCheckedChangeListener { _, isChecked ->
-                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                    dataStore.setAdminPrivilegesEnabled(isChecked)
-                }
-                updateAdminPrivilegesLabel(isChecked)
-            }
-
-            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    dataStore.adminPrivilegesEnabled.collect { enabled ->
-                        if (binding.switchAdminPrivileges.isChecked != enabled) {
-                            binding.switchAdminPrivileges.isChecked = enabled
-                        }
-                        updateAdminPrivilegesLabel(enabled)
-                    }
-                }
-            }
-        }
-    }
-
     private fun setupAccountSection() {
         binding.cardAccount.setOnClickListener {
             findNavController().navigate(R.id.nav_account)
@@ -310,15 +274,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             binding.textAccountAgency.text = user?.agencia?.takeIf { it.isNotBlank() }
                 ?: getString(R.string.settings_account_agency_placeholder)
         }
-    }
-
-    private fun updateAdminPrivilegesLabel(enabled: Boolean) {
-        binding.switchAdminPrivileges.text = if (enabled) {
-            getString(R.string.settings_admin_privileges_disable)
-        } else {
-            getString(R.string.settings_admin_privileges_enable)
-        }
-        binding.textAdminPrivilegesSummary.text = getString(R.string.settings_admin_privileges_summary)
     }
 
     private fun launchManualSync() {

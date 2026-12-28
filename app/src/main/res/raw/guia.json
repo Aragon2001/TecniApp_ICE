@@ -1,0 +1,82 @@
+{
+  "version": "1.4.9",
+  "novedades": [
+    { "titulo": "Actualiza las averías al instante", "texto": "Baja la lista con el dedo, o toca actualizar, y se consulta directo al ICE. Arriba dice de qué hora son los datos.", "ir": "averias" },
+    { "titulo": "Localización y pueblo primero", "texto": "Cada avería muestra en negrita la localización y el pueblo; el número de Aranda va debajo. Con Filtros ves solo tus pueblos, los de día o los de noche.", "ir": "averias" },
+    { "titulo": "Averías de una misma falla", "texto": "Al abrir un caso sale cuáles comparten transformador, sección, calle o recloser. Puedes unirlas y resolverlas juntas.", "ir": "averias" },
+    { "titulo": "Formulario más corto", "texto": "Cliente, medidor, sección y dirección se llenan solos. Anota lo que se dañó, a qué hora volvió el servicio y el kilometraje.", "ir": "averias" },
+    { "titulo": "Un solo mapa con toda la red", "texto": "Averías, localizaciones, líneas, postes, transformadores y luminarias. Las fases salen como R, S y T. Elige qué ver en Capas y busca con la localización completa.", "ir": "mapa" },
+    { "titulo": "Luminarias por ruta", "texto": "Ordena la lista desde donde estás hasta la lámpara más cercana y mira las que faltan en la misma calle. Al cambiar una, queda registrada la nueva.", "ir": "luminarias" },
+    { "titulo": "Entregas y descargos de material", "texto": "Lo que te entregan lo confirmas tú. Lo gastado y no descargado queda en Por descargar, para pedir el descargo en SAP.", "ir": "inventario" },
+    { "titulo": "Vehículo con historial y gráficas", "texto": "Lecturas, mantenimientos y daños en un solo lugar. Corrige un error, mira el uso por mes y expórtalo en PDF o Excel.", "ir": "vehiculo" },
+    { "titulo": "Planilla con 01 y 08", "texto": "Cada salida extra se clasifica sola. Desde aquí salen la hoja de horas extras y el reporte de guardia, con las órdenes SAP del año.", "ir": "planilla" },
+    { "titulo": "Documentos sin descargarlos", "texto": "Los PDF, los Excel y las fotos se abren dentro de TecniApp. Desde ahí los descargas o los compartes si hace falta.", "ir": "reportes" },
+    { "titulo": "Personal y camiones a cargo", "texto": "Define rol, agencia y vehículo de cada persona, y qué camiones están disponibles. Cada cambio queda en la bitácora.", "ir": "empleados", "rol": "jefatura" },
+    { "titulo": "Qué pueblos atiende cada agencia", "texto": "Elige los pueblos de día y de noche. En una catástrofe activa el modo de emergencia: es temporal y queda registrado.", "ir": "zonas", "rol": "jefatura" },
+    { "titulo": "Tablero por técnico y cuadrilla", "texto": "Tiempos de llegada y reparación, continuidad del servicio y las líneas donde conviene podar. La orden de poda se abre ya escrita.", "ir": "tablero", "rol": "jefatura" }
+  ],
+  "temas": [
+    { "titulo": "Averías", "ir": "averias", "puntos": [
+      ["Tomar un caso", "Abre la avería y toca Iniciar atención. Se guarda la hora y queda a tu nombre."],
+      ["Registrar la llegada y el servicio", "Marca la llegada y la hora en que volvió la luz. En cada paso puedes anotar el kilometraje."],
+      ["Anotar lo que se dañó", "Elige el equipo (poste, transformador, fusible, línea) y completa sus datos. Salen en la hoja que se envía al operador."],
+      ["Sumar compañeros", "Agrega a quienes trabajaron contigo. En la hoja sale la cédula de cada uno."],
+      ["Pedir ayuda a otra cuadrilla", "Envía la solicitud desde el caso. La otra cuadrilla llena sus propias horas, kilometraje y materiales."],
+      ["Registrar una avería nueva", "Úsalo si el caso todavía no llegó del ICE. Al llegar el número oficial, se unen solos."],
+      ["Traer un caso de Aranda", "En el correo o en Aranda toca Compartir y elige TecniApp: el formulario se abre lleno."],
+      ["Reportar a la jefatura", "Si hace falta podar o cambiar un poste, envía el reporte al cerrar. La jefatura lo convierte en una orden."],
+      ["Trabajar sin señal", "Todo se guarda en el equipo y se envía solo al volver la conexión."]
+    ] },
+    { "titulo": "Mapa", "ir": "mapa", "puntos": [
+      ["Buscar", "Escribe una localización completa, un pueblo, un medidor o un número de transformador."],
+      ["Elegir capas", "En Capas activas o quitas averías, calles, red eléctrica, luminarias y la vista de satélite."],
+      ["Ver un equipo", "Toca un poste, un transformador o una línea para ver sus características. Acércate para que salgan los números."],
+      ["Llegar", "Abre el punto en Google Maps, Waze o Field Maps, o mira la calle con Street View."]
+    ] },
+    { "titulo": "Luminarias", "ir": "luminarias", "puntos": [
+      ["Ordenar la ruta", "Elige Ruta desde aquí: empieza por la lámpara más cercana a donde estás."],
+      ["Cerrar una reparación", "Anota qué se hizo y el material. Si cambiaste la lámpara, indica el tipo y el activo de la nueva."]
+    ] },
+    { "titulo": "Medidores", "ir": "medidor", "puntos": [
+      ["Consultar", "Busca por medidor, NISE o cliente. Ves la localización, la dirección y el punto en el mapa."],
+      ["Cambiar un medidor", "Regístralo desde la avería. El documento se envía a quien corresponde y el medidor nuevo queda en la base."]
+    ] },
+    { "titulo": "Materiales", "ir": "inventario", "puntos": [
+      ["Lo que hay en el camión", "Se descuenta solo al cerrar un trabajo. Si usaste material de otro camión, su encargado lo aprueba."],
+      ["Entregar material", "Elige el camión y la cantidad. El otro técnico confirma que lo recibió y queda en la bitácora."],
+      ["Descargar en SAP", "En Por descargar eliges los trabajos y sale la boleta de solicitud con sus órdenes."]
+    ] },
+    { "titulo": "Vehículo", "ir": "vehiculo", "puntos": [
+      ["Anotar la lectura", "Con ella se calcula cuándo toca el próximo mantenimiento."],
+      ["Registrar un mantenimiento", "Elige el tipo, la lectura y la fecha. Te avisamos antes de que venza."],
+      ["Reportar un daño", "Indica si impide usar el vehículo. Queda abierto hasta que se repare."]
+    ] },
+    { "titulo": "Planilla", "ir": "planilla", "puntos": [
+      ["Revisar el día", "La planilla se arma con tus averías, luminarias y órdenes. Corrige lo que haga falta."],
+      ["Códigos 01 y 08", "La 01 paga al menos dos horas por salida fuera de jornada. La 08 suma el tiempo de trabajo y el traslado."],
+      ["Firmar y enviar", "Firma con el dedo. Si la corriges después, hay que firmarla otra vez."],
+      ["Guardias", "Mira cuándo te toca y saca el reporte de guardia junto con las horas extras."]
+    ] },
+    { "titulo": "Programación", "ir": "ordenes", "puntos": [
+      ["Ver tus órdenes", "Salen las de tu camión, con el punto en el mapa y las fotos."],
+      ["Crear una orden", "Elige el poste en el mapa o escribe la localización: la coordenada se llena sola.", "jefatura"],
+      ["Trabajos pedidos", "Aprueba o descarta lo que reportaron los técnicos al cerrar una avería.", "jefatura"]
+    ] },
+    { "titulo": "Reportes", "ir": "reportes", "puntos": [
+      ["Sacar un informe", "Elige el período y el tipo. Se abre dentro de TecniApp y puedes descargarlo en PDF o Excel."],
+      ["Por corregir", "Muestra lo que falta o no cuadra. Al tocarlo se abre el registro para arreglarlo."]
+    ] },
+    { "titulo": "Supervisión", "ir": "tablero", "rol": "jefatura", "puntos": [
+      ["Asignar una avería", "Desde el caso eliges la cuadrilla. Le llega el aviso de inmediato."],
+      ["Revisar planillas", "Aprueba o devuelve cada planilla con un comentario."],
+      ["Zonas de atención", "Elige los pueblos de cada agencia, de día y de noche, y guarda."],
+      ["Descuaje", "El tablero ordena las líneas por fallas de vegetación y propone dónde podar primero."],
+      ["Bitácora", "Busca quién hizo cada cambio y cuándo."]
+    ] },
+    { "titulo": "Avisos y ajustes", "ir": "ajustes", "puntos": [
+      ["Avisos de averías", "Llegan las de los pueblos que atiende tu agencia a esa hora. Con Probar aviso compruebas el sonido."],
+      ["Tema oscuro", "La app abre en claro. Si prefieres el oscuro, actívalo aquí."],
+      ["Sincronizar", "Envía lo pendiente y descarga solo lo que cambió."]
+    ] }
+  ]
+}

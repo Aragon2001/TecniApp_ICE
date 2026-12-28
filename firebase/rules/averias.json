@@ -10,6 +10,7 @@
         "estado": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "lastUpdated": { ".validate": "newData.isNumber() && newData.val() <= now + 600000" },
         "regLU": { ".validate": "newData.val() === data.val()" },
+        "cerca": { ".validate": "data.exists()", "$dato": { ".validate": "newData.val() === data.val()" } },
         "red": { "$dato": { ".validate": "newData.val() === data.val()" } }
       }
     },
@@ -20,14 +21,19 @@
         ".validate": "newData.hasChildren(['nombre', 'diaDesde', 'nocheDesde', 'updatedAt'])",
         "diaDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
         "nocheDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
-        "pueblos": { "$pueblo": { ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)" } }
+        "pueblos": { "$pueblo": { ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)" } },
+        "emergencia": { ".validate": "newData.child('hasta').isNumber() && newData.child('hasta').val() <= now + 345600000 && newData.child('motivo').isString() && newData.child('motivo').val().length <= 200" }
       }
     },
+    "indiceListo": { ".read": "auth != null" },
+    "indiceAgencias": { ".read": "auth != null" },
+    "indice": { "$grupo": { ".read": "auth != null", ".indexOn": ".value" } },
     "cuadrillas": { "$agencia": { ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'" } },
     "pueblos": { ".read": "auth != null" },
     "abonados": { ".read": "auth != null" },
     "red": { "$pueblo": { ".read": "auth != null" } },
     "puntos": { "$pueblo": { ".read": "auth != null" } },
+    "mapa": { "version": { ".read": "auth != null" }, "$nivel": { "$cuadro": { ".read": "auth != null" } } },
     "resumenes": { ".read": "auth != null" }
   }
 }

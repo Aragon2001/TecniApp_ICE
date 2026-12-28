@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClienteHallado
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClientesHallados
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.comoMedidor
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -159,9 +162,62 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun buscarPor(forma: BuscarPor) = _uiState.update {
+        if (it.por == forma) it else it.copy(por = forma, medidor = null, hallados = null, avisoBusqueda = null, notFoundNumero = null, showNotFoundDialog = false)
+    }
+
+    /** Por NISE o por nombre: siempre pregunta al servidor, que es quien los tiene todos. */
+    private fun enElServidor(consulta: suspend () -> Unit) {
+        _uiState.update { it.copy(isLoading = true, medidor = null, avisoBusqueda = null, notFoundNumero = null) }
+        viewModelScope.launch(ErrorReporter.handler) {
+            val falla = try {
+                withTimeout(CONSULTA_MS) { consulta() }
+                null
+            } catch (e: TimeoutCancellationException) {
+                SIN_RED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.google.firebase.functions.FirebaseFunctionsException) {
+                e.message?.takeIf { _ -> e.code != com.google.firebase.functions.FirebaseFunctionsException.Code.INTERNAL && e.code != com.google.firebase.functions.FirebaseFunctionsException.Code.UNAVAILABLE } ?: SIN_RED
+            } catch (e: Exception) {
+                SIN_RED
+            }
+            _uiState.update { it.copy(isLoading = false, avisoBusqueda = falla ?: it.avisoBusqueda) }
+        }
+    }
+
+    private suspend fun mostrarNise(nise: String, cliente: String): Boolean {
+        val red = ServicioRemoto.buscar(nise = nise)
+        val deLaRed = red?.comoMedidor("", subregionNombre) ?: return false
+        val local = if (red.m.isBlank()) null else withContext(Dispatchers.IO) { repository.buscarMedidorPorNumero(red.m) }
+        val m = (local ?: deLaRed).let { it.copy(cliente = cliente.ifBlank { it.cliente.orEmpty() }) }
+        enlazar(m, nise)
+        _uiState.update { it.copy(medidor = m) }
+        return true
+    }
+
+    fun buscarNise(nise: String) = enElServidor {
+        if (!mostrarNise(nise, "")) _uiState.update { it.copy(avisoBusqueda = "No encontramos el NISE $nise. Revisa el número o busca por medidor.") }
+    }
+
+    fun buscarCliente(nombre: String) {
+        _uiState.update { it.copy(hallados = null) }
+        enElServidor {
+            val r = ServicioRemoto.buscarCliente(nombre)
+            _uiState.update { it.copy(hallados = r, avisoBusqueda = if (r.lista.isEmpty()) "Ningún cliente con ese nombre. Prueba con otro apellido o busca por medidor o NISE." else null) }
+        }
+    }
+
+    fun elegirCliente(c: ClienteHallado) = enElServidor {
+        if (!mostrarNise(c.nise, c.cliente)) _uiState.update { it.copy(avisoBusqueda = "Ese servicio no tiene localización.") }
+    }
+
+    fun volverALosResultados() = _uiState.update { it.copy(medidor = null) }
+
     fun buscar(numero: String) {
         val trimmed = numero.trim()
         if (trimmed.isEmpty()) return
+        _uiState.update { it.copy(avisoBusqueda = null) }
 
         val storageKey = subregionStorageKey
         if (storageKey.isNullOrBlank()) {
@@ -304,12 +360,8 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** En la red eléctrica completa, que no trae el nombre del cliente. No se guarda en el catálogo. */
     private suspend fun enLaRed(numero: String, subregion: String?): MedidorEntity? = try {
-        withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = numero) ?: ServicioRemoto.buscar(nise = numero) }?.takeIf { r -> r.l.any(Char::isDigit) }?.let { r ->
-            val l = r.l.filter(Char::isDigit).padStart(12, '0')
-            fun parte(a: Int, b: Int) = l.substring(a, b).toInt().toString()
-            // Lo escrito puede ser el NISE: se muestra el medidor que tiene ese servicio.
-            MedidorEntity(r.m.ifBlank { numero }, parte(4, 7), "", l.toLong(), parte(10, 12), parte(7, 10), parte(0, 4), subregion)
-        }
+        // Lo escrito puede ser el NISE: se muestra el medidor que tiene ese servicio.
+        withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = numero) ?: ServicioRemoto.buscar(nise = numero) }?.comoMedidor(numero, subregion)
     } catch (e: TimeoutCancellationException) {
         null
     } catch (e: CancellationException) {
@@ -321,13 +373,13 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
     private var enlaceJob: Job? = null
 
     /** NISE, dirección y punto del medidor. Sin señal queda lo que ya esté en el teléfono. */
-    private fun enlazar(m: MedidorEntity) {
+    private fun enlazar(m: MedidorEntity, nise: String? = null) {
         enlaceJob?.cancel()
         val registrada = m.localizacion?.takeIf { it > 0 }?.toString()?.padStart(12, '0').orEmpty()
         _uiState.update { it.copy(enlace = EnlaceMedidor(cargando = true, localizacion = registrada)) }
         enlaceJob = viewModelScope.launch(ErrorReporter.handler) {
             val red = try {
-                withTimeout(CONSULTA_MS) { ServicioRemoto.buscar(medidor = m.medidorNumber) }
+                withTimeout(CONSULTA_MS) { if (nise != null) ServicioRemoto.buscar(nise = nise) else ServicioRemoto.buscar(medidor = m.medidorNumber) }
             } catch (e: TimeoutCancellationException) {
                 null
             } catch (e: CancellationException) {
@@ -626,7 +678,16 @@ data class EnlaceMedidor(
     val punto: Coordenada? = null
 )
 
+/** Las mismas tres formas de buscar que `Consultas.tsx` en la web. */
+enum class BuscarPor { MEDIDOR, NISE, CLIENTE }
+
+private const val SIN_RED = "No se pudo consultar. Revisa la conexión."
+
 data class MedidorUiState(
+    val por: BuscarPor = BuscarPor.MEDIDOR,
+    val hallados: ClientesHallados? = null,
+    /** Lo que pasó con una búsqueda por NISE o por nombre. */
+    val avisoBusqueda: String? = null,
     val isLoading: Boolean = false,
     val medidor: MedidorEntity? = null,
     val enlace: EnlaceMedidor = EnlaceMedidor(),

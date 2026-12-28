@@ -13,7 +13,7 @@ import java.time.ZoneId
 class NuevaAveriaTest {
     private fun a(dia: Int, hora: Int, min: Int) = LocalDateTime.of(2026, 1, dia, hora, min).atZone(ZoneId.of("America/Costa_Rica")).toInstant().toEpochMilli()
     private val ahora = a(5, 13, 42)
-    private val base = DatosNuevaAveria(agencia = "Guácimo", direccion = "Frente a la escuela", descripcion = "Poste caído", minuto = 13 * 60 + 30)
+    private val base = DatosNuevaAveria(agencia = "Guácimo", direccion = "Frente a la escuela", descripcion = "Poste caído", numeroIce = "2026-9", localizacion = "483081700", minuto = 13 * 60 + 30)
 
     @Test fun numeroProvisionalConFecha() = assertEquals("TA-0105-AAAA", NuevaAveria.numeroProvisional(ahora) { 0 })
 
@@ -25,18 +25,18 @@ class NuevaAveriaTest {
     @Test fun pideLoIndispensable() {
         fun campo(d: DatosNuevaAveria, existe: Boolean = false) = NuevaAveria.validar(d, existe)?.first
         assertNull(campo(base))
-        assertEquals(CampoNueva.AGENCIA, campo(base.copy(agencia = "")))
-        assertEquals(CampoNueva.DIRECCION, campo(base.copy(direccion = "")))
-        assertNull(campo(base.copy(direccion = "", lat = 10.0, lng = -83.0)))
-        assertEquals(CampoNueva.LOCALIZACION, campo(base.copy(localizacion = "123")))
-        assertEquals(CampoNueva.DESCRIPCION, campo(base.copy(descripcion = " ")))
+        assertNull(campo(base.copy(direccion = "", descripcion = "")))
+        assertEquals(CampoNueva.NUMERO, campo(base.copy(numeroIce = " ")))
         assertEquals(CampoNueva.NUMERO, campo(base.copy(numeroIce = "a/b")))
-        assertEquals(CampoNueva.NUMERO, campo(base.copy(numeroIce = "2026-8"), existe = true))
-        assertNull(campo(base.copy(numeroIce = "2026-9")))
+        assertEquals(CampoNueva.NUMERO, campo(base, existe = true))
+        assertEquals(CampoNueva.MEDIDOR, campo(base.copy(localizacion = "")))
+        assertNull(campo(base.copy(localizacion = "", medidor = "55")))
+        assertEquals(CampoNueva.LOCALIZACION, campo(base.copy(localizacion = "123")))
+        assertEquals(CampoNueva.AGENCIA, campo(base.copy(agencia = "")))
     }
 
     @Test fun guardaConElFormatoDelServidor() {
-        val d = base.copy(localizacion = "483081700", medidor = "55", nombreCliente = "Luis")
+        val d = base.copy(medidor = "55", nombreCliente = "Luis")
         val pendiente = NuevaAveria.crear(d, "u1", "Ana", "103001", "Huetar Atlántica", false, ahora)
         assertEquals(listOf("Pendiente", "GUACIMO", "048308170000", null, null, "Poste caído", "u1", null),
             pendiente.run { listOf(estado, agenciaTag, localizacion, numeroMedidor, cliente, observacionesClor, registradaPorUid, vehiculoAsignado) })

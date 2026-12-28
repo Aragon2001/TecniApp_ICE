@@ -165,6 +165,34 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilGarantia"
+            style="@style/Tecni.TextInput.Outlined"
+            android:hint="@string/planilla_garantia"
+            app:helperText="@string/planilla_garantia_ayuda"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etGarantia"
+                android:inputType="number"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilTraslado"
+            style="@style/Tecni.TextInput.Outlined"
+            android:hint="@string/planilla_traslado"
+            app:helperText="@string/planilla_traslado_ayuda"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etTraslado"
+                android:inputType="number"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
         <TextView
             android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
             android:textColor="?attr/colorOnSurface"

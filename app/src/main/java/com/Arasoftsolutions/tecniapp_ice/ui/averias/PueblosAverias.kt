@@ -23,11 +23,11 @@ object PueblosAverias {
 
     fun nombres(pueblos: List<PueblosEntity>): Map<String, String> = pueblos.filter { it.nombre.isNotBlank() }.associate { it.id.toString().padStart(4, '0') to it.nombre.trim() }
     fun nombre(codigo: String, nombres: Map<String, String>) = if (codigo == SIN_PUEBLO) "Sin localización" else nombres[codigo] ?: "Pueblo $codigo"
-    fun codigoDe(a: AveriaEntity): String = ReglasZona.puebloDe(a.localizacionEfectiva()).ifEmpty { SIN_PUEBLO }
+    fun codigoDe(a: AveriaEntity): String = a.puebloEfectivo().ifEmpty { SIN_PUEBLO }
     fun zonaDe(agencia: String?, zonas: Map<String, Zona>): Zona? = zonas[ReglasZona.etiqueta(agencia)]
 
     /** Los que esa zona atiende a esa hora. */
-    fun delTurno(z: Zona?, ms: Long): List<String> = z?.let { it.pueblos.filterValues { t -> t == "A" || t == ReglasZona.turnoDe(it, ms) }.keys.toList() }.orEmpty()
+    fun delTurno(z: Zona?, ms: Long, turno: String = ""): List<String> = z?.let { it.pueblos.filterValues { t -> turno == "T" || t == "A" || t == turno.ifEmpty { ReglasZona.turnoDe(it, ms) } }.keys.toList() }.orEmpty()
 
     /** [PuebloAverias.asignadas] incluye las que están en atención. Primero donde hay más por atender; sin localización, al final. */
     fun porPueblo(averias: List<Pair<String, Estado>>, suyos: List<String>, nombres: Map<String, String>): List<PuebloAverias> {

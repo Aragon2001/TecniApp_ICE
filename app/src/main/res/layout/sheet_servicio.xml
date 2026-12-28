@@ -23,14 +23,13 @@
             android:id="@+id/tvTitulo"
             android:layout_marginTop="14dp"
             android:text="@string/vehiculo_registrar_servicio" />
-        <com.google.android.material.chip.ChipGroup
+        <LinearLayout
             android:id="@+id/grupoTipo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            app:singleSelection="true"
-            app:selectionRequired="true"
-            app:chipSpacingVertical="0dp" />
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
+app:chipSpacingVertical="0dp" />
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilDia"
             style="@style/Tecni.TextInput.Outlined"

@@ -15,7 +15,8 @@ class InventarioAdapter(
     private val showActions: Boolean = false,
     private val onIncrease: ((InventarioConVehiculo) -> Unit)? = null,
     private val onDecrease: ((InventarioConVehiculo) -> Unit)? = null,
-    private val onDelete: ((InventarioConVehiculo) -> Unit)? = null
+    private val onDelete: ((InventarioConVehiculo) -> Unit)? = null,
+    private val onEntregar: ((InventarioConVehiculo) -> Unit)? = null
 ) : ListAdapter<InventarioConVehiculo, InventarioAdapter.ViewHolder>(Diff) {
 
     object Diff : DiffUtil.ItemCallback<InventarioConVehiculo>() {
@@ -25,6 +26,14 @@ class InventarioAdapter(
         override fun areContentsTheSame(oldItem: InventarioConVehiculo, newItem: InventarioConVehiculo): Boolean =
             oldItem == newItem
     }
+
+    /** Solo con el camión propio elegido, o la jefatura. */
+    var puedeEntregar = false
+        set(v) {
+            if (field == v) return
+            field = v
+            notifyItemRangeChanged(0, itemCount)
+        }
 
     private val quantityFormatter = DecimalFormat("#,##0.##")
 
@@ -48,6 +57,9 @@ class InventarioAdapter(
             binding.btnRestar.alpha = if (puedeRestar) 1f else 0.4f
             binding.btnSumar.setOnClickListener { onIncrease?.invoke(item) }
             binding.btnRestar.setOnClickListener { onDecrease?.invoke(item) }
+            binding.btnEntregar.isVisible = puedeEntregar
+            binding.btnEntregar.contentDescription = context.getString(R.string.entrega_de_material, descripcion)
+            binding.btnEntregar.setOnClickListener { onEntregar?.invoke(item) }
             binding.btnEliminar.setOnClickListener { onDelete?.invoke(item) }
         }
     }

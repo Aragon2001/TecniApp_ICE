@@ -17,7 +17,13 @@ data class AveriaDraft(
     val materiales: List<MaterialUso>,
     val tecnicos: List<TecnicoAtencion>,
     val evidencias: List<EvidenciaFoto>,
-    val tecnicosQuitados: Set<String> = emptySet()
+    val tecnicosQuitados: Set<String> = emptySet(),
+    val restablecido: String? = null,
+    val kmRestablecido: String? = null,
+    val causaTipo: String? = null,
+    val proteccion: String? = null,
+    val danos: List<Dano> = emptyList(),
+    val reporte: ReporteSupervisor? = null
 ) {
     fun isEmpty(): Boolean {
         return localizacion.isNullOrBlank() &&
@@ -35,6 +41,7 @@ data class AveriaDraft(
             materiales.isEmpty() &&
             tecnicos.isEmpty() &&
             tecnicosQuitados.isEmpty() &&
-            evidencias.isEmpty()
+            evidencias.isEmpty() &&
+            restablecido.isNullOrBlank() && kmRestablecido.isNullOrBlank() && causaTipo.isNullOrBlank() && proteccion.isNullOrBlank() && danos.isEmpty() && reporte == null
     }
 }

@@ -85,7 +85,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         filas.forEach { (_, fila) ->
             when (fila) {
                 is TramoEntity -> filaTramo(
-                    b.listaTramos, fila, e.parametros, e.ahora,
+                    b.listaTramos, fila, e.parametros, e.ahora, contrato = e.yo?.contrato,
                     aviso = getString(R.string.planilla_se_cruza).takeIf { e.seCruza(fila) },
                     alTocar = if (editable) ({ abrirTramo(fila.id) }) else null
                 )

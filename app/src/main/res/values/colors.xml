@@ -182,6 +182,8 @@
     <color name="marca_fondo">#005DAA</color>
     <color name="marca_barra">#FFFFFF</color>
     <color name="marca_rayo">#FFC20E</color>
+    <color name="arranque_centro">#0A5A9E</color>
+    <color name="arranque_borde">#06213F</color>
 
     <!-- PAISAJE de bienvenida, ingreso y arranque: del amanecer a la noche. -->
     <color name="paisaje_cielo_1">#1C7FC9</color>

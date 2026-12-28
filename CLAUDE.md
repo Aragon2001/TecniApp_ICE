@@ -4,6 +4,21 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.9 (en la rama `pruebas/1.4.8`, sin publicar):** detalle en `PLAN-1.5.md`; el pedido literal, en `PLAN-mensajes.md` (no va al repositorio).
+- **Room v35.** La avería guarda causa, protección, daños, restablecido, reporte a la jefatura y a cuál está unida.
+- **Trabajo de una avería:** catálogo en `res/raw/trabajo.json` ↔ `recursos/trabajo.json`; reglas en `ui/averias/Danos.kt` ↔ `logica/danos.ts`. La hoja al operador sale de `HojaDeAveria`/`DocumentoAveria` ↔ `hojaAveria.ts`/`pdf.ts` (`PdfGenerator` ya no existe).
+- **Misma falla y recloser:** `Fallas.kt` ↔ `fallas.ts`, `Protecciones.kt` ↔ `protecciones.ts`. Los equipos de cada circuito están en `tecniapp-ice-averias/mapa/protecciones/{circuito}`; los genera `herramientas/red.py`.
+- **Consulta directa al ICE** al refrescar, sin pasar por las funciones: `fuenteIce.ts` y su par en la app.
+- **Mapa único:** `ui/mapa/MapaFragment` con MapLibre y OpenStreetMap ↔ `paginas/Mapa`. La red viene por cuadros en `mapa/{lineas,detalle,transformadores}`; los datos del mapa nunca van al repositorio.
+- **Materiales:** descargo SAP y gasto en camión ajeno, `ui/inventario/ReglasDescargo.kt` ↔ `logica/descargo.ts` (nodos `gastos` y `descargos`).
+- **Tablero:** rendimiento por técnico y cuadrilla y descuaje, `CalculoRendimiento.kt` ↔ `rendimiento.ts`; lee `tecniapp-ice-planilla/rendimiento/{REGION}/{AAAAMMDD}`.
+- **Planilla 01 y 08:** la 01 paga al menos dos horas por salida; la 08, el tiempo efectivo y el traslado. Hojas oficiales en `formatos/` ↔ `formato.ts`.
+- **Roles:** técnico, supervisión, coordinación (ve toda la región y no atiende) y administración. Personas y camiones mal asignados: `Asignaciones.kt` ↔ `asignaciones.ts`.
+- **Guía:** recorrido de novedades y guía de funciones salen de `res/raw/guia.json` ↔ `recursos/guia.json` (mismo archivo; una prueba lo compara). En cada versión, cambiar `version` y `novedades`. `ui/guia/` ↔ `ui/Recorrido.tsx` y `paginas/Guia.tsx`.
+- **Documentos oficiales:** `formatos/Membrete.kt` (y `Emisor`) ↔ `Membrete` en `pdf.ts` y `emisor.ts`: encabezado, pie, quién lo emitió y total de páginas en todos los PDF. En la app cada PDF se arma dos veces para saber el total.
+- **Entrada:** `ui/bienvenida/ArranqueView` ↔ `Arranque` en `ui/Marca.tsx`. Los cables terminan en la punta de cada aislador; claro por defecto.
+- Pruebas web: `pruebas/documentos.mjs` dibuja todos los PDF con datos largos y falla si algo sale recortado o encimado; `pruebas/guia.mjs`, el recorrido. Las demás usan `pruebas/chrome.mjs`.
+
 **Cambios 2026-12-26 (v1.4.8):**
 - Averías por pueblo: ya no hay agencias favoritas. Lo que se ve y lo que avisa sale de los pueblos que atiende la agencia según la hora (zonas de atención); sin pueblos configurados, de la agencia que asigna el ICE. Reglas en `ui/averias/PueblosAverias.kt` ↔ web `logica/pueblos.ts`; las conserva también `functions/index.js`.
 - Asignar: `AsignarSheet` ↔ `paginas/averias/Asignar.tsx`, con las cuadrillas de la agencia (`cuadrillas/{AGENCIA}/{uid}` en `tecniapp-ice-averias`, las llena `mantenimientoDiario`). Reglas en `CuadrillasAverias.kt` ↔ `logica/cuadrillas.ts`.
@@ -117,7 +132,7 @@
 - Toda corrutina de UI lleva `ErrorReporter.handler`.
 - Cloud Functions **desplegadas el 2026-12-23** (9 funciones) con topes: 256 MiB, concurrencia 1, `minInstances: 0`, `maxInstances: 3` (1 en las programadas, sin reintentos). No subir esos valores sin revisar el consumo.
 
-Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 34`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
+Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 35`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
 ---
 
@@ -171,7 +186,7 @@ Es "offline-first" **en la lectura** (Room siempre es la fuente de UI) pero la e
 
 ### 3.2 Base de datos Room
 
-- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 34`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→34; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
+- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 35`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→35; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
 
 ### 3.3 Topología multi-base de datos de Firebase (CRÍTICO para el proyecto web)
 
@@ -260,7 +275,7 @@ Un DAO por entidad (`AgenciaDao`, `AveriaDao`, `InventarioDao`, `LocalizacionDao
 - `AveriaNotificationDispatcher.kt`, `AveriaNotifications.kt`, `AveriaNotificationPreferences.kt`, `AveriaNotificationFilters.kt` — notificaciones locales de nuevas averías/cambios, con preferencias de usuario.
 - `AveriaDeepLink.kt` — deep links a un caso específico (desde notificación).
 - `AveriaMapLauncher.kt`, `AveriaMapPreviewRenderer.kt`, `AveriaStaticMapProvider.kt` — utilidades de mapas estáticos/preview.
-- `PdfGenerator.kt` (1190) — generación del PDF de reporte de avería.
+- `HojaDeAveria.kt` y `DocumentoAveria.kt` — contenido y dibujo del PDF de avería.
 - `AveriaTextUtils.kt`, `AveriasForegroundTracker.kt` — utilidades varias y tracking de si la pantalla de averías está en foreground (para decidir si mostrar notificación).
 
 ### 5.6 `ui/luminarias/`
@@ -363,7 +378,7 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 - **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `UPDATE_JSON_URL` (hardcodeado en `build.gradle.kts`, no en `local.properties`).
 - **Setup local no versionado:** `local.properties` (con `sdk.dir` y `MAPS_API_KEY`), `app/google-services.json` (Firebase) — **este último SÍ está commiteado en git** (`git ls-files` lo confirma), ver `AUDITORIA.md`.
-- **Room:** migraciones explícitas 24→34 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
+- **Room:** migraciones explícitas 24→35 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
 - **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`.
 - **Layouts:** `layout/` (default) + `layout-sw600dp/` (tablets); `values`, `values-land`, `values-night`, `values-w600dp`, `values-w1240dp` para variantes de tamaño/tema.
 - **ViewBinding:** patrón `_binding` nullable + limpieza en `onDestroyView` (estándar en todos los Fragments).

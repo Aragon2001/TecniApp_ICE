@@ -1,8 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
-import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
-import android.app.TimePickerDialog
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -11,7 +9,8 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.Space
 import androidx.core.content.ContextCompat
 import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
@@ -26,28 +25,17 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.ui.common.animarPrimeraCarga
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentAveriasBinding
+import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaOpcionCortaBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaPuebloBinding
-import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriasFiltrosBinding
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
+import com.google.android.material.button.MaterialButton
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.pedirRegistroEtmSiFalta
-import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import java.text.SimpleDateFormat
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.Instant
-import java.util.Date
-import java.util.Locale
-import androidx.core.util.Pair
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado.*
 import kotlin.math.abs
 import androidx.core.view.isVisible
@@ -55,6 +43,8 @@ import androidx.core.view.isVisible
 class AveriasFragment : Fragment() {
 
     companion object {
+        private const val CADA_CUANTO_ICE_MS = 3 * 60_000L
+        private const val POCOS_PUEBLOS = 8
         const val ARG_INITIAL_ESTADO = "initial_estado"
     }
 
@@ -63,9 +53,6 @@ class AveriasFragment : Fragment() {
 
     private val vm: AveriasViewModel by viewModels()
     private lateinit var adapter: AveriasAdapter
-    private var filtrosSheet: BottomSheetDialog? = null
-    private var filtrosSheetScope: CoroutineScope? = null
-    private val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
     private var notificationMenuItem: MenuItem? = null
     private var pendingDeepLinkCaseId: String? = null
 
@@ -76,6 +63,7 @@ class AveriasFragment : Fragment() {
         if (!deepLinkId.isNullOrBlank()) {
             pendingDeepLinkCaseId = deepLinkId
         }
+        if (childFragmentManager.findFragmentByTag("nueva_averia") == null) CasoCompartido.tomar()?.let { NuevaAveriaSheet.con(it).show(childFragmentManager, "nueva_averia") }
     }
 
     override fun onPause() {
@@ -144,7 +132,7 @@ class AveriasFragment : Fragment() {
         b.btnPueblosSin.setOnClickListener { verTodosLosPueblos.value = !verTodosLosPueblos.value }
 
         b.btnFiltrosAvanzados.setOnClickListener {
-            showFiltrosAvanzadosSheet()
+            if (childFragmentManager.findFragmentByTag("filtros") == null) FiltrosSheet().show(childFragmentManager, "filtros")
         }
 
         pedirRegistroEtmSiFalta { findNavController().popBackStack(R.id.nav_home, false) }
@@ -152,6 +140,7 @@ class AveriasFragment : Fragment() {
 
         b.etBuscar.addTextChangedListener { text ->
             vm.setQuery(text?.toString().orEmpty())
+            pintarPueblos(vm.pueblos.value, vm.filtros.value, vm.agenciaSeleccionada.value, b.turnos.childCount > 0, verTodosLosPueblos.value)
         }
 
         // Recycler
@@ -163,6 +152,7 @@ class AveriasFragment : Fragment() {
             onResolver = { handleResolver(it) },
             onRevertir = { handleRevertir(it) }
         )
+        adapter.fueraDeZona = vm::fueraDeZona
 
         b.recyclerViewAverias.apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -177,13 +167,15 @@ class AveriasFragment : Fragment() {
                     adapter.currentUserUid = user?.uid
                     adapter.currentUserRegion = vm.resolveUserRegionLabel(user)
                     adapter.currentUserVehiculo = user?.placaVehiculo
+                    adapter.atiende = vm.atiende()
                 }
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(vm.pueblos, vm.puebloSeleccionado, vm.agenciaSeleccionada, verTodosLosPueblos) { pueblos, elegido, agencia, todos -> { pintarPueblos(pueblos, elegido, agencia, todos); refreshFiltroResumenUI() } }
+                launch { vm.nombresPueblo.collect { adapter.pueblos = it } }
+                combine(vm.pueblos, vm.filtros, vm.agenciaSeleccionada, vm.conTurnos, verTodosLosPueblos) { pueblos, f, agencia, turnos, todos -> { pintarPueblos(pueblos, f, agencia, turnos, todos); pintarFiltros(f, agencia) } }
                     .collectLatest { it() }
             }
         }
@@ -197,9 +189,14 @@ class AveriasFragment : Fragment() {
         }
         // Escuchar cambios de preferencias de notificaciones para actualizar la UI
 
+        // Con la lista abierta se le pregunta al ICE cada pocos minutos, además de cuando la persona la baja.
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.fechaFiltroState.collectLatest { _ -> refreshFiltroResumenUI() }
+                launch { vm.datosIce.collect { b.tvDatosIce.text = it; b.tvDatosIce.isVisible = it != null } }
+                while (true) {
+                    vm.traerDelIce()
+                    delay(CADA_CUANTO_ICE_MS)
+                }
             }
         }
 
@@ -257,60 +254,6 @@ class AveriasFragment : Fragment() {
         }
         arguments?.remove(ARG_INITIAL_ESTADO)
 
-        // Dropdown Regiones
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.regiones.collectLatest { regiones ->
-                    val nombres = regiones.map { it.nombreVisible }
-                    b.actvRegion.setAdapter(
-                        ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, nombres)
-                    )
-                }
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.regionSeleccionada.collectLatest { region ->
-                    if (b.actvRegion.text?.toString() != region.nombreVisible) {
-                        b.actvRegion.setText(region.nombreVisible, false)
-                    }
-                }
-            }
-        }
-
-        b.actvRegion.setOnItemClickListener { _, _, position, _ ->
-            vm.setRegionIndex(position)
-        }
-
-        // Dropdown Agencias
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.agencias.collectLatest { agencias ->
-                    val nombres = agencias.map { it.nombreVisible }
-                    b.actvAgencia.setAdapter(
-                        ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, nombres)
-                    )
-                }
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.agenciaSeleccionada.collectLatest { agencia ->
-                    if (b.actvAgencia.text?.toString() != agencia.nombreVisible) {
-                        b.actvAgencia.setText(agencia.nombreVisible, false)
-                    }
-                }
-            }
-        }
-
-        b.actvAgencia.setOnItemClickListener { _, _, position, _ ->
-            vm.setAgenciaIndex(position)
-        }
-
-
-
         // Observa estado UI y mensajes
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -344,7 +287,7 @@ class AveriasFragment : Fragment() {
                 }
                 launch {
                     vm.shareRequests.collectLatest { item ->
-                        PdfGenerator.exportAveria(requireContext(), item)
+                        DocumentoAveria.ver(requireContext(), item, vm.nombresPueblo.value)
                     }
                 }
             }
@@ -376,7 +319,7 @@ class AveriasFragment : Fragment() {
         when (Estado.fromLabel(item.estado)) {
             EN_ATENCION -> showDetalle(item)
             RESUELTA -> viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-                PdfGenerator.exportAveria(requireContext(), item)
+                DocumentoAveria.ver(requireContext(), item, vm.nombresPueblo.value)
             }
             else -> showDetalle(item)
         }
@@ -390,247 +333,12 @@ class AveriasFragment : Fragment() {
         vm.onRevertirAnulada(item)
     }
 
-    // ─── Estado local del filtro de fecha+hora (dentro del sheet) ───
-    private var filtroDateStart: Long? = null   // UTC millis del DatePicker
-    private var filtroDateEnd: Long? = null     // UTC millis del DatePicker
-    private var filtroHoraInicio: LocalTime? = null
-    private var filtroHoraFin: LocalTime? = null
-
-    private fun showFiltrosAvanzadosSheet() {
-        filtrosSheet?.let {
-            if (!it.isShowing) it.show()
-            return
-        }
-
-        // Sincronizar estado local con el filtro activo del ViewModel
-        val rangoActual = vm.fechaFiltroState.value
-        if (rangoActual != null) {
-            val zone = ZoneId.systemDefault()
-            filtroDateStart = rangoActual.inicioMillis
-                .let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-            filtroDateEnd = (rangoActual.finExclusiveMillis - 1)
-                .let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-            filtroHoraInicio = Instant.ofEpochMilli(rangoActual.inicioMillis).atZone(zone)
-                .toLocalTime().let { if (it == LocalTime.MIDNIGHT) null else it }
-            filtroHoraFin = Instant.ofEpochMilli(rangoActual.finExclusiveMillis - 1).atZone(zone)
-                .toLocalTime().let { if (it == LocalTime.of(23, 59, 59)) null else it }
-        }
-
-        // Local sheet copies of hora state
-        var filtroHoraInicioSheet: LocalTime? = filtroHoraInicio
-        var filtroHoraFinSheet: LocalTime? = filtroHoraFin
-
-        val sheetBinding = BottomsheetAveriasFiltrosBinding.inflate(layoutInflater)
-        val dialog = BottomSheetDialog(requireContext()).apply {
-            setContentView(sheetBinding.root)
-        }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        filtrosSheetScope = scope
-        filtrosSheet = dialog
-
-        // ── Helpers para actualizar UI de fecha/hora en el sheet ──
-        fun syncFechaBtn() {
-            val startMs = filtroDateStart
-            val endMs = filtroDateEnd
-            if (startMs == null) {
-                sheetBinding.btnFiltroFecha.text = getString(R.string.averias_filtro_fecha_todas)
-                sheetBinding.btnFiltroClearFecha.visibility = View.GONE
-            } else {
-                val s = dateFormatter.format(Date(startMs))
-                val e = dateFormatter.format(Date(endMs ?: startMs))
-                sheetBinding.btnFiltroFecha.text = "$s → $e"
-                sheetBinding.btnFiltroClearFecha.visibility = View.VISIBLE
-            }
-        }
-        fun syncHoraBtn() {
-            val fmt = "%02d:%02d"
-            sheetBinding.btnFiltroHoraInicio.text = filtroHoraInicioSheet
-                ?.let { getString(R.string.averias_hora_inicio_btn) + ": " + fmt.format(it.hour, it.minute) }
-                ?: getString(R.string.averias_hora_inicio_btn)
-            sheetBinding.btnFiltroHoraFin.text = filtroHoraFinSheet
-                ?.let { getString(R.string.averias_hora_fin_btn) + ": " + fmt.format(it.hour, it.minute) }
-                ?: getString(R.string.averias_hora_fin_btn)
-        }
-        syncFechaBtn()
-        syncHoraBtn()
-
-        // ── Botón Fecha ──
-        sheetBinding.btnFiltroFecha.setOnClickListener {
-            val builder = MaterialDatePicker.Builder.dateRangePicker()
-                .setTitleText(getString(R.string.averias_filtrar_fecha))
-            filtroDateStart?.let { s ->
-                builder.setSelection(Pair(s, filtroDateEnd ?: s))
-            }
-            val picker = builder.build()
-            picker.addOnPositiveButtonClickListener { sel ->
-                filtroDateStart = sel.first
-                filtroDateEnd = sel.second
-                syncFechaBtn()
-            }
-            picker.show(parentFragmentManager, "fil_date")
-        }
-        sheetBinding.btnFiltroClearFecha.setOnClickListener {
-            filtroDateStart = null
-            filtroDateEnd = null
-            filtroHoraInicio = null; filtroHoraFin = null
-            filtroHoraInicioSheet = null; filtroHoraFinSheet = null
-            syncFechaBtn()
-            syncHoraBtn()
-        }
-
-        // ── Botón Hora Inicio ──
-        sheetBinding.btnFiltroHoraInicio.setOnClickListener {
-            val hora = filtroHoraInicioSheet ?: LocalTime.of(8, 0)
-            TimePickerDialog(requireContext(), { _, h, m ->
-                filtroHoraInicioSheet = LocalTime.of(h, m)
-                filtroHoraInicio = filtroHoraInicioSheet
-                syncHoraBtn()
-            }, hora.hour, hora.minute, true).show()
-        }
-
-        // ── Botón Hora Final ──
-        sheetBinding.btnFiltroHoraFin.setOnClickListener {
-            val hora = filtroHoraFinSheet ?: LocalTime.of(18, 0)
-            TimePickerDialog(requireContext(), { _, h, m ->
-                filtroHoraFinSheet = LocalTime.of(h, m)
-                filtroHoraFin = filtroHoraFinSheet
-                syncHoraBtn()
-            }, hora.hour, hora.minute, true).show()
-        }
-
-        // ── Pueblo ──
-        scope.launch {
-            combine(vm.pueblos, vm.puebloSeleccionado) { pueblos, elegido -> pueblos to elegido }.collectLatest { (pueblos, elegido) ->
-                val nombres = listOf(getString(R.string.averias_filtro_pueblo_todos)) + pueblos.map { if (it.abiertas > 0) "${it.nombre} (${it.abiertas})" else it.nombre }
-                sheetBinding.actvFiltroPueblo.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, nombres))
-                sheetBinding.actvFiltroPueblo.setText(nombres[pueblos.indexOfFirst { it.codigo == elegido } + 1], false)
-                sheetBinding.actvFiltroPueblo.setOnItemClickListener { _, _, pos, _ -> vm.setPueblo(pueblos.getOrNull(pos - 1)?.codigo) }
-            }
-        }
-
-        // ── Agencia ──
-        scope.launch {
-            combine(vm.agencias, vm.agenciaSeleccionada) { a, b -> a to b }.collectLatest { (agencias, elegida) ->
-                sheetBinding.actvFiltroAgencia.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, agencias.map { it.nombreVisible }))
-                sheetBinding.actvFiltroAgencia.setText(elegida.nombreVisible, false)
-            }
-        }
-        sheetBinding.actvFiltroAgencia.setOnItemClickListener { _, _, pos, _ -> vm.setAgenciaIndex(pos) }
-
-        // ── Región ──
-        val regiones = vm.regiones.value.map { it.nombreVisible }
-        sheetBinding.actvFiltroRegion.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, regiones)
-        )
-        sheetBinding.actvFiltroRegion.setText(vm.regionSeleccionada.value.nombreVisible, false)
-        sheetBinding.actvFiltroRegion.setOnItemClickListener { _, _, pos, _ -> vm.setRegionIndex(pos) }
-
-        // ── Visibilidad por rol ──
-        val rol = vm.usuarioActual.value?.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-        sheetBinding.cardFiltroRegion.visibility =
-            if (Rol.esAdministrador(rol)) View.VISIBLE else View.GONE
-
-        // ── Limpiar todo ──
-        // La región NO se limpia para técnicos/supervisores — no tienen control para
-        // reseleccionarla y quedarían atrapados viendo "Todas las regiones".
-        // Solo el administrador puede resetear la región.
-        sheetBinding.btnFiltroLimpiarTodo.setOnClickListener {
-            filtroDateStart = null; filtroDateEnd = null
-            filtroHoraInicio = null; filtroHoraFin = null
-            filtroHoraInicioSheet = null; filtroHoraFinSheet = null
-            syncFechaBtn(); syncHoraBtn()
-            vm.clearFechaFiltro()
-            vm.clearHoraFiltro()
-
-            val rolActual = vm.usuarioActual.value?.rol?.trim()?.lowercase(Locale.getDefault()).orEmpty()
-            if (Rol.esAdministrador(rolActual)) {
-                vm.setRegionIndex(0)
-                sheetBinding.actvFiltroRegion.setText(regiones.firstOrNull().orEmpty(), false)
-            }
-            vm.volverASuAgencia()
-        }
-
-        // ── Aplicar ──
-        sheetBinding.btnFiltroAplicar.setOnClickListener {
-            applyFiltroFechaHora()
-            dialog.dismiss()
-        }
-
-        dialog.setOnDismissListener {
-            filtrosSheetScope?.cancel()
-            filtrosSheetScope = null
-            filtrosSheet = null
-            refreshFiltroResumenUI()
-        }
-
-        dialog.show()
-    }
-
-    private fun applyFiltroFechaHora() {
-        val startDateMs = filtroDateStart
-        val horaInicio = filtroHoraInicio
-        val horaFin = filtroHoraFin
-
-        // Aplicar filtro de hora independientemente de la fecha
-        if (horaInicio != null && horaFin != null) {
-            vm.setHoraFiltro(horaInicio.hour, horaInicio.minute, horaFin.hour, horaFin.minute)
-        } else {
-            vm.clearHoraFiltro()
-        }
-
-        // Filtro de fecha (con o sin hora integrada)
-        if (startDateMs == null) {
-            // Si solo hay hora, limpiar fecha (la hora sola filtra por hora del día)
-            if (horaInicio == null) vm.clearFechaFiltro()
-            return
-        }
-
-        val zone = ZoneId.systemDefault()
-        val startDate = Instant.ofEpochMilli(startDateMs).atZone(ZoneOffset.UTC).toLocalDate()
-        val endDateMs = filtroDateEnd
-        val endDate = endDateMs?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: startDate
-
-        // Si hay hora integrada en fecha, usar precisos; si no, usar inicio/fin de día
-        if (horaInicio != null || horaFin != null) {
-            val inicioMs = (horaInicio ?: LocalTime.MIDNIGHT).let {
-                startDate.atTime(it).atZone(zone).toInstant().toEpochMilli()
-            }
-            val finMs = (horaFin ?: LocalTime.of(23, 59, 59)).plusSeconds(1).let {
-                endDate.atTime(it).atZone(zone).toInstant().toEpochMilli()
-            }
-            vm.setFechaFiltroPreciso(inicioMs, finMs)
-        } else {
-            vm.setFechaFiltroPreciso(
-                startDate.atStartOfDay(zone).toInstant().toEpochMilli(),
-                endDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            )
-        }
-    }
-
-    private fun refreshFiltroResumenUI() {
-        val range = vm.fechaFiltroState.value
-        val hayRegion = !vm.regionSeleccionada.value.id.isNullOrEmpty()
-            && !vm.regionSeleccionada.value.nombreVisible.contains("todas", ignoreCase = true)
-        // La agencia solo se dice cuando no es la propia: lo de cada día son sus pueblos.
-        val agencia = vm.agenciaSeleccionada.value.nombreVisible
-        val otraAgencia = normalizeAveriaText(agencia) != normalizeAveriaText(vm.agenciaPropia)
-        val pueblo = vm.puebloSeleccionado.value
-
-        val partes = buildList {
-            if (range != null) {
-                val s = dateFormatter.format(Date(range.inicioMillis))
-                val e = dateFormatter.format(Date((range.finExclusiveMillis - 1).coerceAtLeast(range.inicioMillis)))
-                add("$s → $e")
-            }
-            if (pueblo != null) vm.pueblos.value.firstOrNull { it.codigo == pueblo }?.let { add(it.nombre) }
-            if (otraAgencia) add(agencia)
-            if (hayRegion) add("${vm.regionSeleccionada.value.nombreVisible}")
-        }
-
-        val hayFiltros = partes.isNotEmpty()
-        b.tvFiltroResumen.visibility = if (hayFiltros) View.VISIBLE else View.GONE
+    private fun pintarFiltros(f: Filtros, agencia: AgenciaUI) {
+        val region = vm.regionSeleccionada.value.takeIf { it.id != null }?.nombreVisible.orEmpty()
+        val partes = FiltrosAverias.resumen(f, region, vm.agenciaPropia, agencia.nombreVisible, PueblosAverias.nombre(f.pueblo, vm.nombresPueblo.value))
+        b.tvFiltroResumen.isVisible = partes.isNotEmpty()
         b.tvFiltroResumen.text = partes.joinToString("  ·  ")
-        actualizarBotoFiltroEstado(hayFiltros, partes.size)
+        actualizarBotoFiltroEstado(partes.isNotEmpty(), partes.size)
     }
 
     private fun actualizarBotoFiltroEstado(activo: Boolean, count: Int) {
@@ -697,40 +405,62 @@ class AveriasFragment : Fragment() {
     // ─── Pueblos que atiende la agencia ────────────────────────────────────────
     private val verTodosLosPueblos = MutableStateFlow(false)
 
-    private fun pintarPueblos(pueblos: List<PuebloAverias>, elegido: String?, agencia: AgenciaUI, todos: Boolean) {
-        b.rowPueblos.isVisible = pueblos.isNotEmpty()
+    private fun pintarPueblos(pueblos: List<PuebloAverias>, f: Filtros, agencia: AgenciaUI, conTurnos: Boolean, todos: Boolean) {
+        val ctx = requireContext()
+        fun color(id: Int) = ContextCompat.getColor(ctx, id)
+        val buscando = !b.etBuscar.text.isNullOrBlank()
+        b.rowPueblos.isVisible = !buscando && (pueblos.isNotEmpty() || conTurnos)
+        b.tvBuscando.isVisible = buscando
+        b.tvBuscando.setText(if (Rol.esJefatura(vm.usuarioActual.value?.rol)) R.string.averias_buscando_region else R.string.averias_buscando_agencia)
+        if (buscando) return
         b.tvPueblos.text = if (agencia.id == null) getString(R.string.averias_pueblos_region) else getString(R.string.averias_pueblos_de, agencia.nombreVisible)
-        b.listaPueblos.removeAllViews()
-        val con = pueblos.filter { it.abiertas > 0 || it.codigo == elegido }
-        fun boton(p: PuebloAverias, codigo: String?) {
-            val activo = codigo == elegido
-            val f = PiezaPuebloBinding.inflate(layoutInflater, b.listaPueblos, true)
-            fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
-            f.root.setCardBackgroundColor(color(if (activo) R.color.primary else R.color.surface))
-            f.root.isSelected = activo
-            f.tvNombre.text = p.nombre
-            f.tvCuenta.text = p.abiertas.toString()
-            f.tvDetalle.text = p.detalle
-            f.tvNombre.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface))
-            f.tvCuenta.setTextColor(color(if (activo) R.color.on_primary else R.color.primary))
-            f.tvDetalle.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface_variant))
-            f.root.setOnClickListener { vm.setPueblo(codigo.takeIf { !activo }) }
+
+        b.turnos.isVisible = conTurnos
+        b.turnos.removeAllViews()
+        if (conTurnos) FiltrosAverias.TURNOS.forEach { (codigo, nombre) ->
+            PiezaOpcionCortaBinding.inflate(layoutInflater, b.turnos, true).root.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(0, paddingTop, 0, paddingBottom)
+                text = nombre
+                isChecked = codigo == f.turno
+                setOnClickListener { isChecked = codigo == f.turno; vm.setTurno(codigo) }
+            }
         }
-        boton(PuebloAverias("", getString(R.string.averias_pueblos_todos), pueblos.sumOf { it.pendientes }, pueblos.sumOf { it.asignadas }), null)
-        (if (todos) pueblos else con).forEach { boton(it, it.codigo) }
-        val sin = pueblos.size - con.size
-        b.btnPueblosSin.isVisible = sin > 0
-        b.btnPueblosSin.text = if (todos) getString(R.string.averias_pueblos_menos) else getString(R.string.averias_pueblos_sin, sin)
+
+        // Dos columnas, para que el nombre se lea completo aunque ocupe dos renglones.
+        val columnas = if (!dosPaneles && resources.configuration.screenWidthDp >= 600) 3 else 2
+        val con = pueblos.filter { it.abiertas > 0 || it.codigo == f.pueblo }
+        val botones = listOf(PuebloAverias("", getString(R.string.averias_pueblos_todos), pueblos.sumOf { it.pendientes }, pueblos.sumOf { it.asignadas })) + con
+        b.listaPueblos.removeAllViews()
+        botones.chunked(columnas).forEach { enFila ->
+            val fila = LinearLayout(ctx).also { b.listaPueblos.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+            enFila.forEach { p ->
+                val activo = p.codigo == f.pueblo
+                val v = PiezaPuebloBinding.inflate(layoutInflater, fila, true)
+                v.root.setCardBackgroundColor(color(if (activo) R.color.primary else R.color.surface))
+                v.root.isSelected = activo
+                v.tvNombre.text = p.nombre
+                v.tvCuenta.text = p.abiertas.toString()
+                v.tvDetalle.text = p.detalle
+                v.tvNombre.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface))
+                v.tvCuenta.setTextColor(color(if (activo) R.color.on_primary else R.color.primary))
+                v.tvDetalle.setTextColor(color(if (activo) R.color.on_primary else R.color.on_surface_variant))
+                v.root.setOnClickListener { vm.setPueblo(if (activo) "" else p.codigo) }
+            }
+            repeat(columnas - enFila.size) { fila.addView(Space(ctx), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = (8 * resources.displayMetrics.density).toInt() }) }
+        }
+
+        val sin = pueblos - con.toSet()
+        val ver = todos || sin.size <= POCOS_PUEBLOS
+        b.pueblosSin.removeAllViews()
+        b.pueblosSin.isVisible = sin.isNotEmpty() && ver
+        if (ver) sin.forEach { p -> b.pueblosSin.addView((layoutInflater.inflate(R.layout.pieza_opcion_corta, b.pueblosSin, false) as MaterialButton).apply { id = View.generateViewId(); isCheckable = false; text = p.nombre; setOnClickListener { vm.setPueblo(p.codigo) } }) }
+        b.tvPueblosSin.isVisible = sin.isNotEmpty() && ver
+        b.btnPueblosSin.isVisible = sin.size > POCOS_PUEBLOS
+        b.btnPueblosSin.text = if (todos) getString(R.string.averias_pueblos_menos) else getString(R.string.averias_pueblos_sin, sin.size)
     }
 
-
-
     override fun onDestroyView() {
-        filtrosSheet?.setOnDismissListener(null)
-        filtrosSheet?.dismiss()
-        filtrosSheet = null
-        filtrosSheetScope?.cancel()
-        filtrosSheetScope = null
         _b = null
         super.onDestroyView()
     }

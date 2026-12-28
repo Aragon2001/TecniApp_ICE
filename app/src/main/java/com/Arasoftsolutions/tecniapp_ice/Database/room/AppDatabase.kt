@@ -64,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun jornadaDao(): JornadaDao
 
     companion object {
-        const val SCHEMA_VERSION = 34
+        const val SCHEMA_VERSION = 35
 
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -254,6 +254,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                mapOf(
+                    "averias" to listOf("restablecidoMillis INTEGER", "kilometrajeRestablecido REAL", "danosJson TEXT", "vinculadaA TEXT", "reporteSupervisorJson TEXT", "causaTipo TEXT", "proteccion TEXT", "emergencia TEXT", "cercaJson TEXT"),
+                    "luminaria_reparacion" to listOf("instaladaJson TEXT"),
+                    "usuarios" to listOf("planilla TEXT", "puesto TEXT", "centroGestor TEXT"),
+                    "jornada_tramo" to listOf("trasladoAntes INTEGER", "trasladoDespues INTEGER")
+                ).forEach { (tabla, campos) -> campos.forEach { db.execSQL("ALTER TABLE $tabla ADD COLUMN $it") } }
+            }
+        }
         val MIGRATION_33_34 = object : Migration(33, 34) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 listOf("estadoIce TEXT", "salidaIceMillis INTEGER", "cierreIceMillis INTEGER", "redJson TEXT")
@@ -329,7 +339,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_30_31,
                         MIGRATION_31_32,
                         MIGRATION_32_33,
-                        MIGRATION_33_34
+                        MIGRATION_33_34,
+                        MIGRATION_34_35
                     )
                     .fallbackToDestructiveMigrationFrom(true, 23)
                     .fallbackToDestructiveMigrationOnDowngrade(true)

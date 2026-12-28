@@ -11,6 +11,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioConVehiculo
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -21,7 +22,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,7 +44,20 @@ data class InventarioUiState(
     val inventario: List<InventarioConVehiculo> = emptyList(),
     val inventarioCompleto: List<InventarioConVehiculo> = emptyList(),
     val vehiculoSeleccionado: Int? = null,
-    val isProcessing: Boolean = false
+    val isProcessing: Boolean = false,
+    val entregas: EntregasDeCamion? = null,
+    /** El camión elegido es el propio, o quien mira es de la jefatura: puede responder y entregar. */
+    val puedeEntregar: Boolean = false,
+    val uid: String = ""
+)
+
+/** Lo del camión elegido que pasa por el descargo. */
+data class DescargoUiState(
+    val placa: String = "", val porDescargar: List<PorDescargar> = emptyList(), val firmas: List<FirmaDeGasto> = emptyList(), val solicitudes: List<Descargo> = emptyList(),
+    /** Puede pedir el descargo. */
+    val puede: Boolean = false,
+    /** Puede aprobar lo que gastó otra cuadrilla: el encargado o, sin encargado, cualquiera del camión. */
+    val firma: Boolean = false, val listo: Boolean = false
 )
 
 class InventarioViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,6 +77,76 @@ class InventarioViewModel(app: Application) : AndroidViewModel(app) {
             cargarPreferenciasUsuario()
         }
         cargarDatosIniciales()
+        observarEntregas()
+        observarDescargo()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observarEntregas() {
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch(ErrorReporter.handler) {
+            _uiState.map { e -> e.vehiculos.firstOrNull { it.id == e.vehiculoSeleccionado } }.distinctUntilChangedBy { it?.id }.flatMapLatest { v ->
+                val usuario = repository.obtenerUsuario(uid)
+                val cuadrilla = Entregas.cuadrilla(v?.placaRaw?.ifBlank { null } ?: v?.placa?.toString())
+                val puede = v != null && (Rol.esJefatura(usuario?.rol) || VehiculoPlacaUtils.mismaPlaca(usuario?.placaVehiculo, cuadrilla))
+                if (v == null || cuadrilla.isEmpty()) flowOf(null to false) else Entregas.observar(cuadrilla).map<List<Entrega>, Pair<EntregasDeCamion?, Boolean>> { EntregasDeCamion.de(it, cuadrilla) to puede }.onStart { emit(null to puede) }
+            }.collect { (entregas, puede) -> _uiState.update { it.copy(entregas = entregas, puedeEntregar = puede, uid = uid) } }
+        }
+    }
+
+    private val _descargo = MutableStateFlow(DescargoUiState())
+    val descargo: StateFlow<DescargoUiState> = _descargo.asStateFlow()
+    private val jornada = JornadaRepository.getInstance(app)
+
+    suspend fun yo() = jornada.trabajador()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observarDescargo() = viewModelScope.launch(ErrorReporter.handler) {
+        _uiState.map { e -> e.vehiculos.firstOrNull { it.id == e.vehiculoSeleccionado } }.distinctUntilChangedBy { it?.id }.flatMapLatest { v ->
+            val yo = yo()
+            val placa = v?.placaRaw?.ifBlank { null } ?: v?.placa?.toString().orEmpty()
+            val cuadrilla = Entregas.cuadrilla(placa)
+            if (v == null || yo == null || cuadrilla.isEmpty()) return@flatMapLatest flowOf(DescargoUiState())
+            val mio = yo.esSupervisor || Entregas.cuadrilla(yo.placa) == cuadrilla
+            val encargado = if (mio && !yo.esSupervisor) runCatching { jornada.encargados(listOf(cuadrilla))[cuadrilla] }.getOrNull() else null
+            combine(Descargos.firmas(cuadrilla), Descargos.solicitudes(cuadrilla)) { firmas, solicitudes ->
+                DescargoUiState(
+                    placa, ReglasDescargo.porDescargar(Descargos.gastado(getApplication(), v), firmas, solicitudes), firmas.sortedByDescending { it.en }, solicitudes.sortedByDescending { it.creada },
+                    mio, yo.esSupervisor || (mio && (encargado.isNullOrBlank() || encargado == yo.uid)), listo = true
+                )
+            }.onStart { emit(DescargoUiState(placa, puede = mio)) }
+        }.collect { _descargo.value = it }
+    }
+
+    suspend fun solicitar(placa: String, id: String, gastos: List<GastoDeTrabajo>) = cerrar("Solicitud hecha") { Descargos.solicitar(placa, id, gastos) }
+    suspend fun cerrar(listo: String, accion: suspend () -> Unit) {
+        accion()
+        _mensajes.value = InventarioMensaje.Exito(listo)
+    }
+
+    fun responderGasto(f: FirmaDeGasto, aprobar: Boolean, nota: String = "") = procesando {
+        try {
+            cerrar(if (aprobar) "Gasto aprobado" else "Gasto rechazado") { Descargos.responder(_descargo.value.placa, f, aprobar, nota) }
+        } catch (x: IllegalStateException) {
+            if (x is CancellationException) throw x
+            _mensajes.value = InventarioMensaje.Error(x.message.orEmpty())
+        }
+    }
+
+    /** Se envía al servidor de una vez: el otro camión tiene que verla para aprobarla. */
+    suspend fun entregar(id: String, de: Int, a: Int, materiales: List<MaterialEntrega>) {
+        Entregas.enviar(id, repository.claveDeVehiculo(de), repository.claveDeVehiculo(a), materiales)
+        _mensajes.value = InventarioMensaje.Exito("Entrega enviada. Falta que la aprueben.")
+    }
+
+    fun responder(e: Entrega, accion: String, listo: String) = procesando {
+        try {
+            Entregas.responder(e, accion)
+            _mensajes.value = InventarioMensaje.Exito(listo)
+        } catch (x: IllegalStateException) {
+            if (x is CancellationException) throw x
+            _mensajes.value = InventarioMensaje.Error(x.message.orEmpty())
+        }
     }
 
     private fun cargarDatosIniciales() {

@@ -16,7 +16,7 @@ data class DatosNuevaAveria(
     val descripcion: String = "", val minuto: Int = 0, val numeroIce: String = ""
 )
 
-enum class CampoNueva { AGENCIA, LOCALIZACION, DIRECCION, DESCRIPCION, NUMERO }
+enum class CampoNueva { NUMERO, MEDIDOR, LOCALIZACION, AGENCIA }
 
 /** Una avería que registra el técnico. Las mismas reglas están en la web (`src/logica/nuevaAveria.ts`): cambiar las dos a la vez. */
 object NuevaAveria {
@@ -38,14 +38,15 @@ object NuevaAveria {
     fun revisarNumeroIce(v: String): String? =
         if (v.isBlank() || NUMERO.matches(v.trim())) null else "El número solo lleva letras, números y guiones."
 
+    /** Se inicia con el número de Aranda y el medidor o la localización; lo demás es para completar. */
     fun validar(d: DatosNuevaAveria, yaExiste: Boolean): Pair<CampoNueva, String>? {
-        if (d.agencia.isBlank()) return CampoNueva.AGENCIA to "Elige la agencia."
+        if (d.numeroIce.isBlank()) return CampoNueva.NUMERO to "Escribe el número de Aranda."
+        revisarNumeroIce(d.numeroIce)?.let { return CampoNueva.NUMERO to it }
+        if (yaExiste) return CampoNueva.NUMERO to "Esa avería ya está en la lista."
         if (d.localizacion.isNotBlank()) {
             LocalizacionUtils.validarYNormalizar(d.localizacion).exceptionOrNull()?.let { return CampoNueva.LOCALIZACION to it.message.orEmpty() }
-        } else if (d.direccion.isBlank() && d.lat == null) return CampoNueva.DIRECCION to "Indica la localización, la dirección o el punto en el mapa."
-        if (d.descripcion.isBlank()) return CampoNueva.DESCRIPCION to "Describe la avería."
-        revisarNumeroIce(d.numeroIce)?.let { return CampoNueva.NUMERO to it }
-        if (d.numeroIce.isNotBlank() && yaExiste) return CampoNueva.NUMERO to "Esa avería ya está en la lista."
+        } else if (d.medidor.isBlank()) return CampoNueva.MEDIDOR to "Escribe el medidor o la localización."
+        if (d.agencia.isBlank()) return CampoNueva.AGENCIA to "Elige la agencia."
         return null
     }
 

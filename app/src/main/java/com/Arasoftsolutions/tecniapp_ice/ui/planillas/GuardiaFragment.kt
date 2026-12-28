@@ -11,7 +11,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentGuardiaBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
@@ -31,8 +35,8 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         b.btnGuardiaAnterior.setOnClickListener { vm.moverGuardia(-1) }
         b.btnGuardiaSiguiente.setOnClickListener { vm.moverGuardia(1) }
         b.btnConfigurarGuardia.setOnClickListener { GuardiaSheet().show(childFragmentManager, "guardia") }
-        b.btnGuardiaPdf.setOnClickListener { descargarPlanilla(it, excel = false) { documento() } }
-        b.btnGuardiaExcel.setOnClickListener { descargarPlanilla(it, excel = true) { documento() } }
+        b.btnGuardiaPdf.setOnClickListener { bajar(it, excel = false) }
+        b.btnGuardiaExcel.setOnClickListener { bajar(it, excel = true) }
         b.swSoloGuardia.isChecked = AveriaNotificationPreferences.soloEnGuardia(requireContext())
         b.swSoloGuardia.setOnCheckedChangeListener { _, activo ->
             AveriaNotificationPreferences.fijarSoloEnGuardia(requireContext(), activo)
@@ -77,16 +81,22 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         b.tvGExtras.text = duracionTexto(e.horas.extras)
         b.tvGFeriado.text = duracionTexto(e.horas.feriado)
         b.listaGuardia.removeAllViews()
-        e.tramos.forEach { filaTramo(b.listaGuardia, it, e.parametros, ahora, mostrarDia = true) }
+        e.tramos.forEach { filaTramo(b.listaGuardia, it, e.parametros, ahora, mostrarDia = true, contrato = e.yo?.contrato) }
         b.tvGuardiaVacia.isVisible = e.tramos.isEmpty()
         b.filaDescarga.isVisible = e.tramos.isNotEmpty()
     }
 
-    private fun documento(): List<DocumentoPlanilla> {
+    /** El reporte de guardia y la hoja de horas extras, los dos formatos del ICE en un solo archivo. */
+    private fun bajar(boton: View, excel: Boolean) {
         val e = vm.guardia.value
-        val yo = e.yo ?: return emptyList()
-        val periodo = e.periodo ?: return emptyList()
-        return listOf(DocumentoPlanilla.de(yo, getString(R.string.planilla_doc_guardia), periodo.texto(), e.tramos, e.parametros))
+        val yo = e.yo ?: return
+        val periodo = e.periodo ?: return
+        val desde = periodo.inicio.diaCr()
+        val hasta = periodo.fin.diaCr()
+        descargarFormatos(boton, Documentos.nombre("Guardia", yo.nombre, periodo.texto()), excel) {
+            val persona = FilaGuardia(yo.persona(), e.guardia?.encargado == yo.uid, e.tramos)
+            Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, JornadaRepository.hoy())
+        }
     }
 }
 

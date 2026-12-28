@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,8 +13,13 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LamparasCambiadas
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +27,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** [camion]: nulo para toda la agencia. */
-data class FiltroLuminarias(val busca: String = "", val camion: Int? = null, val antiguas: Boolean = false, val reparadas: Boolean = false)
+data class FiltroLuminarias(val busca: String = "", val camion: Int? = null, val antiguas: Boolean = false, val reparadas: Boolean = false, val ruta: Map<Long, Parada>? = null)
 
 data class EstadoLuminarias(
     val cargando: Boolean = true, val agencia: String = "", val uid: String = "", val yo: QuienLuminaria = QuienLuminaria("", "", false, null),
@@ -76,6 +85,27 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
         Luminaria(id = RoomRepository.nuevoIdLuminaria(ahora), vehiculoId = if (e.yo.esJefatura) 0 else e.yo.vehiculo ?: 0, localizacion = "", estado = "PENDIENTE", fechaRegistro = ahora, fechaCarga = ahora, cantidad = 1, creadoPor = e.yo.nombre, creadoPorUid = e.uid)
     }
 
-    suspend fun guardar(lista: List<Luminaria>, antes: Luminaria? = null) = repo.guardarLuminarias(estado.value.agencia, lista, antes)
+    /** Ordena lo pendiente para recorrer menos camino. Devuelve cuántas se pudieron ubicar. */
+    suspend fun armarRuta(desde: Coordenada): Int {
+        val e = estado.value
+        val pendientes = ReglasLuminaria.filtrar(e.lista, e.filtro.busca, e.filtro.camion, false).first
+        val puntos = pendientes.mapNotNull { l -> PostesRed.de(getApplication(), ReglasLuminaria.localizacion(l.localizacion))?.poste?.let { l.id to Coordenada(it.lat, it.lng) } }
+        val orden = withContext(Dispatchers.Default) { ReglasLuminaria.ordenarRuta(desde, puntos) }
+        var antes = desde
+        val ruta = orden.mapIndexed { i, (id, p) -> (id to Parada(i, RedDeCalles.metros(antes, p), p)).also { antes = p } }.toMap()
+        if (ruta.isNotEmpty()) filtrar { it.copy(ruta = ruta) }
+        return ruta.size
+    }
+
+    suspend fun anotarLampara(l: Luminaria, quitada: String, cuantas: Int) = LamparasCambiadas.anotar(getApplication(), ReglasLuminaria.localizacion(l.localizacion), l.id, l.instalada, quitada, cuantas)
+
+    suspend fun guardar(lista: List<Luminaria>, antes: Luminaria? = null) {
+        repo.guardarLuminarias(estado.value.agencia, lista, antes)
+        val l = lista.singleOrNull()?.takeIf { it.reparada } ?: return
+        val yo = JornadaRepository.getInstance(getApplication()).trabajador() ?: return
+        suspend fun placa(id: Int?) = id?.takeIf { it != 0 }?.let { repo.placaDeVehiculo(it) }
+        fun gastado(x: Luminaria?) = LuminariaMaterialSerializer.fromJson(x?.materialesJson).map { MaterialEntrega(it.codigo, it.descripcion, it.cantidad.toDouble()) }
+        Descargos.avisarGasto(getApplication(), yo, "LU_${l.id}", l.localizacion, placa(antes?.vehiculoId) to gastado(antes), placa(l.vehiculoId) to gastado(l))
+    }
     suspend fun eliminar(l: Luminaria) = repo.eliminarLuminaria(estado.value.agencia, l)
 }

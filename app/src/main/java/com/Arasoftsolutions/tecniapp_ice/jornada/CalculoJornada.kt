@@ -39,7 +39,11 @@ data class ParametrosJornada(
     /** Tiempo extra diario por debajo del cual no se reconoce. */
     val extraMinimo: Int = 0,
     val feriadosNacionales: Boolean = true,
-    val feriadosPropios: Set<LocalDate> = emptySet()
+    val feriadosPropios: Set<LocalDate> = emptySet(),
+    /** Planilla 01: minutos que se pagan como mínimo por cada salida fuera de la jornada (Estatuto de Personal, 23-4 y 10.5.4). */
+    val garantiaSalida: Int = 120,
+    /** Planilla 08: tope de minutos de traslado, tanto al ir al plantel como al volver. */
+    val trasladoMaximo: Int = 30
 ) {
     val almuerzoFin: Int get() = (almuerzoInicio + almuerzoMinutos).coerceAtMost(1440)
 
@@ -82,7 +86,24 @@ object Feriados {
     }
 }
 
-data class Intervalo(val inicio: Long, val fin: Long, val esAveria: Boolean = false)
+/** Planilla con que el ICE contrató a la persona. Cambia lo que se reconoce fuera de la jornada. */
+enum class Contrato(val codigo: String) {
+    P01("01"), P08("08");
+    companion object { fun de(v: String?): Contrato? = v?.trim()?.padStart(2, '0').let { c -> values().firstOrNull { it.codigo == c } } }
+}
+
+data class Intervalo(
+    val inicio: Long, val fin: Long, val esAveria: Boolean = false,
+    val contrato: Contrato? = null, val trasladoAntes: Int = 0, val trasladoDespues: Int = 0
+)
+
+/** Minutos que se pagan además del tiempo efectivo. */
+data class Reconocido(val inicio: Long, val minutos: Int, val por: Motivo) { enum class Motivo { GARANTIA, TRASLADO } }
+
+/** Una parte trabajada fuera de la jornada: un renglón de la hoja de tiempo extraordinario. */
+data class Extra(val indice: Int, val inicio: Long, val fin: Long, val minutos: Int, val por: List<Reconocido>)
+
+enum class TipoJornada(val texto: String) { DIURNA("Diurna"), MIXTA("Mixta"), NOCTURNA("Nocturna") }
 
 data class Horas(val ordinarias: Int = 0, val extras: Int = 0, val feriado: Int = 0) {
     val total: Int get() = ordinarias + extras + feriado
@@ -119,7 +140,64 @@ object CalculoJornada {
                 }
             }
         }
+        reconocidos(intervalos, p).forEach { r -> r.inicio.diaCr().let { porDia[it] = (porDia[it] ?: Horas()) + comoHoras(r, p) } }
         return porDia.mapValues { (_, h) -> if (h.extras < p.extraMinimo) h.copy(extras = 0) else h }
+    }
+
+    fun comoHoras(r: Reconocido, p: ParametrosJornada): Horas =
+        if (p.esLaboral(r.inicio.diaCr())) Horas(extras = r.minutos) else Horas(feriado = r.minutos)
+
+    private fun dias(a: Long, b: Long) = generateSequence(a.diaCr()) { it.plusDays(1) }.takeWhile { it.aMillis() < b }
+
+    /**
+     * Lo que se paga además del tiempo efectivo. Solo en salidas que no tocan la jornada: quien ya venía
+     * trabajando desde antes de la salida cobra el tiempo efectivo.
+     */
+    fun reconocidos(l: List<Intervalo>, p: ParametrosJornada): List<Reconocido> =
+        unir(l).filterNot { (a, b) -> dias(a, b + 1).any { d -> p.esLaboral(d) && a <= d.aMillis(p.salida) && b >= d.aMillis(p.entrada) } }.flatMap { (a, b) ->
+            val suyos = l.filter { it.fin > it.inicio && it.inicio >= a && it.inicio < b }
+            val falta = p.garantiaSalida - ((b - a) / MINUTO).toInt()
+            val garantia = if (falta > 0 && suyos.any { it.esAveria && it.contrato == Contrato.P01 }) listOf(Reconocido(a, falta, Reconocido.Motivo.GARANTIA)) else emptyList()
+            garantia + suyos.filter { it.contrato == Contrato.P08 }.mapNotNull { i ->
+                val minutos = i.trasladoAntes.coerceIn(0, p.trasladoMaximo) + i.trasladoDespues.coerceIn(0, p.trasladoMaximo)
+                Reconocido(i.inicio / MINUTO * MINUTO, minutos, Reconocido.Motivo.TRASLADO).takeIf { minutos > 0 }
+            }
+        }
+
+    /** Lo trabajado fuera de la jornada, por tramos: lo que pide la hoja de tiempo extraordinario. */
+    fun extrasDe(l: List<Intervalo>, p: ParametrosJornada): List<Extra> {
+        val pendientes = reconocidos(l, p).toMutableList()
+        val porDia = porDia(l, p)
+        val contado = mutableListOf<Pair<Long, Long>>()
+        return l.withIndex().filter { it.value.fin > it.value.inicio }.sortedBy { it.value.inicio }.flatMap { (indice, i) ->
+            val yo = unir(listOf(i)).firstOrNull() ?: return@flatMap emptyList()
+            val jornada = dias(yo.first, yo.second).filter { p.esLaboral(it) }.flatMap { d ->
+                val a = p.almuerzoInicio.coerceIn(p.entrada, p.salida)
+                val b = (p.almuerzoInicio + p.almuerzoMinutos).coerceIn(p.entrada, p.salida)
+                if (i.esAveria && p.almuerzoEnAveriaEsExtra) listOf(d.aMillis(p.entrada) to d.aMillis(a), d.aMillis(b) to d.aMillis(p.salida))
+                else listOf(d.aMillis(p.entrada) to d.aMillis(p.salida))
+            }.toList()
+            val partes = restar(restar(listOf(yo), jornada), contado)
+            contado += yo
+            partes.mapIndexedNotNull { n, (inicio, fin) ->
+                if (porDia[inicio.diaCr()]?.let { it.fueraDeJornada == 0 } == true) return@mapIndexedNotNull null
+                val por = if (n > 0) emptyList() else pendientes.filter { it.inicio >= yo.first && it.inicio < yo.second }
+                pendientes -= por.toSet()
+                Extra(indice, inicio, fin, ((fin - inicio) / MINUTO).toInt() + por.sumOf { it.minutos }, por)
+            }
+        }
+    }
+
+    /** Diurna de 5:00 a 19:00. Con tres horas y media o más de noche, toda es nocturna (artículo 138 del Código de Trabajo). */
+    fun tipoDeJornada(inicio: Long, fin: Long): TipoJornada {
+        val noche = generateSequence(inicio.diaCr().minusDays(1)) { it.plusDays(1) }.takeWhile { it.aMillis() < fin }.sumOf { d ->
+            ((minOf(fin, d.plusDays(1).aMillis(300)) - maxOf(inicio, d.aMillis(1140))).coerceAtLeast(0) / MINUTO).toInt()
+        }
+        return when {
+            noche == 0 -> TipoJornada.DIURNA
+            noche >= 210 || noche >= (fin - inicio) / MINUTO -> TipoJornada.NOCTURNA
+            else -> TipoJornada.MIXTA
+        }
     }
 
     private fun enUnDia(dia: LocalDate, desde: Int, hasta: Int, esAveria: Boolean, p: ParametrosJornada): Horas {
@@ -178,7 +256,9 @@ data class Guardia(
     val inicio: LocalDate,
     val cadaSemanas: Int = 3,
     val dias: Int = 7,
-    val relevo: Int = 7 * 60
+    val relevo: Int = 7 * 60,
+    /** Quien dirige la cuadrilla: en el reporte de guardia sale como persona encargada. */
+    val encargado: String? = null
 ) {
     private val ciclo: Long get() = maxOf(cadaSemanas, 1) * 7L
 

@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
@@ -18,6 +19,8 @@ import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirHora
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.LocalizacionUtils
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
@@ -52,7 +55,6 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
 
         fun pintarTipo() {
             val cliente = b.toggleTipo.checkedButtonId == R.id.btnCliente
-            b.tilMedidor.isVisible = cliente
             b.tilCliente.isVisible = cliente
         }
         if (b.toggleTipo.checkedButtonId == View.NO_ID) b.toggleTipo.check(R.id.btnSector)
@@ -74,7 +76,6 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
         childFragmentManager.setFragmentResultListener(MapCoordinatePickerBottomSheet.REQUEST_KEY, viewLifecycleOwner) { _, r ->
             lat = r.getDouble(MapCoordinatePickerBottomSheet.RESULT_LAT)
             lng = r.getDouble(MapCoordinatePickerBottomSheet.RESULT_LNG)
-            b.tilDireccion.error = null
             pintarPunto()
         }
         b.btnMapa.setOnClickListener { MapCoordinatePickerBottomSheet.newInstance(lat, lng).show(childFragmentManager, MapCoordinatePickerBottomSheet.TAG) }
@@ -87,9 +88,43 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
                 ?.let { v -> "→ ${LocalizacionUtils.formatearParaMostrar(v)}" }
         }
         b.actAgencia.doAfterTextChanged { b.tilAgencia.error = null }
-        b.etDireccion.doAfterTextChanged { b.tilDireccion.error = null }
-        b.etDescripcion.doAfterTextChanged { b.tilDescripcion.error = null }
+        var deLaRed: Red? = null
+        var consulta: Job? = null
+        b.etMedidor.doAfterTextChanged {
+            b.tilMedidor.error = null
+            b.tilMedidor.helperText = null
+            consulta?.cancel()
+            val numero = it?.toString()?.trim().orEmpty()
+            if (numero.length < 3 || !b.etMedidor.hasFocus()) return@doAfterTextChanged
+            consulta = lanzar {
+                delay(600)
+                b.tilMedidor.helperText = getString(R.string.averia_medidor_busqueda)
+                val (red, cliente) = vm.servicioDeMedidor(numero)
+                b.tilMedidor.helperText = getString(if (red == null) R.string.averia_nueva_medidor_sin else R.string.averia_nueva_medidor_ok)
+                b.toggleTipo.check(R.id.btnCliente)
+                // Se completa lo vacío y lo que había puesto el medidor anterior; lo escrito a mano se respeta.
+                fun poner(campo: EditText, antes: String?, ahora: String) { if (campo.text.isBlank() || campo.text.toString() == antes) campo.setText(ahora) }
+                val previo = deLaRed
+                deLaRed = red
+                poner(b.etLocalizacion, previo?.lugar(), red?.lugar().orEmpty())
+                poner(b.etNise, previo?.nise, red?.nise.orEmpty())
+                poner(b.etDireccion, previo?.d, red?.d.orEmpty())
+                if (cliente.isNotEmpty() && b.etCliente.text.isNullOrBlank()) b.etCliente.setText(cliente)
+            }
+        }
         b.etNumero.doAfterTextChanged { b.tilNumero.error = null }
+
+        if (savedInstanceState == null) @Suppress("DEPRECATION") (arguments?.getSerializable(DATOS) as? DatosCompartidos)?.let { c ->
+            b.etNumero.setText(c.numero)
+            b.etNise.setText(c.nise)
+            b.etLocalizacion.setText(c.localizacion)
+            b.etDescripcion.setText(c.texto)
+            lat = c.lat
+            lng = c.lng
+            pintarPunto()
+            // El campo busca los datos del medidor cuando se escribe en él.
+            if (c.medidor.isNotEmpty()) b.etMedidor.post { b.etMedidor.requestFocus(); b.etMedidor.setText(c.medidor) }
+        }
 
         lanzar {
             val agencias = withTimeoutOrNull(5_000L) { vm.agenciasSubregion.first { it.isNotEmpty() } }.orEmpty().map { it.nombreVisible }
@@ -109,11 +144,10 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
             val falla = NuevaAveria.validar(d, d.numeroIce.isNotEmpty() && vm.existeNumero(d.numeroIce))
             if (falla != null) {
                 val campo: TextInputLayout = when (falla.first) {
-                    CampoNueva.AGENCIA -> b.tilAgencia
-                    CampoNueva.LOCALIZACION -> b.tilLocalizacion
-                    CampoNueva.DIRECCION -> b.tilDireccion
-                    CampoNueva.DESCRIPCION -> b.tilDescripcion
                     CampoNueva.NUMERO -> b.tilNumero
+                    CampoNueva.MEDIDOR -> b.tilMedidor
+                    CampoNueva.LOCALIZACION -> b.tilLocalizacion
+                    CampoNueva.AGENCIA -> b.tilAgencia
                 }
                 campo.error = falla.second
                 b.scroll.post { b.scroll.smoothScrollTo(0, campo.top) }
@@ -128,6 +162,8 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
         b.btnAtender.setOnClickListener { guardar(it, atender = true) }
     }
 
+    private fun Red.lugar() = l.filter(Char::isDigit).let { if (it.isEmpty()) "" else it.padStart(12, '0') }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("minuto", minuto)
@@ -139,5 +175,8 @@ class NuevaAveriaSheet : HojaPlanilla(R.layout.sheet_nueva_averia) {
         const val RESULTADO = "nueva_averia"
         const val CASO = "caso"
         const val ATENDER = "atender"
+        private const val DATOS = "datos"
+
+        fun con(d: DatosCompartidos) = NuevaAveriaSheet().apply { arguments = bundleOf(DATOS to d) }
     }
 }

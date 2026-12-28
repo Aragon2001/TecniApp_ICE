@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.reportes
 
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
@@ -28,8 +29,7 @@ class Informe(
     val cifras: List<Pair<String, String>>, val tablas: List<Tabla>, val firmas: List<String> = emptyList()
 ) {
     val nombreArchivo: String
-        get() = java.text.Normalizer.normalize("$titulo ${persona.firstOrNull()?.second.orEmpty()} $periodo", java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "").replace(Regex("[^A-Za-z0-9]+"), "_").trim('_')
+        get() = Documentos.nombre(titulo, persona.firstOrNull()?.second, periodo.replace('/', '-'))
 }
 
 /** [ancho] reparte la hoja del PDF; con cero la columna solo sale en Excel. */
@@ -86,11 +86,11 @@ object Informes {
         "Averías" to "$cuantas",
         s.minutosEnLlegar?.let { "Promedio en llegar" to duracionTexto(it) },
         s.minutosPorAveria?.let { "Promedio por avería" to duracionTexto(it) },
-        ("Clientes afectados" to "${s.clientes}").takeIf { s.clientes > 0 },
+        ("Clientes afectados" to cantidad(s.clientes.toDouble())).takeIf { s.clientes > 0 },
         ("Kilómetros" to cantidad(s.kilometros)).takeIf { s.kilometros > 0 }
     )
 
-    private fun usados(t: Trabajo) = t.materiales.joinToString { "${cantidad(it.cantidad)} ${it.nombre}" }
+    private fun usados(t: Trabajo) = t.materiales.joinToString("\n") { "${cantidad(it.cantidad)} ${it.nombre}" }
 
     private fun trabajos(titulo: String, lista: List<Trabajo>) = Tabla(
         titulo,

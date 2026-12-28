@@ -149,6 +149,14 @@
                     android:layout_height="wrap_content" />
                 <com.google.android.material.button.MaterialButton
                     style="@style/Tecni.Button.Secondary"
+                    android:id="@+id/btnFormatosEquipo"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/planilla_formatos_equipo"
+                    app:icon="@drawable/ic_pdf"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <com.google.android.material.button.MaterialButton
+                    style="@style/Tecni.Button.Secondary"
                     android:id="@+id/btnParametros"
                     android:layout_marginTop="8dp"
                     android:text="@string/planilla_parametros"

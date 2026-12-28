@@ -20,6 +20,44 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:scrollbars="none">
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/grupoParte"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkedButton="@id/btnRegion"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRegion"
+                    style="@style/Tecni.Button.Segmento"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/tablero_region" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPersonas"
+                    style="@style/Tecni.Button.Segmento"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/tablero_tecnicos" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCuadrillas"
+                    style="@style/Tecni.Button.Segmento"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/tablero_cuadrillas" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDescuaje"
+                    style="@style/Tecni.Button.Segmento"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/tablero_descuaje" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+        </HorizontalScrollView>
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/grupoPlazo"
             android:layout_width="match_parent"

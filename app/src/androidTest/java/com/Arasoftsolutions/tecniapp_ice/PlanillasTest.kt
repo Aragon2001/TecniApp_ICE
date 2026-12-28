@@ -12,6 +12,7 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.TecnicoEntity
@@ -321,7 +322,7 @@ class PlanillasTest {
                 }
             }
             val excel = File(carpeta, "informe_${tipo.name}.xlsx")
-            excel.outputStream().use { InformeExcel.escribir(informe, it) }
+            excel.outputStream().use { InformeExcel.escribir(informe, it, Emisor("Ana Mora", "101110111", "Huetar Caribe", "Guácimo")) }
             WorkbookFactory.create(excel).use { assertTrue(it.numberOfSheets > 0) }
         }
         listOf(false, true).forEach { noche ->

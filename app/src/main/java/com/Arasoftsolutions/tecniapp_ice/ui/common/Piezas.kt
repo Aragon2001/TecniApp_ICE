@@ -84,6 +84,13 @@ fun ViewGroup.pares(datos: List<Pair<String, String?>>) {
     fila?.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 }
 
+/** Renglón que abre algo: título, detalle y flecha. */
+fun ViewGroup.fila(titulo: String, detalle: String, alTocar: () -> Unit): View = pieza<LinearLayout>(R.layout.pieza_fila).apply {
+    findViewById<TextView>(R.id.tvTitulo).text = titulo
+    findViewById<TextView>(R.id.tvDetalle).apply { text = detalle; isVisible = detalle.isNotBlank() }
+    setOnClickListener { alTocar() }
+}
+
 enum class TipoBoton(val layout: Int) { PRINCIPAL(R.layout.pieza_boton_principal), NORMAL(R.layout.pieza_boton), PELIGRO(R.layout.pieza_boton_peligro) }
 
 fun ViewGroup.boton(texto: String, @DrawableRes icono: Int? = null, tipo: TipoBoton = TipoBoton.NORMAL, alTocar: (MaterialButton) -> Unit): MaterialButton =
@@ -135,6 +142,42 @@ fun <T> ViewGroup.opciones(lista: List<Pair<T, String>>, elegida: T, alElegir: (
         minimumHeight = dp(56)
         setOnClickListener { alElegir(valor) }
     }
+}
+
+/** Opciones cortas en renglones; tocar la elegida la avisa otra vez, para poder quitarla. */
+fun <T> ViewGroup.opcionesCortas(lista: List<Pair<T, String>>, elegida: T?, alElegir: (T) -> Unit) {
+    val caja = com.google.android.material.chip.ChipGroup(context).apply { chipSpacingHorizontal = dp(8); chipSpacingVertical = dp(8) }
+    addView(caja, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(6) })
+    lista.forEach { (valor, titulo) ->
+        caja.pieza<MaterialButton>(R.layout.pieza_opcion_corta).apply {
+            text = titulo
+            isChecked = valor == elegida
+            setOnClickListener { isChecked = valor == elegida; alElegir(valor) }
+        }
+    }
+}
+
+/** Opciones cortas de las que se pueden elegir varias. */
+fun <T> ViewGroup.opcionesVarias(lista: List<Pair<T, String>>, elegidas: Set<T>, alCambiar: (Set<T>) -> Unit) {
+    var actuales = elegidas
+    val caja = com.google.android.material.chip.ChipGroup(context).apply { chipSpacingHorizontal = dp(8); chipSpacingVertical = dp(8) }
+    addView(caja, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(6) })
+    lista.forEach { (valor, titulo) ->
+        caja.pieza<MaterialButton>(R.layout.pieza_opcion_corta).apply {
+            text = titulo
+            isChecked = valor in actuales
+            setOnClickListener { actuales = if (isChecked) actuales + valor else actuales - valor; alCambiar(actuales) }
+        }
+    }
+}
+
+fun ViewGroup.casilla(titulo: String, valor: Boolean, alCambiar: (Boolean) -> Unit): View = com.google.android.material.checkbox.MaterialCheckBox(context).also { c ->
+    TextViewCompat.setTextAppearance(c, R.style.TextAppearance_Tecni_BodyLarge)
+    c.text = titulo
+    c.minHeight = dp(48)
+    c.isChecked = valor
+    c.setOnCheckedChangeListener { _, si -> alCambiar(si) }
+    addView(c, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 }
 
 fun ViewGroup.buscador(titulo: String, valor: String): Pair<TextInputLayout, MaterialAutoCompleteTextView> = pieza<TextInputLayout>(R.layout.pieza_buscador).let { til ->

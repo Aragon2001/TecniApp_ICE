@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -22,6 +23,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.chip.Chip
@@ -47,6 +50,14 @@ class AveriasAdapter(
 
     private val items = mutableListOf<AveriaUI>()
     private val expandidas = mutableSetOf<String>()
+
+    /** Código del pueblo → nombre, para el título de cada tarjeta. */
+    var pueblos: Map<String, String> = emptyMap()
+        set(value) { if (field != value) { field = value; notifyDataSetChanged() } }
+    /** Coordinación asigna, pero no atiende casos. */
+    var atiende = true
+        set(value) { if (field != value) { field = value; notifyDataSetChanged() } }
+    var fueraDeZona: (AveriaUI) -> Boolean = { false }
 
     var currentUserUid: String? = null
         set(value) {
@@ -107,35 +118,9 @@ class AveriasAdapter(
         private val tvLugar: TextView = view.findViewById(R.id.tvLugar)
         private val containerDetalle: View = view.findViewById(R.id.containerDetalle)
         private val btnMasDatos: MaterialButton = view.findViewById(R.id.btnMasDatos)
-        // Detalles
-        private val tvCausa: TextView = view.findViewById(R.id.tvCausa)
-        private val tvObs: TextView = view.findViewById(R.id.tvObs)
-        private val tvCausaTecnico: TextView = view.findViewById(R.id.tvCausaTecnico)
-        private val tvObsTecnico: TextView = view.findViewById(R.id.tvObsTecnico)
-        // Asignación
-        private val tvAsignado: TextView = view.findViewById(R.id.tvAsignado)
-        private val tvAtendido: TextView = view.findViewById(R.id.tvAtendido)
-        private val tvVehiculo: TextView = view.findViewById(R.id.tvVehiculo)
-        private val tvNise: TextView = view.findViewById(R.id.tvNise)
-        private val tvRegion: TextView = view.findViewById(R.id.tvRegion)
-        private val tvAgencia: TextView = view.findViewById(R.id.tvAgencia)
-        // Cliente y ubicación
-        private val tvCliente: TextView? = view.findViewById(R.id.tvCliente)
-        private val tvMedidor: TextView? = view.findViewById(R.id.tvMedidor)
-        private val tvLocalizacion: TextView? = view.findViewById(R.id.tvLocalizacion)
-        private val containerDireccion: View = view.findViewById(R.id.containerDireccion)
-        private val tvDireccion: TextView? = view.findViewById(R.id.tvDireccion)
-        // Kilometraje
-        private val containerKm: View = view.findViewById(R.id.containerKm)
-        private val tvKmInicial: TextView = view.findViewById(R.id.tvKmInicial)
-        private val tvKmLlegada: TextView = view.findViewById(R.id.tvKmLlegada)
-        private val tvKmFinal: TextView = view.findViewById(R.id.tvKmFinal)
-        // Fechas
-        private val tvFechaEvento: TextView = view.findViewById(R.id.tvFechaEvento)
-        private val tvRestablecido: TextView = view.findViewById(R.id.tvRestablecidoFecha)
-        private val tvFechaInicio: TextView = view.findViewById(R.id.tvFechaInicio)
-        private val tvFechaLlegada: TextView = view.findViewById(R.id.tvFechaLlegada)
-        private val tvFechaFin: TextView = view.findViewById(R.id.tvFechaFin)
+        private val tvDireccion: TextView = view.findViewById(R.id.tvDireccion)
+        private val tvFuera: View = view.findViewById(R.id.tvFuera)
+        private val contenedorDatos: LinearLayout = view.findViewById(R.id.contenedorDatos)
         // Mapa y botones
         private val mapContainer: View = view.findViewById(R.id.cardMapa)
         private val imgMapa: ImageView = view.findViewById(R.id.imgMapa)
@@ -146,7 +131,6 @@ class AveriasAdapter(
 
         fun bind(item: AveriaUI) {
             val context = itemView.context
-            val empty = "—"
 
             // ── Lógica de pertenencia y bloqueo ──────────────────────────────
             val currentUid = currentUserUid
@@ -180,7 +164,7 @@ class AveriasAdapter(
                         !userKey.contains(averiaKey) && !averiaKey.contains(userKey)
                 }
             } ?: false
-            val readOnly = bloqueadaPorClor || asignadaAOtro || regionMismatch
+            val deOtraZona = !regionMismatch && fueraDeZona(item)
 
             // ── Encabezado ────────────────────────────────────────────────────
             tvTitulo.text = if (!item.manual) item.descripcion else context.getString(
@@ -206,11 +190,13 @@ class AveriasAdapter(
 
             btnCompartir.setOnClickListener { shareCard(item) }
 
-            tvResumen.text = listOf(item.causaClor, item.causa, item.observacionesClor)
-                .firstOrNull { !it.isNullOrBlank() } ?: context.getString(R.string.averia_sin_causa)
-            tvLugar.text = listOf(item.agencia, item.localizacion?.takeIf { it.isNotBlank() } ?: item.direccion)
+            val lugar = Lugar.titulo(item, pueblos)
+            tvLugar.text = lugar
+            tvDireccion.text = item.direccion
+            tvDireccion.isVisible = !item.direccion.isNullOrBlank() && item.direccion != lugar
+            tvResumen.text = listOf(DatosDeCaso.resumen(item, CatalogoTrabajo.de(context)), item.clientes.takeIf { (it.toIntOrNull() ?: 0) > 1 }?.let { "$it clientes" }, item.agencia)
                 .filter { !it.isNullOrBlank() }.joinToString(" · ")
-            tvLugar.isVisible = tvLugar.text.isNotBlank()
+            tvFuera.isVisible = deOtraZona
 
             mostrarDetalle(item, item.id in expandidas)
             btnMasDatos.setOnClickListener {
@@ -219,79 +205,7 @@ class AveriasAdapter(
                 mostrarDetalle(item, abrir)
             }
 
-            // ── Detalles (CLOR y Técnico) ──────────────────────────────────
-            tvCausa.text = item.causaClor?.takeIf { it.isNotBlank() } ?: empty
-            tvObs.text = item.observacionesClor?.takeIf { it.isNotBlank() } ?: empty
-            tvCausaTecnico.text = item.causa.takeIf { it.isNotBlank() } ?: empty
-            tvObsTecnico.text = item.observaciones.takeIf { it.isNotBlank() } ?: empty
-
-            // ── Asignación ────────────────────────────────────────────────────
-            tvAsignado.text = if (item.tecnico.isBlank()) {
-                context.getString(R.string.averia_sin_asignar)
-            } else {
-                item.tecnico
-            }
-            tvAtendido.text = item.resolvedAtendidoDisplay(empty)
-            tvVehiculo.text = item.vehiculo?.takeIf { it.isNotBlank() } ?: empty
-            tvNise.text = item.nise.takeIf { it.isNotBlank() } ?: empty
-            tvRegion.text = item.region.takeIf { it.isNotBlank() } ?: empty
-            tvAgencia.text = item.agencia.takeIf { it.isNotBlank() } ?: empty
-
-            // ── Cliente y ubicación ────────────────────────────────────────
-            tvCliente?.text = when (item.tipoAfectacion) {
-                TipoAfectacion.CLIENTE -> buildList {
-                    add(context.getString(R.string.averia_tipo_cliente))
-                    item.cliente?.takeIf { it.isNotBlank() }?.let { add(it) }
-                }.joinToString(" • ")
-                TipoAfectacion.SECTOR -> context.getString(R.string.averia_tipo_sector)
-            }
-            tvMedidor?.text = item.numeroMedidor?.takeIf { it.isNotBlank() } ?: empty
-
-            tvLocalizacion?.text = buildList {
-                item.localizacion?.takeIf { it.isNotBlank() }?.let { add(it) }
-                item.medidorPueblo?.takeIf { it.isNotBlank() }?.let {
-                    add(context.getString(R.string.averia_medidor_pueblo, it))
-                }
-                item.medidorCalle?.takeIf { it.isNotBlank() }?.let {
-                    add(context.getString(R.string.averia_medidor_calle, it))
-                }
-                item.medidorPoste?.takeIf { it.isNotBlank() }?.let {
-                    add(context.getString(R.string.averia_medidor_poste, it))
-                }
-                item.medidorMetros?.takeIf { it.isNotBlank() }?.let {
-                    add(context.getString(R.string.averia_medidor_metros, it))
-                }
-            }.joinToString(" • ").ifBlank { empty }
-
-            val hasDireccion = !item.direccion.isNullOrBlank()
-            containerDireccion.isVisible = hasDireccion
-            if (hasDireccion) tvDireccion?.text = item.direccion
-
-            // ── Kilometraje ────────────────────────────────────────────────
-            val kmI = item.kilometrajeInicio
-            val kmL = item.kilometrajeLlegada
-            val kmF = item.kilometrajeFinal
-            containerKm.isVisible = kmI != null || kmL != null || kmF != null
-            if (containerKm.isVisible) {
-                tvKmInicial.text = kmI?.fmtKm() ?: empty
-                tvKmLlegada.text = kmL?.fmtKm() ?: empty
-                tvKmFinal.text = kmF?.fmtKm() ?: empty
-            }
-
-            // ── Fechas ────────────────────────────────────────────────────
-            val fmtFull = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            val fmtTime = DateFormat.getTimeInstance(DateFormat.SHORT)
-            val fechaEvento = fmtFull.format(Date(item.fechaMillis))
-            val inicioMs = item.horaInicio ?: item.horaAtencionInicio
-            val llegadaMs = item.horaLlegada
-            val finMs = item.horaFinal ?: item.horaAtencionFinal
-
-            tvFechaEvento.text = fechaEvento
-            tvRestablecido.text = item.restablecido(itemView.context) { fmtFull.format(Date(it)) }
-            tvHora.text = if (DateUtils.isToday(item.fechaMillis)) fmtTime.format(Date(item.fechaMillis)) else fechaEvento
-            tvFechaInicio.text = inicioMs?.let { fmtTime.format(Date(it)) } ?: empty
-            tvFechaLlegada.text = llegadaMs?.let { fmtTime.format(Date(it)) } ?: empty
-            tvFechaFin.text = finMs?.let { fmtTime.format(Date(it)) } ?: empty
+            tvHora.text = if (DateUtils.isToday(item.fechaMillis)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.fechaMillis)) else fecha(item.fechaMillis)
 
             // ── Coordenadas y mapa ────────────────────────────────────────
             val lat = item.lat
@@ -403,7 +317,7 @@ class AveriasAdapter(
             }
 
             // ── Bloqueo final ─────────────────────────────────────────────
-            if (regionMismatch) {
+            if (regionMismatch || deOtraZona) {
                 btnAsignar.isVisible = false; btnAtender.isVisible = false; btnResolver.isVisible = false
             } else if (bloqueadaPorClor) {
                 btnAsignar.isVisible = false; btnAtender.isVisible = false; btnResolver.isVisible = false
@@ -422,14 +336,31 @@ class AveriasAdapter(
                 btnAtender.alpha = 0.45f
             }
 
-            @Suppress("UNUSED_VARIABLE")
-            val _readOnly = readOnly
+            if (!atiende && estadoEnum != Estado.RESUELTA) {
+                btnAtender.isVisible = false
+                btnResolver.isVisible = false
+            }
+        }
+
+        private fun fecha(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
+
+        /** Los datos se arman solo al abrirlos: son muchos para hacerlo en cada tarjeta al desplazarse. */
+        private fun ponerDatos(item: AveriaUI) {
+            val context = itemView.context
+            contenedorDatos.removeAllViews()
+            DatosDeCaso.grupos(item, CatalogoTrabajo.de(context), item.restablecido(context, ::fecha), ::fecha).forEach { (titulo, datos) ->
+                contenedorDatos.addView(View(context).apply { setBackgroundColor(ContextCompat.getColor(context, R.color.outline_variant)) },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.resources.displayMetrics.density.toInt().coerceAtLeast(1)).apply { val m = (12 * context.resources.displayMetrics.density).toInt(); topMargin = m; bottomMargin = m / 2 })
+                contenedorDatos.texto(titulo, R.style.TextAppearance_Tecni_TitleSmall).setTextColor(ContextCompat.getColor(context, R.color.primary))
+                contenedorDatos.pares(datos)
+            }
         }
 
         /** El mapa estático se pide solo al abrir los datos: es una descarga por tarjeta. */
         private fun mostrarDetalle(item: AveriaUI, abierto: Boolean) {
             val context = itemView.context
             containerDetalle.isVisible = abierto
+            if (abierto) ponerDatos(item) else contenedorDatos.removeAllViews()
             btnMasDatos.setText(if (abierto) R.string.averia_menos_datos else R.string.averia_mas_datos)
             btnMasDatos.setIconResource(if (abierto) R.drawable.ic_expand_less else R.drawable.ic_expand_more)
             val lat = item.lat
@@ -448,6 +379,7 @@ class AveriasAdapter(
             padre.overlay.add(itemView)
             bind(item)
             containerDetalle.isVisible = true
+            ponerDatos(item)
             btnCompartir.isVisible = false
             itemView.findViewById<View>(R.id.buttonsLayout).isVisible = false
             btnVerMapa.isVisible = false
@@ -485,7 +417,7 @@ class AveriasAdapter(
                     val imagen = onCreateViewHolder(padre, 0).dibujar(item, ancho, mapa, padre)
                     val archivo = withContext(Dispatchers.IO) {
                         val carpeta = File(context.cacheDir, "share").apply { mkdirs() }
-                        File(carpeta, "averia_${item.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.png").also { f ->
+                        File(carpeta, "Avería ${item.descripcion.substringAfter('#').replace(Regex("[^a-zA-Z0-9-]"), "")}.png").also { f ->
                             FileOutputStream(f).use { imagen.compress(Bitmap.CompressFormat.PNG, 100, it) }
                             imagen.recycle()
                         }
@@ -510,7 +442,4 @@ class AveriasAdapter(
             }
         }
     }
-
-    private fun Double.fmtKm(): String =
-        if (this % 1.0 == 0.0) this.toInt().toString() else "%.1f".format(this)
 }

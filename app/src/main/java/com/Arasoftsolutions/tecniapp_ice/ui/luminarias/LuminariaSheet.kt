@@ -27,8 +27,10 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.buscador
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoElegir
+import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
 import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
 import com.Arasoftsolutions.tecniapp_ice.ui.common.opciones
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
 import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
@@ -59,6 +61,7 @@ internal class BorradorLuminaria : ViewModel() {
     var localizacion = ""; var cantidad = "1"; var falla: String? = null; var cliente = ""; var contacto = ""; var observaciones = ""
     var vehiculo = 0; var resultado = Resultado.REPARADA; var motivo = ""; var ejecutor = ""; var inicio: Int? = null; var fin: Int? = null
     var materiales = emptyList<LuminariaMaterialUso>(); var companeros = emptyList<TecnicoAtencion>()
+    var cambio = false; var tipo = ""; var potencia = ""; var numero = ""; var quitada = ""; var cuantas = "1"; var habia = emptyList<String>()
 
     fun abrir(de: Luminaria, que: AccionLuminaria, yo: QuienLuminaria) {
         listo = true
@@ -69,6 +72,7 @@ internal class BorradorLuminaria : ViewModel() {
         resultado = if (de.funcionaba) Resultado.FUNCIONABA else if (que == AccionLuminaria.CREAR && yo.esJefatura) Resultado.PENDIENTE else Resultado.REPARADA
         motivo = ""; ejecutor = if (que == AccionLuminaria.CORREGIR) de.ejecutorNombre else yo.nombre
         inicio = de.horaInicio?.let(::minuto); fin = minuto(de.fechaReparacion ?: System.currentTimeMillis())
+        cambio = de.instalada != null; tipo = de.instalada?.codigo?.take(1).orEmpty(); potencia = de.instalada?.codigo?.drop(1).orEmpty(); numero = de.instalada?.numero.orEmpty(); quitada = ""; cuantas = "1"; habia = emptyList()
         companeros = TecnicosSerializer.fromJson(de.tecnicosJson).filter { if (!it.cedula.isNullOrBlank()) it.cedula != de.ejecutorCedula else it.nombre != de.ejecutorNombre }
     }
 
@@ -91,6 +95,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
     private lateinit var cajaPoste: LinearLayout
     private lateinit var cajaOtra: LinearLayout
     private lateinit var cajaVisita: LinearLayout
+    private var cajaLampara: LinearLayout? = null
     private val e get() = vm.estado.value
     private val creando get() = d.accion == AccionLuminaria.CREAR
     private val visita get() = d.accion == AccionLuminaria.ATENDER || d.accion == AccionLuminaria.CORREGIR || (creando && !e.yo.esJefatura)
@@ -154,6 +159,11 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         }
         ReglasLuminaria.mismaCalle(l, e.lista).takeIf { it > 0 }?.let { c.aviso("$it lámparas malas en esta calle.", "Revisa la alimentación o la fotocelda antes de cambiar bombillos.") }
         cajaPoste = columna(c)
+        ReglasLuminaria.deLaCalle(l.copy(localizacion = d.localizacion), e.lista).takeIf { it.isNotEmpty() }?.let { otras ->
+            c.tarjeta(if (otras.size == 1) "Otro reporte en esta calle" else "Otros ${otras.size} reportes en esta calle") {
+                otras.take(12).forEach { x -> fila("Poste ${ReglasLuminaria.poste(x.localizacion).drop(7)}", "${TextoLuminaria.lamparas(x)} · ${TextoLuminaria.hace(x).lowercase()}") { pasar(AccionLuminaria.VER, x) } }
+            }
+        }
         if (d.accion != AccionLuminaria.VER) c.tarjeta(if (d.accion == AccionLuminaria.ATENDER) "Lo que se encontró" else "Reporte") { reporte() }
         cajaVisita = columna(c)
         pintarVisita()
@@ -169,7 +179,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         pares(buildList {
             add("Reportada" to TextoLuminaria.fechaHora(l.fechaRegistro)); add("Reportó" to l.creadoPor); add("Cliente" to l.cliente); add("Camión" to e.placa(l.vehiculoId))
             if (l.reparada) { add("Atendida" to TextoLuminaria.fechaHora(l.fechaReparacion)); add("Atendió" to l.ejecutorNombre) }
-            add("Corregida por" to l.corregidoPor); add("Observaciones" to l.observaciones)
+            add("Luminaria instalada" to l.instalada?.let(ReglasLuminaria::verInstalada)); add("Corregida por" to l.corregidoPor); add("Observaciones" to l.observaciones)
         })
         l.motivo?.takeIf { it.isNotBlank() }?.let { aviso("$it.", listOf(l.motivoPor.orEmpty(), TextoLuminaria.fechaHora(l.motivoEn)).filter { x -> x.isNotEmpty() }.joinToString(", ")) }
         val numeros = ReglasLuminaria.contactos(l.contacto)
@@ -210,6 +220,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         selector?.let { d.companeros = it.lista }
         selector = null
         cajaVisita.removeAllViews()
+        cajaLampara = null
         if (!visita) return
         cajaVisita.tarjeta("Resultado") {
             opciones(Resultado.entries.filter { d.accion != AccionLuminaria.CORREGIR || it != Resultado.PENDIENTE }.map { it to if (creando && it == Resultado.PENDIENTE) "Queda pendiente" else it.texto }, d.resultado) {
@@ -220,7 +231,28 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             if (!cierra && !creando) campos[CampoLuminaria.MOTIVO] = lista("Por qué queda pendiente", ReglasLuminaria.MOTIVOS.map { it to it }, d.motivo) { d.motivo = it }
             if (cierra) atencion()
         }
-        if (cierra && d.resultado == Resultado.REPARADA) cajaVisita.tarjeta("Materiales usados") { materiales() }
+        if (!cierra || d.resultado != Resultado.REPARADA) return
+        cajaLampara = columna(cajaVisita)
+        pintarLampara()
+        cajaVisita.tarjeta("Materiales usados") { materiales() }
+    }
+
+    private fun pintarLampara(falta: Boolean = false) {
+        val caja = cajaLampara ?: return
+        caja.removeAllViews()
+        caja.tarjeta("Luminaria instalada") {
+            fun titulo(t: String) = texto(t, R.style.TextAppearance_Tecni_TitleSmall)
+            opcionesCortas(listOf(false to "Se reparó la misma", true to "Se puso otra"), d.cambio) { d.cambio = it; pintarLampara() }
+            if (!d.cambio) return@tarjeta
+            val distintas = d.habia.distinct()
+            if (distintas.size > 1) { titulo("Cuál se quitó"); opcionesCortas(distintas.map { it to PostesRed.verLampara(it) }, d.quitada.ifEmpty { distintas[0] }) { d.quitada = it; pintarLampara() } }
+            titulo("Tipo")
+            opcionesCortas(ReglasLuminaria.TIPOS_DE_LAMPARA.map { it.first to it.second }, d.tipo) { d.tipo = it; d.potencia = ReglasLuminaria.potenciasDe(it).singleOrNull().orEmpty(); pintarLampara() }
+            if (d.tipo.isNotEmpty()) { titulo("Potencia"); opcionesCortas(ReglasLuminaria.potenciasDe(d.tipo).map { it to PostesRed.verLampara("L$it").removePrefix("LED de ") }, d.potencia) { d.potencia = it; pintarLampara() } }
+            if (falta) aviso("Indica el tipo y la potencia de la nueva.")
+            campo("Número de la luminaria nueva", d.numero, InputType.TYPE_CLASS_NUMBER, 9, "El de su código de barras") { d.numero = it }
+            if ((d.cantidad.toIntOrNull() ?: 1) > 1) campo("Cuántas se cambiaron", d.cuantas, InputType.TYPE_CLASS_NUMBER, 2) { d.cuantas = it }
+        }
     }
 
     private fun LinearLayout.atencion() {
@@ -301,9 +333,11 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
 
     private fun pintarPoste(h: PosteHallado?) {
         cajaPoste.removeAllViews()
+        val lamparas = h?.takeIf { it.exacto }?.poste?.lamparas.orEmpty()
+        if (d.habia != lamparas) { d.habia = lamparas; pintarLampara() }
         if (h == null) return
         cajaPoste.tarjeta(if (h.exacto) "En este poste" else "Cerca, en el poste ${h.poste.codigo.substring(3, 6)}") {
-            texto(PostesRed.verLamparas(h.poste.lamparas).ifEmpty { "El mapa del ICE no registra lámparas aquí." })
+            texto(PostesRed.verLamparas(h.poste.lamparas).ifEmpty { "El mapa del ICE no registra lámparas aquí." } + if (h.numero.isEmpty()) "" else ", n.° ${h.numero}")
             if (h.poste.equipos.isNotEmpty()) texto(h.poste.equipos.joinToString(" · ", transform = PostesRed::verEquipo), tenue = true)
             boton("Cómo llegar", R.drawable.ic_navegar_maps) { AveriaMapLauncher.show(context, h.poste.lat, h.poste.lng, "Poste ${ReglasLuminaria.verPoste(d.localizacion)}") }.iconTint = null
         }
@@ -333,7 +367,9 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             if (motivo.isEmpty()) { (campo.parent.parent as? TextInputLayout)?.error = "Escribe el motivo."; return@setOnClickListener }
             dialogo.dismiss()
             guardarYCerrar(boton) {
-                vm.guardar(listOf(l.copy(estado = "PENDIENTE", resultado = null, horaInicio = null, fechaReparacion = null, materialesJson = null, tecnicosJson = null, ejecutorNombre = "", ejecutorCedula = null, motivo = motivo, motivoPor = e.yo.nombre, motivoEn = System.currentTimeMillis())), l)
+                val vuelve = l.copy(estado = "PENDIENTE", resultado = null, horaInicio = null, fechaReparacion = null, materialesJson = null, instaladaJson = null, tecnicosJson = null, ejecutorNombre = "", ejecutorCedula = null, motivo = motivo, motivoPor = e.yo.nombre, motivoEn = System.currentTimeMillis())
+                vm.guardar(listOf(vuelve), l)
+                if (l.instalada != null) vm.anotarLampara(vuelve, "", 1)
             }
         }
     }
@@ -349,6 +385,8 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             v.errores.keys.firstNotNullOfOrNull { campos[it] }?.let { til -> til.post { til.requestRectangleOnScreen(android.graphics.Rect(0, 0, til.width, til.height), false) } }
             return avisar("Revisa los campos marcados.")
         }
+        val cambia = cierra && d.resultado == Resultado.REPARADA && d.cambio
+        if (cambia && d.potencia.isEmpty()) { pintarLampara(true); return avisar("Revisa los campos marcados.") }
         val previa = otra
         if (previa != null && !cierra) return avisar("Ese poste ya tiene un reporte pendiente.")
         selector?.let { d.companeros = it.lista }
@@ -363,12 +401,18 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         queda = if (cierra) queda.copy(
             estado = "REPARADA", resultado = d.resultado.name, motivo = null, motivoPor = null, motivoEn = null, horaInicio = v.inicio, fechaReparacion = v.fin,
             materialesJson = LuminariaMaterialSerializer.toJson(if (d.resultado == Resultado.FUNCIONABA) emptyList() else d.materiales), ejecutorNombre = persona.nombre, ejecutorCedula = persona.cedula,
+            instaladaJson = ReglasLuminaria.instaladaJson(if (cambia) LamparaInstalada(d.tipo + d.potencia, d.numero.trim()) else null),
             tecnicosJson = TecnicosSerializer.toJson(listOf(persona) + d.companeros.filter { if (!it.cedula.isNullOrBlank()) it.cedula != persona.cedula else it.nombre != persona.nombre }),
             // El material sale del camión que la reparó, aunque el reporte fuera de otro.
             vehiculoId = if (d.accion == AccionLuminaria.CORREGIR) l.vehiculoId else yo.vehiculo ?: de.vehiculoId,
             corregidoPor = if (d.accion == AccionLuminaria.CORREGIR && !ReglasLuminaria.permisos(l, yo.copy(esJefatura = false)).corrige) yo.nombre else l.corregidoPor
         ) else queda.copy(vehiculoId = if (yo.esJefatura) d.vehiculo else de.vehiculoId).let { if (d.accion == AccionLuminaria.ATENDER) it.copy(motivo = d.motivo.trim(), motivoPor = yo.nombre, motivoEn = ahora) else it }
-        guardarYCerrar(b.btnGuardar) { vm.guardar(listOf(queda), de.takeUnless { creando && previa == null }) }
+        val cuantas = (d.cuantas.toIntOrNull() ?: 1).coerceIn(1, queda.cantidad)
+        guardarYCerrar(b.btnGuardar) {
+            vm.guardar(listOf(queda), de.takeUnless { creando && previa == null })
+            // La lámpara nueva pasa a ser la del poste en el mapa y en los próximos reportes.
+            if (cambia || l.instalada != null) vm.anotarLampara(queda, d.quitada.ifEmpty { d.habia.firstOrNull().orEmpty() }, cuantas)
+        }
     }
 
     companion object {

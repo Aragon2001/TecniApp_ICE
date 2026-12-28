@@ -2,13 +2,18 @@ package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
 import androidx.navigation.fragment.findNavController
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
-import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionFragment
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.MapaFragment
+import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -80,6 +85,15 @@ class MedidorFragment : Fragment() {
         puebloAdapter = ArrayAdapter(context, android.R.layout.simple_dropdown_item_1line, mutableListOf())
 
         binding.btnConsultar.setOnClickListener { consultarMedidor() }
+        binding.toggleBuscarPor.check(when (viewModel.uiState.value.por) { BuscarPor.MEDIDOR -> R.id.btnPorMedidor; BuscarPor.NISE -> R.id.btnPorNise; BuscarPor.CLIENTE -> R.id.btnPorCliente })
+        pintarForma(viewModel.uiState.value.por)
+        binding.toggleBuscarPor.addOnButtonCheckedListener { _, id, marcado ->
+            if (!marcado) return@addOnButtonCheckedListener
+            val forma = when (id) { R.id.btnPorNise -> BuscarPor.NISE; R.id.btnPorCliente -> BuscarPor.CLIENTE; else -> BuscarPor.MEDIDOR }
+            binding.inputMedidor.text = null
+            pintarForma(forma)
+            viewModel.buscarPor(forma)
+        }
         binding.inputMedidor.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
                 consultarMedidor()
@@ -94,7 +108,7 @@ class MedidorFragment : Fragment() {
         binding.btnVerEnMapa.setOnClickListener {
             val estado = viewModel.uiState.value
             val e = estado.enlace
-            findNavController().navigate(R.id.nav_localizacion, LocalizacionFragment.deMedidor(e.localizacion, estado.medidor?.medidorNumber.orEmpty(), e.nise, e.direccion))
+            findNavController().navigate(R.id.averiasMapFragment, MapaFragment.deMedidor(e.localizacion, estado.medidor?.medidorNumber.orEmpty(), e.nise, e.direccion))
         }
         binding.btnNavegarMedidor.setOnClickListener {
             val estado = viewModel.uiState.value
@@ -115,6 +129,30 @@ class MedidorFragment : Fragment() {
                 registro.tilRegistroSubregion.error = null
             }
         }
+    }
+
+    private fun pintarForma(forma: BuscarPor) {
+        binding.layoutMedidor.error = null
+        binding.layoutMedidor.hint = getString(when (forma) { BuscarPor.MEDIDOR -> R.string.medidor_numero_hint; BuscarPor.NISE -> R.string.medidor_por_nise; BuscarPor.CLIENTE -> R.string.medidor_por_cliente })
+        binding.inputMedidor.inputType = if (forma == BuscarPor.CLIENTE) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS else InputType.TYPE_CLASS_NUMBER
+    }
+
+    /** Servicios con ese nombre; al tocar uno se abre su ficha. */
+    private fun pintarHallados(estado: MedidorUiState) {
+        val h = estado.hallados
+        binding.contenedorHallados.removeAllViews()
+        estado.avisoBusqueda?.let { binding.contenedorHallados.aviso(it) }
+        if (h == null || h.lista.isEmpty()) return
+        if (estado.medidor != null) {
+            binding.contenedorHallados.boton(getString(R.string.medidor_volver_resultados)) { viewModel.volverALosResultados() }
+            return
+        }
+        binding.contenedorHallados.texto(if (h.total == 1) "1 servicio" else "${h.total} servicios", R.style.TextAppearance_Tecni_TitleMedium)
+        h.lista.forEach { c ->
+            val datos = listOf(if (c.medidor.isBlank()) "Sin medidor" else "Medidor ${c.medidor}", "NISE ${c.nise}").joinToString(" · ")
+            binding.contenedorHallados.fila(c.cliente, "$datos\n${ReglasRotulo.codigo(c.localizacion.filter(Char::isDigit).padStart(12, '0'))}") { viewModel.elegirCliente(c) }
+        }
+        if (h.total > h.lista.size) binding.contenedorHallados.texto("Se muestran los primeros ${h.lista.size}. Agrega un apellido para acercarte.", tenue = true)
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -154,6 +192,7 @@ class MedidorFragment : Fragment() {
                     binding.progressBusqueda.isVisible = estado.isLoading
                     binding.btnMostrarRegistro.isEnabled = !estado.isRegistering
 
+                    pintarHallados(estado)
                     val hayMedidor = estado.medidor != null
                     if (hayMedidor) {
                         mostrarResultadoConAnimacion()
@@ -277,13 +316,17 @@ class MedidorFragment : Fragment() {
     private fun consultarMedidor() {
         val numero = binding.inputMedidor.text?.toString().orEmpty().trim()
         if (numero.isEmpty()) {
-            binding.layoutMedidor.error = getString(R.string.medidor_error_numero)
+            binding.layoutMedidor.error = getString(if (viewModel.uiState.value.por == BuscarPor.CLIENTE) R.string.medidor_error_nombre else R.string.medidor_error_numero)
             return
         }
         binding.layoutMedidor.error = null
         // Reiniciar animación de entrada para el nuevo resultado
         resultadoYaVisible = false
-        viewModel.buscar(numero)
+        when (viewModel.uiState.value.por) {
+            BuscarPor.MEDIDOR -> viewModel.buscar(numero)
+            BuscarPor.NISE -> viewModel.buscarNise(numero)
+            BuscarPor.CLIENTE -> viewModel.buscarCliente(numero)
+        }
     }
 
     // ─────────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ import androidx.room.withTransaction
 import android.util.Log
 import org.json.JSONObject
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioMovimientoAveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.MedidorEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
@@ -22,6 +23,13 @@ import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
+import com.Arasoftsolutions.tecniapp_ice.session.lugar
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -421,9 +429,10 @@ class AveriasRepository(private val db: AppDatabase) {
 
     private fun DataSnapshot.getAveriaEntitySafe(): AveriaEntity? {
         val red = (child("red").value as? Map<*, *>)?.let { JSONObject(it).toString() }
+        val cerca = (child("cerca").value as? Map<*, *>)?.let { JSONObject(it).toString() }
         runCatching { getValue(AveriaEntity::class.java) }
             .getOrNull()
-            ?.let { return it.copy(redJson = red).sinDireccionAjena() }
+            ?.let { return it.copy(redJson = red, cercaJson = cerca).sinDireccionAjena() }
 
         val map = value as? Map<*, *> ?: return null
 
@@ -487,6 +496,15 @@ class AveriasRepository(private val db: AppDatabase) {
             salidaIceMillis = map["salidaIceMillis"].asLongOrNull(),
             cierreIceMillis = map["cierreIceMillis"].asLongOrNull(),
             redJson = red,
+            cercaJson = cerca,
+            restablecidoMillis = map["restablecidoMillis"].asLongOrNull(),
+            kilometrajeRestablecido = map["kilometrajeRestablecido"].asDoubleOrNull(),
+            danosJson = map["danosJson"].asStringOrNull(),
+            vinculadaA = map["vinculadaA"].asStringOrNull(),
+            reporteSupervisorJson = map["reporteSupervisorJson"].asStringOrNull(),
+            causaTipo = map["causaTipo"].asStringOrNull(),
+            proteccion = map["proteccion"].asStringOrNull(),
+            emergencia = map["emergencia"].asStringOrNull(),
             isSynced = true,
             lastUpdated = map["lastUpdated"].asLongOrNull() ?: 0L
         ).sinDireccionAjena()
@@ -684,6 +702,30 @@ class AveriasRepository(private val db: AppDatabase) {
         }
     }
 
+    /**
+     * Le pide al ICE sus averías desde el teléfono, sin pasar por Firebase, y guarda las de la región. Devuelve la hora
+     * de la más reciente del país, o nulo si se acaba de consultar.
+     */
+    suspend fun traerDelIce(): Long? = withContext(Dispatchers.IO) {
+        val casos = FuenteIce.leer() ?: return@withContext null
+        val region = resolveSyncScope().region?.let(ReglasZona::region)
+        val suyos = casos.filter { region != null && ReglasZona.region(it.region) == region }.map(::canonicalizeAgenciaFields).associateBy { it.caseId }
+        suyos.keys.chunked(500).forEach { ids ->
+            db.withTransaction {
+                val locales = dao.getByCaseIds(ids).associateBy { it.caseId }
+                // La que registró un técnico recibe lo del ICE; no se crea otra.
+                val registradas = dao.conNumeros(ids).associateBy { it.numeroIce }
+                val cambios = ids.mapNotNull { id ->
+                    val ice = suyos.getValue(id)
+                    val local = registradas[id] ?: locales[id] ?: return@mapNotNull ice
+                    FuenteIce.unir(local, ice)
+                }
+                if (cambios.isNotEmpty()) dao.upsertAll(cambios)
+            }
+        }
+        casos.maxOfOrNull { it.fechaInicioMillis } ?: 0L
+    }
+
     /** Guarda en el teléfono la avería que registró el técnico; [subir] la envía. */
     suspend fun registrar(nueva: AveriaEntity) = withContext(Dispatchers.IO) { dao.upsertAll(listOf(canonicalizeAgenciaFields(nueva))) }
 
@@ -812,7 +854,7 @@ class AveriasRepository(private val db: AppDatabase) {
     ) {
         val now = System.currentTimeMillis()
         val base = dao.getByCaseId(caseId)
-        actualizarCambioMedidorSiAplica(caseId, base?.numeroMedidor, data)
+        actualizarCambioMedidorSiAplica(caseId, data.medidorAnterior ?: base?.numeroMedidor, base?.cambioMedidorJson, data)
         val horaInicio = data.horaInicioMillis
             ?: base?.atencionHoraInicioMillis
             ?: base?.horaInicioMillis
@@ -837,6 +879,13 @@ class AveriasRepository(private val db: AppDatabase) {
         val localizacion = data.localizacion?.trim()
         val cliente = data.cliente?.trim()
         val tipo = data.tipoAfectacion.name
+        val permiso = base?.emergencia ?: base?.let { ZonasAtencion.permisoPara(it, agenciaPropia()) }?.ifEmpty { null }
+        db.withTransaction {
+        dao.actualizarTrabajo(
+            caseId, data.restablecidoMillis, data.kilometrajeRestablecido, data.causaTipo?.ifBlank { null }, data.proteccion?.ifBlank { null },
+            CatalogoTrabajo.escribirDanos(data.danos),
+            CatalogoTrabajo.escribirReporte(data.reporte, CatalogoTrabajo.porEnviar(base?.reporteSupervisorJson) || data.reporte != CatalogoTrabajo.leerReporte(base?.reporteSupervisorJson)), permiso
+        )
         dao.actualizarAtencion(
             caseId = caseId,
             causa = data.causa,
@@ -865,6 +914,7 @@ class AveriasRepository(private val db: AppDatabase) {
             lastUpdated = now,
             nuevoEstado = nuevoEstado
         )
+        }
         val previos = MaterialesSerializer.fromJson(base?.materialesDetalleJson)
         val anterior = base?.vehiculoAsignado
         if (previos.isNotEmpty() && !anterior.isNullOrBlank() && !VehiculoPlacaUtils.mismaPlaca(anterior, data.vehiculo)) {
@@ -874,6 +924,36 @@ class AveriasRepository(private val db: AppDatabase) {
         } else {
             aplicarConsumo(caseId, data.vehiculo, previos, data.materiales, data.atendidoPorUid, data.atendidoPorNombre)
         }
+    }
+
+    private suspend fun agenciaPropia(): String? =
+        FirebaseAuth.getInstance().currentUser?.uid?.let { db.usuarioDao().getByUid(it) }?.let { it.agencia?.ifBlank { null } ?: it.agenciaId }
+
+    /** Las que empezaron cerca de esa hora o ya están unidas a este caso, sin contarlo a él. */
+    fun observarFalla(a: AveriaUI): Flow<List<AveriaEntity>> = dao.observarFalla(a.fechaMillis - Fallas.VENTANA_MS, a.fechaMillis + Fallas.VENTANA_MS, a.vinculadaA.ifEmpty { a.id })
+
+    /** Guarda cada unión en el teléfono y la sube. */
+    suspend fun unir(cambios: Map<String, String?>) = withContext(Dispatchers.IO) {
+        val ahora = System.currentTimeMillis()
+        db.withTransaction { cambios.forEach { (id, principal) -> dao.vincular(id, principal, ahora) } }
+        cambios.keys.forEach { syncSingle(it) }
+    }
+
+    /** Las averías unidas quedan resueltas con las horas, la causa y la cuadrilla de [principal]; el material y el kilometraje se anotan una sola vez, en él. */
+    suspend fun cerrarUnidas(ids: List<String>, principal: String) = withContext(Dispatchers.IO) {
+        val p = dao.getByCaseId(principal) ?: return@withContext
+        val ahora = System.currentTimeMillis()
+        db.withTransaction {
+            dao.upsertAll(dao.getByCaseIds(ids).filter { it.estadoEnMapa() != Estado.RESUELTA }.map {
+                it.copy(
+                    estado = "Resuelta", causa = p.causa, causaTipo = p.causaTipo, proteccion = p.proteccion, observaciones = "Misma falla que la avería ${p.numero}. ${p.observaciones.orEmpty()}".trim(),
+                    horaInicioMillis = it.horaInicioMillis ?: p.atencionHoraInicioMillis, horaFinalMillis = p.atencionHoraFinalMillis, atencionHoraInicioMillis = p.atencionHoraInicioMillis, atencionHoraFinalMillis = p.atencionHoraFinalMillis,
+                    horaLlegadaMillis = p.horaLlegadaMillis, restablecidoMillis = p.restablecidoMillis, vehiculoAsignado = p.vehiculoAsignado, atendidoPorUid = p.atendidoPorUid, atendidoPorNombre = p.atendidoPorNombre,
+                    tecnicosAtendieronJson = p.tecnicosAtendieronJson, tecnicoAsignadoUid = it.tecnicoAsignadoUid ?: p.atendidoPorUid, tecnicoAsignadoNombre = it.tecnicoAsignadoNombre ?: p.atendidoPorNombre, lastUpdated = ahora, isSynced = false
+                )
+            })
+        }
+        ids.forEach { syncSingle(it) }
     }
 
     suspend fun cerrar(caseId: String, data: AveriaActionData) = withContext(Dispatchers.IO) {
@@ -887,6 +967,7 @@ class AveriasRepository(private val db: AppDatabase) {
     private suspend fun actualizarCambioMedidorSiAplica(
         caseId: String,
         medidorAnterior: String?,
+        previo: String?,
         data: AveriaActionData
     ) {
         if (data.tipoAfectacion != TipoAfectacion.CLIENTE) return
@@ -895,15 +976,15 @@ class AveriasRepository(private val db: AppDatabase) {
         val nuevo = data.numeroMedidor?.trim().orEmpty()
         if (anterior.isBlank() || nuevo.isBlank() || anterior.equals(nuevo, ignoreCase = true)) return
 
-        // Find the meter material to extract readings and label
+        // Sin un medidor instalado de por medio, solo se corrigió el número del reporte: el catálogo no cambia.
         val materialMedidor = data.materiales.firstOrNull { uso ->
             uso.medidorInstalado != null &&
                 uso.medidorInstalado.numero?.trim()?.equals(nuevo, ignoreCase = true) == true
-        } ?: data.materiales.firstOrNull { uso ->
-            "${uso.codigo} ${uso.descripcion}".lowercase().contains("medidor")
+        } ?: return
+        val (lecturaNueva, lecturaAnterior) = MaterialesSerializer.decodeLectura(materialMedidor.medidorInstalado?.lectura)
+        CambioMedidorSerializer.fromJson(previo)?.let {
+            if (it.medidorInstalado == nuevo && it.medidorAnterior == anterior && it.lecturaNueva == lecturaNueva && it.lecturaAnterior == lecturaAnterior) return
         }
-        val meta = materialMedidor?.medidorInstalado
-        val (lecturaNueva, lecturaAnterior) = MaterialesSerializer.decodeLectura(meta?.lectura)
         val lecturaAnteriorVisible = lecturaAnterior != null
 
         val cambioData = CambioMedidorData(
@@ -913,7 +994,7 @@ class AveriasRepository(private val db: AppDatabase) {
             lecturaAnteriorVisible = lecturaAnteriorVisible,
             lecturaAnterior = lecturaAnterior,
             lecturaNueva = lecturaNueva,
-            materialUsado = materialMedidor?.descripcion?.ifBlank { materialMedidor.codigo },
+            materialUsado = materialMedidor.descripcion.ifBlank { materialMedidor.codigo },
             tecnicoUid = data.atendidoPorUid,
             tecnicoNombre = data.atendidoPorNombre,
             fechaCambio = CambioMedidorSerializer.now()
@@ -1000,8 +1081,27 @@ class AveriasRepository(private val db: AppDatabase) {
     private suspend fun pushToFirebase(entity: AveriaEntity) {
         // La fecha la pone el servidor al recibir el cambio. Con la hora de edición, un caso cerrado
         // sin señal y subido más tarde quedaba "en el pasado" y los demás teléfonos nunca lo veían.
-        val payload = entity.toFirebaseAppPayload() + ("lastUpdated" to ServerValue.TIMESTAMP)
+        val pendiente = entity.takeIf { CatalogoTrabajo.porEnviar(it.reporteSupervisorJson) }
+        val limpio = CatalogoTrabajo.escribirReporte(CatalogoTrabajo.leerReporte(entity.reporteSupervisorJson))
+        val payload = entity.toFirebaseAppPayload() + mapOf("lastUpdated" to ServerValue.TIMESTAMP, "reporteSupervisorJson" to limpio)
         firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS)
+        if (pendiente != null) {
+            enviarReporte(pendiente)
+            dao.reporteEnviado(entity.caseId, limpio, entity.reporteSupervisorJson)
+        }
+    }
+
+    /** El trabajo que pide el técnico, uno por caso: corregirlo reemplaza al anterior. La web lo hace en `datos/sugeridos.ts`. */
+    private suspend fun enviarReporte(a: AveriaEntity) {
+        val r = CatalogoTrabajo.leerReporte(a.reporteSupervisorJson) ?: return
+        val yo = FirebaseAuth.getInstance().currentUser?.uid?.let { db.usuarioDao().getByUid(it) } ?: return
+        FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).reference.child("sugeridos/${Rol.claveSubregion(yo.lugar().subregion)}/${a.caseId}").setValue(
+            mapOf(
+                "tipo" to r.tipo, "detalle" to r.detalle.ifBlank { CatalogoTrabajo.de(com.google.firebase.FirebaseApp.getInstance().applicationContext).nombreDeTrabajo(r.tipo) }, "caso" to a.caseId, "numero" to a.numero, "localizacion" to a.localizacionEfectiva(), "direccion" to a.deRed("d").ifEmpty { a.direccion },
+                "circuito" to a.deRed("c").ifEmpty { null }, "seccion" to a.deRed("s").ifEmpty { null }, "lat" to a.lat, "lng" to a.lng, "uid" to yo.uid, "nombre" to listOfNotNull(yo.nombre, yo.apellidosCompletos).joinToString(" ").trim(),
+                "agencia" to (yo.agencia ?: yo.agenciaId), "region" to yo.lugar().region, "subregion" to yo.lugar().subregion, "estado" to "PENDIENTE", "en" to ServerValue.TIMESTAMP
+            )
+        ).awaitRtdb(PUSH_TIMEOUT_MS)
     }
 
     private fun AveriaEntity.toFirebaseAppPayload(): Map<String, Any?> = hashMapOf<String, Any?>(
@@ -1047,6 +1147,16 @@ class AveriasRepository(private val db: AppDatabase) {
         "medidorPoste" to medidorPoste,
         "evidenciasJson" to evidenciasJson,
         "cambioMedidorJson" to cambioMedidorJson,
+
+        // ===== TRABAJO EN LA RED =====
+        "restablecidoMillis" to restablecidoMillis,
+        "kilometrajeRestablecido" to kilometrajeRestablecido,
+        "causaTipo" to causaTipo,
+        "proteccion" to proteccion,
+        "danosJson" to danosJson,
+        "vinculadaA" to vinculadaA,
+        "reporteSupervisorJson" to reporteSupervisorJson,
+        "emergencia" to emergencia,
 
         // ===== HOUSEKEEPING =====
         "lastUpdated" to lastUpdated,
@@ -1196,6 +1306,37 @@ class AveriasRepository(private val db: AppDatabase) {
         return delta to recibidos.mapNotNull { it.child("lastUpdated").value.asLongOrNull() }
     }
 
+    /**
+     * Un técnico baja solo lo de su agencia, su vehículo y su persona (`indice/`, lo arma `ordenarPorRegion`); la jefatura,
+     * su región. Vacío si el servidor aún no tiene el índice. La web hace lo mismo en `datos/averias.ts`.
+     */
+    private suspend fun gruposDeIndice(scope: SyncScope): List<String> {
+        val yo = scope.uid?.let { db.usuarioDao().getByUid(it) } ?: return emptyList()
+        val suya = compacta(yo.agencia?.ifBlank { null } ?: yo.agenciaId)
+        if (Rol.esJefatura(yo.rol) || suya.isEmpty()) return emptyList()
+        val raiz = firebaseRef.root
+        if (raiz.child("indiceListo").get().awaitRtdb(PUSH_TIMEOUT_MS).value != true) return emptyList()
+        val agencias = raiz.child("indiceAgencias").get().awaitRtdb(PUSH_TIMEOUT_MS).children.mapNotNull { it.key }.filter { compacta(it).let { x -> suya in x || x in suya } }
+        val placa = yo.placaVehiculo.orEmpty().uppercase(Locale.ROOT).filter { it in 'A'..'Z' || it in '0'..'9' }.trimStart('0')
+        return agencias.sorted() + listOfNotNull(placa.takeIf { it.isNotEmpty() }?.let { "P_$it" }, "U_${yo.uid}")
+    }
+    private fun compacta(v: String?) = ReglasZona.etiqueta(v).replace("_", "")
+
+    private suspend fun bajarDeIndice(grupos: List<String>, marca: Long): Pair<List<DataSnapshot>, List<Long>> = coroutineScope {
+        val desde = (marca - DELTA_OVERLAP_MS).coerceAtLeast(0L).toDouble()
+        val anotados = grupos.flatMap { g -> firebaseRef.root.child("indice/$g").orderByValue().startAt(desde).get().await().children }
+        val casos = anotados.mapNotNull { it.key }.distinct().chunked(40).flatMap { l -> l.map { id -> async { firebaseRef.child(id).get().await() } }.awaitAll() }
+        Log.i(TAG, "[INDICE] grupos=${grupos.size} casos=${casos.size}")
+        casos.filter { it.exists() } to anotados.mapNotNull { it.value.asLongOrNull() }
+    }
+
+    /** Un caso que esta agencia no atiende, abierto desde un enlace: se pide solo ese. */
+    suspend fun traerCaso(caseId: String): AveriaEntity? = withContext(Dispatchers.IO) {
+        if (caseId.isBlank() || caseId.any { it in ".#$[]/" }) return@withContext null
+        mergeChildrenIntoRoom(listOf(firebaseRef.child(caseId).get().awaitRtdb(PUSH_TIMEOUT_MS)))
+        dao.getByCaseId(caseId)
+    }
+
     suspend fun pullFromFirebaseOnce(): PullResult = withContext(Dispatchers.IO) {
         val hadLocalData = dao.contar() > 0
         var regionSync: String? = null
@@ -1233,6 +1374,15 @@ class AveriasRepository(private val db: AppDatabase) {
                 // los cambios desde la última sync (índice 'lastUpdated') en vez de re-bajar toda
                 // la región cada 15 min. La rama 'else' (seed) mantiene intacta la carga completa
                 // acotada por región para la primera vez (Room vacío).
+                val grupos = gruposDeIndice(scope)
+                if (grupos.isNotEmpty()) {
+                    val clave = grupos.joinToString("|")
+                    regionSync = clave
+                    marcaAnterior = AveriasSyncState.watermark(clave) ?: 0L
+                    val (casos, marcas) = bajarDeIndice(grupos, marcaAnterior)
+                    marcasRecibidas = marcas
+                    casos
+                } else {
                 regionSync = primary.value
                 val deltaWatermark = if (!hadLocalData) null else {
                     AveriasSyncState.watermark(primary.value) ?: marcaHeredada(regionVariants)
@@ -1325,6 +1475,7 @@ class AveriasRepository(private val db: AppDatabase) {
                     primaryChildren
                 }
                 } // cierre de la rama 'else' (seed) del sync incremental
+                } // cierre de la descarga por región
             }
 
             val newlyCreated = mergeChildrenIntoRoom(finalChildren)
@@ -1462,6 +1613,15 @@ class AveriasRepository(private val db: AppDatabase) {
                             salidaIceMillis = remote.salidaIceMillis,
                             cierreIceMillis = remote.cierreIceMillis,
                             redJson = remote.redJson,
+                            cercaJson = remote.cercaJson,
+                            restablecidoMillis = remote.restablecidoMillis,
+                            kilometrajeRestablecido = remote.kilometrajeRestablecido,
+                            danosJson = dato(remote.danosJson, existing.danosJson),
+                            vinculadaA = dato(remote.vinculadaA, existing.vinculadaA),
+                            reporteSupervisorJson = dato(remote.reporteSupervisorJson, existing.reporteSupervisorJson),
+                            causaTipo = dato(remote.causaTipo, existing.causaTipo),
+                            proteccion = dato(remote.proteccion, existing.proteccion),
+                            emergencia = dato(remote.emergencia, existing.emergencia),
 
                             // ==========================================================
                             // CLOR separado (estos sí deben actualizarse desde remote)

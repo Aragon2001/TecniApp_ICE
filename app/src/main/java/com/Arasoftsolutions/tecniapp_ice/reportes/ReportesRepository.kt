@@ -35,7 +35,7 @@ data class Reporte(
     val pendientes: Pendientes,
     val generado: Long
 ) {
-    val resumen: Resumen = CalculoReportes.resumen(trabajos, parametros, desde, hasta, generado)
+    val resumen: Resumen = CalculoReportes.resumen(trabajos, parametros, desde, hasta, generado, yo.contrato)
     val reparos: List<Reparo> = Revision.revisar(trabajos, generado)
 }
 
@@ -74,7 +74,8 @@ class ReportesRepository(context: Context) {
         return Trabajo(
             id = t.id, tipo = tipo, inicio = t.inicio, fin = t.fin, referencia = t.referencia, lugar = t.lugar, detalle = t.detalle, placa = t.placa,
             titulo = if (tipo == TipoTramo.AVERIA) "Avería ${a?.numero ?: t.referencia.orEmpty()}".trim() else t.labor,
-            tecnicos = tecnicos.joinToString { it.nombre }, kmInicio = t.kmInicio, kmFin = t.kmFin,
+            tecnicos = tecnicos.joinToString("\n") { it.nombre }, kmInicio = t.kmInicio, kmFin = t.kmFin,
+            trasladoAntes = t.trasladoAntes ?: 0, trasladoDespues = t.trasladoDespues ?: 0,
             // En un caso de otro vehículo se ve lo que se usó, aunque no salga del inventario propio.
             materiales = propios.ifEmpty { leerMateriales(a?.materialesDetalleJson ?: l?.materialesJson, nombres) },
             caso = a?.let {

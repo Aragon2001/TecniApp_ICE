@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:gravity="center_vertical"
+    android:minHeight="56dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            style="@style/Tecni.Text.Meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/averia_tipo_cliente" />
+        <TextView
+            android:id="@+id/tvNombre"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+            android:textColor="?attr/colorOnSurface" />
+        <TextView
+            android:id="@+id/tvTelefono"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnLlamar"
+        style="@style/Widget.Material3.Button.IconButton.Filled"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:contentDescription="@string/averia_llamar"
+        app:icon="@drawable/ic_phone"
+        app:iconSize="26dp" />
+</LinearLayout>

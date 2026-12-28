@@ -1,33 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/raiz"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/marca_fondo"
     tools:context=".SplashActivity">
 
-    <LinearLayout
+    <com.Arasoftsolutions.tecniapp_ice.ui.bienvenida.ArranqueView
+        android:id="@+id/arranque"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/nombre"
+        style="@style/TextAppearance.Tecni.HeadlineMedium"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
+        android:alpha="0"
+        android:text="@string/app_name"
+        android:textColor="@color/marca_barra"
+        android:textSize="40sp"
+        android:translationY="128dp" />
 
-        <ImageView
-            android:id="@+id/marca"
-            android:layout_width="128dp"
-            android:layout_height="128dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/marca_tecniapp" />
-
-        <TextView
-            android:id="@+id/nombre"
-            style="@style/TextAppearance.Tecni.HeadlineMedium"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:alpha="0"
-            android:text="@string/app_name"
-            android:textColor="@color/marca_barra" />
-    </LinearLayout>
+    <include
+        android:id="@+id/ice"
+        layout="@layout/pieza_ice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="32dp"
+        android:alpha="0" />
 </FrameLayout>

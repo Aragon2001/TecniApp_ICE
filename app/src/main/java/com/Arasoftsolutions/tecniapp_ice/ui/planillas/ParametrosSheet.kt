@@ -37,6 +37,8 @@ class ParametrosSheet : HojaPlanilla(R.layout.sheet_parametros) {
             pintar(b)
             b.etAlmuerzoMin.setText(p.almuerzoMinutos.toString())
             b.etExtraMinimo.setText(p.extraMinimo.toString())
+            b.etGarantia.setText(p.garantiaSalida.toString())
+            b.etTraslado.setText(p.trasladoMaximo.toString())
             b.swAlmuerzoAveria.isChecked = p.almuerzoEnAveriaEsExtra
             b.swFeriados.isChecked = p.feriadosNacionales
             DayOfWeek.values().forEach { d ->
@@ -72,10 +74,14 @@ class ParametrosSheet : HojaPlanilla(R.layout.sheet_parametros) {
             if (!b.tilSalida.exigir(p.salida > p.entrada, R.string.planilla_salida_antes)) return@setOnClickListener
             if (!b.tilAlmuerzoMin.exigir(almuerzo in 0..240, R.string.planilla_minutos_invalidos)) return@setOnClickListener
             if (!b.tilExtraMinimo.exigir(minimo in 0..240, R.string.planilla_minutos_invalidos)) return@setOnClickListener
+            val garantia = b.etGarantia.texto().ifBlank { "0" }.toIntOrNull()
+            val traslado = b.etTraslado.texto().ifBlank { "0" }.toIntOrNull()
+            if (!b.tilGarantia.exigir(garantia in 0..480, R.string.planilla_minutos_invalidos)) return@setOnClickListener
+            if (!b.tilTraslado.exigir(traslado in 0..180, R.string.planilla_minutos_invalidos)) return@setOnClickListener
             guardarYCerrar(boton) {
                 repo.guardarParametros(
                     p.copy(
-                        almuerzoMinutos = almuerzo ?: 0, extraMinimo = minimo ?: 0,
+                        almuerzoMinutos = almuerzo ?: 0, extraMinimo = minimo ?: 0, garantiaSalida = garantia ?: 0, trasladoMaximo = traslado ?: 0,
                         almuerzoEnAveriaEsExtra = b.swAlmuerzoAveria.isChecked, feriadosNacionales = b.swFeriados.isChecked
                     )
                 )

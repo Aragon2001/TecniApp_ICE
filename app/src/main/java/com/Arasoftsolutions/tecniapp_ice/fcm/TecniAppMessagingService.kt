@@ -9,8 +9,8 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationDispatcher
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasForegroundTracker
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.LugarDeAviso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
-import com.Arasoftsolutions.tecniapp_ice.ui.averias.ZonasAtencion
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -97,13 +97,14 @@ class TecniAppMessagingService : FirebaseMessagingService() {
             Log.e(TAG, "Error insertando en Room caseId=$caseId", e)
         }
 
+        val lugar = LugarDeAviso(data["pueblo"].orEmpty(), data["cerca"].orEmpty())
         val resuelta = evento != "averia_asignada" && (estadoClor == "RESUELTA" || evento == "averia_resuelta")
         // Con la lista abierta, el cambio a resuelta ya se ve; lo nuevo y lo asignado sí debe sonar.
         if (resuelta && AveriasForegroundTracker.isAveriasVisible) return
 
         // Una avería asignada a la cuadrilla no depende de si la persona activó los avisos.
         if (evento == "averia_asignada") {
-            AveriaNotificationDispatcher.notifyAssignedCase(this, averia)
+            AveriaNotificationDispatcher.notifyAssignedCase(this, averia, lugar)
             return
         }
 
@@ -115,9 +116,9 @@ class TecniAppMessagingService : FirebaseMessagingService() {
 
         // De quién es ya lo decidió el servidor: solo envía las de los pueblos que atiende su agencia.
         if (resuelta) {
-            AveriaNotificationDispatcher.notifyResolvedCases(this, listOf(averia))
+            AveriaNotificationDispatcher.notifyResolvedCases(this, listOf(averia), mapOf(caseId to lugar))
         } else {
-            AveriaNotificationDispatcher.notifyNewCases(this, listOf(averia))
+            AveriaNotificationDispatcher.notifyNewCases(this, listOf(averia), mapOf(caseId to lugar))
         }
     }
 

@@ -33,19 +33,19 @@ class RevisionSheet : HojaPlanilla(R.layout.sheet_revision) {
         lanzar {
             val p = repo.parametros()
             val ahora = System.currentTimeMillis()
-            val horas = CalculoJornada.clasificar(q.tramos.map { it.intervalo(ahora) }, p)
+            val horas = CalculoJornada.clasificar(q.tramos.map { it.intervalo(ahora, q.contrato) }, p)
             b.tvOrdinarias.text = duracionTexto(horas.ordinarias)
             b.tvExtras.text = duracionTexto(horas.extras)
             b.tvFeriado.text = duracionTexto(horas.feriado)
             q.tramos.forEach { t ->
-                filaTramo(b.listaTramos, t, p, ahora, aviso = getString(R.string.planilla_corregido).takeIf { t.editado && t.esAtencion })
+                filaTramo(b.listaTramos, t, p, ahora, contrato = q.contrato, aviso = getString(R.string.planilla_corregido).takeIf { t.editado && t.esAtencion })
             }
             b.btnPdf.setOnClickListener {
                 descargarPlanilla(it, excel = false) {
                     listOf(
                         DocumentoPlanilla(
                             getString(R.string.planilla_doc_diaria), q.dia.larga(), q.nombre, q.cedula, q.placa, q.agencia, q.tramos, p,
-                            q.estado, q.firma, q.revisadoPor
+                            q.estado, q.firma, q.revisadoPor, q.contrato, q.puesto, q.centroGestor
                         )
                     )
                 }

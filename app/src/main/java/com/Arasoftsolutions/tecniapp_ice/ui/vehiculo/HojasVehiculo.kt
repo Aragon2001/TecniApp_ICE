@@ -11,6 +11,7 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.SheetDanoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetLecturaBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetServicioBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirFecha
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.larga
@@ -19,7 +20,6 @@ import com.Arasoftsolutions.tecniapp_ice.vehiculo.CalculoVehiculo.Revision
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.FichaVehiculo
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.TipoServicio
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoWorker
-import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -35,17 +35,19 @@ class LecturaSheet : HojaPlanilla(R.layout.sheet_lectura) {
         super.onViewCreated(view, savedInstanceState)
         val b = SheetLecturaBinding.bind(view)
         val f = vm.ficha ?: return dismissAllowingStateLoss()
-        b.tvAnterior.text = if (f.lectura > 0) getString(R.string.vehiculo_lectura_anterior, f.lectura.conUnidad(f.medida)) else getString(R.string.vehiculo_primera_lectura)
+        val previa = arguments?.getString("id")?.let { id -> f.lecturas.firstOrNull { it.id == id } }
+        if (previa != null) b.tvTitulo.setText(R.string.vehiculo_corregir_lectura)
+        b.tvAnterior.text = if (previa != null) getString(R.string.vehiculo_lectura_del, CalculoVehiculo.diaDe(previa.en).conAnio()) else if (f.lectura > 0) getString(R.string.vehiculo_lectura_anterior, f.lectura.conUnidad(f.medida)) else getString(R.string.vehiculo_primera_lectura)
         b.tilLectura.suffixText = f.medida.unidad
 
         fun pintar() {
             val valor = b.etLectura.texto().aLectura()
-            val r = valor?.let { f.revisar(it) }
+            val r = if (previa != null) Revision.NORMAL else valor?.let { f.revisar(it) }
             b.cbConfirmar.isVisible = r == Revision.MENOR || r == Revision.SALTO
             b.tvAviso.isVisible = b.cbConfirmar.isVisible
             b.tvAviso.text = when (r) {
                 Revision.MENOR -> getString(R.string.vehiculo_lectura_menor, f.lectura.conUnidad(f.medida))
-                Revision.SALTO -> getString(R.string.vehiculo_lectura_salto, (valor - f.lectura).conUnidad(f.medida))
+                Revision.SALTO -> getString(R.string.vehiculo_lectura_salto, (valor!! - f.lectura).conUnidad(f.medida))
                 else -> ""
             }
             b.cbConfirmar.setText(if (r == Revision.MENOR) R.string.vehiculo_anterior_mal else R.string.vehiculo_lectura_correcta)
@@ -56,13 +58,22 @@ class LecturaSheet : HojaPlanilla(R.layout.sheet_lectura) {
         b.btnGuardar.setOnClickListener { boton ->
             val valor = b.etLectura.texto().aLectura() ?: return@setOnClickListener
             guardarYCerrar(boton) {
-                vm.repo.guardarLectura(f.vehiculo.vehiculoId, valor)
+                if (previa != null) vm.repo.corregirLectura(previa, valor) else vm.repo.guardarLectura(f.vehiculo.vehiculoId, valor)
                 VehiculoWorker.ahora(requireContext())
             }
+        }
+        if (previa != null && savedInstanceState == null) b.etLectura.setText(previa.valor.toLong().toString())
+        b.btnEliminar.isVisible = previa != null && f.lecturas.size > 1
+        b.btnEliminar.setOnClickListener { boton ->
+            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.vehiculo_eliminar_lectura).setMessage(R.string.vehiculo_eliminar_detalle)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.vehiculo_eliminar) { _, _ -> guardarYCerrar(boton) { vm.repo.corregirLectura(previa!!, null); VehiculoWorker.ahora(requireContext()) } }.show()
         }
         pintar()
         if (savedInstanceState == null) b.etLectura.requestFocus()
     }
+
+    companion object { fun corregir(id: String) = LecturaSheet().apply { arguments = bundleOf("id" to id) } }
 }
 
 /** Servicio realizado y cuándo toca el siguiente: por uso, por meses o por ambos. */
@@ -104,14 +115,7 @@ class ServicioSheet : HojaPlanilla(R.layout.sheet_servicio) {
         b.tvTitulo.setText(if (anterior == null) R.string.vehiculo_registrar_servicio else R.string.vehiculo_editar_servicio)
         b.tilValor.hint = getString(R.string.vehiculo_lectura_en, u.unidad)
         b.tilCadaUso.hint = getString(R.string.vehiculo_cada_uso, u.unidad)
-        TipoServicio.entries.forEach { t ->
-            val chip = layoutInflater.inflate(R.layout.chip_servicio, b.grupoTipo, false) as Chip
-            chip.id = View.generateViewId()
-            chip.text = t.texto
-            chip.isChecked = t == tipo
-            chip.setOnClickListener { tipo = t; chip.isChecked = true; proponer(); pintar() }
-            b.grupoTipo.addView(chip)
-        }
+        b.grupoTipo.lista(getString(R.string.vehiculo_tipo_servicio), TipoServicio.entries.map { it to it.texto }, tipo) { tipo = it; proponer(); pintar() }
         if (savedInstanceState == null) {
             b.etValor.setText((anterior?.valor ?: f.lectura).takeIf { it > 0 }?.toLong()?.toString().orEmpty())
             b.etNotas.setText(anterior?.notas.orEmpty())
@@ -173,13 +177,22 @@ class DanoSheet : HojaPlanilla(R.layout.sheet_dano) {
         super.onViewCreated(view, savedInstanceState)
         val b = SheetDanoBinding.bind(view)
         val f = vm.ficha ?: return dismissAllowingStateLoss()
+        val previo = arguments?.getString("id")?.let { id -> f.danos.firstOrNull { it.id == id } }
+        if (previo != null) {
+            b.tvTitulo.setText(R.string.vehiculo_corregir_dano)
+            b.tvExplica.isVisible = false
+            if (savedInstanceState == null) { b.etDano.setText(previo.detalle); b.swDetiene.isChecked = previo.detiene }
+        }
         b.etDano.doAfterTextChanged { b.tilDano.error = null }
         b.btnGuardar.setOnClickListener { boton ->
             if (!b.tilDano.exigir(b.etDano.texto().length >= 4, R.string.vehiculo_falta_dano)) return@setOnClickListener
             guardarYCerrar(boton) {
-                vm.repo.reportarDano(f.vehiculo.vehiculoId, b.etDano.texto(), b.swDetiene.isChecked)
+                if (previo != null) vm.repo.corregirDano(previo, b.etDano.texto(), b.swDetiene.isChecked)
+                else vm.repo.reportarDano(f.vehiculo.vehiculoId, b.etDano.texto(), b.swDetiene.isChecked)
                 VehiculoWorker.ahora(requireContext())
             }
         }
     }
+
+    companion object { fun corregir(id: String) = DanoSheet().apply { arguments = bundleOf("id" to id) } }
 }

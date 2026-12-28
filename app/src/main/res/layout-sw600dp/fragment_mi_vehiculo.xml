@@ -23,6 +23,12 @@
                     android:visibility="gone"
                     tools:visibility="visible">
                     <LinearLayout
+                        android:id="@+id/selector"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="14dp"
+                        android:orientation="vertical" />
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
@@ -118,6 +124,14 @@
                         android:layout_marginTop="10dp"
                         android:text="@string/vehiculo_reportar_dano"
                         app:icon="@drawable/ic_warning" />
+                    <com.google.android.material.button.MaterialButton
+                        style="@style/Tecni.Button.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/btnExportar"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/vehiculo_exportar"
+                        app:icon="@drawable/ic_cloud_download" />
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -153,6 +167,12 @@
                         android:layout_marginTop="6dp"
                         android:text="@string/vehiculo_sin_vencimientos"
                         android:visibility="gone" />
+                    <LinearLayout
+                        android:id="@+id/uso"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="28dp"
+                        android:orientation="vertical" />
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -182,6 +202,39 @@
                         android:layout_marginTop="4dp"
                         android:text="@string/vehiculo_ver_todo"
                         android:visibility="gone" />
+                    <LinearLayout
+                        android:id="@+id/lecturas"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="28dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/flota"
+                    android:layout_width="640dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="32dp"
+                    android:visibility="gone">
+                    <LinearLayout
+                        android:id="@+id/filtrosFlota"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                    <LinearLayout
+                        android:id="@+id/buscarFlota"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                    <LinearLayout
+                        android:id="@+id/listaFlota"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical" />
                 </LinearLayout>
                 <LinearLayout
                     android:layout_width="match_parent"

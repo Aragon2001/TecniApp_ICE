@@ -20,10 +20,8 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentMasBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemMasModuloBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
-import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.bumptech.glide.Glide
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Quinta sección de la barra: perfil, módulos de uso menos frecuente y opciones de la app. */
@@ -34,7 +32,6 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
     private val modulos = listOf(
         Modulo(R.id.nav_luminarias, R.string.menu_luminarias, R.drawable.ic_menu_luminarias),
         Modulo(R.id.nav_medidor, R.string.home_quick_action_medidor, R.drawable.ic_menu_medidor),
-        Modulo(R.id.nav_localizacion, R.string.menu_localizacion, R.drawable.ic_menu_localizacion),
         Modulo(R.id.nav_inventario, R.string.menu_inventario, R.drawable.ic_menu_inventario),
         Modulo(R.id.nav_programacion, R.string.menu_programacion, R.drawable.ic_menu_programacion),
         Modulo(R.id.nav_planillas, R.string.menu_planillas, R.drawable.ic_menu_planillas),
@@ -42,14 +39,17 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
     )
     private val administrar = Modulo(R.id.nav_admin, R.string.menu_admin, R.drawable.ic_menu_admin)
     private val jefatura = listOf(
+        Modulo(R.id.nav_personal, R.string.menu_personal, R.drawable.ic_accounts),
         Modulo(R.id.nav_tablero, R.string.menu_tablero, R.drawable.ic_menu_tablero),
-        Modulo(R.id.nav_zonas, R.string.menu_zonas, R.drawable.map_24px)
+        Modulo(R.id.nav_zonas, R.string.menu_zonas, R.drawable.map_24px),
+        Modulo(R.id.nav_bitacora, R.string.menu_bitacora, R.drawable.ic_report_clock)
     )
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val b = FragmentMasBinding.bind(view)
         b.tarjetaPerfil.setOnClickListener { abrir(R.id.nav_account) }
+        b.filaGuia.setOnClickListener { abrir(R.id.nav_guia) }
         b.filaAjustes.setOnClickListener { abrir(R.id.nav_settings) }
         b.filaAyuda.setOnClickListener { abrir(R.id.nav_help) }
         b.filaPoliticas.setOnClickListener { abrir(R.id.nav_privacy) }
@@ -59,14 +59,9 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
         val app = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(
-                    RoomRepository.getInstance(app).observarUsuario(uid),
-                    DataStoreManager.getInstance(app).adminPrivilegesEnabled
-                ) { usuario, admin -> usuario to admin }.collect { (usuario, admin) ->
+                RoomRepository.getInstance(app).observarUsuario(uid).collect { usuario ->
                     if (usuario != null) pintarPerfil(b, usuario)
-                    val rol = usuario?.rol?.trim()?.lowercase()
-                    val esJefatura = Rol.esJefatura(rol)
-                    pintarModulos(b, modulos + (if (esJefatura) jefatura else emptyList()) + listOfNotNull(administrar.takeIf { admin && esJefatura }))
+                    pintarModulos(b, modulos + if (Rol.esJefatura(usuario?.rol)) jefatura + administrar else emptyList())
                 }
             }
         }
@@ -76,7 +71,7 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
         b.textoNombre.text = listOfNotNull(usuario.nombre, usuario.apellidosCompletos)
             .joinToString(" ").trim().ifBlank { getString(R.string.profile_default_name) }
         b.textoDatos.text = listOfNotNull(
-            usuario.rol?.trim()?.replaceFirstChar { it.titlecase() },
+            Rol.de(usuario.rol).texto,
             usuario.agencia,
             usuario.placaVehiculo
         ).filter { it.isNotBlank() }.joinToString(" · ")

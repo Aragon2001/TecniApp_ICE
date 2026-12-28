@@ -5,7 +5,6 @@ import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -14,13 +13,32 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentMiVehiculoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemDanoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemServicioBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemVencimientoBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.reportes.InformeExcel
+import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
+import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.ES_CR
+import com.Arasoftsolutions.tecniapp_ice.ui.tablero.Barra
+import com.Arasoftsolutions.tecniapp_ice.ui.tablero.BarrasView
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.Descarga
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.DescargaPlanilla
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.descargar
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.CalculoVehiculo
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.EnFlota
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.Medida
+import com.Arasoftsolutions.tecniapp_ice.vehiculo.informeDeVehiculo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.Dano
@@ -31,13 +49,17 @@ import com.Arasoftsolutions.tecniapp_ice.vehiculo.TipoServicio
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoWorker
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.Vencimiento
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** Lectura vigente, qué servicio sigue y cuándo, daños abiertos e historial del vehículo asignado. */
+/** Lectura vigente, qué servicio sigue y cuándo, daños, uso e historial. La jefatura ve además la flota completa. */
 class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
 
     private val vm: MiVehiculoViewModel by viewModels()
     private var historialCompleto = false
+    private var todasLasLecturas = false
+    private var filtro = FiltroFlota.TODOS
+    private var buscado = ""
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -47,6 +69,8 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
         b.btnLectura.setOnClickListener { abrir(LecturaSheet()) }
         b.btnServicio.setOnClickListener { abrir(ServicioSheet()) }
         b.btnDano.setOnClickListener { abrir(DanoSheet()) }
+        b.btnExportar.setOnClickListener { exportar(it) }
+        b.buscarFlota.campo(getString(R.string.vehiculo_buscar), buscado) { buscado = it.trim(); pintarFlota(b, vm.flota.value) }
         b.btnVerHistorial.setOnClickListener {
             historialCompleto = true
             vm.ficha?.let { f -> pintarHistorial(b, f) }
@@ -54,12 +78,15 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { vm.actualizando.collect { b.refrescar.isRefreshing = it } }
+                launch { combine(vm.flota, vm.elegido, vm.esJefatura) { l, id, jefe -> Triple(l, id, jefe) }.collect { (l, id, jefe) -> pintarSelector(b, l.orEmpty(), id, jefe) } }
                 launch {
                     vm.estado.collect { e ->
-                        b.cargando.isVisible = e is EstadoMiVehiculo.Cargando
+                        b.cargando.isVisible = e is EstadoMiVehiculo.Cargando || (e is EstadoMiVehiculo.Flota && e.vehiculos == null)
                         b.sinVehiculo.isVisible = e is EstadoMiVehiculo.SinVehiculo
                         b.contenido.isVisible = e is EstadoMiVehiculo.Con
                         if (e is EstadoMiVehiculo.Con) pintar(b, e.ficha)
+                        b.flota.isVisible = e is EstadoMiVehiculo.Flota && e.vehiculos != null
+                        if (e is EstadoMiVehiculo.Flota) pintarFlota(b, e.vehiculos)
                     }
                 }
             }
@@ -73,6 +100,71 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
 
     private fun abrir(hoja: HojaPlanilla) {
         if (childFragmentManager.findFragmentByTag("hoja") == null) hoja.show(childFragmentManager, "hoja")
+    }
+
+    private fun pintarSelector(b: FragmentMiVehiculoBinding, l: List<EnFlota>, id: String, jefe: Boolean) {
+        b.selector.removeAllViews()
+        b.selector.isVisible = jefe
+        if (jefe) b.selector.lista(
+            getString(R.string.menu_vehiculo_corto),
+            listOf("" to getString(R.string.vehiculo_mio), MiVehiculoViewModel.FLOTA to getString(R.string.vehiculo_flota)) + l.sortedBy { it.placa }.map { it.id to "${it.placa}, ${it.agencia}" }, id
+        ) { vm.elegir(it) }
+    }
+
+    private fun pintarFlota(b: FragmentMiVehiculoBinding, l: List<EnFlota>?) {
+        b.filtrosFlota.removeAllViews()
+        b.listaFlota.removeAllViews()
+        if (l == null) return
+        b.filtrosFlota.opcionesCortas(FiltroFlota.entries.map { f -> f to "${f.texto} (${l.count(f.cumple)})" }, filtro) { filtro = it; pintarFlota(b, vm.flota.value) }
+        val van = l.filter { filtro.cumple(it) && "${it.placa} ${it.tipo} ${it.agencia}".contains(buscado, ignoreCase = true) }
+        if (van.isEmpty()) b.listaFlota.texto(getString(R.string.vehiculo_flota_vacia), tenue = true)
+        van.forEach { v ->
+            val s = v.siguiente
+            val estado = when {
+                v.detenido -> getString(R.string.vehiculo_estado_detenido)
+                s == null -> getString(R.string.vehiculo_estado_sin_datos)
+                s.nivel == Nivel.VENCIDO -> getString(R.string.vehiculo_estado_vencido, s.servicio.tipo.texto)
+                s.nivel == Nivel.PRONTO -> getString(R.string.vehiculo_estado_pronto, s.servicio.tipo.texto)
+                else -> getString(R.string.vehiculo_estado_al_dia)
+            }
+            val danos = if (v.danos > 0) (if (v.danos == 1) "1 daño" else "${v.danos} daños") + " sin reparar" else null
+            val falta = s?.takeIf { it.nivel != Nivel.AL_DIA }?.falta(requireContext(), v.medida)
+            b.listaFlota.fila("${v.placa}, ${v.agencia}", listOfNotNull(v.tipo.ifBlank { null }, v.lectura.takeIf { it > 0 }?.conUnidad(v.medida), estado, danos, falta).joinToString(" · ")) { vm.elegir(v.id) }
+        }
+    }
+
+    private fun exportar(boton: View) {
+        val f = vm.ficha ?: return
+        val app = requireContext().applicationContext
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.vehiculo_exportar).setItems(arrayOf("PDF", "Excel")) { _, i ->
+            descargar(boton) {
+                val informe = informeDeVehiculo(f)
+                if (i == 0) Descarga("${informe.nombreArchivo}.pdf", DescargaPlanilla.PDF) { InformePdf(app, informe).escribir(it) }
+                else Descarga("${informe.nombreArchivo}.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(informe, it, Emisor.de(app)) }
+            }
+        }.show()
+    }
+
+    private fun pintarUso(b: FragmentMiVehiculoBinding, f: FichaVehiculo) {
+        b.uso.removeAllViews()
+        val uso = CalculoVehiculo.usoPorMes(f.lecturas, System.currentTimeMillis())
+        b.uso.isVisible = uso.isNotEmpty()
+        if (uso.isEmpty()) return
+        b.uso.texto(getString(R.string.vehiculo_uso_mes), R.style.TextAppearance_Tecni_TitleLarge)
+        b.uso.texto(getString(R.string.vehiculo_uso_explica, if (f.medida == Medida.KILOMETROS) "kilómetros" else "horas"), tenue = true)
+        b.uso.addView(BarrasView(requireContext(), uso.map { (mes, n) -> Barra(mes.format(MES).replaceFirstChar { it.titlecase(ES_CR) }, n, n.miles()) }), ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun pintarLecturas(b: FragmentMiVehiculoBinding, f: FichaVehiculo) {
+        b.lecturas.removeAllViews()
+        val sueltas = f.lecturas.filter { it.id != null }
+        b.lecturas.isVisible = sueltas.isNotEmpty()
+        if (sueltas.isEmpty()) return
+        b.lecturas.texto(getString(R.string.vehiculo_lecturas), R.style.TextAppearance_Tecni_TitleLarge)
+        (if (todasLasLecturas) sueltas else sueltas.take(RECIENTES)).forEach { l ->
+            b.lecturas.fila(l.valor.conUnidad(f.medida), listOfNotNull(CalculoVehiculo.diaDe(l.en).conAnio(), l.por).joinToString(" · ")) { abrir(LecturaSheet.corregir(l.id!!)) }
+        }
+        if (!todasLasLecturas && sueltas.size > RECIENTES) b.lecturas.boton(getString(R.string.vehiculo_ver_lecturas, sueltas.size)) { todasLasLecturas = true; pintarLecturas(b, f) }
     }
 
     private fun pintar(b: FragmentMiVehiculoBinding, f: FichaVehiculo) {
@@ -99,6 +191,8 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
         b.listaVencimientos.removeAllViews()
         f.vencimientos.forEach { filaVencimiento(b.listaVencimientos, it, f) }
         b.tvSinVencimientos.isVisible = f.vencimientos.isEmpty()
+        pintarUso(b, f)
+        pintarLecturas(b, f)
         pintarHistorial(b, f)
     }
 
@@ -179,7 +273,7 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
                     i.tvTipo.text = getString(R.string.vehiculo_dano_reparado)
                     i.tvFecha.text = x.dia.conAnio()
                     i.detalle(listOfNotNull(x.detalle, x.solucion, x.por))
-                    i.root.isClickable = false
+                    i.root.setOnClickListener { abrir(DanoSheet.corregir(x.id)) }
                 }
             }
         }
@@ -194,7 +288,16 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
 
     private companion object {
         const val RECIENTES = 5
+        val MES: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("MMMM", ES_CR)
     }
+}
+
+private enum class FiltroFlota(val texto: String, val cumple: (EnFlota) -> Boolean) {
+    TODOS("Todos", { true }),
+    DETENIDOS("No usar", { it.detenido }),
+    DANOS("Con daños", { it.danos > 0 }),
+    VENCIDOS("Vencidos", { it.siguiente?.nivel == Nivel.VENCIDO }),
+    PRONTO("Toca pronto", { it.siguiente?.nivel == Nivel.PRONTO })
 }
 
 @get:DrawableRes

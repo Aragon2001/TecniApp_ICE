@@ -12,6 +12,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { getMessaging } = require("firebase-admin/messaging");
 const axios = require("axios");
 const correo = require("./correo");
+const equipo = require("./equipo");
 const crypto = require("crypto");
 
 const MAIL_USER = defineSecret("MAIL_USER");
@@ -63,8 +64,15 @@ const DB_PLANILLA_URL = "https://tecniapp-ice-planilla.firebaseio.com";
 const planillaApp = initializeApp({ databaseURL: DB_PLANILLA_URL }, "planilla");
 const dbPlanilla = getDatabase(planillaApp);
 
+// Inventario de los camiones y su catálogo.
+const DB_INVENTARIO_URL = "https://tecniapp-ice-inventario.firebaseio.com";
+const DB_GENERALES_URL = "https://tecniapp-ice-datosgenerales.firebaseio.com";
+const dbInventario = getDatabase(initializeApp({ databaseURL: DB_INVENTARIO_URL }, "inventario"));
+const dbGenerales = getDatabase(initializeApp({ databaseURL: DB_GENERALES_URL }, "generales"));
+
 const dbPersonal = getDatabase(personalApp);
 const dbMateriales = getDatabase(materialesApp);
+const dbLuminarias = getDatabase(initializeApp({ databaseURL: "https://tecniapp-ice-luminarias.firebaseio.com" }, "luminarias"));
 const dbMedidores = getDatabase(medidoresApp);
 const dbLocalizaciones = getDatabase(localizacionesApp);
 
@@ -267,7 +275,7 @@ function turnoDe(zona, ahora) {
  * Las agencias con ese pueblo en el turno. Si ninguna lo tiene, la que puso el ICE: un pueblo sin
  * configurar nunca se queda sin quien lo vea.
  */
-function agenciasQueAtienden(agenciaTag, pueblo, zonas, ahora) {
+function agenciasDeSiempre(agenciaTag, pueblo, zonas, ahora) {
   const atienden = pueblo ? Object.keys(zonas || {}).filter((tag) => {
     const t = zonas[tag]?.pueblos?.[pueblo];
     return t === "A" || t === turnoDe(zonas[tag], ahora);
@@ -275,6 +283,13 @@ function agenciasQueAtienden(agenciaTag, pueblo, zonas, ahora) {
   if (!atienden.length) return [agenciaTag];
   // La del ICE, si aún no configuró su zona, sigue viendo lo suyo.
   return zonas[agenciaTag]?.pueblos ? atienden : [...new Set([agenciaTag, ...atienden])];
+}
+/** Permiso temporal de la jefatura para atender fuera de la zona. */
+const enEmergencia = (zona, ahora) => (zona?.emergencia && ahora >= Number(zona.emergencia.desde || 0) && ahora < Number(zona.emergencia.hasta || 0) ? zona.emergencia : null);
+/** Las de siempre y las que tienen un permiso de emergencia vigente. */
+function agenciasQueAtienden(agenciaTag, pueblo, zonas, ahora) {
+  const ayudan = Object.keys(zonas || {}).filter((tag) => { const e = enEmergencia(zonas[tag], ahora); return e && (e.agencias?.[agenciaTag] || (pueblo && e.pueblos?.[pueblo])); });
+  return [...new Set([...agenciasDeSiempre(agenciaTag, pueblo, zonas, ahora), ...ayudan])];
 }
 const leerZonas = () => conLimite(dbAverias.ref("zonas").get(), 3000).then((x) => x.val() || {}).catch(() => ({}));
 
@@ -359,6 +374,12 @@ function toMillisCR(v) {
   // La salida del vehículo viene con espacio («2026-12-24 08:40»): también es hora de Costa Rica.
   const s = String(v).trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d{2}:)/, "$1T");
   if (isNoRegistra(s)) return null;
+  // Algunos casos traen el día primero («27/12/2026 23:32:00»).
+  const d = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})/.exec(s);
+  if (d) {
+    const ms = Date.parse(`${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}T${d[4].padStart(2, "0")}:${d[5]}:00-06:00`);
+    return Number.isFinite(ms) ? ms : null;
+  }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) {
     const ms = Date.parse(`${s}:00-06:00`);
     return Number.isFinite(ms) ? ms : null;
@@ -503,8 +524,17 @@ async function personasDePlaca(placa) {
 exports.indexarPersona = onValueWritten(
   { region: "us-central1", ref: "/usuarios/{uid}", instance: "tecniapp-ice-user" },
   async (event) => {
-    const equipo = cambiosDeCuadrilla(event.params.uid, event.data.before.val(), event.data.after.val());
-    if (Object.keys(equipo).length) await dbAverias.ref("cuadrillas").update(equipo);
+    const cuadrillas = cambiosDeCuadrilla(event.params.uid, event.data.before.val(), event.data.after.val());
+    if (Object.keys(cuadrillas).length) await dbAverias.ref("cuadrillas").update(cuadrillas);
+    const uid = event.params.uid, viejo = event.data.before.val(), nuevo = event.data.after.val(), fichas = {};
+    const f1 = equipo.fichaDe(viejo), f2 = equipo.fichaDe(nuevo);
+    if (JSON.stringify(f1) !== JSON.stringify(f2)) {
+      if (f1) fichas[equipo.rutaDeFicha(uid, viejo)] = null;
+      if (f2) fichas[equipo.rutaDeFicha(uid, nuevo)] = f2;
+    }
+    // Cambiar de lugar cambia qué personal puede ver una jefatura.
+    if (JSON.stringify(equipo.alcanceDe(viejo)) !== JSON.stringify(equipo.alcanceDe(nuevo))) fichas[`alcances/${uid}`] = equipo.alcanceDe(nuevo);
+    if (Object.keys(fichas).length) await conLimite(dbPlanilla.ref().update(fichas)).catch((e) => console.error("personal", e?.message));
     const antes = perfilDeAviso(event.data.before.val()), ahora = perfilDeAviso(event.data.after.val());
     if (JSON.stringify(antes) === JSON.stringify(ahora)) return null;
     await servidor("").update(cambiosDeIndice(event.params.uid, antes, ahora));
@@ -518,14 +548,119 @@ exports.ordenarPorRegion = onValueWritten(
   async (event) => {
     const ms = Number(event.data.after.val());
     if (!ms) return null;
-    const caso = dbAverias.ref(`averias/${event.params.caseId}`);
-    const [region, puesta] = await Promise.all(["region", "regLU"].map((c) => caso.child(c).get().then((s) => s.val())));
+    const caso = dbAverias.ref(`averias/${event.params.caseId}`), a = (await caso.get()).val() || {}, { region, regLU: puesta } = a;
     const clave = claveRegion(region, ms);
     // Si ya hay una más nueva, este evento llegó tarde. Sin región, el caso se borró entre tanto.
     if (region && !(puesta && String(puesta).startsWith(`${normTag(region)}#`) && puesta >= clave)) await caso.child("regLU").set(clave);
+    if (region) await anotarEnIndice([[event.params.caseId, a]], await zonasRecientes(), Date.now());
     return null;
   }
 );
+
+/* =========================================================
+   ÍNDICE POR AGENCIA
+   Un técnico baja solo lo que atiende su agencia, su vehículo y su persona: `indice/{AGENCIA | P_placa | U_uid}/{caso}`
+   guarda cuándo se anotó. La jefatura sigue bajando su región. Lo que sobra no estorba: el teléfono filtra igual.
+   ========================================================= */
+const DIAS_INDICE = 45;
+let zonasEnMemoria = null;
+const zonasRecientes = async () => {
+  if (!zonasEnMemoria || Date.now() - zonasEnMemoria.en > 60000) zonasEnMemoria = { en: Date.now(), zonas: await leerZonas() };
+  return zonasEnMemoria.zonas;
+};
+const puebloDeCaso = (a) => puebloDe(a?.localizacion || a?.red?.l) || String(a?.cerca?.p || "");
+/** Las agencias que la ven en cualquier turno. La del ICE no, si otras cubren ese pueblo todo el día. */
+function agenciasDelCaso(a, zonas, ahora) {
+  const suya = normTag(a.nombreAgencia || a.agencia), pueblo = puebloDeCaso(a), con = pueblo ? Object.keys(zonas).filter((t) => zonas[t]?.pueblos?.[pueblo]) : [];
+  const turnos = con.map((t) => zonas[t].pueblos[pueblo]), cubierto = turnos.includes("A") || (turnos.includes("D") && turnos.includes("N"));
+  const ayudan = Object.keys(zonas).filter((t) => { const e = zonas[t]?.emergencia; return e && Number(e.hasta) > ahora && (e.agencias?.[suya] || (pueblo && e.pueblos?.[pueblo])); });
+  return [...new Set([...(cubierto && zonas[suya]?.pueblos ? [] : [suya]), ...con, ...ayudan])].filter(Boolean);
+}
+function rutasDeIndice(caseId, a, zonas, ahora) {
+  const placa = normalizarPlacaCuadrilla(a.vehiculoAsignado), personas = [a.tecnicoAsignadoUid, a.atendidoPorUid, a.registradaPorUid].map(claveSegura).filter(Boolean);
+  return [...agenciasDelCaso(a, zonas, ahora), ...(placa ? [`P_${placa}`] : []), ...new Set(personas.map((u) => `U_${u}`))].map((g) => `indice/${g}/${caseId}`);
+}
+async function anotarEnIndice(casos, zonas, ahora) {
+  const cambios = {};
+  for (const [id, a] of casos) for (const r of rutasDeIndice(id, a, zonas, ahora)) {
+    cambios[r] = ahora;
+    // Los nombres de las agencias, para que cada perfil halle la suya aunque la escriba distinto.
+    const g = r.split("/")[1];
+    if (!/^[PU]_/.test(g)) cambios[`indiceAgencias/${g}`] = true;
+  }
+  if (Object.keys(cambios).length) await dbAverias.ref().update(cambios);
+}
+/** La primera vez se arma completo; después solo se quita lo viejo. */
+async function cuidarIndice(ahora) {
+  zonasEnMemoria = null;
+  const limite = ahora - DIAS_INDICE * DIA_MS;
+  if (!(await dbAverias.ref("indiceListo").get()).val()) {
+    const casos = Object.entries((await dbAverias.ref("averias").orderByChild("lastUpdated").startAt(limite).get()).val() || {});
+    await anotarEnIndice(casos, await leerZonas(), ahora);
+    await dbAverias.ref("indiceListo").set(true);
+    return;
+  }
+  const viejos = {};
+  for (const [g, casos] of Object.entries((await dbAverias.ref("indice").get()).val() || {})) for (const [id, en] of Object.entries(casos)) if (en < limite) viejos[`indice/${g}/${id}`] = null;
+  if (Object.keys(viejos).length) await dbAverias.ref().update(viejos);
+}
+
+// ─── LUGAR MÁS CERCANO ──
+// Muchas averías llegan solo con el punto. Del catálogo de calles sale el pueblo, la calle y las señas más cercanas.
+
+const CELDA = 50, CERCA_MAX_M = 2000; // celdas de 0,02 grados: unos 2 km
+const celdaDe = (lat, lng) => [Math.floor(lat * CELDA), Math.floor(lng * CELDA)];
+const enCostaRica = (lat, lng) => lat > 5 && lat < 11.5 && lng > -88 && lng < -82;
+/** `{celda: [[lat, lng, pueblo, calle, señas]]}` */
+function cuadriculaDe(calles, pueblos) {
+  const celdas = {};
+  for (const c of Object.values(calles)) {
+    const lat = Number(c?.Latitud ?? c?.latitud), lng = Number(c?.Longitud ?? c?.longitud), pueblo = Number(c?.Pueblo), calle = Number(c?.Calle);
+    if (!pueblo || !calle || !enCostaRica(lat, lng)) continue;
+    const nombre = String(pueblos[pueblo]?.nombre || "").trim(), senas = String(c["Dirección"] || "").trim().replace(/\s+/g, " ");
+    (celdas[celdaDe(lat, lng).join("_")] ??= []).push([Number(lat.toFixed(5)), Number(lng.toFixed(5)), String(pueblo).padStart(4, "0"), String(calle).padStart(3, "0"), senas && nombre && !norm(senas).includes(norm(nombre)) ? `${senas}, ${nombre}` : senas]);
+  }
+  return celdas;
+}
+/** `{p: pueblo, c: calle, d: señas, m: metros}` o nulo. `leidas` evita bajar dos veces la misma celda. */
+async function cercaDe(lat, lng, leidas = new Map()) {
+  if (!enCostaRica(Number(lat), Number(lng))) return null;
+  const [y, x] = celdaDe(lat, lng), rad = Math.PI / 180, pedir = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const k = `${y + i}_${x + j}`;
+    if (!leidas.has(k)) leidas.set(k, servidor(`cuadricula/${k}`).get().then((s) => Object.values(s.val() || {})));
+    pedir.push(leidas.get(k));
+  }
+  let mejor = null, menor = CERCA_MAX_M;
+  for (const c of (await Promise.all(pedir)).flat()) {
+    const m = Math.hypot((c[1] - lng) * rad * Math.cos(((c[0] + Number(lat)) / 2) * rad), (c[0] - lat) * rad) * 6371000;
+    if (m <= menor) { menor = m; mejor = c; }
+  }
+  return mejor && sinNulos({ p: mejor[2], c: mejor[3], d: mejor[4] || null, m: Math.round(menor) });
+}
+/** La de cada avería sin localización y con punto. Es un complemento: si tarda, la avería entra igual. */
+async function cercanasDe(averias) {
+  const hallados = new Map(), leidas = new Map();
+  await conLimite((async () => {
+    for (let i = 0; i < averias.length; i += 50) await Promise.all(averias.slice(i, i + 50).map(async (a) => { const c = await cercaDe(toNumberOrNull(a.latitud), toNumberOrNull(a.longitud), leidas); if (c) hallados.set(String(a.noCaso || "").trim(), c); }));
+  })(), 4000).catch((e) => console.error("No se pudo buscar la calle cercana", e?.message));
+  return hallados;
+}
+const nombresDePueblo = new Map();
+/** «Jiménez» para el título del aviso; vacío si no se conoce. */
+async function nombreDePueblo(codigo) {
+  if (!codigo) return "";
+  if (!nombresDePueblo.has(codigo)) {
+    const n = await conLimite(dbLocalizaciones.ref(`pueblos/${Number(codigo)}/nombre`).get(), 2000).then((s) => String(s.val() || "").trim()).catch(() => null);
+    if (n === null) return "";
+    nombresDePueblo.set(codigo, n);
+  }
+  return nombresDePueblo.get(codigo);
+}
+/** Lo que el aviso dice del lugar. Una calle cercana nunca se presenta como la localización reportada. */
+const lugarDeAviso = async (pueblo, cerca, direccion) => ({
+  pueblo: await nombreDePueblo(pueblo), ...(!direccion && cerca && { direccion: corto(cerca.m <= 150 ? cerca.d : cerca.d && `Cerca de ${cerca.d}`), cerca: `${cerca.p}-${cerca.c}` }),
+});
 
 // ─── RED ELÉCTRICA ──
 
@@ -713,6 +848,43 @@ function resumirDia(averias) {
   return regiones;
 }
 
+const DE_FLORA = /rama|arbol|flora|bejuco|vegetaci|palma|bambu/;
+/** La causa elegida manda; sin ella, lo escrito por el técnico y después lo que puso el ICE. */
+const esFlora = (a) => (a.causaTipo ? a.causaTipo === "FLORA" : [a.causa, a.causaClor].some((c) => DE_FLORA.test(norm(c).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase())));
+const listaDe = (json) => { try { const l = JSON.parse(json || "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+/** Quienes atendieron, una vez cada quien. Unos vienen con cédula y otros con su cuenta: el nombre completo es lo que comparten. */
+function atendieron(a) {
+  const nombres = [...listaDe(a.tecnicosAtendieronJson || a.tecnicosJson).map((t) => t?.nombre), a.atendidoPorNombre, a.ejecutorNombre];
+  return new Map(nombres.map((n) => String(n || "").trim()).filter(Boolean).map((n) => [normTag(n), n]));
+}
+
+/**
+ * Lo que rindió cada técnico y cada cuadrilla en un día, y las fallas de cada línea. Lo lee solo la jefatura.
+ * `ab` y `am` son los mismos del DPIR: abonados afectados y abonados por minutos.
+ */
+function rendimientoDia(averias, luminarias) {
+  const regiones = {}, en = (r) => (regiones[r || "SIN_REGION"] ??= { personas: {}, cuadrillas: {}, lineas: {} });
+  const sumar = (t, desde, fin) => { const min = Math.round((Number(fin) - Number(desde)) / 60000); if (desde && fin && min >= 0 && min <= 2 * 1440) { t.n += 1; t.min += min; } };
+  const nuevo = (nombre) => ({ nombre, n: 0, ab: 0, am: 0, llegar: { n: 0, min: 0 }, reparar: { n: 0, min: 0 }, lum: 0, lumMin: { n: 0, min: 0 } });
+  const quienes = (r, x, placa) => [...[...atendieron(x)].map(([k, n]) => (r.personas[k] ??= nuevo(n))), ...(placa ? [(r.cuadrillas[placa] ??= nuevo(placa))] : [])];
+  for (const a of averias) {
+    const r = en(normTag(a.region)), inicio = Number(a.fechaInicioMillis) || 0, cerrada = isEstadoAppResuelta(a.estado) || normalizeEstado(a.estadoClor) === "RESUELTA";
+    const fin = a.restablecidoMillis || a.cierreIceMillis || (cerrada ? a.atencionHoraFinalMillis : null), min = Math.round((Number(fin) - inicio) / 60000);
+    const abonados = Math.min(Math.max(Math.trunc(Number(String(a.clientesAfectados ?? "").replace(/[^\d.]/g, ""))) || 0, 1), 100000), cuenta = inicio && fin && min > PROLONGADA_MIN && min <= 7 * 1440;
+    const corte = (x) => { x.n += 1; if (cuenta) { x.ab += abonados; x.am += abonados * min; } };
+    if (cerrada) for (const x of quienes(r, a, normalizarPlacaCuadrilla(a.vehiculoAsignado))) {
+      corte(x); sumar(x.llegar, a.atencionHoraInicioMillis, a.horaLlegadaMillis); sumar(x.reparar, a.horaLlegadaMillis || a.atencionHoraInicioMillis, a.restablecidoMillis || a.atencionHoraFinalMillis);
+    }
+    const c = String(a.red?.c || "").trim(), s = String(a.red?.s || "").trim();
+    if (!c) continue;
+    const l = (r.lineas[normTag(`${c} ${s || "SIN SECCION"}`)] ??= { c, ...(s && { s }), n: 0, ab: 0, am: 0, flora: 0, floraAm: 0 });
+    corte(l);
+    if (esFlora(a)) { l.flora += 1; if (cuenta) l.floraAm += abonados * min; }
+  }
+  for (const { region, ...l } of luminarias) for (const x of quienes(en(region), l, l.placa)) { x.lum += 1; sumar(x.lumMin, l.horaInicio, l.fechaReparacion); }
+  return regiones;
+}
+
 /** `{pueblo: {calle: [[del poste, al poste, señas]]}}`, con el nombre del pueblo al final si las señas no lo dicen. */
 function indiceDeCalles(calles, pueblos) {
   const indice = {};
@@ -728,8 +900,46 @@ function indiceDeCalles(calles, pueblos) {
   return indice;
 }
 
+const ORIGENES = ["https://tecniapp-ice.web.app", "https://tecniapp-ice.firebaseapp.com"];
 const DIAS_RESUMEN = 8;
 const lista = (snap) => Object.entries(snap.val() || {}).map(([caseId, a]) => ({ ...a, caseId }));
+
+/** Índices de personas: avisos, cuadrillas, permisos y personal por lugar. */
+async function armarPersonal() {
+  const users = await todas(), indice = { regiones: {}, placas: {} }, roles = {}, cuadrillas = {}, personal = {}, alcances = {};
+  for (const [uid, u] of Object.entries(users)) {
+    for (const [ruta, p] of Object.entries(cambiosDeIndice(uid, null, perfilDeAviso(u)))) {
+      if (!p) continue;
+      const [clase, grupo] = ruta.split("/");
+      (indice[clase][grupo] ??= {})[uid] = p;
+    }
+    const en = integranteDe(u);
+    if (en) (cuadrillas[en.agencia] ??= {})[uid] = en.datos;
+    const rol = u?.activo === false ? null : rolPlanilla(u);
+    if (rol) { roles[uid] = rol; alcances[uid] = equipo.alcanceDe(u); }
+    const f = equipo.fichaDe(u);
+    if (f) ((personal[equipo.claveDeRegion(u)] ??= {})[equipo.claveDeSubregion(u)] ??= {})[uid] = f;
+  }
+  await servidor("").update({ ...indice, indiceEn: Date.now() });
+  await dbAverias.ref("roles").set(roles);
+  await dbAverias.ref("cuadrillas").set(cuadrillas);
+  await conLimite(dbPlanilla.ref().update({ roles, alcances, personal }), 20000);
+  // Las agencias con personal y la región de cada una, para buscar sus luminarias.
+  return new Map(Object.values(users).filter((u) => u?.agencia && u.region).map((u) => [claveLuminarias(u.agencia), REGION_DE_PERFIL[normTag(u.region)] || normTag(u.region)]));
+}
+/** Como la app nombra el nodo de cada agencia en `luminarias/`. */
+const claveLuminarias = (agencia) => normTag(agencia).replace(/_/g, "").toLowerCase();
+
+/** Las reparadas desde [desde], con su región y la placa del camión. */
+async function luminariasDesde(desde, agencias) {
+  const vehiculos = (await dbGenerales.ref("vehiculos").get()).val() || {}, placas = new Map(Object.entries(vehiculos).map(([k, v]) => [hashJava(String(v?.placa || k)), normalizarPlacaCuadrilla(v?.placa || k)]));
+  const l = await Promise.all([...agencias].map(async ([agencia, region]) => {
+    const snap = await dbLuminarias.ref(`luminarias/${agencia}/reparadas`).orderByChild("fechaReparacion").startAt(desde).get();
+    return Object.values(snap.val() || {}).filter((x) => x?.resultado !== "FUNCIONABA").map((x) => ({ ...x, region, placa: placas.get(Number(x.vehiculoId)) }));
+  }));
+  return l.flat();
+}
+const hashJava = (t) => [...t].reduce((h, c) => (Math.imul(31, h) + c.charCodeAt(0)) | 0, 0);
 
 exports.mantenimientoDiario = onSchedule(
   { schedule: "every day 02:00", timeZone: "America/Costa_Rica", maxInstances: 1, retryCount: 0, timeoutSeconds: 300, memory: "512MiB" },
@@ -738,24 +948,8 @@ exports.mantenimientoDiario = onSchedule(
     // Cada parte por separado: que falle una no detiene las demás.
     const parte = async (nombre, tarea) => { try { await tarea(); } catch (e) { console.error(`mantenimiento ${nombre}`, e?.message); } };
 
-    await parte("personas", async () => {
-      const users = await todas(), indice = { regiones: {}, placas: {} }, roles = {}, cuadrillas = {};
-      for (const [uid, u] of Object.entries(users)) {
-        for (const [ruta, p] of Object.entries(cambiosDeIndice(uid, null, perfilDeAviso(u)))) {
-          if (!p) continue;
-          const [clase, grupo] = ruta.split("/");
-          (indice[clase][grupo] ??= {})[uid] = p;
-        }
-        const en = integranteDe(u);
-        if (en) (cuadrillas[en.agencia] ??= {})[uid] = en.datos;
-        const rol = u?.activo === false ? null : rolPlanilla(u);
-        if (rol) roles[uid] = rol;
-      }
-      await servidor("").update({ ...indice, indiceEn: ahora });
-      await dbAverias.ref("roles").set(roles);
-      await dbAverias.ref("cuadrillas").set(cuadrillas);
-      await conLimite(dbPlanilla.ref("roles").set(roles));
-    });
+    let agencias = new Map();
+    await parte("personas", async () => { agencias = await armarPersonal(); });
 
     // Lo que cambió ayer: juntando los archivos y quedándose con la última versión de cada caso sale todo el historial.
     await parte("historial", async () => {
@@ -774,14 +968,30 @@ exports.mantenimientoDiario = onSchedule(
       const firmes = new Date(ahora - (RETENTION_DAYS * 24 + 6) * 3600000).toISOString().slice(0, 10).replace(/-/g, "");
       for (const [dia, l] of Object.entries(dias)) if (dia >= firmes) for (const [region, r] of Object.entries(resumirDia(l))) cambios[`resumenes/${region}/${dia}`] = r;
       if (Object.keys(cambios).length) await dbAverias.ref().update(cambios);
+
+      const deLuminarias = {}, dia = (ms) => new Date(ms - 6 * 3600000).toISOString().slice(0, 10).replace(/-/g, ""), rinde = {};
+      for (const l of await luminariasDesde(desde, agencias).catch((e) => { console.error("rendimiento luminarias", e?.message); return []; })) if (l.fechaReparacion < medianoche) (deLuminarias[dia(l.fechaReparacion)] ??= []).push(l);
+      for (const d of new Set([...Object.keys(dias), ...Object.keys(deLuminarias)])) {
+        if (d >= firmes) for (const [region, r] of Object.entries(rendimientoDia(dias[d] || [], deLuminarias[d] || []))) rinde[`rendimiento/${region}/${d}`] = r;
+      }
+      if (Object.keys(rinde).length) await conLimite(dbPlanilla.ref().update(rinde), 20000);
     });
 
     await parte("calles", async () => {
       const marca = (await dbLocalizaciones.ref("Localizaciones_meta/lastUpdated").get()).val() || 1;
-      if ((await servidor("callesDe").get()).val() === marca) return;
+      if ((await servidor("cuadriculaDe").get()).val() === marca) return;
       const [calles, pueblos] = await Promise.all(["Localizaciones", "pueblos"].map((r) => dbLocalizaciones.ref(r).get().then((s) => s.val() || {})));
       const indice = indiceDeCalles(calles, pueblos);
-      if (Object.keys(indice).length) await servidor("").update({ calles: indice, callesDe: marca });
+      if (Object.keys(indice).length) await servidor("").update({ calles: indice, callesDe: marca, cuadricula: cuadriculaDe(calles, pueblos), cuadriculaDe: marca });
+    });
+
+    await parte("índice", () => cuidarIndice(ahora));
+
+    // Para que la web ponga las evidencias en sus documentos.
+    await parte("evidencias", async () => {
+      if ((await servidor("origenes").get()).val() === ORIGENES.join()) return;
+      await getStorage().bucket(BUCKET).setCorsConfiguration([{ origin: ORIGENES, method: ["GET"], maxAgeSeconds: 3600 }]);
+      await servidor("origenes").set(ORIGENES.join());
     });
 
     // Las consultas de clientes se guardan 90 días.
@@ -907,9 +1117,11 @@ exports.syncAveriasYNotificar = onSchedule(
       // Casos del ICE que un técnico ya había registrado a mano: se actualiza el del técnico.
       const enlazadas = (await dbA.ref("averias_numeros").get()).val() || {};
       const destino = (id) => enlazadas[id]?.caso || id;
-      const [resueltasEnApp, redDe] = await Promise.all([
+      const previoDe = (a) => last[String(a.noCaso || "").trim()] || {}, puntoDe = (a) => `${toNumberOrNull(a.latitud)},${toNumberOrNull(a.longitud)}`;
+      const [resueltasEnApp, redDe, cercaDeCaso] = await Promise.all([
         resueltasPorTecnico(dbA, averias, last, now, destino),
         serviciosDe(averias.filter((a) => faltaRed(last[String(a.noCaso || "").trim()]?.redEn, now))),
+        cercanasDe(averias.filter((a) => previoDe(a).redEn !== -1 && previoDe(a).punto !== puntoDe(a)).slice(0, 600)),
       ]);
 
       for (const a of averias) {
@@ -977,8 +1189,9 @@ exports.syncAveriasYNotificar = onSchedule(
           payload.estado = "Resuelta";
         }
 
-        const red = redDe.get(caseId);
-        if (red || hasMeaningfulChanges(existing, payload)) {
+        const red = redDe.get(caseId), cerca = red ? null : cercaDeCaso.get(caseId);
+        if (cerca && destino(caseId) === caseId) cambios[`averias/${caseId}/cerca`] = cerca;
+        if (red || cerca || hasMeaningfulChanges(existing, payload)) {
           const manual = destino(caseId) !== caseId;
           if (red) for (const [campo, valor] of Object.entries(red)) cambios[`averias/${destino(caseId)}/red/${campo}`] = valor;
           for (const [campo, valor] of Object.entries(payload)) {
@@ -1012,7 +1225,8 @@ exports.syncAveriasYNotificar = onSchedule(
           salidaIceMillis: payload.salidaIceMillis,
           cierreIceMillis: payload.cierreIceMillis,
           // -1: ya tiene los datos de la red. Si no se hallaron, se vuelve a buscar en un día.
-          pueblo: red ? puebloDe(red.l) : existing.pueblo ?? null,
+          pueblo: red ? puebloDe(red.l) : cerca?.p ?? existing.pueblo ?? null,
+          punto: cerca ? puntoDe(a) : existing.punto ?? null,
           redEn: red ? -1 : redPedida(existing.redEn, now),
           agenciaTag,
           regionTag,
@@ -1059,6 +1273,7 @@ exports.syncAveriasYNotificar = onSchedule(
           lastUpdated: String(now),
         };
 
+        Object.assign(data, await lugarDeAviso(pueblo, cerca, data.direccion));
         toNotify.push({ caseId, agenciaTag, regionTag, pueblo, data });
       }
 
@@ -1337,7 +1552,7 @@ exports.sendReport = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_P
   if (!/\.(pdf|xlsx|csv)$/i.test(filename)) throw new HttpsError("invalid-argument", "Ese tipo de archivo no se puede enviar.");
   const nombre = String(reportName || filename).replace(/[\r\n]+/g, " ").slice(0, 120);
   try {
-    await enviarCorreo({ to, ...correo.correoReporte(nombre, String(subtitle || "").slice(0, 300)), attachments: [{ filename, content: archivo }] });
+    await enviarCorreo({ to, ...correo.correoReporte(nombre, String(subtitle || "").slice(0, 300), filename), attachments: [{ filename, content: archivo }] });
   } catch (e) {
     console.error("sendReport", e?.code || e);
     throw new HttpsError("unavailable", "No se pudo enviar el correo. Inténtalo de nuevo.");
@@ -1535,7 +1750,11 @@ exports.notifyAveriaManual = onValueCreated(
       ]);
       if (!a || normalizeEstado(a.estado) !== "PENDIENTE" || Date.now() - (a.creadaEn || 0) > AVISO_VENCE_MS) return null;
       const agenciaTag = normTag(a.nombreAgencia || a.agencia), regionTag = normTag(a.region);
-      const atienden = agenciasQueAtienden(agenciaTag, puebloDe(a.localizacion || a.red?.l), await leerZonas(), Date.now());
+      if (!puebloDeCaso(a)) {
+        a.cerca = await conLimite(cercaDe(a.lat, a.lng), 3000).catch(() => null);
+        if (a.cerca) await dbAverias.ref(`averias/${caseId}/cerca`).set(a.cerca);
+      }
+      const atienden = agenciasQueAtienden(agenciaTag, puebloDeCaso(a), await leerZonas(), Date.now());
       const tokenToUid = new Map();
       for (const [uid, u] of Object.entries(users)) {
         if (!u || uid === autor || !debeAvisar(uid, u, guardias, avisos, Date.now())) continue;
@@ -1550,6 +1769,7 @@ exports.notifyAveriaManual = onValueCreated(
         "fechaInicioMillis", "lastUpdated", "numeroIce", "registradaPorUid", "registradaPor",
       ]) data[campo] = corto(a[campo]);
       data.descripcion = corto(a.observacionesClor);
+      Object.assign(data, await lugarDeAviso(puebloDeCaso(a), a.cerca, data.direccion));
       await sendFcmChunked([...tokenToUid.keys()], data, tokenToUid, dbUsers);
     } catch (e) {
       console.error("notifyAveriaManual error", e);
@@ -1615,6 +1835,7 @@ exports.notifyAveriaAsignada = onValueWritten(
       ]) data[campo] = String(a[campo] ?? "");
       data.descripcion = corto(a.observacionesClor || a.observaciones);
       data.causa = String(a.causaClor || "");
+      Object.assign(data, await lugarDeAviso(puebloDeCaso(a), a.cerca, data.direccion));
       await sendFcmChunked([...tokenToUid.keys()], data, tokenToUid, dbUsers);
     } catch (e) {
       console.error("notifyAveriaAsignada error", e);
@@ -1675,6 +1896,217 @@ exports.notifyColaboracion = onValueWritten(
   }
 );
 
+// Un técnico reportó que la línea necesita otro trabajo: se avisa a la jefatura de esa subregión.
+exports.notifyTrabajoSugerido = onValueWritten(
+  { region: "us-central1", ref: "/sugeridos/{sub}/{caso}/en", instance: "tecniapp-ice-planilla" },
+  async (event) => {
+    if (!event.data.after.val()) return null;
+    try {
+      const { sub, caso } = event.params, r = (await dbPlanilla.ref(`sugeridos/${sub}/${caso}`).get()).val();
+      if (!r || r.estado !== "PENDIENTE") return null;
+      const alcances = (await dbPlanilla.ref("alcances").get()).val() || {}, uids = Object.keys(alcances).filter((u) => alcances[u]?.rol === "supervisor" && alcances[u].subregion === sub && u !== r.uid);
+      const jefes = await Promise.all(uids.map(async (uid) => ({ uid, user: (await dbUsers.ref(`usuarios/${uid}`).get()).val() || {} })));
+      await avisarPlanilla(jefes.filter(({ user }) => user.activo !== false), caso, "TRABAJO", "Trabajo pedido por un técnico", [r.detalle, r.direccion || r.localizacion, `Lo pide ${r.nombre || "un técnico"}`].filter(Boolean).map((x) => corto(x)).join(". "));
+    } catch (e) {
+      console.error("notifyTrabajoSugerido error", e);
+    }
+    return null;
+  }
+);
+
+// ─── MATERIAL ENTRE CAMIONES ──
+
+const claveSegura = (v) => { const t = String(v ?? "").trim(); return t && t.length <= 60 && !/[.#$[\]/\x00-\x1f]/.test(t) ? t : ""; };
+/** El número con que la app y la web identifican un vehículo: el `hashCode` de Java de su placa. */
+const numeroDeVehiculo = (placa) => { let h = 0; for (const c of String(placa)) h = (Math.imul(31, h) + c.charCodeAt(0)) | 0; return h; };
+const MAX_MATERIALES_ENTREGA = 40;
+
+async function camion(clave) {
+  const k = claveSegura(clave), v = k ? (await dbGenerales.ref(`vehiculos/${k}`).get()).val() : null;
+  if (!v) throw new HttpsError("not-found", "No se encontró ese camión.");
+  const placa = String(v.placa || k);
+  return { clave: k, placa, cuadrilla: normalizarPlacaCuadrilla(placa) };
+}
+
+/** Lo que sale de un camión y entra en otro, en una sola escritura. Repetirlo no lo mueve dos veces. */
+async function moverMaterial(e) {
+  if ((await dbInventario.ref(`entregas/${e.id}`).get()).exists()) return;
+  const [desde, hacia] = (await Promise.all([dbInventario.ref(`inventario/${e.de}`).get(), dbInventario.ref(`inventario/${e.a}`).get()])).map((s) => s.val() || {});
+  const cambios = { [`entregas/${e.id}`]: ServerValue.TIMESTAMP };
+  for (const m of e.materiales) {
+    const hay = Number(desde[m.codigo]?.cantidadDisponible) || 0;
+    if (hay < m.cantidad) throw new HttpsError("failed-precondition", `Ya no alcanza ${m.descripcion}: en el camión ${e.placaDe} ${hay > 0 ? `quedan ${hay}` : "no queda"}.`);
+    const origen = `inventario/${e.de}/${m.codigo}`, destino = `inventario/${e.a}/${m.codigo}`;
+    if (hay === m.cantidad) cambios[origen] = null;
+    else cambios[`${origen}/cantidadDisponible`] = ServerValue.increment(-m.cantidad);
+    cambios[`${destino}/cantidadDisponible`] = ServerValue.increment(m.cantidad);
+    if (!hacia[m.codigo]) Object.assign(cambios, { [`${destino}/vehiculoId`]: numeroDeVehiculo(e.placaA), [`${destino}/codigoMaterial`]: m.codigo, [`${destino}/descripcionMaterial`]: m.descripcion });
+  }
+  await dbInventario.ref().update(cambios);
+}
+
+/**
+ * Entregar material a otro camión: quien lo lleva lo ofrece, el otro camión aprueba y solo entonces cambia de
+ * inventario. La entrega queda en la lista de los dos; nadie la escribe directamente.
+ */
+exports.entregarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, async (request) => {
+  const { uid, yo: persona } = await personaActiva(request), d = request.data || {}, accion = String(d.accion || "");
+  const jefatura = !!rolPlanilla(persona), mia = normalizarPlacaCuadrilla(persona.placaVehiculo);
+  const nombre = `${persona.nombre || ""} ${persona.apellidos || ""}`.trim() || "Sin nombre";
+  const id = claveSegura(d.id);
+  if (id.length < 8) throw new HttpsError("invalid-argument", "Falta el número de la entrega.");
+
+  if (accion === "ENVIAR") {
+    const [de, a] = await Promise.all([camion(d.de), camion(d.a)]);
+    if (de.clave === a.clave) throw new HttpsError("invalid-argument", "Elige otro camión.");
+    if (!jefatura && mia !== de.cuadrilla) throw new HttpsError("permission-denied", "Solo puedes entregar material de tu camión.");
+    // Reintentar con la misma clave no crea otra.
+    if ((await dbPlanilla.ref(`entregas/${a.cuadrilla}/${id}`).get()).exists()) return { ok: true, avisados: null };
+    const pedidos = Array.isArray(d.materiales) ? d.materiales.slice(0, MAX_MATERIALES_ENTREGA) : [], hay = (await dbInventario.ref(`inventario/${de.clave}`).get()).val() || {};
+    const total = new Map();
+    for (const m of pedidos) {
+      const codigo = claveSegura(m?.codigo), cantidad = Math.round(Number(m?.cantidad) * 100) / 100;
+      if (!codigo || !Number.isFinite(cantidad) || cantidad <= 0) throw new HttpsError("invalid-argument", "Revisa las cantidades.");
+      total.set(codigo, (total.get(codigo) || 0) + cantidad);
+    }
+    if (!total.size) throw new HttpsError("invalid-argument", "Agrega al menos un material.");
+    const materiales = [...total].map(([codigo, cantidad]) => {
+      const x = hay[codigo], descripcion = String(x?.descripcionMaterial || codigo);
+      if (!x || Number(x.cantidadDisponible) < cantidad) throw new HttpsError("failed-precondition", `En el camión ${de.placa} no hay suficiente ${descripcion}.`);
+      return { codigo, descripcion, cantidad };
+    });
+    const e = {
+      id, de: de.clave, a: a.clave, placaDe: de.placa, placaA: a.placa, cuadrillaDe: de.cuadrilla, cuadrillaA: a.cuadrilla, materiales, estado: "PENDIENTE",
+      origenUid: uid, origenNombre: nombre, creada: Date.now(), updatedAt: Date.now(),
+    };
+    await dbPlanilla.ref().update({ [`entregas/${a.cuadrilla}/${id}`]: e, [`entregas/${de.cuadrilla}/${id}`]: e });
+    const reciben = Object.entries(await personasDePlaca(a.cuadrilla))
+      .filter(([u, x]) => x && u !== uid && x.activo !== false && normalizarPlacaCuadrilla(x.placaVehiculo) === a.cuadrilla).map(([u, user]) => ({ uid: u, user }));
+    await avisarPlanilla(reciben, id, "ENTREGA", `El camión ${de.placa} te entrega material`, `${resumenEntrega(e)}. Apruébalo para cargarlo a tu inventario.`).catch((x) => console.error("entrega aviso", x));
+    return { ok: true, avisados: reciben.length };
+  }
+
+  const nuevo = { APROBAR: "APROBADA", RECHAZAR: "RECHAZADA", CANCELAR: "CANCELADA" }[accion];
+  if (!nuevo) throw new HttpsError("invalid-argument", "Acción desconocida.");
+  const ruta = `entregas/${normalizarPlacaCuadrilla(d.cuadrilla) || "0"}/${id}`, e = (await dbPlanilla.ref(ruta).get()).val();
+  if (!e) throw new HttpsError("not-found", "Esa entrega ya no existe.");
+  const lado = accion === "CANCELAR" ? e.cuadrillaDe : e.cuadrillaA;
+  if (!jefatura && mia !== lado) throw new HttpsError("permission-denied", accion === "CANCELAR" ? "Solo puede cancelarla el camión que entrega." : "Solo puede responder el camión que recibe.");
+  if (accion === "APROBAR" && e.origenUid === uid) throw new HttpsError("permission-denied", "La aprueba otra persona del camión que recibe.");
+  // Dos personas pueden responder a la vez: manda la primera.
+  const estado = dbPlanilla.ref(`entregas/${e.cuadrillaA}/${id}/estado`);
+  let previo = null;
+  await estado.transaction((v) => { previo = v; return v === null ? v : v === "PENDIENTE" ? nuevo : undefined; });
+  if (previo !== "PENDIENTE") {
+    if (previo === nuevo) return { ok: true };
+    throw new HttpsError("failed-precondition", previo === "APROBADA" ? "Ya estaba aprobada." : previo === "CANCELADA" ? "El otro camión la canceló." : "Ya estaba rechazada.");
+  }
+  if (accion === "APROBAR") {
+    try {
+      await moverMaterial(e);
+    } catch (x) {
+      await estado.set("PENDIENTE");
+      throw x;
+    }
+  }
+  const cierre = { estado: nuevo, respondioUid: uid, respondioNombre: nombre, updatedAt: Date.now() };
+  await dbPlanilla.ref().update(Object.fromEntries([e.cuadrillaA, e.cuadrillaDe].flatMap((c) => Object.entries(cierre).map(([k, v]) => [`entregas/${c}/${id}/${k}`, v]))));
+  if (accion !== "CANCELAR" && e.origenUid !== uid) {
+    const user = (await dbUsers.ref(`usuarios/${e.origenUid}`).get()).val() || {};
+    await avisarPlanilla([{ uid: e.origenUid, user }], id, "ENTREGA", `El camión ${e.placaA} ${accion === "APROBAR" ? "aprobó" : "rechazó"} la entrega`, resumenEntrega(e)).catch((x) => console.error("entrega aviso", x));
+  }
+  return { ok: true };
+});
+
+const resumenEntrega = (e) => e.materiales.slice(0, 3).map((m) => `${m.cantidad} ${m.descripcion}`).join(", ") + (e.materiales.length > 3 ? ` y ${e.materiales.length - 3} más` : "");
+
+// ─── DESCARGO DE MATERIAL ──
+// Lo gastado se arma en la app y en la web con los trabajos de cada camión. Aquí queda lo que necesita firma:
+// `gastos/{cuadrilla}/{trabajo}` (material de un camión que usó otra cuadrilla) y `descargos/{cuadrilla}/{id}`.
+
+/** Quien aprueba por un camión: su encargado; si no tiene, cualquiera de la cuadrilla. */
+async function encargadosDe(cuadrilla, sin) {
+  const encargado = String((await dbPlanilla.ref(`guardias/${cuadrilla}/encargado`).get()).val() || "");
+  const suyos = Object.entries(await personasDePlaca(cuadrilla)).filter(([u, x]) => x && u !== sin && x.activo !== false && normalizarPlacaCuadrilla(x.placaVehiculo) === cuadrilla).map(([uid, user]) => ({ uid, user }));
+  const el = suyos.filter((x) => x.uid === encargado);
+  return el.length ? el : suyos;
+}
+
+exports.notifyGastoAjeno = onValueWritten(
+  { region: "us-central1", ref: "/gastos/{cuadrilla}/{trabajo}/en", instance: "tecniapp-ice-planilla" },
+  async (event) => {
+    if (!event.data.after.val()) return null;
+    try {
+      const { cuadrilla, trabajo } = event.params, g = (await dbPlanilla.ref(`gastos/${cuadrilla}/${trabajo}`).get()).val();
+      if (!g || g.estado !== "POR_APROBAR") return null;
+      await avisarPlanilla(await encargadosDe(cuadrilla, g.uid), trabajo, "GASTO", `${corto(g.nombre || "Otra cuadrilla")} gastó material de tu camión`, `${resumenEntrega({ materiales: Object.values(g.materiales || {}) })}. Apruébalo para poder descargarlo.`);
+    } catch (e) {
+      console.error("notifyGastoAjeno error", e);
+    }
+    return null;
+  }
+);
+
+const MAX_GASTOS = 200;
+exports.descargarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, async (request) => {
+  const { uid, yo } = await personaActiva(request), d = request.data || {}, accion = String(d.accion || "");
+  const cuadrilla = normalizarPlacaCuadrilla(d.cuadrilla), jefatura = !!rolPlanilla(yo), nombre = nombreCompleto(yo) || "Sin nombre", ahora = Date.now();
+  if (!cuadrilla) throw new HttpsError("invalid-argument", "Falta el camión.");
+  if (!jefatura && normalizarPlacaCuadrilla(yo.placaVehiculo) !== cuadrilla) throw new HttpsError("permission-denied", "Solo puedes hacerlo con el material de tu camión.");
+  const nota = String(d.nota || "").trim().slice(0, 300), bitacora = (texto) => anotar({ uid, yo, lugar: yo, tipo: "MATERIAL", sobre: `Camión ${d.placa ? String(d.placa).slice(0, 20) : cuadrilla}`, texto });
+
+  if (accion === "APROBAR" || accion === "RECHAZAR") {
+    const clave = claveSegura(d.trabajo), ref = dbPlanilla.ref(`gastos/${cuadrilla}/${clave || "0"}`), g = clave ? (await ref.get()).val() : null;
+    if (!g) throw new HttpsError("not-found", "Ese gasto ya no existe.");
+    if (g.uid === uid) throw new HttpsError("permission-denied", "Lo aprueba otra persona de ese camión.");
+    if (!jefatura && !(await encargadosDe(cuadrilla, g.uid)).some((x) => x.uid === uid)) throw new HttpsError("permission-denied", "Lo aprueba quien está a cargo del camión.");
+    if (accion === "RECHAZAR" && !nota) throw new HttpsError("invalid-argument", "Escribe por qué.");
+    const nuevo = accion === "APROBAR" ? "APROBADO" : "RECHAZADO";
+    // Si quien lo gastó lo corrigió mientras tanto, se revisa de nuevo.
+    const r = await ref.transaction((v) => (v === null ? v : v.estado !== "POR_APROBAR" || v.en !== Number(d.en) ? undefined : { ...v, estado: nuevo, respondioUid: uid, respondioNombre: nombre, respondio: ahora, nota: nota || null }));
+    if (!r.committed) throw new HttpsError("failed-precondition", "Cambió mientras lo revisabas. Míralo de nuevo.");
+    const user = (await dbUsers.ref(`usuarios/${g.uid}`).get()).val() || {}, lista = resumenEntrega({ materiales: Object.values(g.materiales || {}) });
+    await Promise.all([
+      bitacora(`${nuevo === "APROBADO" ? "Aprobó" : "Rechazó"} el material que gastó ${g.nombre} en ${g.referencia}: ${lista}${nota && `. ${nota}`}`),
+      avisarPlanilla([{ uid: g.uid, user }], clave, "GASTO", nuevo === "APROBADO" ? "Aprobaron el material que gastaste" : "Rechazaron el material que gastaste", nuevo === "APROBADO" ? `${lista}. Ya se puede descargar.` : `${nota}. Corrige el camión o el material en ${g.referencia}.`).catch((x) => console.error("gasto aviso", x)),
+    ]);
+    return { ok: true };
+  }
+
+  const id = claveSegura(d.id), ref = dbPlanilla.ref(`descargos/${cuadrilla}/${id || "0"}`);
+  if (id.length < 8) throw new HttpsError("invalid-argument", "Falta el número de la solicitud.");
+  if (accion === "SOLICITAR") {
+    if ((await ref.get()).exists()) return { ok: true };
+    const firmas = (await dbPlanilla.ref(`gastos/${cuadrilla}`).get()).val() || {}, gastos = {};
+    for (const g of Array.isArray(d.gastos) ? d.gastos.slice(0, MAX_GASTOS) : []) {
+      const clave = claveSegura(g?.trabajo), materiales = (Array.isArray(g?.materiales) ? g.materiales.slice(0, 60) : []).map((m) => ({ codigo: claveSegura(m?.codigo), descripcion: String(m?.descripcion || "").slice(0, 120), cantidad: Math.round(Number(m?.cantidad) * 100) / 100 }));
+      if (!clave || !materiales.length || materiales.some((m) => !m.codigo || !(m.cantidad > 0))) throw new HttpsError("invalid-argument", "Revisa las cantidades.");
+      if (firmas[clave] && !["APROBADO", "RETIRADO"].includes(firmas[clave].estado)) throw new HttpsError("failed-precondition", `Falta aprobar el material de ${firmas[clave].referencia}.`);
+      gastos[clave] = { tipo: String(g.tipo || "").slice(0, 20), referencia: String(g.referencia || "").slice(0, 80), lugar: String(g.lugar || "").slice(0, 120), cuando: Number(g.cuando) || ahora, orden: String(g.orden || "").replace(/\D/g, "").slice(0, 14), materiales };
+    }
+    if (!Object.keys(gastos).length) throw new HttpsError("invalid-argument", "Elige al menos un trabajo.");
+    await ref.set({ id, placa: String(d.placa || cuadrilla).slice(0, 20), estado: "SOLICITADO", gastos, uid, nombre, creada: ahora, updatedAt: ahora });
+    await bitacora(`Solicitó el descargo del material de ${Object.keys(gastos).length} trabajos`);
+    return { ok: true };
+  }
+
+  const s = (await ref.get()).val();
+  if (!s) throw new HttpsError("not-found", "Esa solicitud ya no existe.");
+  if (accion !== "DESCARGAR" && accion !== "ANULAR") throw new HttpsError("invalid-argument", "Acción desconocida.");
+  if (!jefatura && (accion === "DESCARGAR" || s.uid !== uid)) throw new HttpsError("permission-denied", accion === "DESCARGAR" ? "Lo marca la jefatura, con el número que da SAP." : "La anula quien la hizo o la jefatura.");
+  const dato = (v) => String(v || "").trim().slice(0, 30), nuevo = accion === "DESCARGAR" ? "DESCARGADO" : "ANULADO";
+  if (accion === "DESCARGAR" && !dato(d.reserva) && !dato(d.migo)) throw new HttpsError("invalid-argument", "Escribe el número de reserva o de MIGO.");
+  if (accion === "ANULAR" && !nota) throw new HttpsError("invalid-argument", "Escribe por qué.");
+  const r = await ref.transaction((v) => (v === null ? v : v.estado !== "SOLICITADO" ? undefined : { ...v, estado: nuevo, reserva: dato(d.reserva) || null, migo: dato(d.migo) || null, nota: nota || null, respondioUid: uid, respondioNombre: nombre, updatedAt: ahora }));
+  if (!r.committed) throw new HttpsError("failed-precondition", s.estado === "DESCARGADO" ? "Ya estaba descargada." : "Ya estaba anulada.");
+  await bitacora(accion === "DESCARGAR" ? `Descargó en SAP. ${[dato(d.reserva) && `Reserva ${dato(d.reserva)}`, dato(d.migo) && `MIGO ${dato(d.migo)}`].filter(Boolean).join(", ")}` : `Anuló una solicitud de descargo. ${nota}`);
+  if (s.uid !== uid) {
+    const user = (await dbUsers.ref(`usuarios/${s.uid}`).get()).val() || {};
+    await avisarPlanilla([{ uid: s.uid, user }], id, "DESCARGO", accion === "DESCARGAR" ? "Tu descargo ya está en SAP" : "Anularon tu solicitud de descargo", accion === "DESCARGAR" ? `Camión ${s.placa}. ${[dato(d.reserva) && `Reserva ${dato(d.reserva)}`, dato(d.migo) && `MIGO ${dato(d.migo)}`].filter(Boolean).join(", ")}` : `${nota}. El material vuelve a la lista por descargar.`).catch((x) => console.error("descargo aviso", x));
+  }
+  return { ok: true };
+});
+
 exports.notifyPlanillaRevisada = onValueWritten(
   { region: "us-central1", ref: "/planillas/{sub}/{dia}/{uid}/revision", instance: "tecniapp-ice-planilla" },
   async (event) => {
@@ -1709,24 +2141,71 @@ async function enviarBienvenida(email, nombre) {
   }
 }
 
-// Crear cuentas y suspender accesos desde el panel web. Necesita permisos de servidor.
+/** Guarda la ficha, mueve los índices de cédula y teléfono y lo deja en la bitácora. */
+async function guardarFicha(yoUid, yo, uid, antes, datos, tipo) {
+  const mio = uid === yoUid, queda = { ...(antes || {}), ...datos };
+  if (!mio && ((antes && !equipo.administra(yo, antes)) || !equipo.administra(yo, queda))) throw new HttpsError("permission-denied", "No puedes hacer ese cambio: revisa el rol y el lugar de la persona.");
+  if (mio && (equipo.rolDe(queda.rol) !== equipo.rolDe(antes?.rol) || !equipo.alcanza(yo, queda))) throw new HttpsError("permission-denied", "No puedes cambiar tu propio rol ni salir de tu lugar.");
+  const cambios = {};
+  for (const [k, v] of Object.entries(datos)) cambios[`usuarios/${uid}/${k}`] = v || null;
+  if (datos.primer_apellido !== undefined || datos.segundo_apellido !== undefined) {
+    cambios[`usuarios/${uid}/apellidos`] = [queda.primer_apellido, queda.segundo_apellido].filter(Boolean).join(" ") || null;
+  }
+  // La cédula y el teléfono viejos quedarían ocupados.
+  for (const [campo, indice] of [["cedula", "idcards"], ["telefono", "phones"]]) {
+    if (datos[campo] === undefined) continue;
+    const viejo = String(antes?.[campo] || "").replace(/\D/g, ""), nuevo = datos[campo].replace(/\D/g, "");
+    if (nuevo && nuevo !== viejo) {
+      const dueno = (await dbUsers.ref(`${indice}/${nuevo}`).get()).val()?.uid;
+      if (dueno && dueno !== uid && campo === "cedula") throw new HttpsError("already-exists", "Ya hay una persona con esa cédula.");
+    }
+    if (viejo && viejo !== nuevo) cambios[`${indice}/${viejo}`] = null;
+    if (nuevo) cambios[`${indice}/${nuevo}`] = { uid };
+  }
+  await dbUsers.ref().update(cambios);
+  const dif = equipo.diferencias(antes, datos);
+  if (dif.length || !antes) await anotar({ uid: yoUid, yo, lugar: queda, tipo, sobre: nombreCompleto(queda), texto: antes ? `Cambió ${dif.map((x) => x.campo.toLowerCase()).join(", ")}` : "Se agregó al sistema", cambios: antes ? dif : [] });
+  return { cambios: dif.length };
+}
+
+// Crear cuentas, corregir fichas y suspender accesos. Necesita permisos de servidor. Necesita permisos de servidor.
 exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
   const yoUid = request.auth?.uid;
   if (!yoUid) throw new HttpsError("unauthenticated", "Vuelve a iniciar sesión.");
   const yo = (await dbUsers.ref(`usuarios/${yoUid}`).get()).val();
   if (!rolPlanilla(yo) || yo.activo === false) throw new HttpsError("permission-denied", "Solo la jefatura puede administrar empleados.");
-  const soyAdmin = String(yo.rol).toLowerCase().includes("admin");
   const { accion, uid, email, nombre } = request.data || {};
+
+  // Recién desplegado, las listas aún no existen: las arma la primera jefatura que entra.
+  if (accion === "preparar") {
+    if (!(await dbPlanilla.ref(`alcances/${yoUid}`).get()).exists()) await armarPersonal();
+    return { ok: true };
+  }
+
+  if (accion === "editar") {
+    const antes = (await dbUsers.ref(`usuarios/${claveSegura(uid) || "0"}`).get()).val();
+    if (!antes) throw new HttpsError("not-found", "Esa persona no tiene perfil.");
+    const { datos, error } = equipo.revisarFicha(request.data.datos);
+    if (error) throw new HttpsError("invalid-argument", error);
+    return { uid, ...(await guardarFicha(yoUid, yo, uid, antes, datos, "EMPLEADO")) };
+  }
 
   if (accion === "crear") {
     const direccion = String(email || "").trim().toLowerCase();
     if (!correo.correoValido(direccion)) throw new HttpsError("invalid-argument", "El correo no es válido.");
+    // Se revisa antes de crear la cuenta, para no dejarla sin perfil.
+    const { datos, error } = equipo.revisarFicha(request.data.datos);
+    if (error || !datos.nombre) throw new HttpsError("invalid-argument", error || "Faltan los datos de la persona.");
+    if (!equipo.administra(yo, { ...datos, rol: datos.rol || "tecnico" })) throw new HttpsError("permission-denied", "No puedes agregar a alguien con ese rol o en ese lugar.");
     try {
       // Contraseña al azar que nadie conoce: la persona define la suya con el correo de acceso.
       const user = await getAuth().createUser({
         email: direccion, password: crypto.randomBytes(24).toString("base64"), displayName: String(nombre || "").slice(0, 120),
       });
       // La cuenta ya existe aunque el correo falle: se puede reenviar.
+      await dbUsers.ref(`usuarios/${user.uid}`).update({ uid: user.uid, email: direccion, email_lower: direccion, createdAt: Date.now() });
+      await dbUsers.ref(`emails/${emailKey(direccion)}`).set({ uid: user.uid });
+      await guardarFicha(yoUid, yo, user.uid, null, { rol: "tecnico", ...datos }, "EMPLEADO_NUEVO");
       return { uid: user.uid, correo: await enviarBienvenida(direccion, nombre) };
     } catch (e) {
       if (e?.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Ya hay una cuenta con ese correo.");
@@ -1739,10 +2218,7 @@ exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USE
     if (!uid || uid === yoUid) throw new HttpsError("invalid-argument", "No puedes hacer esto con tu propia cuenta.");
     const otro = (await dbUsers.ref(`usuarios/${uid}`).get()).val();
     if (!otro) throw new HttpsError("not-found", "Esa persona no tiene perfil.");
-    const suSub = normalizarClave(otro.subregion_nombre || otro.subregion);
-    if (!soyAdmin && (rolPlanilla(otro) || suSub !== normalizarClave(yo.subregion_nombre || yo.subregion))) {
-      throw new HttpsError("permission-denied", "Solo administración puede hacer este cambio.");
-    }
+    if (!equipo.administra(yo, otro)) throw new HttpsError("permission-denied", "Esa persona no está a tu cargo.");
     if (accion === "invitar") {
       const cuenta = await getAuth().getUser(uid);
       if (!(await enviarBienvenida(cuenta.email, otro.nombre))) throw new HttpsError("unavailable", "No se pudo enviar el correo. Inténtalo de nuevo.");
@@ -1754,33 +2230,77 @@ exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USE
     if (!activo) await getAuth().revokeRefreshTokens(uid);
     await dbUsers.ref(`usuarios/${uid}/activo`).set(activo);
     // Las reglas de Planillas miran esta copia del rol, no el perfil.
-    await ponerRol(uid, activo ? rolPlanilla(otro) : null)
+    await anotar({ uid: yoUid, yo, lugar: otro, tipo: activo ? "ACCESO_REACTIVADO" : "ACCESO_SUSPENDIDO", sobre: nombreCompleto(otro), texto: activo ? "Volvió a tener acceso" : "Quedó sin acceso" });
+    await ponerRol(uid, activo ? rolPlanilla(otro) : null, activo ? equipo.alcanceDe(otro) : null)
       .catch((e) => console.error("No se pudo actualizar el rol en Planillas", e?.message));
     return { uid };
   }
   throw new HttpsError("invalid-argument", "Acción desconocida.");
 });
 
-/** Las reglas de una base no pueden leer otra: el rol se copia a la de planillas. */
-function rolPlanilla(user) {
-  const rol = String(user?.rol || "").toLowerCase();
-  return rol.includes("super") || rol.includes("admin") ? "jefatura" : null;
-}
+/** Las reglas de una base no pueden leer otra: el rol se copia a la de planillas y a la de averías. */
+const rolPlanilla = (user) => (equipo.esJefatura(user) ? "jefatura" : null);
+const ponerRol = (uid, rol, alcance = null) => Promise.all([
+  conLimite(dbAverias.ref(`roles/${uid}`).set(rol)),
+  conLimite(dbPlanilla.ref().update({ [`roles/${uid}`]: rol, [`alcances/${uid}`]: rol ? alcance : null })),
+]);
 
-/** Planillas y averías (zonas de atención) comprueban el rol en su propia base. */
-const ponerRol = (uid, rol) => Promise.all([dbPlanilla, dbAverias].map((db) => conLimite(db.ref(`roles/${uid}`).set(rol))));
-
+/**
+ * Personal por región y subregión: cada jefatura lee solo su parte. Se sigue llamando así porque ya está
+ * desplegada con ese nombre.
+ */
 exports.copiarRolAPlanillas = onValueWritten(
   { region: "us-central1", ref: "/usuarios/{uid}/rol", instance: "tecniapp-ice-user" },
   async (event) => {
     try {
-      await ponerRol(event.params.uid, rolPlanilla({ rol: event.data.after.val() }));
+      const u = (await dbUsers.ref(`usuarios/${event.params.uid}`).get()).val();
+      const activo = u && u.activo !== false;
+      await ponerRol(event.params.uid, activo ? rolPlanilla(u) : null, equipo.alcanceDe(u));
     } catch (e) {
       console.error("copiarRolAPlanillas error", e);
     }
     return null;
   }
 );
+
+/**
+ * Bitácora: quién hizo qué, cuándo y sobre qué. Solo la escribe el servidor y nadie la puede cambiar.
+ * `lugar` es un perfil o un vehículo con región y subregión.
+ */
+exports.anotarZona = onValueWritten(
+  { region: "us-central1", ref: "/zonas/{agencia}", instance: "tecniapp-ice-averias", maxInstances: 2 },
+  async (event) => {
+    const antes = event.data.before.val(), ahora = event.data.after.val(), uid = String((ahora || antes)?.actualizadaPor || "");
+    const yo = uid ? (await dbUsers.ref(`usuarios/${uid}`).get()).val() : null;
+    if (!yo) return null;
+    const turno = (t) => ({ A: "siempre", D: "de día", N: "de noche" })[t] || "", hora = (m) => (m === undefined ? "" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+    const a = antes?.pueblos || {}, b = ahora?.pueblos || {}, cambios = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().filter((k) => a[k] !== b[k]).map((k) => ({ campo: `Pueblo ${k}`, antes: turno(a[k]), ahora: turno(b[k]) }));
+    for (const [k, campo] of [["diaDesde", "El día empieza"], ["nocheDesde", "La noche empieza"]]) if (antes && ahora && antes[k] !== ahora[k]) cambios.push({ campo, antes: hora(antes[k]), ahora: hora(ahora[k]) });
+    const p = antes?.emergencia, e = ahora?.emergencia, nombre = (ahora || antes).nombre;
+    if (JSON.stringify(p || null) !== JSON.stringify(e || null)) {
+      const cubre = (x) => [...Object.keys(x?.agencias || {}), ...Object.keys(x?.pueblos || {}).map((k) => `pueblo ${k}`)].join(", ").slice(0, 200);
+      const hasta = e && new Date(Number(e.hasta) - 6 * 3600000).toISOString().slice(0, 16).split("T"), cuando = hasta && `${hasta[0].split("-").reverse().join("/")} ${hasta[1]}`;
+      await anotar({ uid, yo, lugar: yo, tipo: "EMERGENCIA", sobre: `Permiso de emergencia de ${nombre}`, texto: e ? `Abierto hasta el ${cuando}. ${e.motivo || ""}` : "Terminado", cambios: e ? [{ campo: "Atiende también", antes: "", ahora: cubre(e) }] : undefined });
+    }
+    zonasEnMemoria = null;
+    if (cambios.length || e) {
+      // Los casos que ahora ve otra agencia se anotan para que sus teléfonos los bajen.
+      const tag = normTag(yo.region || yo.regionId), region = REGION_DE_PERFIL[tag] || tag, desde = Date.now() - DIAS_INDICE * DIA_MS;
+      const casos = Object.entries((await dbAverias.ref("averias").orderByChild("regLU").startAt(claveRegion(region, desde)).endAt(`${region}#~`).get()).val() || {});
+      await anotarEnIndice(casos.filter(([, a]) => agenciasDelCaso(a, { [event.params.agencia]: ahora || {} }, Date.now()).includes(event.params.agencia)).map(([id, a]) => [id, { ...a, vehiculoAsignado: "" }]), { [event.params.agencia]: ahora || {} }, Date.now());
+    }
+    if (cambios.length) await anotar({ uid, yo, lugar: yo, tipo: "ZONA", sobre: `Zona de ${(ahora || antes).nombre}`, texto: cambios.length === 1 ? "Un cambio en los pueblos que atiende" : `${cambios.length} cambios en los pueblos que atiende`, cambios });
+    return null;
+  }
+);
+
+const nombreCompleto = (u) => `${u?.nombre || ""} ${u?.apellidos || ""}`.trim() || "Sin nombre";
+async function anotar({ uid, yo, lugar, tipo, sobre, texto, cambios }) {
+  const ahora = Date.now(), dia = new Date(ahora - 6 * 3600000).toISOString().slice(0, 10), id = `${ahora}_${crypto.randomBytes(3).toString("hex")}`;
+  await conLimite(dbPlanilla.ref(`bitacora/${equipo.claveDeRegion(lugar)}/${equipo.claveDeSubregion(lugar)}/${dia}/${id}`).set({
+    ts: ahora, tipo, uid, quien: nombreCompleto(yo), sobre: String(sobre || "").slice(0, 120), texto: String(texto || "").slice(0, 300), ...(cambios?.length && { cambios: cambios.slice(0, 20) }),
+  })).catch((e) => console.error("bitácora", tipo, e?.message));
+}
 
 // ─── REGISTRO DE CAMBIOS DE LOS CATÁLOGOS ──────────
 // Cada catálogo lleva en su nodo de metadatos:

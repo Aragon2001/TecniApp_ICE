@@ -4,6 +4,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /*
@@ -54,7 +55,8 @@ enum class TipoServicio(val texto: String, val km: Double?, val horas: Double?, 
     }
 }
 
-data class Lectura(val en: Long, val valor: Double, val por: String? = null)
+/** [id] solo lo llevan las lecturas sueltas, que se pueden corregir. */
+data class Lectura(val en: Long, val valor: Double, val por: String? = null, val id: String? = null)
 
 data class Servicio(
     val id: String,
@@ -99,14 +101,27 @@ object CalculoVehiculo {
     private const val MINIMO_DIAS = 7
     private const val AVISO_DIAS = 14L
 
-    /**
-     * Uso promedio por día en los últimos tres meses, o nulo si no hay una semana de datos.
-     * Se recorre hacia atrás desde la última lectura: una mayor que las posteriores fue un error.
-     */
-    fun ritmoDiario(lecturas: List<Lectura>, ahora: Long): Double? {
-        val ventana = lecturas.filter { it.en in (ahora - VENTANA_DIAS * DIA)..ahora }.sortedByDescending { it.en }
+    /** De la última a la primera, sin las equivocadas: una mayor que las posteriores fue un error. */
+    private fun utiles(lecturas: List<Lectura>): List<Lectura> {
         var tope = Double.MAX_VALUE
-        val utiles = ventana.filter { l -> (l.valor <= tope).also { if (it) tope = l.valor } }
+        return lecturas.sortedByDescending { it.en }.filter { l -> (l.valor <= tope).also { if (it) tope = l.valor } }
+    }
+
+    /** Lo recorrido en cada uno de los últimos [n] meses: de la última lectura del mes anterior a la última del mes. */
+    fun usoPorMes(lecturas: List<Lectura>, ahora: Long, n: Int = 6): List<Pair<YearMonth, Double>> {
+        val u = utiles(lecturas.filter { it.en <= ahora }).reversed()
+        val actual = YearMonth.from(diaDe(ahora))
+        return (n - 1 downTo 0).map { i ->
+            val mes = actual.minusMonths(i.toLong())
+            val del = u.filter { YearMonth.from(diaDe(it.en)) == mes }
+            val antes = u.lastOrNull { YearMonth.from(diaDe(it.en)) < mes } ?: del.firstOrNull()
+            mes to if (del.isEmpty() || antes == null) 0.0 else del.last().valor - antes.valor
+        }.takeIf { l -> l.any { it.second > 0 } }.orEmpty()
+    }
+
+    /** Uso promedio por día en los últimos tres meses, o nulo si no hay una semana de datos. */
+    fun ritmoDiario(lecturas: List<Lectura>, ahora: Long): Double? {
+        val utiles = utiles(lecturas.filter { it.en in (ahora - VENTANA_DIAS * DIA)..ahora })
         if (utiles.size < 2) return null
         val dias = (utiles.first().en - utiles.last().en) / DIA.toDouble()
         return if (dias < MINIMO_DIAS) null else ((utiles.first().valor - utiles.last().valor) / dias).takeIf { it > 0 }
@@ -118,7 +133,7 @@ object CalculoVehiculo {
             .mapNotNull { vencimiento(it, actual, ritmo, medida, hoy) }
             .sortedWith(compareByDescending<Vencimiento> { it.nivel }.thenBy { it.fecha ?: LocalDate.MAX }.thenBy { it.restante ?: Double.MAX_VALUE })
 
-    private fun vencimiento(s: Servicio, actual: Double, ritmo: Double?, medida: Medida, hoy: LocalDate): Vencimiento? {
+    fun vencimiento(s: Servicio, actual: Double, ritmo: Double?, medida: Medida, hoy: LocalDate): Vencimiento? {
         val proximo = s.proximo?.takeIf { it > 0 && it > (s.valor ?: 0.0) }
         if (proximo == null && s.proximaFecha == null) return null
         val restante = proximo?.minus(actual)

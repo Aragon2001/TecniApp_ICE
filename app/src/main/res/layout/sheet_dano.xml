@@ -28,6 +28,7 @@
             android:layout_height="wrap_content"
             android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant"
+            android:id="@+id/tvExplica"
             android:layout_marginTop="4dp"
             android:text="@string/vehiculo_dano_explica" />
         <com.google.android.material.textfield.TextInputLayout

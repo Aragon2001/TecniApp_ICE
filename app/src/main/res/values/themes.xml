@@ -169,12 +169,12 @@
 
     <!-- Arranque: en Android 12+ el sistema muestra la marca y la pantalla propia continúa igual. -->
     <style name="Theme.TecniAppICE.Arranque" parent="Theme.TecniAppICE">
-        <item name="android:windowBackground">@color/marca_fondo</item>
-        <item name="android:statusBarColor">@color/marca_fondo</item>
-        <item name="android:navigationBarColor">@color/marca_fondo</item>
+        <item name="android:windowBackground">@color/arranque_borde</item>
+        <item name="android:statusBarColor">@color/arranque_borde</item>
+        <item name="android:navigationBarColor">@color/arranque_borde</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
-        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/marca_fondo</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/arranque_borde</item>
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

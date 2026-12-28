@@ -5,6 +5,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.room.KilometrajeDeCaso
+import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
@@ -40,12 +41,19 @@ data class FichaVehiculo(
     val vencimientos: List<Vencimiento>,
     val servicios: List<Servicio>,
     val danos: List<Dano>,
-    val pendientes: Int
+    val pendientes: Int,
+    val lecturas: List<Lectura> = emptyList()
 ) {
     val danosAbiertos get() = danos.filter { it.resueltoEn == null }
     val detenido get() = danosAbiertos.any { it.detiene }
     val nivel: Nivel? get() = vencimientos.firstOrNull()?.nivel
     val placa get() = vehiculo.placaRaw.ifBlank { vehiculo.vehiculoId }
+}
+
+/** Un vehículo de la flota con lo que la jefatura necesita ver de un vistazo. */
+data class EnFlota(val id: String, val placa: String, val tipo: String, val agencia: String, val medida: Medida, val lectura: Double, val siguiente: Vencimiento?, val danos: Int, val detenido: Boolean) {
+    /** Lo que necesita atención va primero. */
+    val urgencia get() = when { detenido -> 0; siguiente?.nivel == Nivel.VENCIDO -> 1; danos > 0 -> 2; siguiente?.nivel == Nivel.PRONTO -> 3; siguiente == null -> 4; else -> 5 }
 }
 
 /**
@@ -73,12 +81,39 @@ class VehiculoRepository private constructor(private val app: Context) {
         .flatMapLatest { yo ->
             val placa = VehiculoPlacaUtils.parsePlacaLong(yo?.placa.orEmpty()) ?: return@flatMapLatest flowOf(null)
             vehiculos.observarPorPlaca(placa).flatMapLatest { v ->
-                if (v == null) flowOf(null)
-                else combine(logs.observeTimeline(v.vehiculoId), db.averiaDao().observarKilometrajes(desdeVentana())) { l, casos ->
-                    ficha(v, l, casos)
-                }
+                if (v == null) flowOf(null) else conHistorial(v)
             }
         }.flowOn(Dispatchers.Default)
+
+    /** Cualquier vehículo de la flota; el historial baja con [sincronizar]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observar(vehiculoId: String): Flow<FichaVehiculo?> =
+        vehiculos.observarPorVehiculoId(vehiculoId).flatMapLatest { v -> if (v == null) flowOf(null) else conHistorial(v) }.flowOn(Dispatchers.Default)
+
+    private fun conHistorial(v: VehiculoEntity) =
+        combine(logs.observeTimeline(v.vehiculoId), db.averiaDao().observarKilometrajes(desdeVentana())) { l, casos -> ficha(v, l, casos) }
+
+    /** La flota de la subregión con el resumen que deja cada cuadrilla, sin bajar los historiales. */
+    suspend fun flota(): List<EnFlota> = withContext(Dispatchers.IO) {
+        val sub = jornada.trabajador()?.nombreSubregion?.takeIf { it.isNotBlank() } ?: return@withContext emptyList()
+        setOf(SubregionNormalizer.canonicalIdOrSelf(sub) ?: sub, sub)
+            .flatMap { s -> remoto.child("vehiculos").orderByChild("subregion").equalTo(s).get().awaitRtdb().children }
+            .distinctBy { it.key }.mapNotNull(::enFlota).sortedWith(compareBy({ it.urgencia }, { it.placa }))
+    }
+
+    private fun enFlota(n: DataSnapshot): EnFlota? {
+        fun texto(c: String) = n.child(c).value?.toString()?.trim().orEmpty()
+        val agencia = texto("agencia").ifEmpty { return null }
+        val medida = if (inferirTipoVehiculo(texto("tipo")).usaKilometraje) Medida.KILOMETROS else Medida.HORAS
+        val lectura = n.child(campoDe(medida)).numero() ?: 0.0
+        val r = n.child("resumen")
+        val hoy = JornadaRepository.hoy()
+        val siguiente = r.child("tipo").value?.toString()?.let { tipo ->
+            val s = Servicio("", TipoServicio.de(tipo), hoy, 0, null, r.child("proximo").numero(), r.child("fecha").value?.toString()?.let { runCatching { LocalDate.parse(it) }.getOrNull() })
+            CalculoVehiculo.vencimiento(s, lectura, r.child("ritmo").numero(), medida, hoy)
+        }
+        return EnFlota(n.key!!, texto("placa").ifEmpty { n.key!! }, texto("tipo"), agencia, medida, lectura, siguiente, r.child("danos").numero()?.toInt() ?: 0, r.child("detenido").value == true)
+    }
 
     suspend fun propio(): FichaVehiculo? = withContext(Dispatchers.IO) {
         val placa = VehiculoPlacaUtils.parsePlacaLong(jornada.trabajador()?.placa.orEmpty()) ?: return@withContext null
@@ -107,7 +142,8 @@ class VehiculoRepository private constructor(private val app: Context) {
             vencimientos = CalculoVehiculo.vencimientos(servicios, actual, ritmo, medida, JornadaRepository.hoy()),
             servicios = servicios,
             danos = vivos.filter { it.tipo == DANO }.map { it.aDano() }.sortedByDescending { it.en },
-            pendientes = todos.count { it.syncState != SINCRONIZADO }
+            pendientes = todos.count { it.syncState != SINCRONIZADO },
+            lecturas = lecturas.sortedByDescending { it.en }
         )
     }
 
@@ -116,6 +152,19 @@ class VehiculoRepository private constructor(private val app: Context) {
     suspend fun guardarLectura(vehiculoId: String, valor: Double) {
         val ahora = System.currentTimeMillis()
         anotar(vehiculoId, LECTURA_TIPO, LECTURA, JornadaRepository.hoy(), ahora, valor, firmado(), corrige = true)
+    }
+
+    /** Corrige una lectura mal escrita, o la quita con [valor] nulo. La vigente pasa a ser la última que queda. */
+    suspend fun corregirLectura(l: Lectura, valor: Double?) = db.withTransaction {
+        val log = logs.porId(l.id ?: return@withTransaction) ?: return@withTransaction
+        val ahora = System.currentTimeMillis()
+        val datos = JSONObject(log.payloadJson).put("tecnico", jornada.trabajador()?.nombre)
+        val corregido = if (valor == null) log.copy(payloadJson = datos.put("eliminado", true).toString()) else log.copy(km = valor, payloadJson = datos.toString())
+        logs.upsert(corregido.copy(syncState = PENDIENTE, updatedAt = ahora))
+        val v = vehiculos.buscarPorVehiculoId(log.vehiculoId) ?: return@withTransaction
+        val quedan = lecturasDe(logs.timeline(log.vehiculoId).filterNot { it.eliminado })
+        val ultima = quedan.maxByOrNull { it.en } ?: return@withTransaction
+        if (ultima.en <= log.timestamp) vehiculos.upsertVehiculo(v.conLectura(medidaDe(v), ultima.valor))
     }
 
     /** Lectura que deja el cierre de una avería. Nunca baja la vigente: el caso pudo cerrarse tarde. */
@@ -153,6 +202,12 @@ class VehiculoRepository private constructor(private val app: Context) {
         firmado().put("dano", true).put("observaciones", detalle).put("detiene", detiene)
     )
 
+    suspend fun corregirDano(d: Dano, detalle: String, detiene: Boolean) = withContext(Dispatchers.IO) {
+        val log = logs.porId(d.id) ?: return@withContext
+        val datos = JSONObject(log.payloadJson).put("observaciones", detalle).put("detiene", detiene).put("corrigio", jornada.trabajador()?.nombre)
+        logs.upsert(log.copy(payloadJson = datos.toString(), syncState = PENDIENTE, updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun resolverDano(d: Dano, solucion: String) = withContext(Dispatchers.IO) {
         val log = logs.porId(d.id) ?: return@withContext
         val ahora = System.currentTimeMillis()
@@ -186,7 +241,8 @@ class VehiculoRepository private constructor(private val app: Context) {
         if (System.currentTimeMillis() - sincronizadoEn > VIGENCIA_MS || logs.contarPendientes() > 0) sincronizar()
     }
 
-    suspend fun sincronizar() = candado.withLock {
+    /** [vehiculoId]: el que la jefatura tiene abierto, además del propio. */
+    suspend fun sincronizar(vehiculoId: String? = null) = candado.withLock {
         withContext(Dispatchers.IO) {
             if (RegistroEtm.activo) etm.subirRegistros(logs.pendientesDe("DIARIO")).forEach { marcar(it) }
             val pendientes = logs.pendientesDe(SERVICIO, LECTURA_TIPO, DANO)
@@ -196,7 +252,9 @@ class VehiculoRepository private constructor(private val app: Context) {
                 lote.forEach { marcar(it) }
             }
             propio()?.let { afectados += it.vehiculo.vehiculoId }
-            afectados.forEach { bajar(it) }
+            vehiculoId?.let { afectados += it }
+            val sinLectura = pendientes.filter { it.eliminado && it.tipo == LECTURA_TIPO }.map { it.vehiculoId }.toSet()
+            afectados.forEach { bajar(it, it in sinLectura) }
             sincronizadoEn = System.currentTimeMillis()
         }
     }
@@ -204,7 +262,8 @@ class VehiculoRepository private constructor(private val app: Context) {
     /** Solo si nadie lo editó mientras subía. */
     private suspend fun marcar(log: VehiculoLogEntity) = logs.marcarSubido(log.logId, log.updatedAt)
 
-    private suspend fun bajar(vehiculoId: String) {
+    /** [quitada]: se borró una lectura, así que manda el historial aunque lo publicado sea más nuevo. */
+    private suspend fun bajar(vehiculoId: String, quitada: Boolean) {
         val base = remoto.child("vehiculos").child(vehiculoId).get().awaitRtdb()
         val historial = remoto.child("vehiculo_mantenimiento").child(vehiculoId).get().awaitRtdb()
         val bajados = historial.children.flatMap { dia -> leerDia(vehiculoId, dia) }
@@ -221,7 +280,7 @@ class VehiculoRepository private constructor(private val app: Context) {
         val publicada = base.child(campo).numero() ?: base.child("kilometrajeActual").numero()?.takeIf { medida == Medida.KILOMETROS } ?: 0.0
         val publicadaEn = base.child("lecturaEn").numero()?.toLong()
         val historicas = lecturasDe(logs.timeline(vehiculoId).filterNot { it.eliminado })
-        val vigente = CalculoVehiculo.vigente(publicada, publicadaEn, historicas)
+        val vigente = historicas.takeIf { quitada }?.maxByOrNull { it.en }?.valor ?: CalculoVehiculo.vigente(publicada, publicadaEn, historicas)
         if (vigente != v.lectura(medida)) vehiculos.upsertVehiculo(v.conLectura(medida, vigente))
         if (!base.exists()) return
 
@@ -230,6 +289,7 @@ class VehiculoRepository private constructor(private val app: Context) {
         if (vigente > 0 && vigente != publicada) {
             cambios[campo] = vigente
             if (medida == Medida.KILOMETROS) cambios["kilometrajeActual"] = vigente
+            if (quitada) cambios["lecturaEn"] = System.currentTimeMillis()
         }
         historicas.maxByOrNull { it.en }?.takeIf { it.valor == vigente && it.en > (publicadaEn ?: 0) }?.let { cambios["lecturaEn"] = it.en }
         val resumen = resumen(f)
@@ -309,7 +369,7 @@ class VehiculoRepository private constructor(private val app: Context) {
         private val PROPIOS = setOf(SERVICIO, LECTURA_TIPO, DANO)
         private val NO_VALIDOS = Regex("[/.#$\\[\\]]")
         private val CAMPOS = listOf(
-            "proximoKm", "proximaFecha", "observaciones", "tecnico", "uid", "dano", "detiene", "resueltoEn", "resueltoPor", "solucion"
+            "proximoKm", "proximaFecha", "observaciones", "tecnico", "uid", "dano", "detiene", "resueltoEn", "resueltoPor", "solucion", "corrigio"
         )
 
         @Volatile private var instancia: VehiculoRepository? = null
@@ -333,7 +393,7 @@ class VehiculoRepository private constructor(private val app: Context) {
         private fun DataSnapshot.numero() = when (val v = value) { is Number -> v.toDouble(); is String -> v.toDoubleOrNull(); else -> null }
 
         private fun lecturasDe(l: List<VehiculoLogEntity>) = l.filter { it.tipo == SERVICIO || it.tipo == LECTURA_TIPO }
-            .mapNotNull { x -> x.km?.takeIf { it > 0 }?.let { Lectura(x.timestamp, it, x.json.texto("tecnico")) } }
+            .mapNotNull { x -> x.km?.takeIf { it > 0 }?.let { Lectura(x.timestamp, it, x.json.texto("tecnico"), x.logId.takeIf { x.tipo == LECTURA_TIPO }) } }
 
         private fun VehiculoLogEntity.aServicio(): Servicio {
             val j = json

@@ -32,11 +32,11 @@ class DataStoreManager private constructor(private val appContext: Context) {
 
     val onboardingCompleted: Flow<Boolean> = booleanFlow(Keys.ONBOARDING_COMPLETED, default = false)
 
+    /** Última versión cuyo recorrido de novedades ya se vio. */
+    val guiaVista: Flow<String?> = dataStore.data.map { it[Keys.GUIA_VISTA] }
+
     val permissionsValidated: Flow<Boolean> =
         booleanFlow(Keys.PERMISSIONS_VALIDATED, default = false)
-
-    val adminPrivilegesEnabled: Flow<Boolean> =
-        booleanFlow(Keys.ADMIN_PRIVILEGES_ENABLED, default = true)
 
     val lastManualSyncMillis: Flow<Long?> = dataStore.data.map { preferences ->
         preferences[Keys.LAST_MANUAL_SYNC]
@@ -69,12 +69,12 @@ class DataStoreManager private constructor(private val appContext: Context) {
         dataStore.edit { prefs -> prefs[Keys.DARK_THEME_ENABLED] = value }
     }
 
-    suspend fun setAdminPrivilegesEnabled(value: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.ADMIN_PRIVILEGES_ENABLED] = value }
-    }
-
     suspend fun setOnboardingCompleted(value: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.ONBOARDING_COMPLETED] = value }
+    }
+
+    suspend fun setGuiaVista(version: String) {
+        dataStore.edit { prefs -> prefs[Keys.GUIA_VISTA] = version }
     }
 
     suspend fun setPermissionsValidated(value: Boolean) {
@@ -139,9 +139,9 @@ class DataStoreManager private constructor(private val appContext: Context) {
         val AUTO_SYNC_ENABLED = booleanPreferencesKey("auto_sync_enabled")
         val GPS_ENABLED = booleanPreferencesKey("gps_enabled")
         val DARK_THEME_ENABLED = booleanPreferencesKey("dark_theme_enabled")
-        val ADMIN_PRIVILEGES_ENABLED = booleanPreferencesKey("admin_privileges_enabled")
         val LAST_MANUAL_SYNC = longPreferencesKey("last_manual_sync")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val GUIA_VISTA = androidx.datastore.preferences.core.stringPreferencesKey("guia_vista")
         val PERMISSIONS_VALIDATED = booleanPreferencesKey("permissions_validated")
         val LAST_SCHEMA_VERSION_APPLIED = intPreferencesKey("last_schema_version_applied")
         val PENDING_UPDATE_VERSION_CODE = intPreferencesKey("pending_update_version_code")

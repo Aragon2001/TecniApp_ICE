@@ -36,6 +36,9 @@ interface VehiculoDao {
     @Query("SELECT * FROM vehiculo WHERE CAST(placaRaw AS INTEGER) = :placa OR placa = :placa LIMIT 1")
     fun observarPorPlaca(placa: Long): Flow<VehiculoEntity?>
 
+    @Query("SELECT * FROM vehiculo WHERE vehiculoId = :vehiculoId LIMIT 1")
+    fun observarPorVehiculoId(vehiculoId: String): Flow<VehiculoEntity?>
+
     @Query("DELETE FROM vehiculo WHERE id = :id")
     suspend fun eliminarPorId(id: Int)
 

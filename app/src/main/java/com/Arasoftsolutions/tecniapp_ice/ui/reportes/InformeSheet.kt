@@ -10,6 +10,7 @@ import android.widget.RadioGroup
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ReporteGeneradoEntity
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemReporteRenglonBinding
@@ -75,7 +76,7 @@ class InformeSheet : HojaPlanilla(R.layout.sheet_informe) {
         }
         val i = Informes.armar(tipo, r)
         if (i.tablas.all { it.filas.isEmpty() }) return null
-        return if (excel) Descarga("${i.nombreArchivo}.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(i, it) }
+        return if (excel) Descarga("${i.nombreArchivo}.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(i, it, Emisor.de(app)) }
         else Descarga("${i.nombreArchivo}.pdf", DescargaPlanilla.PDF) { InformePdf(app, i).escribir(it) }
     }
 

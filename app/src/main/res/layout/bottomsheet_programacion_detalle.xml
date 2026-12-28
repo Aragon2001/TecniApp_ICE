@@ -95,6 +95,28 @@ Cuenta: 5110" />
             </LinearLayout>
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvFotos"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/averia_evidencia_adjuntas"
+            android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
+            android:visibility="gone" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/containerFotos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <LinearLayout
             android:id="@+id/layoutDescripcionAtencion"
             android:layout_width="match_parent"

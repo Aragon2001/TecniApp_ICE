@@ -1,25 +1,25 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.Arasoftsolutions.tecniapp_ice.ui.common.persona
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
-import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.ColaboracionesDeCaso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import androidx.core.content.ContextCompat
-import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
+import com.Arasoftsolutions.tecniapp_ice.ui.common.SelectorEvidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.common.evidencias
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.res.ColorStateList
-import com.bumptech.glide.Glide
-import androidx.activity.result.contract.ActivityResultContracts
-import android.widget.LinearLayout
-import android.widget.ImageView
-import android.net.Uri
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -34,6 +34,7 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.viewModels
+import androidx.navigation.fragment.findNavController
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioConVehiculo
@@ -44,6 +45,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.TecnicoEntity
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.MapaFragment
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetAveriaDetalleBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.BottomsheetMedidorMaterialBinding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -62,7 +64,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.text.ParseException
+import androidx.core.view.isInvisible
+import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -78,6 +82,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private var tipoSeleccionado: TipoAfectacion = TipoAfectacion.SECTOR
     private var medidorSeleccionado: MedidorEntity? = null
     private var clienteSeleccionado: String? = null
+    /** El medidor que tenía el servicio antes de instalar otro; se corrige si el reporte venía con uno equivocado. */
+    private var medidorDelServicio = ""
+    /** Se piden solo si faltan o si la persona toca Corregir. */
+    private var pideMedidor = false
+    private var pideLugar = false
+    private var pideTipo = false
     private var suppressTipoListener = false
     private var materialesCatalogo: List<MaterialEntity> = emptyList()
     private var inventarioPorCodigo: Map<String, InventarioItemEntity> = emptyMap()
@@ -105,23 +115,20 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private var tecnicosAdapter: TecnicoAdapter? = null
     private var materialAdapter: MaterialAdapter? = null
     private val evidencias = mutableListOf<EvidenciaFoto>()
-    private var pendingCameraUri: Uri? = null
+    private lateinit var trabajo: TrabajoAveriaView
+    private lateinit var falla: MismaFallaView
+    /** Resolver también las averías unidas a esta. */
+    private var cerrarUnidas = true
+    /** Localización y dirección: las completa la red si la avería llegó sin ellas. */
+    private var lugar = ""
+    private var direccion = ""
+    private var nombresPueblo: Map<String, String> = emptyMap()
 
-    private val galeriaLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri ?: return@registerForActivityResult
-        val contexto = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            addEvidencia(EvidenciaStore.copiar(contexto, uri, "evidencia_${item.id}"), "galeria")
-        }
+    private val selectorEvidencias = SelectorEvidencias(this, conPdf = false) { uri, fuente ->
+        evidencias.add(EvidenciaFoto(uri, fuente))
+        renderEvidencias()
+        refreshResolvedEditionState()
     }
-
-    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (!ok) return@registerForActivityResult
-        pendingCameraUri?.let { addEvidencia(it, "camara") }
-        pendingCameraUri = null
-    }
-
-    private enum class ValidationContext { NONE, INICIAR, RESOLVER }
 
     private inner class TecnicoAdapter(
         items: List<TecnicoEntity>
@@ -259,17 +266,10 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         isCancelable = false
-        // Android puede cerrar la app mientras la cámara está abierta; sin esto la foto se perdía.
-        pendingCameraUri = savedInstanceState?.getString(STATE_CAMERA_URI)?.let(Uri::parse)
         if (!::item.isInitialized) {
             item = extractItem()
         }
         // Inhabilitar cancelación por gestos o back del BottomSheet de detalle
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putString(STATE_CAMERA_URI, pendingCameraUri?.toString())
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -314,11 +314,21 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         val draft = vm.getDraft(item.id)
         tipoSeleccionado = draft?.tipoAfectacion ?: item.tipoAfectacion
         clienteSeleccionado = draft?.cliente ?: item.cliente
+        medidorDelServicio = item.cambio?.medidorAnterior ?: (draft?.numeroMedidor?.trim()?.ifEmpty { null } ?: item.numeroMedidor?.trim()?.ifEmpty { null } ?: item.red.m)
         evidencias.clear()
         evidencias.addAll(draft?.evidencias ?: item.evidencias)
 
+        trabajo = TrabajoAveriaView(b.contenedorCausa, b.contenedorProteccion, b.contenedorDanos, b.contenedorReporte, { b.etCausa.setText(it) }) { b.tilCausa.error = null; refreshResolvedEditionState() }
+        trabajo.poner(
+            draft?.causaTipo ?: item.causaTipo, draft?.proteccion ?: item.proteccion, if (draft != null) draft.danos else item.danos,
+            if (draft != null) draft.reporte else item.reporte, enviado = item.reporte != null
+        )
+        falla = MismaFallaView(this, vm, b.contenedorFalla, { vm.isSubregionAllowed(item) && !vm.fueraDeZona(item) }, ::abrirOtra, ::verPoste, ::pintarUnidas)
+        falla.mostrar(item)
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { vm.nombresPueblo.collectLatest { nombresPueblo = it; b.tvLugar.text = Lugar.titulo(item.copy(localizacion = lugar), it) } }
+
         b.btnCerrar.setOnClickListener { dismissAllowingStateLoss() }
-        b.btnAgregarEvidencia.setOnClickListener { abrirSelectorEvidencia() }
+        b.btnAgregarEvidencia.setOnClickListener { selectorEvidencias.abrir() }
         renderEvidencias()
         setupResolvedEditChangeListeners()
         // Cerrar hoja únicamente mediante botón explícito
@@ -334,48 +344,27 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                 b.etHoraInicio.setText(String.format(Locale.getDefault(), "%02d:%02d", h, m))
             }
         }
-        b.etHoraLlegada.setOnClickListener {
-            if (!finalInputsEnabled) return@setOnClickListener
-            openTimePicker { h, m ->
-                b.etHoraLlegada.setText(String.format(Locale.getDefault(), "%02d:%02d", h, m))
+        listOf(b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin).forEach { campo ->
+            campo.setOnClickListener { if (finalInputsEnabled) openTimePicker { h, m -> campo.setText("%02d:%02d".format(Locale.ROOT, h, m)) } }
+        }
+        listOf(b.etHoraInicio, b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin).forEach { campo ->
+            fun puede() = if (campo == b.etHoraInicio) horaInicioEditable else finalInputsEnabled
+            campo.inputType = InputType.TYPE_NULL
+            campo.keyListener = null
+            campo.showSoftInputOnFocus = false
+            campo.setOnFocusChangeListener { v, conFoco -> if (conFoco && puede()) v.performClick() }
+            campo.setOnLongClickListener { if (puede()) { campo.setText(""); true } else false }
+        }
+        // Al marcar la hora, el kilometraje que casi siempre se repite queda puesto y se puede corregir.
+        listOf(b.btnAhora1 to b.etHoraInicio, b.btnAhora2 to b.etHoraLlegada, b.btnAhora3 to b.etHoraRestablecido, b.btnAhora4 to b.etHoraFin).forEach { (boton, campo) ->
+            boton.setOnClickListener {
+                campo.setText(horaFormatter.format(Date()))
+                if (campo == b.etHoraRestablecido && b.etKmRestablecido.text.isNullOrBlank()) b.etKmRestablecido.setText(b.etKmLlegada.text)
             }
         }
-        b.etHoraFin.setOnClickListener {
-            if (!finalInputsEnabled) return@setOnClickListener
-            openTimePicker { h, m ->
-                b.etHoraFin.setText(String.format(Locale.getDefault(), "%02d:%02d", h, m))
-            }
-        }
-
-        listOf(b.etHoraLlegada, b.etHoraInicio, b.etHoraFin).forEach { editText ->
-            editText.inputType = InputType.TYPE_NULL
-            editText.keyListener = null
-            editText.showSoftInputOnFocus = false
-            editText.setOnFocusChangeListener { view, hasFocus ->
-                val canOpen = if (editText == b.etHoraInicio) horaInicioEditable else finalInputsEnabled
-                if (hasFocus && canOpen) {
-                    view.performClick()
-                }
-            }
-        }
-        b.etHoraLlegada.setOnLongClickListener {
-            if (!finalInputsEnabled) return@setOnLongClickListener false
-            b.etHoraLlegada.setText("")
-            true
-        }
-        b.etHoraInicio.setOnLongClickListener {
-            if (!horaInicioEditable) return@setOnLongClickListener false
-            b.etHoraInicio.setText("")
-            true
-        }
-        b.etHoraFin.setOnLongClickListener {
-            if (!finalInputsEnabled) return@setOnLongClickListener false
-            b.etHoraFin.setText("")
-            true
-        }
+        listOf(b.etHoraInicio, b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin, b.etKmInicio, b.etKmLlegada, b.etKmRestablecido).forEach { it.doAfterTextChanged { pintarRecorrido() } }
 
         bindHeader(estadoInicial)
-        bindResumenes()
         bindInputs()
         if ((estadoInicial == Estado.ASIGNADA || estadoInicial == Estado.PENDIENTE) && b.etHoraInicio.text.isNullOrBlank()) {
             b.etHoraInicio.setText(horaFormatter.format(Date()))
@@ -470,7 +459,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         val colaboraciones = ColaboracionesDeCaso(this, TipoTramo.AVERIA, item.id)
         colaboraciones.mostrarEn(b.listaColaboraciones)
         b.btnInvitarCuadrilla.setOnClickListener {
-            val datos = datosValidos(ValidationContext.NONE) ?: return@setOnClickListener
+            val datos = datosValidos(Guardado.NADA) ?: return@setOnClickListener
             colaboraciones.invitar(
                 titulo = getString(R.string.planilla_colab_averia, item.numero),
                 lugar = datos.localizacion?.ifBlank { null } ?: item.direccion ?: item.agencia,
@@ -542,10 +531,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private fun updateHorariosVisibility() {
         if (_b == null) return
         val hayVehiculo = !vehiculoSeleccionado.isNullOrBlank()
-        val showInicio = muestraInicio(estadoActual)
-        val showHorarios = showInicio && hayVehiculo
-        b.tvSeccionHorarios.isVisible = showHorarios
-        b.cardHorarios.isVisible = showHorarios
+        b.cardHorarios.isVisible = muestraInicio(estadoActual) && hayVehiculo
         b.etHoraInicio.isEnabled = horaInicioEditable && hayVehiculo
         b.etKmInicio.isEnabled = horaInicioEditable && hayVehiculo
     }
@@ -553,8 +539,43 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     /** Al corregir una resuelta también se ven las horas y los kilómetros. */
     private fun muestraInicio(estado: Estado) = when (estado) {
         Estado.PENDIENTE, Estado.ASIGNADA, Estado.EN_ATENCION -> true
-        Estado.RESUELTA -> habilitarEdicionResuelta
+        Estado.RESUELTA -> true
         Estado.ANULADA -> false
+    }
+
+    /** Los momentos ya anotados se ven llenos; el kilometraje sugiere el anterior. */
+    private fun pintarRecorrido() {
+        if (_b == null) return
+        val horas = listOf(b.etHoraInicio, b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin)
+        val kms = listOf(b.tilKmInicio, b.tilKmLlegada, b.tilKmRestablecido, b.tilKmFinal)
+        val puntos = listOf(b.punto1, b.punto2, b.punto3, b.punto4)
+        val hilos = listOf(b.hilo1, b.hilo2, b.hilo3, b.hilo4)
+        horas.forEachIndexed { i, h ->
+            val lleno = !h.text.isNullOrBlank()
+            puntos[i].isActivated = lleno
+            hilos[i].setBackgroundColor(ContextCompat.getColor(requireContext(), if (lleno) R.color.primary else R.color.outline))
+            if (i > 0) {
+                val anterior = (i - 1 downTo 0).firstNotNullOfOrNull { kms[it].editText?.text?.toString()?.ifBlank { null } }
+                kms[i].helperText = if (finalInputsEnabled && kms[i].editText?.text.isNullOrBlank() && anterior != null) "Va en $anterior" else null
+            }
+        }
+    }
+
+    private fun pintarUnidas() {
+        if (_b == null) return
+        b.contenedorUnidas.removeAllViews()
+        val unidas = falla.unidasAbiertas
+        b.contenedorUnidas.isVisible = estadoActual == Estado.EN_ATENCION && inputsEditable && unidas.isNotEmpty()
+        if (!b.contenedorUnidas.isVisible) return
+        b.contenedorUnidas.tarjeta {
+            addView(com.google.android.material.materialswitch.MaterialSwitch(context).apply {
+                text = if (unidas.size == 1) "Resolver también la avería unida" else "Resolver también las ${unidas.size} averías unidas"
+                minHeight = (56 * resources.displayMetrics.density).toInt()
+                isChecked = cerrarUnidas
+                setOnCheckedChangeListener { _, si -> cerrarUnidas = si }
+            })
+            texto("Quedan con estas horas y esta causa: ${unidas.joinToString(", ") { it.numero }}.", tenue = true)
+        }
     }
 
     private fun startKilometrajeObserver(placa: String?) {
@@ -591,43 +612,6 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.lineaProgreso.isVisible = estado != Estado.ANULADA
         if (estado != Estado.ANULADA) b.lineaProgreso.irA(estado.ordinal)
 
-        val emptyValue = getString(R.string.averia_pdf_empty_value)
-        b.tvNise.text = item.nise.ifBlank { emptyValue }
-        b.tvRegion.text = item.region.ifBlank { emptyValue }
-        b.tvAgencia.text = item.agencia.ifBlank { emptyValue }
-
-        val tipoTexto = when (item.tipoAfectacion) {
-            TipoAfectacion.CLIENTE -> getString(R.string.averia_tipo_cliente)
-            TipoAfectacion.SECTOR -> getString(R.string.averia_tipo_sector)
-        }
-        b.tvTipoAfectacion.text = tipoTexto
-        val medidorNumero = item.numeroMedidor?.takeIf { it.isNotBlank() }
-        b.tvMedidorActual.text = medidorNumero ?: getString(R.string.averia_medidor_sin_datos)
-        val detalleParts = buildList {
-            item.medidorPueblo?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_pueblo, it))
-            }
-            item.medidorCalle?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_calle, it))
-            }
-            item.medidorPoste?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_poste, it))
-            }
-            item.medidorMetros?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_metros, it))
-            }
-        }
-        b.tvMedidorResumen.apply {
-            text = detalleParts.joinToString(" • ")
-            isVisible = detalleParts.isNotEmpty()
-        }
-
-        val cliente = item.cliente?.takeIf { it.isNotBlank() } ?: emptyValue
-        b.tvCliente.apply {
-            isVisible = true
-            text = cliente
-        }
-
         val hasCoords = item.lat != 0.0 && item.lng != 0.0
         b.cardMapaDireccion.isVisible = hasCoords
         if (hasCoords) {
@@ -653,34 +637,136 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
-        // Localización siempre visible en card principal
-        b.tvLocalizacionLabel.isVisible = true
-        b.tvLocalizacionPrincipal.isVisible = true
         ponerLugar(item.localizacion.orEmpty(), item.direccion.orEmpty())
 
-        val fechaEvento = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(item.fechaMillis)
-        b.tvFechaDetalle.text = fechaEvento
-        b.tvRestablecido.text = item.restablecido(requireContext()) { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(it) }
         bindRegistrada()
         fichaServicio.mostrar(item)
         bindIce()
+        bindCambioDeMedidor()
     }
 
     private fun ponerLugar(localizacion: String, direccion: String) {
-        b.tvLocalizacionPrincipal.text = ReglasRotulo.codigo(localizacion).ifEmpty { localizacion.ifBlank { "—" } }
-        b.tvDireccionLabel.isVisible = direccion.isNotBlank()
-        b.tvDireccionGps.isVisible = direccion.isNotBlank()
-        b.tvDireccionGps.text = direccion
+        lugar = localizacion
+        this.direccion = direccion
+        b.tvLugar.text = Lugar.titulo(item.copy(localizacion = localizacion, direccion = direccion), nombresPueblo)
+        pintarDatos()
     }
 
-    private val fichaServicio by lazy { FichaServicioView(this, b.contenedorFicha, ::ponerLugar) }
+    /** Siempre los mismos datos y en el mismo orden que la web. */
+    private fun pintarDatos() {
+        if (_b == null) return
+        val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        val medidor = b.etMedidor.text?.toString()?.trim().orEmpty().ifEmpty { item.numeroMedidor?.trim()?.ifEmpty { null } ?: item.red.m }
+        b.contenedorDatos.removeAllViews()
+        b.contenedorDatos.pares(listOf(
+            "Localización" to Lugar.localizacion(item.copy(localizacion = lugar)).ifEmpty { "—" }, "Dirección" to direccion, "Medidor" to medidor, "NISE" to item.nise,
+            "Agencia" to item.agencia, "Región" to item.region, "Clientes afectados" to item.clientes, "Afectación" to if (tipoSeleccionado == TipoAfectacion.CLIENTE) "Un cliente" else "Un sector",
+            "Se reportó" to formato.format(item.fechaMillis), "Se restableció" to item.restablecido(requireContext()) { formato.format(it) }
+        ))
+    }
 
-    /** Lo que el ICE escribe en Aranda sobre el avance del caso. */
+    private fun verPoste(localizacion: String) {
+        findNavController().navigate(R.id.averiasMapFragment, MapaFragment.deMedidor(localizacion, "", "", ""))
+        dismiss()
+    }
+    private val fichaServicio by lazy { FichaServicioView(this, b.contenedorFicha, b.contenedorCliente, ::ponerLugar, ::completarConLaRed, ::abrirOtra) }
+
+    /** Lo que ya se sabe del servicio entra solo al formulario. */
+    private fun completarConLaRed(red: Red) {
+        if (_b == null || estadoActual == Estado.RESUELTA || !inputsEditable) return
+        val medidor = red.m.trim()
+        if (medidor.isNotEmpty() && medidorDelServicio.isEmpty()) {
+            medidorDelServicio = medidor
+            if (b.etMedidor.text.isNullOrBlank()) { lastMedidorLookup = medidor; b.etMedidor.setText(medidor); pideMedidor = false }
+        }
+        val lugar = red.l.filter(Char::isDigit)
+        if (lugar.isNotEmpty() && b.etLocalizacion.text.isNullOrBlank()) { b.etLocalizacion.setText(lugar.padStart(12, '0')); pideLugar = false }
+        pintarServicio()
+    }
+
+    /** El documento que se manda al centro de operación para que corrijan el medidor en el sistema del ICE. */
+    private fun bindCambioDeMedidor() {
+        b.contenedorCambio.removeAllViews()
+        val c = item.cambio ?: return
+        b.contenedorCambio.tarjeta("Cambio de medidor") {
+            pares(listOf("Retirado" to c.medidorAnterior, "Lectura" to (c.lecturaAnterior ?: "No visible"), "Instalado" to c.medidorInstalado, "Lectura inicial" to c.lecturaNueva))
+            boton("Enviar al centro de operación", R.drawable.ic_share_location24) { boton ->
+                boton.isEnabled = false
+                val app = requireContext().applicationContext
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+                    try {
+                        val i = DocumentoMedidor.armar(item, c)
+                        val archivo = withContext(Dispatchers.IO) { Documentos.crear(app, "${i.nombreArchivo}.pdf") { InformePdf(app, i).escribir(it) } }
+                        context?.let { Documentos.ver(it, archivo) }
+                    } catch (e: java.io.IOException) {
+                        Snackbar.make(b.root, "No se pudo crear el documento. Revisa el espacio del teléfono.", Snackbar.LENGTH_LONG).show()
+                    } finally {
+                        boton.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun lugarCompleto() = b.etLocalizacion.text?.toString()?.trim().orEmpty().let { it.length in 9..12 && it.all(Char::isDigit) }
+
+    /** Medidor y localización conocidos se muestran; los campos salen solo cuando hacen falta. */
+    private fun pintarServicio() {
+        if (_b == null) return
+        val visible = estadoActual == Estado.EN_ATENCION
+        val esCliente = tipoSeleccionado == TipoAfectacion.CLIENTE
+        val medidor = b.etMedidor.text?.toString()?.trim().orEmpty()
+        if (medidor.isEmpty()) pideMedidor = true
+        if (!lugarCompleto()) pideLugar = true
+        b.cardTipoAfectacion.isVisible = visible && pideTipo
+        b.cardMedidorInput.isVisible = visible && esCliente && pideMedidor
+        b.cardLocalizacionInput.isVisible = if (visible) pideLugar else estadoActual == Estado.RESUELTA
+        val sabeMedidor = esCliente && !pideMedidor
+        b.cardServicio.isVisible = visible
+        b.contenedorServicio.apply {
+            removeAllViews()
+            if (!b.cardServicio.isVisible) return@apply
+            texto("Servicio", R.style.TextAppearance_Tecni_TitleSmall)
+            pares(listOfNotNull(
+                "Afectación" to if (esCliente) "Un cliente" else "Un sector",
+                ("Medidor" to medidor).takeIf { sabeMedidor },
+                ("Medidor retirado" to medidorDelServicio).takeIf { sabeMedidor && medidorInstalado() == medidor && medidorDelServicio != medidor },
+                ("Localización" to ReglasRotulo.codigo(b.etLocalizacion.text.toString()).ifEmpty { b.etLocalizacion.text.toString() }).takeIf { !pideLugar }
+            ))
+            if (pideLugar && lugar.isEmpty() && item.cerca != null) texto(Lugar.localizacion(item.copy(localizacion = "")), tenue = true)
+            if (inputsEditable && !(pideTipo && pideLugar)) boton("Corregir", R.drawable.ic_edit) {
+                pideTipo = true
+                pideMedidor = esCliente
+                pideLugar = true
+                pintarServicio()
+                (if (esCliente) b.etMedidor else b.etLocalizacion).requestFocus()
+            }
+        }
+    }
+
+    private fun medidorInstalado(): String? = materialesSeleccionados.values.firstNotNullOfOrNull { it.medidorInstalado?.numero?.trim()?.ifEmpty { null } }
+
+    /** Abre otra avería desde la ficha: la anterior aquí, o la que comparte la falla. */
+    private fun abrirOtra(caso: String) {
+        val app = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val otra = com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase.getInstance(app).averiaDao().getByCaseId(caso)?.aUi() ?: return@launch
+            val hoja = newInstance(otra)
+            // En el panel de la tableta se reemplaza; en el teléfono se abre encima y al cerrarla se vuelve a esta.
+            if (showsDialog) hoja.show(parentFragmentManager, "detalle_averia_$caso")
+            else parentFragmentManager.beginTransaction().replace(id, hoja).commit()
+        }
+    }
+
+    /** Lo que el ICE escribe en Aranda sobre el caso. */
     private fun bindIce() {
         val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         b.contenedorIce.removeAllViews()
-        val datos = listOf("Estado en el ICE" to item.estadoIce, "Salida del vehículo" to item.salidaIce?.let(formato::format))
-        if (datos.any { !it.second.isNullOrBlank() }) b.contenedorIce.tarjeta { pares(datos) }
+        val datos = listOf("Estado" to item.estadoIce, "Salida del vehículo" to item.salidaIce?.let(formato::format), "Causa" to item.causaClor, "Observaciones" to item.observacionesClor)
+        if (datos.any { !it.second.isNullOrBlank() }) b.contenedorIce.tarjeta("Lo que dice el ICE") { pares(datos) }
+        val anoto = listOf(item.causa, item.observaciones).filter { it.isNotBlank() }
+        if ((estadoActual == Estado.PENDIENTE || estadoActual == Estado.ASIGNADA || estadoActual == Estado.ANULADA) && anoto.isNotEmpty()) b.contenedorIce.tarjeta("Lo que anotó el técnico") { texto(anoto.joinToString("\n")) }
+        b.tilCausa.helperText = item.causaClor?.takeIf { it.isNotBlank() }?.let { "El ICE anotó: $it" }
     }
 
     /** Quién la registró y el número oficial, que puede llegar después. */
@@ -719,36 +805,6 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun bindResumenes() {
-        val emptyValue = getString(R.string.averia_pdf_empty_value)
-        val causaDisplay = item.causa
-        val obsDisplay = item.observaciones
-
-        b.tvCausaActual.text = causaDisplay.ifBlank { emptyValue }
-        b.tvObservacionesActuales.text = obsDisplay.ifBlank { emptyValue }
-        b.cardCausaClor.isVisible = true
-        b.cardObservacionesClor.isVisible = true
-        b.tvSeccionClor.isVisible = true
-        b.tvCausaClor.text = item.causaClor?.ifBlank { emptyValue } ?: emptyValue
-        b.tvObservacionesClor.text = item.observacionesClor?.ifBlank { emptyValue } ?: emptyValue
-
-        val localizacion = item.localizacion?.takeIf { it.isNotBlank() } ?: emptyValue
-        val detalleParts = buildList {
-            item.medidorPueblo?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_pueblo, it))
-            }
-            item.medidorCalle?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_calle, it))
-            }
-            item.medidorPoste?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_poste, it))
-            }
-            item.medidorMetros?.takeIf { it.isNotBlank() }?.let {
-                add(getString(R.string.averia_medidor_metros, it))
-            }
-        }
-    }
-
     private fun bindInputs() {
         val draft = vm.getDraft(item.id)
         val vehiculo = draft?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
@@ -770,11 +826,18 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         }
         b.etHoraLlegada.setText(draft?.horaLlegada ?: formatHora(item.horaLlegada))
         b.etHoraInicio.setText(draft?.horaInicio ?: formatHora(item.horaAtencionInicio))
+        // Si el ICE ya dio la hora en que volvió, se propone.
+        val vuelve = item.restablecidoMillis ?: item.cierreIce?.takeIf { it > (item.horaAtencionInicio ?: Long.MAX_VALUE) }
+        b.etHoraRestablecido.setText(draft?.restablecido ?: formatHora(vuelve))
+        b.etKmRestablecido.setText(draft?.kmRestablecido ?: item.kilometrajeRestablecido?.let(::formatKilometraje).orEmpty())
         b.etHoraFin.setText(draft?.horaFinal ?: formatHora(item.horaAtencionFinal))
         b.etKmLlegada.setText(draft?.kmLlegada ?: item.kilometrajeLlegada?.let(::formatKilometraje).orEmpty())
         b.etKmInicio.setText(draft?.kmInicio ?: item.kilometrajeInicio?.let(::formatKilometraje).orEmpty())
         b.etKmFinal.setText(draft?.kmFinal ?: item.kilometrajeFinal?.let(::formatKilometraje).orEmpty())
-        b.etMedidor.setText(draft?.numeroMedidor ?: item.numeroMedidor.orEmpty())
+        val medidor = draft?.numeroMedidor ?: item.numeroMedidor?.trim()?.ifEmpty { null } ?: item.red.m
+        // Ya se conoce: no hace falta buscarlo otra vez.
+        lastMedidorLookup = medidor.ifBlank { null }
+        b.etMedidor.setText(medidor)
         b.tilCausa.error = null
         b.etCausa.doAfterTextChanged { b.tilCausa.error = null }
     }
@@ -793,11 +856,8 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                 TipoAfectacion.SECTOR
             }
             if (tipoSeleccionado == TipoAfectacion.SECTOR) {
-                medidorSeleccionado = null
-                clienteSeleccionado = item.cliente
-                vm.resetMedidorEstado()
-                b.etMedidor.setText("")
-                b.etLocalizacion.setText("")
+                // Lo conocido se conserva: el medidor solo se guarda si la afectación es de un cliente.
+                medidorLookupJob?.cancel()
             }
             refreshResolvedEditionState()
             updateTipoSection()
@@ -833,10 +893,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                 clienteSeleccionado = item.cliente
                 b.tilMedidor.error = null
                 b.tilMedidor.helperText = null
-                if (tipoSeleccionado == TipoAfectacion.CLIENTE) {
-                    b.etLocalizacion.setText("")
-                    renderMedidorInfo(null)
-                }
+                renderMedidorInfo(null)
                 return@doAfterTextChanged
             }
             if (!inputsEditable || tipoSeleccionado != TipoAfectacion.CLIENTE) return@doAfterTextChanged
@@ -887,10 +944,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                             b.etMedidor.setText(numero)
                             b.etMedidor.setSelection(numero.length)
                         }
+                        // Era otro medidor: su localización reemplaza a la del reporte.
+                        medidorDelServicio = lastMedidorLookup.orEmpty()
+                        pideMedidor = false
                         state.medidor.localizacion?.toString()?.takeIf { it.isNotBlank() }?.let { loc ->
-                            if (b.etLocalizacion.text.isNullOrBlank()) {
-                                b.etLocalizacion.setText(loc)
-                            }
+                            b.etLocalizacion.setText(loc.padStart(12, '0'))
+                            pideLugar = false
                         }
                         if (tipoSeleccionado != TipoAfectacion.CLIENTE) {
                             suppressTipoListener = true
@@ -906,6 +965,10 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                         b.tilMedidor.isEndIconVisible = inputsEditable && tipoSeleccionado == TipoAfectacion.CLIENTE
                         b.tilMedidor.helperText = null
                         b.tilMedidor.error = getString(R.string.averia_medidor_no_encontrado, state.numero)
+                        medidorDelServicio = state.numero
+                        pideLugar = true
+                        b.tilLocalizacion.helperText = getString(R.string.averia_confirma_localizacion)
+                        pintarServicio()
                     }
                     is MedidorLookupState.Error -> {
                         b.tilMedidor.isEndIconVisible = inputsEditable && tipoSeleccionado == TipoAfectacion.CLIENTE
@@ -931,7 +994,6 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         medidorSeleccionado = null
         clienteSeleccionado = item.cliente
         b.etMedidor.setText("")
-        b.etLocalizacion.setText("")
         b.tilMedidor.error = null
         b.tilMedidor.helperText = null
         b.btnLimpiarMedidor.isVisible = false
@@ -947,6 +1009,8 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             b.etHoraLlegada,
             b.etHoraInicio,
             b.etHoraFin,
+            b.etHoraRestablecido,
+            b.etKmRestablecido,
             b.etKmLlegada,
             b.etKmInicio,
             b.etKmFinal,
@@ -966,7 +1030,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             snapshotEdicionResuelta = null
             return
         }
-        val current = collectFormData(ValidationContext.NONE)?.normalizedForDiff() ?: run {
+        val current = collectFormData(Guardado.NADA)?.normalizedForDiff() ?: run {
             tieneCambiosEdicionResuelta = false
             b.btnResolver.isEnabled = false
             return
@@ -996,7 +1060,6 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         )
         suppressTipoListener = false
         val esCliente = tipoSeleccionado == TipoAfectacion.CLIENTE
-        b.cardMedidorInput.isVisible = esCliente
         b.tilMedidor.isVisible = esCliente
         b.tilMedidor.isEndIconVisible = esCliente && b.tilMedidor.isEnabled
         if (!esCliente) {
@@ -1009,30 +1072,13 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private fun renderMedidorInfo(medidor: MedidorEntity?) {
         if (_b == null) return
         val esCliente = tipoSeleccionado == TipoAfectacion.CLIENTE
-        val emptyValue = getString(R.string.averia_pdf_empty_value)
-        val tipoLabel = when (tipoSeleccionado) {
-            TipoAfectacion.CLIENTE -> getString(R.string.averia_tipo_cliente)
-            TipoAfectacion.SECTOR -> getString(R.string.averia_tipo_sector)
-        }
-        b.tvTipoAfectacion.text = tipoLabel
         val clienteTexto = when {
             medidor?.cliente?.isNotBlank() == true -> medidor.cliente!!.trim()
             clienteSeleccionado?.isNotBlank() == true -> clienteSeleccionado!!.trim()
             item.cliente?.isNotBlank() == true -> item.cliente!!.trim()
-            else -> emptyValue
+            else -> ""
         }
-        b.tvCliente.text = clienteTexto.ifBlank { emptyValue }
-        b.tvMedidorCliente.apply {
-            text = clienteTexto.ifBlank { emptyValue }
-            isVisible = esCliente && clienteTexto.isNotBlank()
-        }
-        val localizacionTexto = medidor?.localizacion?.toString()?.takeIf { it.isNotBlank() }
-            ?: b.etLocalizacion.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
-            ?: item.localizacion?.takeIf { it.isNotBlank() }
-        b.tvMedidorLocalizacion.apply {
-            text = localizacionTexto ?: emptyValue
-            isVisible = esCliente && !localizacionTexto.isNullOrBlank()
-        }
+        fichaServicio.nombre = clienteTexto
         val detalleParts = buildList {
             val pueblo = medidor?.pueblo?.takeIf { it.isNotBlank() } ?: item.medidorPueblo
             if (!pueblo.isNullOrBlank()) add(getString(R.string.averia_medidor_pueblo, pueblo))
@@ -1043,18 +1089,13 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             val metros = medidor?.metros?.takeIf { it.isNotBlank() } ?: item.medidorMetros
             if (!metros.isNullOrBlank()) add(getString(R.string.averia_medidor_metros, metros))
         }
-        val numero = medidor?.medidorNumber?.takeIf { it.isNotBlank() } ?: item.numeroMedidor
-        b.tvMedidorActual.text = numero?.takeIf { it.isNotBlank() }
-            ?: getString(R.string.averia_medidor_sin_datos)
-        b.tvMedidorResumen.isVisible = false
         b.tvMedidorDetalle.apply {
             text = detalleParts.joinToString(" • ")
             isVisible = esCliente && detalleParts.isNotEmpty()
         }
 
-        // Ocultar medidor y cliente en card principal cuando afectación es SECTOR
-        b.layoutMedidorCardPrincipal.isVisible = esCliente
-        b.layoutClienteCardPrincipal.isVisible = esCliente
+        pintarDatos()
+        pintarServicio()
     }
 
 private fun renderState() {
@@ -1081,7 +1122,10 @@ private fun renderState() {
 
     if (estado != Estado.RESUELTA) habilitarEdicionResuelta = false
 
-    val puedeEditarInicio = !regionMismatch && !clorResuelta && !asignadaAOtro &&
+    val ajena = !pertenece && (estado == Estado.PENDIENTE || estado == Estado.ASIGNADA) && vm.fueraDeZona(item)
+    pintarAvisos(clorResuelta, ajena)
+
+    val puedeEditarInicio = !ajena && !regionMismatch && !clorResuelta && !asignadaAOtro &&
         (
             estado == Estado.PENDIENTE ||
                 estado == Estado.ASIGNADA ||
@@ -1103,8 +1147,16 @@ private fun renderState() {
         pertenece = pertenece,
         asignadaAOtro = asignadaAOtro,
         clorResuelta = clorResuelta,
-        regionMismatch = regionMismatch
+        regionMismatch = regionMismatch || ajena
     )
+}
+
+private fun pintarAvisos(clor: Boolean, ajena: Boolean) {
+    b.contenedorAvisos.removeAllViews()
+    if (clor) b.contenedorAvisos.aviso("El CLOR ya registró este caso como resuelto; no se puede modificar.", tono = TonoAviso.INFO)
+    if (ajena) b.contenedorAvisos.aviso(ReglasDeCaso.FUERA_DE_ZONA)
+    val permiso = item.emergencia.ifEmpty { vm.permisoPara(item) }
+    if (permiso.isNotEmpty()) b.contenedorAvisos.aviso("Permiso de emergencia:", permiso, TonoAviso.INFO)
 }
 
 private fun applyInputStateForRules(
@@ -1125,7 +1177,6 @@ private fun applyInputStateForRules(
     val puedeSeleccionarVehiculo = puedeEditarInicio && (estado == Estado.PENDIENTE || estado == Estado.ASIGNADA)
     b.cardVehiculo.isVisible = estado != Estado.ANULADA
     b.tilVehiculo.isVisible = estado != Estado.ANULADA
-    b.tvVehiculoAsignado.isVisible = false
     b.actvVehiculo.isEnabled = puedeSeleccionarVehiculo
 
     // Técnicos y materiales: visible en EN_ATENCION/RESUELTA, pero editables no cuando resuelta sin edición
@@ -1135,16 +1186,20 @@ private fun applyInputStateForRules(
     b.cardEvidencias.isVisible = showCompleto
     b.tvSeccionRegistro.isVisible = showCompleto
     // Ocultar tipo afectación y medidor cuando está resuelta
-    b.cardTipoAfectacion.isVisible = showCompleto && !esResuelta
-    b.cardMedidorInput.isVisible = showCompleto && !esResuelta && tipoSeleccionado == TipoAfectacion.CLIENTE
-    b.cardLocalizacionInput.isVisible = showCompleto
-    b.cardDetallesAtencion.isVisible = showCompleto
-    b.tvHorarioInicioLabel.isVisible = showInicio
-    b.rowHorarioInicio.isVisible = showInicio
-    b.tvHorarioLlegadaLabel.isVisible = showCompleto
-    b.rowHorarioLlegada.isVisible = showCompleto
-    b.tvHorarioFinalLabel.isVisible = showCompleto
-    b.rowHorarioFinal.isVisible = showCompleto
+    estadoActual = estado
+    pintarServicio()
+    b.cardCausa.isVisible = showCompleto
+    b.cardObservaciones.isVisible = showCompleto && puedeEditarCompleto
+    b.tilCausa.isVisible = puedeEditarCompleto
+    b.tvSeccionHorarios.isVisible = showInicio
+    b.tvSeccionHorarios.text = if (showCompleto) "Atención" else "Salida"
+    listOf(b.paso2, b.paso3, b.paso4).forEach { it.isVisible = showCompleto }
+    b.hilo1.isInvisible = !showCompleto
+    b.btnAhora1.isVisible = puedeEditarInicio
+    listOf(b.btnAhora2, b.btnAhora3, b.btnAhora4).forEach { it.isVisible = puedeEditarCompleto }
+    trabajo.pintar(showCompleto, puedeEditarCompleto, b.etCausa.text?.toString()?.trim().orEmpty(), b.etObs.text?.toString()?.trim().orEmpty())
+    pintarRecorrido()
+    pintarUnidas()
 
     b.toggleTipoAfectacion.isVisible = showCompleto && !esResuelta
     b.toggleTipoAfectacion.isEnabled = puedeEditarCompleto
@@ -1155,16 +1210,7 @@ private fun applyInputStateForRules(
     b.tilMaterialBuscar.isVisible = showCompleto && !esResuelta
     b.tilMedidor.isVisible = showCompleto && !esResuelta && tipoSeleccionado == TipoAfectacion.CLIENTE
     b.tilLocalizacion.isVisible = showCompleto
-    b.tilCausa.isVisible = showCompleto
     b.tilObs.isVisible = showCompleto
-    b.tilHoraLlegada.isVisible = showCompleto
-    b.tilHoraFinal.isVisible = showCompleto
-    b.tilKmLlegada.isVisible = showCompleto
-    b.tilKmFinal.isVisible = showCompleto
-
-    b.tilHoraInicio.isVisible = showInicio
-    b.tilKmInicio.isVisible = showInicio
-
     // Botón agregar evidencia: ocultar cuando resuelta sin edición habilitada
     b.btnAgregarEvidencia.isVisible = !esResuelta || enEdicionResuelta
     b.btnLimpiarMedidor.isVisible = inputsEditable && medidorSeleccionado != null
@@ -1186,6 +1232,8 @@ private fun applyInputStateForRules(
     b.tilHoraFinal.setEnabledDeep(puedeEditarCompleto)
     b.tilKmLlegada.setEnabledDeep(puedeEditarCompleto)
     b.tilKmFinal.setEnabledDeep(puedeEditarCompleto)
+    b.tilHoraRestablecido.setEnabledDeep(puedeEditarCompleto)
+    b.tilKmRestablecido.setEnabledDeep(puedeEditarCompleto)
 
     b.tilHoraInicio.setEnabledDeep(puedeEditarInicio)
     b.tilKmInicio.setEnabledDeep(puedeEditarInicio)
@@ -1196,12 +1244,12 @@ private fun applyInputStateForRules(
     b.btnInvitarCuadrilla.isVisible = showCompleto && puedeEditarCompleto
     b.chipGroupMateriales.isEnabled = puedeEditarCompleto
     b.btnAgregarEvidencia.isEnabled = puedeEditarCompleto
+    val quita = b.btnAgregarEvidencia.isEnabled && b.btnAgregarEvidencia.isVisible
+    if (b.containerEvidencias.tag != quita) { b.containerEvidencias.tag = quita; renderEvidencias() }
 
     // Horas y km: panel completo oculto si no hay vehículo seleccionado
     val hayVehiculo = !vehiculoSeleccionado.isNullOrBlank()
-    val showHorarios = showInicio && hayVehiculo
-    b.tvSeccionHorarios.isVisible = showHorarios
-    b.cardHorarios.isVisible = showHorarios
+    b.cardHorarios.isVisible = showInicio && hayVehiculo
     b.etHoraInicio.isEnabled = puedeEditarInicio && hayVehiculo
     b.etKmInicio.isEnabled = puedeEditarInicio && hayVehiculo
 
@@ -1228,11 +1276,14 @@ private fun configureButtonsForRules(
 
     if (regionMismatch) return
 
+    // Coordinación ve y asigna, pero no atiende.
+    val atiende = vm.atiende()
+
     // Regla global: CLOR resuelta = solo lectura (solo exportar + cerrar)
     if (clorResuelta) {
         b.btnExportar.isVisible = false
         b.btnExportar.setOnClickListener {
-            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { PdfGenerator.exportAveria(requireContext(), item) }
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { DocumentoAveria.ver(requireContext(), item, nombresPueblo) }
         }
         return
     }
@@ -1243,10 +1294,10 @@ private fun configureButtonsForRules(
     when (estado) {
         Estado.PENDIENTE -> {
             // BottomSheet: Atender + Anular (NO asignar)
-            b.btnAtender.isVisible = true
+            b.btnAtender.isVisible = atiende
             b.btnAtender.text = getString(R.string.averia_iniciar_atencion)
             b.btnAtender.setOnClickListener {
-                val data = datosValidos(ValidationContext.INICIAR) ?: return@setOnClickListener
+                val data = datosValidos(Guardado.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
                 b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
@@ -1268,12 +1319,12 @@ private fun configureButtonsForRules(
 
         Estado.ASIGNADA -> {
             // BottomSheet: sin edición, solo Atender + Eliminar asignación (si pertenece)
-            b.btnAtender.isVisible = true
+            b.btnAtender.isVisible = atiende
             b.btnAtender.text = getString(R.string.averia_iniciar_atencion)
             b.btnAtender.isEnabled = pertenece
             b.btnAtender.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
-                val data = datosValidos(ValidationContext.INICIAR) ?: return@setOnClickListener
+                val data = datosValidos(Guardado.INICIAR) ?: return@setOnClickListener
                 vm.onAtender(item, data)
                 b.root.vibrarAlGuardar()
                 applyAtencionLocal(data)
@@ -1296,8 +1347,8 @@ private fun configureButtonsForRules(
             b.btnResolver.isEnabled = pertenece
             b.btnResolver.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
-                val data = datosValidos(ValidationContext.RESOLVER) ?: return@setOnClickListener
-                vm.onResolver(item, data)
+                val data = datosValidos(Guardado.RESOLVER) ?: return@setOnClickListener
+                vm.onResolver(item, data, unidas = if (cerrarUnidas) falla.unidasAbiertas.map { it.id } else emptyList())
                 b.root.vibrarAlGuardar()
                 persistDraftOnDestroy = false
                 dismissAllowingStateLoss()
@@ -1311,7 +1362,7 @@ private fun configureButtonsForRules(
             b.btnEditar.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
                 habilitarEdicionResuelta = true
-                snapshotEdicionResuelta = collectFormData(ValidationContext.NONE)?.normalizedForDiff()
+                snapshotEdicionResuelta = collectFormData(Guardado.NADA)?.normalizedForDiff()
                 tieneCambiosEdicionResuelta = false
                 renderState()
             }
@@ -1321,7 +1372,7 @@ private fun configureButtonsForRules(
             b.btnResolver.isEnabled = pertenece && habilitarEdicionResuelta && tieneCambiosEdicionResuelta
             b.btnResolver.setOnClickListener {
                 if (!pertenece || !habilitarEdicionResuelta) return@setOnClickListener
-                val data = datosValidos(ValidationContext.RESOLVER) ?: return@setOnClickListener
+                val data = datosValidos(Guardado.RESOLVER) ?: return@setOnClickListener
                 vm.onResolver(item, data, esActualizacion = true)
                 b.root.vibrarAlGuardar()
                 habilitarEdicionResuelta = false
@@ -1334,7 +1385,7 @@ private fun configureButtonsForRules(
             b.btnExportar.isVisible = pertenece
             b.btnExportar.isEnabled = pertenece
             b.btnExportar.setOnClickListener {
-                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { PdfGenerator.exportAveria(requireContext(), item) }
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { DocumentoAveria.ver(requireContext(), item, nombresPueblo) }
             }
 
             // Revertir a pendiente: solo supervisor/admin
@@ -1436,11 +1487,12 @@ private fun configureButtonsForRules(
             return
         }
         b.tilMedidor.error = null
-        b.etMedidor.setText(numeroNuevo)
-        b.etMedidor.setSelection(numeroNuevo.length)
+        medidorLookupJob?.cancel()
         lastMedidorLookup = numeroNuevo
-        medidorSeleccionado = null
-        scrollToDetalleMedidor()
+        b.etMedidor.setText(numeroNuevo)
+        // Cambia el número; el cliente y la localización del servicio son los mismos.
+        pideMedidor = false
+        pintarServicio()
     }
 
     private fun scrollToDetalleMedidor() {
@@ -1604,14 +1656,12 @@ private fun configureButtonsForRules(
             binding.etCantidad.setSelection(binding.etCantidad.text?.length ?: 0)
         }
         val numeroPrefill = metadataInicial?.numero
-            ?: medidorSeleccionado?.medidorNumber?.trim()
-            ?: b.etMedidor.text?.toString()?.trim().orEmpty().ifBlank { item.numeroMedidor?.trim() }
         if (!numeroPrefill.isNullOrBlank()) {
             binding.etNumero.setText(numeroPrefill)
             binding.etNumero.setSelection(binding.etNumero.text?.length ?: 0)
         }
         // Mostrar medidor anterior (read-only)
-        val medidorAnteriorNumero = item.numeroMedidor?.trim().orEmpty().ifBlank { getString(R.string.averia_medidor_sin_datos) }
+        val medidorAnteriorNumero = medidorDelServicio.ifBlank { getString(R.string.averia_medidor_sin_datos) }
         binding.tvMedidorAnteriorValor.text = medidorAnteriorNumero
 
         val (lecturaNueva, lecturaAnterior) = parseLecturas(metadataInicial?.lectura)
@@ -1867,32 +1917,23 @@ private fun configureButtonsForRules(
     private fun formatHora(millis: Long?): String =
         millis?.takeIf { it > 0 }?.let { horaFormatter.format(it) } ?: ""
 
-    /** Minuto del día escrito en el campo. */
-    private fun parseHora(texto: String?, onError: (String) -> Unit): Int? {
-        if (texto.isNullOrBlank()) return null
-        return try {
-            val hora = Calendar.getInstance().apply { time = requireNotNull(horaFormatter.parse(texto)) }
-            hora.get(Calendar.HOUR_OF_DAY) * 60 + hora.get(Calendar.MINUTE)
-        } catch (ex: ParseException) {
-            onError(getString(R.string.averia_error_hora_formato))
-            null
-        }
-    }
-
     /** Lo escrito, o null llevando la vista al primer campo con error: podía quedar fuera de pantalla. */
-    private fun datosValidos(contexto: ValidationContext): AveriaActionData? {
+    private fun datosValidos(contexto: Guardado): AveriaActionData? {
         collectFormData(contexto)?.let { return it }
-        listOf(
-            b.tilVehiculo, b.tilLocalizacion, b.tilCausa, b.tilObs, b.tilHoraInicio, b.tilKmInicio,
-            b.tilHoraLlegada, b.tilKmLlegada, b.tilHoraFinal, b.tilKmFinal
-        ).firstOrNull { it.error != null }?.let { campo ->
+        campos().values.firstOrNull { it.error != null }?.let { campo ->
             campo.post { campo.requestRectangleOnScreen(android.graphics.Rect(0, 0, campo.width, campo.height)) }
             Snackbar.make(b.root, campo.error.toString(), Snackbar.LENGTH_LONG).show()
         }
         return null
     }
 
-    private fun collectFormData(contexto: ValidationContext = ValidationContext.NONE): AveriaActionData? {
+    private fun campos() = linkedMapOf(
+        CampoCaso.VEHICULO to b.tilVehiculo, CampoCaso.INICIO to b.tilHoraInicio, CampoCaso.KM_INICIO to b.tilKmInicio, CampoCaso.LLEGADA to b.tilHoraLlegada, CampoCaso.KM_LLEGADA to b.tilKmLlegada,
+        CampoCaso.RESTABLECIDO to b.tilHoraRestablecido, CampoCaso.KM_RESTABLECIDO to b.tilKmRestablecido, CampoCaso.FIN to b.tilHoraFinal, CampoCaso.KM_FINAL to b.tilKmFinal,
+        CampoCaso.LOCALIZACION to b.tilLocalizacion, CampoCaso.CAUSA to b.tilCausa, CampoCaso.OBSERVACIONES to b.tilObs
+    )
+
+    private fun collectFormData(contexto: Guardado = Guardado.NADA): AveriaActionData? {
         val causa = b.etCausa.text?.toString()?.trim().orEmpty()
         val obs = b.etObs.text?.toString()?.trim()
         val vehiculo = b.actvVehiculo.text?.toString()?.trim()?.takeIf { it.isNotBlank() && vehiculosOpciones.contains(it) }
@@ -1900,110 +1941,20 @@ private fun configureButtonsForRules(
         val atendido = vm.nombreTecnicoActual()
         val uid = vm.usuarioActual.value?.uid ?: item.tecnicoUid
 
-        b.tilCausa.error = null
-        b.tilHoraLlegada.error = null
-        b.tilHoraInicio.error = null
-        b.tilHoraFinal.error = null
-        b.tilKmInicio.error = null
-        b.tilKmLlegada.error = null
-        b.tilKmFinal.error = null
-        b.tilVehiculo.error = null
-        b.tilObs.error = null
-        b.tilLocalizacion.error = null
-
-        val horaLlegadaTexto = b.etHoraLlegada.text?.toString()?.trim()
-        val horaInicioTexto = b.etHoraInicio.text?.toString()?.trim()
-        val horaFinalTexto = b.etHoraFin.text?.toString()?.trim()
-        val minutoLlegada = parseHora(horaLlegadaTexto) { error -> b.tilHoraLlegada.error = error }
-        val minutoInicio = parseHora(horaInicioTexto) { error -> b.tilHoraInicio.error = error }
-        val minutoFinal = parseHora(horaFinalTexto) { error -> b.tilHoraFinal.error = error }
-
-        if (!horaLlegadaTexto.isNullOrBlank() && minutoLlegada == null) return null
-        if (!horaInicioTexto.isNullOrBlank() && minutoInicio == null) return null
-        if (!horaFinalTexto.isNullOrBlank() && minutoFinal == null) return null
-
-        val ahora = System.currentTimeMillis()
-        val zona = java.time.ZoneId.systemDefault()
-        val previo = item.horaAtencionInicio?.takeIf { it > 0 }
-        val horaInicio = minutoInicio?.let { HorasDeCaso.inicio(it, previo, ahora, zona) }
-        val desde = horaInicio ?: previo ?: ahora
-        val horaLlegada = minutoLlegada?.let { HorasDeCaso.posterior(it, desde, ahora, zona) }
-        val horaFinal = minutoFinal?.let { HorasDeCaso.posterior(it, desde, ahora, zona) }
-        if (minutoFinal != null && (horaFinal == null || horaFinal == horaInicio)) {
-            b.tilHoraFinal.error = getString(R.string.averia_error_hora_final_menor)
-            return null
-        }
-        if (minutoLlegada != null && (horaLlegada == null || (horaFinal != null && horaLlegada > horaFinal))) {
-            b.tilHoraLlegada.error = getString(R.string.averia_error_hora_llegada_menor)
-            return null
-        }
-
-        if ((contexto == ValidationContext.INICIAR || contexto == ValidationContext.RESOLVER) && horaInicioTexto.isNullOrBlank()) {
-            b.tilHoraInicio.error = getString(R.string.averia_error_hora_inicio_requerida)
-            return null
-        }
-        if (contexto == ValidationContext.RESOLVER && horaFinalTexto.isNullOrBlank()) {
-            b.tilHoraFinal.error = getString(R.string.averia_error_hora_fin_requerida)
-            return null
-        }
-
-        val kmLlegadaTexto = b.etKmLlegada.text?.toString()?.trim()
-        val kmInicioTexto = b.etKmInicio.text?.toString()?.trim()
-        val kmFinalTexto = b.etKmFinal.text?.toString()?.trim()
-        val kmLlegada = parseKilometraje(kmLlegadaTexto)
-        val kmInicio = parseKilometraje(kmInicioTexto)
-        val kmFinal = parseKilometraje(kmFinalTexto)
-        if (!kmLlegadaTexto.isNullOrBlank() && kmLlegada == null) {
-            b.tilKmLlegada.error = getString(R.string.averia_error_km_invalido)
-            return null
-        }
-        if (!kmInicioTexto.isNullOrBlank() && kmInicio == null) {
-            b.tilKmInicio.error = getString(R.string.averia_error_km_invalido)
-            return null
-        }
-        if (!kmFinalTexto.isNullOrBlank() && kmFinal == null) {
-            b.tilKmFinal.error = getString(R.string.averia_error_km_invalido)
-            return null
-        }
-        if (kmInicio != null && kmFinal != null && kmFinal < kmInicio) {
-            b.tilKmFinal.error = getString(R.string.averia_error_km_final_menor)
-            return null
-        }
-        if (kmLlegada != null && kmInicio != null && kmLlegada < kmInicio) {
-            b.tilKmLlegada.error = getString(R.string.averia_error_km_llegada_menor)
-            return null
-        }
-        // Solo al iniciar: después el vehículo sigue rodando y la última lectura siempre es mayor.
-        if (contexto == ValidationContext.INICIAR && kmInicio != null && ultimoKmRegistrado != null && kmInicio < ultimoKmRegistrado!!) {
-            b.tilKmInicio.error = getString(
-                R.string.averia_error_km_inicio_menor_ultimo,
-                formatKilometraje(ultimoKmRegistrado!!)
-            )
-            return null
-        }
-
-        if ((contexto == ValidationContext.INICIAR || contexto == ValidationContext.RESOLVER) && kmInicioTexto.isNullOrBlank()) {
-            b.tilKmInicio.error = getString(R.string.averia_error_km_inicio_requerido)
-            return null
-        }
-        if (contexto == ValidationContext.RESOLVER && kmFinalTexto.isNullOrBlank()) {
-            b.tilKmFinal.error = getString(R.string.averia_error_km_final_requerido)
-            return null
-        }
-
-        if (contexto != ValidationContext.NONE && vehiculo.isNullOrBlank()) {
-            b.tilVehiculo.error = getString(R.string.averia_error_vehiculo_requerido)
-            return null
-        }
-
-        if (contexto == ValidationContext.RESOLVER && causa.isBlank()) {
-            b.tilCausa.error = getString(R.string.averia_error_causa_requerida)
-            return null
-        }
-
-        if (contexto == ValidationContext.RESOLVER && obs.isNullOrBlank()) {
-            b.tilObs.error = getString(R.string.averia_error_observaciones_requeridas)
-            return null
+        fun t(e: TextInputEditText) = e.text?.toString()?.trim().orEmpty()
+        val escrito = FormularioCaso(
+            t(b.etHoraInicio), t(b.etHoraLlegada), t(b.etHoraRestablecido), t(b.etHoraFin), t(b.etKmInicio), t(b.etKmLlegada), t(b.etKmRestablecido), t(b.etKmFinal),
+            vehiculo.orEmpty(), causa, trabajo.causaTipo, obs.orEmpty(), t(b.etLocalizacion)
+        )
+        val previo = HorasCaso(item.horaAtencionInicio?.takeIf { it > 0 }, item.horaLlegada, item.restablecidoMillis, item.horaAtencionFinal)
+        campos().values.forEach { it.error = null }
+        val h = when (val r = ReglasDeCaso.revisar(escrito, contexto, previo, ultimoKmRegistrado)) {
+            is Revision.Mal -> {
+                if (r.campo == CampoCaso.LOCALIZACION) { pideLugar = true; pintarServicio() }
+                campos().getValue(r.campo).error = r.mensaje
+                return null
+            }
+            is Revision.Bien -> r.horas
         }
 
         val materiales = materialesSeleccionados.values.filter { it.cantidad > 0 }
@@ -2023,153 +1974,46 @@ private fun configureButtonsForRules(
         val medidorPoste = if (tipo == TipoAfectacion.CLIENTE) medidorSeleccionado?.poste?.trim() else null
         val localizacionTexto = b.etLocalizacion.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
         val cliente = clienteSeleccionado ?: item.cliente
-        if (contexto == ValidationContext.RESOLVER) {
-            if (localizacionTexto.isNullOrBlank()) {
-                b.tilLocalizacion.error = getString(R.string.averia_error_localizacion_requerida)
-                return null
-            }
-            if (!localizacionTexto.all { it.isDigit() } || localizacionTexto.length < 9 || localizacionTexto.length > 12) {
-                b.tilLocalizacion.error = getString(R.string.averia_error_localizacion_digitos)
-                return null
-            }
-        }
-
         return AveriaActionData(
-            causa = causa,
+            // Sin detalle escrito, la causa es la elegida.
+            causa = causa.ifEmpty { CatalogoTrabajo.de(requireContext()).nombreDeCausa(trabajo.causaTipo) },
             observaciones = obs,
             vehiculo = vehiculo,
             materiales = materiales,
             atendidoPorUid = uid,
             atendidoPorNombre = atendido,
-            horaLlegadaMillis = horaLlegada,
-            horaInicioMillis = horaInicio,
-            horaFinalMillis = horaFinal,
-            kilometrajeLlegada = kmLlegada,
-            kilometrajeInicio = kmInicio,
-            kilometrajeFinal = kmFinal,
+            horaLlegadaMillis = h.llegada,
+            horaInicioMillis = h.inicio,
+            horaFinalMillis = h.fin,
+            kilometrajeLlegada = h.kmLlegada,
+            kilometrajeInicio = h.kmInicio,
+            kilometrajeFinal = h.kmFinal,
             cliente = cliente,
             localizacion = localizacionTexto,
             tecnicos = tecnicos,
             tipoAfectacion = tipo,
             numeroMedidor = numeroMedidor,
+            medidorAnterior = medidorDelServicio.ifBlank { null },
             medidorCalle = medidorCalle,
             medidorPueblo = medidorPueblo,
             medidorMetros = medidorMetros,
             medidorPoste = medidorPoste,
             evidencias = evidencias.toList(),
-            tecnicosQuitados = tecnicosQuitados.toSet()
+            tecnicosQuitados = tecnicosQuitados.toSet(),
+            restablecidoMillis = h.restablecido,
+            kilometrajeRestablecido = h.kmRestablecido,
+            causaTipo = trabajo.causaTipo,
+            proteccion = trabajo.proteccion,
+            danos = trabajo.danos,
+            reporte = trabajo.reporte?.let { it.copy(detalle = it.detalle.trim()) }
         )
     }
 
-    private fun parseKilometraje(raw: String?): Double? {
-        if (raw.isNullOrBlank()) return null
-        val normalized = raw
-            .trim()
-            .replace(" ", "")
-            .replace(",", ".")
-        return normalized.toDoubleOrNull()
-    }
-
-    private fun abrirSelectorEvidencia() {
-        val opciones = arrayOf(
-            getString(R.string.averia_evidencia_tomar_foto),
-            getString(R.string.averia_evidencia_elegir_galeria)
-        )
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.averia_evidencia_titulo_origen)
-            .setItems(opciones) { _, which ->
-                if (which == 0) abrirCamara() else abrirGaleria()
-            }
-            .show()
-    }
-
-    private fun abrirGaleria() {
-        runCatching { galeriaLauncher.launch("image/*") }
-            .onFailure {
-                Snackbar.make(b.root, R.string.averia_evidencia_error_galeria, Snackbar.LENGTH_SHORT).show()
-            }
-    }
-
-    private fun abrirCamara() {
-        val uri = EvidenciaStore.nueva(requireContext(), "evidencia_${item.id}")
-        pendingCameraUri = uri
-        runCatching { cameraLauncher.launch(uri) }
-            .onFailure {
-                pendingCameraUri = null
-                Snackbar.make(b.root, R.string.averia_evidencia_error_camara, Snackbar.LENGTH_SHORT).show()
-            }
-    }
-
-    private fun addEvidencia(uri: Uri, fuente: String) {
-        val texto = uri.toString()
-        if (evidencias.any { it.uri == texto }) return
-        evidencias.add(EvidenciaFoto(texto, fuente))
+    private fun renderEvidencias(): Unit = b.containerEvidencias.evidencias(this, evidencias.map { it.uri }, if (!b.btnAgregarEvidencia.isEnabled || !b.btnAgregarEvidencia.isVisible) null else { uri ->
+        evidencias.removeAll { it.uri == uri }
         renderEvidencias()
         refreshResolvedEditionState()
-    }
-
-    private fun renderEvidencias() {
-        val container = b.containerEvidencias
-        container.removeAllViews()
-        evidencias.forEachIndexed { index, evidencia ->
-            val card = MaterialCardView(requireContext()).apply {
-                radius = 20f
-                layoutParams = LinearLayout.LayoutParams(
-                    (96 * resources.displayMetrics.density).toInt(),
-                    (96 * resources.displayMetrics.density).toInt()
-                ).apply { rightMargin = (8 * resources.displayMetrics.density).toInt() }
-            }
-            val image = ImageView(requireContext()).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                contentDescription = "Evidencia ${index + 1}"
-            }
-            Glide.with(this).load(Uri.parse(evidencia.uri)).into(image)
-            card.addView(image)
-            card.setOnClickListener { onEvidenciaClick(evidencia) }
-            card.setOnLongClickListener {
-                if (!b.btnAgregarEvidencia.isEnabled) return@setOnLongClickListener false
-                evidencias.remove(evidencia)
-                renderEvidencias()
-                refreshResolvedEditionState()
-                true
-            }
-            container.addView(card)
-        }
-    }
-
-    private fun onEvidenciaClick(evidencia: EvidenciaFoto) {
-        if (!b.btnAgregarEvidencia.isEnabled) {
-            abrirVistaEvidencia(evidencia)
-            return
-        }
-        val opciones = arrayOf(
-            getString(R.string.averia_evidencia_opcion_ver),
-            getString(R.string.averia_evidencia_opcion_eliminar)
-        )
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.averia_evidencia_opciones_titulo)
-            .setItems(opciones) { _, which ->
-                when (which) {
-                    0 -> abrirVistaEvidencia(evidencia)
-                    1 -> {
-                        evidencias.remove(evidencia)
-                        renderEvidencias()
-                        refreshResolvedEditionState()
-                    }
-                }
-            }
-            .show()
-    }
-
-    private fun abrirVistaEvidencia(evidencia: EvidenciaFoto) {
-        val uri = Uri.parse(evidencia.uri)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "image/*")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching { startActivity(intent) }
-    }
+    })
 
     private fun buildDraft(): AveriaDraft {
         fun TextInputEditText.readText(): String? =
@@ -2196,7 +2040,13 @@ private fun configureButtonsForRules(
             materiales = materiales,
             tecnicos = tecnicos,
             evidencias = evidencias.toList(),
-            tecnicosQuitados = tecnicosQuitados.toSet()
+            tecnicosQuitados = tecnicosQuitados.toSet(),
+            restablecido = b.etHoraRestablecido.readText(),
+            kmRestablecido = b.etKmRestablecido.readText(),
+            causaTipo = trabajo.causaTipo.ifEmpty { null },
+            proteccion = trabajo.proteccion.ifEmpty { null },
+            danos = trabajo.danos,
+            reporte = trabajo.reporte
         )
     }
 
@@ -2217,7 +2067,6 @@ private fun configureButtonsForRules(
             evidencias = data.evidencias
         )
         bindHeader(Estado.EN_ATENCION)
-        bindResumenes()
         bindInputs()
         renderState()
     }
@@ -2237,7 +2086,6 @@ private fun configureButtonsForRules(
     companion object {
         private const val ARG_AVERIA = "arg_averia"
 
-        private const val STATE_CAMERA_URI = "camera_uri"
 
         fun newInstance(item: AveriaUI): AveriaDetalleBottomSheet {
             val bs = AveriaDetalleBottomSheet()

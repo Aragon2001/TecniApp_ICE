@@ -23,11 +23,14 @@ internal object AvisosPlanilla {
     const val EXTRA_ABRIR = "abrir_planillas"
     const val EXTRA_DIA = "abrir_planillas_dia"
     const val EXTRA_SOLICITUD = "abrir_planillas_solicitud"
+    const val EXTRA_INVENTARIO = "abrir_inventario"
+    const val EXTRA_DESCARGO = "abrir_descargo"
+    const val EXTRA_PROGRAMACION = "abrir_programacion"
     private const val CANAL = "planillas"
     private const val CANAL_EN_CURSO = "labor_en_curso"
 
     fun mostrar(context: Context, id: Int, tipo: TipoAviso, titulo: String, texto: String, dia: String? = null, solicitud: String? = null, caso: String? = null) =
-        publicar(context, id, base(context, CANAL, id, tipo, titulo, texto, dia, if (caso != null) "Ver avería" else if (solicitud != null) "Completar" else "Ver planilla", solicitud, caso).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
+        publicar(context, id, base(context, CANAL, id, tipo, titulo, texto, dia, if (caso != null) "Ver avería" else if (tipo == TipoAviso.ENTREGA) "Ver entrega" else if (tipo == TipoAviso.MATERIAL) "Ver material" else if (tipo == TipoAviso.PROGRAMACION) "Ver trabajo" else if (solicitud != null) "Completar" else "Ver planilla", solicitud, caso).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH))
 
     fun enCurso(context: Context, id: Int, titulo: String, desde: Long) = publicar(
         context, id,
@@ -50,6 +53,9 @@ internal object AvisosPlanilla {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .apply { if (caso != null) putExtra("open_averia", caso).putExtra("openAveriaDetail", true) else putExtra(EXTRA_ABRIR, true) }
             .putExtra(EXTRA_DIA, dia)
+            .putExtra(EXTRA_INVENTARIO, tipo == TipoAviso.ENTREGA || tipo == TipoAviso.MATERIAL)
+            .putExtra(EXTRA_DESCARGO, tipo == TipoAviso.MATERIAL)
+            .putExtra(EXTRA_PROGRAMACION, tipo == TipoAviso.PROGRAMACION)
             .putExtra(EXTRA_SOLICITUD, solicitud)
         // Un número por aviso: con uno común, todos abrían el día del último.
         val alTocar = PendingIntent.getActivity(context, id, abrir, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

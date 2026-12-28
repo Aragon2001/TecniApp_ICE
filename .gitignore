@@ -48,3 +48,9 @@ Tecniapp web/.vite/
 # Compilador de Kotlin y estado local del IDE
 .kotlin/
 .idea/deploymentTargetSelector.xml
+
+# Formulario interno del ICE: no se publica
+/esriinfo/
+/PLAN-*.md
+/ANALISIS-BD.md
+/PROMPT_AUDITORIA_DISENO.md

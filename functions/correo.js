@@ -20,7 +20,7 @@ function plantilla({ titulo, resumen, parrafos = [], codigo, filas = [], boton, 
 <div style="display:none;max-height:0;overflow:hidden;">${esc(resumen || titulo)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F1F2EF;"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#FFFFFF;border-radius:12px;">
-<tr><td style="background-color:${AZUL};border-radius:12px 12px 0 0;padding:20px 28px;${LETRA}font-size:20px;font-weight:bold;color:#FFFFFF;">TecniApp</td></tr>
+<tr><td style="background-color:${AZUL};border-radius:12px 12px 0 0;padding:20px 28px;${LETRA}font-size:20px;font-weight:bold;color:#FFFFFF;">TecniApp<div style="font-size:13px;font-weight:normal;color:#D3E6F7;">Instituto Costarricense de Electricidad</div></td></tr>
 <tr><td style="padding:28px;${LETRA}font-size:16px;line-height:1.5;color:${TINTA};">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:${TINTA};">${esc(titulo)}</h1>
 ${parrafos.map((p) => `<p style="margin:0 0 16px;">${esc(p)}</p>`).join("\n")}
@@ -55,25 +55,32 @@ const correoBienvenida = (nombre, email, enlace) => ({
   }),
 });
 
-const correoReporte = (nombre, detalle) => ({
+const correoReporte = (nombre, detalle, archivo) => ({
   subject: nombre,
-  ...plantilla({ titulo: nombre, parrafos: [detalle || "El archivo que pediste va adjunto."] }),
+  ...plantilla({
+    titulo: nombre, resumen: "El documento va adjunto.", parrafos: [detalle || "El documento que pediste va adjunto."],
+    filas: [["Archivo", archivo], ["Generado", fechaCR(new Date().toISOString())]],
+  }),
 });
 
 const correoCambioMedidor = (c) => ({
-  subject: `Cambio de medidor en el caso ${c.numeroCaso}`,
+  subject: `Cambio de medidor en ${verLocalizacion(c.localizacion) || `el caso ${c.numeroCaso}`}`,
   ...plantilla({
     titulo: "Se cambió un medidor",
     resumen: `${c.medidorAnterior || "Sin número"} por ${c.medidorInstalado}`,
     parrafos: [`${c.tecnicoNombre || "Un técnico"} registró el cambio al atender una avería.`],
     filas: [
+      ["Localización", verLocalizacion(c.localizacion)], ["Avería", c.numeroCaso],
       ["Medidor instalado", c.medidorInstalado], ["Lectura del nuevo", c.lecturaNueva], ["Medidor retirado", c.medidorAnterior],
       ["Lectura del retirado", c.lecturaAnteriorVisible === false ? "No visible" : c.lecturaAnterior],
-      ["Cliente", c.cliente], ["Localización", c.localizacion], ["Agencia", c.agencia], ["Caso", c.numeroCaso],
+      ["Cliente", c.cliente], ["Agencia", c.agencia],
       ["Fecha", fechaCR(c.fechaCambio)], ["Material", c.materialUsado],
     ],
   }),
 });
+
+/** `483081700025` se lee `4830-817-000-25`, como en la app y la web. */
+const verLocalizacion = (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length < 10 ? String(v ?? "") : [d.slice(0, 4), d.slice(4, 7), d.slice(7, 10), d.slice(10)].filter(Boolean).join("-"); };
 
 /** La app guarda la hora del teléfono sin zona y con fracciones: se interpreta como hora de Costa Rica. */
 function fechaCR(v) {

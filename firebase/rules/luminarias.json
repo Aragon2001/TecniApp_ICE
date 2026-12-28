@@ -2,6 +2,22 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "lamparas": {
+      "$pueblo": {
+        ".read": "auth != null",
+        "$poste": {
+          ".write": "auth != null && newData.exists()",
+          ".validate": "$pueblo.matches(/^[0-9]{4}$/) && $poste.matches(/^[0-9]{6,8}$/) && newData.hasChildren(['id', 'u', 'en'])",
+          "l": { ".validate": "newData.isString() && newData.val().matches(/^([LACRDO][0-9]*[+]?)*$/) && newData.val().length <= 200" },
+          "antes": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "n": { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{0,9}$/)" },
+          "id": { ".validate": "newData.isNumber()" },
+          "en": { ".validate": "newData.isNumber() && newData.val() <= now + 600000" },
+          "u": { ".validate": "newData.val() === auth.uid" },
+          "$otro": { ".validate": false }
+        }
+      }
+    },
     "luminarias": {
       ".read": "auth != null",
       "$agencia": {

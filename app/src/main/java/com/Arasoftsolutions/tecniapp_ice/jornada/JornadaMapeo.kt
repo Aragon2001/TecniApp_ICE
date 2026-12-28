@@ -20,6 +20,7 @@ internal object JornadaMapeo {
         .put("extraMinimo", p.extraMinimo)
         .put("feriadosNacionales", p.feriadosNacionales)
         .put("feriadosPropios", p.feriadosPropios.sorted().joinToString(","))
+        .put("garantiaSalida", p.garantiaSalida).put("trasladoMaximo", p.trasladoMaximo)
         .toString()
 
     fun parametros(json: String?): ParametrosJornada {
@@ -38,13 +39,15 @@ internal object JornadaMapeo {
             almuerzoEnAveriaEsExtra = o.optBoolean("almuerzoEnAveriaEsExtra", base.almuerzoEnAveriaEsExtra),
             extraMinimo = o.optInt("extraMinimo", 0).coerceIn(0, 240),
             feriadosNacionales = o.optBoolean("feriadosNacionales", true),
-            feriadosPropios = o.optString("feriadosPropios").split(',').mapNotNull(::fecha).toSet()
+            feriadosPropios = o.optString("feriadosPropios").split(',').mapNotNull(::fecha).toSet(),
+            garantiaSalida = o.optInt("garantiaSalida", base.garantiaSalida).coerceIn(0, 480),
+            trasladoMaximo = o.optInt("trasladoMaximo", base.trasladoMaximo).coerceIn(0, 180)
         )
     }
 
     fun json(g: Guardia): String = JSONObject()
         .put("inicio", g.inicio.toString()).put("cadaSemanas", g.cadaSemanas)
-        .put("dias", g.dias).put("relevo", g.relevo).toString()
+        .put("dias", g.dias).put("relevo", g.relevo).apply { g.encargado?.let { put("encargado", it) } }.toString()
 
     fun guardia(json: String?): Guardia? {
         val o = objeto(json) ?: return null
@@ -53,7 +56,8 @@ internal object JornadaMapeo {
             inicio,
             o.optInt("cadaSemanas", 3).coerceIn(1, 52),
             o.optInt("dias", 7).coerceIn(1, 364),
-            o.optInt("relevo", 420).coerceIn(0, 1439)
+            o.optInt("relevo", 420).coerceIn(0, 1439),
+            o.optString("encargado").ifBlank { null }
         )
     }
 
@@ -69,7 +73,8 @@ internal object JornadaMapeo {
         "id" to t.id, "dia" to t.dia, "inicio" to t.inicio, "fin" to t.fin, "tipo" to t.tipo, "labor" to t.labor,
         "ordenSap" to t.ordenSap, "referencia" to t.referencia, "detalle" to t.detalle, "lugar" to t.lugar,
         "placa" to t.placa, "participantes" to t.participantesJson, "kmInicio" to t.kmInicio, "kmFin" to t.kmFin,
-        "editado" to t.editado.takeIf { it }, "eliminado" to t.eliminado.takeIf { it }, "updatedAt" to t.updatedAt
+        "editado" to t.editado.takeIf { it }, "eliminado" to t.eliminado.takeIf { it }, "updatedAt" to t.updatedAt,
+        "trasladoAntes" to t.trasladoAntes, "trasladoDespues" to t.trasladoDespues
     )
 
     fun tramo(s: DataSnapshot, uid: String): TramoEntity? {
@@ -91,7 +96,9 @@ internal object JornadaMapeo {
             kmFin = s.decimal("kmFin"),
             editado = s.logico("editado"),
             eliminado = s.logico("eliminado"),
-            updatedAt = s.largo("updatedAt") ?: 0
+            updatedAt = s.largo("updatedAt") ?: 0,
+            trasladoAntes = s.largo("trasladoAntes")?.toInt(),
+            trasladoDespues = s.largo("trasladoDespues")?.toInt()
         )
     }
 

@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -15,6 +17,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentLuminariasBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Posicion
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.descargar
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.android.material.button.MaterialButton
@@ -32,7 +37,9 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
 
     private val vm: LuminariasViewModel by viewModels()
     private val elegirArchivo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { cargar(it) } }
+    private val permiso = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) pedirRuta() else avisar("Sin tu ubicación no se puede ordenar la ruta.") }
     private var camiones: List<Pair<Int?, String>> = emptyList()
+    private var ordenPintado = ""
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -43,7 +50,6 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
         b.lista.itemAnimator = null
         b.etBuscar.doAfterTextChanged { t -> vm.filtrar { it.copy(busca = t?.toString().orEmpty()) } }
         b.grupoEstado.addOnButtonCheckedListener { _, id, si -> if (si) vm.filtrar { it.copy(reparadas = id == R.id.btnReparadas) } }
-        b.btnOrden.setOnClickListener { vm.filtrar { it.copy(antiguas = !it.antiguas) } }
         b.btnAcciones.contentDescription = getString(R.string.luminarias_acciones)
         b.btnAcciones.setOnClickListener { acciones(it) }
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
@@ -67,12 +73,22 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
         b.btnPendientes.text = "Pendientes (${pendientes.size})"
         b.btnReparadas.text = "Reparadas (${reparadas.size})"
         pintarCamiones(b, e)
-        val visibles = if (f.reparadas) reparadas else pendientes
+        val visibles = if (f.reparadas) reparadas else f.ruta?.let { r -> pendientes.sortedBy { r[it.id]?.orden ?: Int.MAX_VALUE } } ?: pendientes
         val lamparas = pendientes.sumOf { it.cantidad }
         b.filaOrden.isVisible = visibles.isNotEmpty()
         b.tvResumen.text = if (f.reparadas) "Se muestran las del último año." else "$lamparas ${if (lamparas == 1) "lámpara" else "lámparas"} en ${pendientes.size} ${if (pendientes.size == 1) "poste" else "postes"}"
-        b.btnOrden.isVisible = !f.reparadas
-        b.btnOrden.text = if (f.antiguas) "Primero las más viejas" else "En orden de ruta"
+        b.orden.isVisible = !f.reparadas
+        val orden = if (f.ruta != null) CERCA else if (f.antiguas) VIEJAS else CALLE
+        if (orden != ordenPintado || b.orden.childCount == 0) {
+            ordenPintado = orden
+            b.orden.removeAllViews()
+            b.orden.opcionesCortas(listOf(CALLE to "Por calle", CERCA to "Ruta desde aquí", VIEJAS to "Más viejas"), orden) { if (it == CERCA) pedirRuta() else vm.filtrar { x -> x.copy(antiguas = it == VIEJAS, ruta = null) } }
+        }
+        val enRuta = if (f.reparadas) emptyList() else visibles.mapNotNull { l -> f.ruta?.get(l.id)?.punto }
+        b.btnRuta.isVisible = enRuta.isNotEmpty()
+        b.btnRuta.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ReglasLuminaria.enlaceDeRuta(enRuta)))) }
+        if (enRuta.isNotEmpty()) b.tvResumen.append(if (enRuta.size == visibles.size) ". En el orden en que se recorre menos camino." else ". ${visibles.size - enRuta.size} sin ubicación en el mapa, al final.")
+        if (enRuta.size > 10) b.tvResumen.append(" Google Maps recibe las primeras 10 paradas.")
         adaptador.submitList(visibles.take(MAXIMO).map { TextoLuminaria.fila(e, it) })
         b.tvVacio.isVisible = !e.cargando && visibles.isEmpty()
         b.tvVacio.text = when {
@@ -81,6 +97,17 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
             else -> "No hay luminarias pendientes"
         }
         b.btnAcciones.isVisible = e.yo.esJefatura || e.yo.vehiculo != null
+    }
+
+    private fun pedirRuta() {
+        val c = requireContext()
+        if (!Posicion.hayPermiso(c)) return permiso.launch(Posicion.PERMISOS)
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            avisar("Armando la ruta…")
+            val u = Posicion.ahora(c.applicationContext)
+            if (u == null) avisar("No se pudo obtener tu ubicación. Revisa que esté encendida.")
+            else if (vm.armarRuta(Coordenada(u.lat, u.lng)) == 0) avisar("Estas localizaciones no están en el mapa del ICE.")
+        }
     }
 
     private fun pintarCamiones(b: FragmentLuminariasBinding, e: EstadoLuminarias) {
@@ -177,5 +204,8 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
     private companion object {
         const val HOJA = "luminaria"
         const val MAXIMO = 300
+        const val CALLE = "calle"
+        const val CERCA = "cerca"
+        const val VIEJAS = "viejas"
     }
 }

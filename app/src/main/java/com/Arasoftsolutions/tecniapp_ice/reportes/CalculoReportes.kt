@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.reportes
 
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.ParametrosJornada
@@ -39,7 +40,9 @@ data class Trabajo(
     val caso: Caso? = null,
     val sinHoraInicio: Boolean = false,
     /** Horas corregidas en la planilla: mandan sobre las del caso. */
-    val editado: Boolean = false
+    val editado: Boolean = false,
+    val trasladoAntes: Int = 0,
+    val trasladoDespues: Int = 0
 ) {
     val terminado: Boolean get() = fin != null
     val minutos: Int get() = fin?.let { ((it - inicio) / CalculoJornada.MINUTO).toInt().coerceAtLeast(0) } ?: 0
@@ -93,8 +96,8 @@ data class Resumen(
 
 object CalculoReportes {
 
-    fun resumen(trabajos: List<Trabajo>, p: ParametrosJornada, desde: LocalDate, hasta: LocalDate, ahora: Long): Resumen {
-        val porDia = CalculoJornada.porDia(trabajos.map { it.intervalo(ahora) }, p)
+    fun resumen(trabajos: List<Trabajo>, p: ParametrosJornada, desde: LocalDate, hasta: LocalDate, ahora: Long, contrato: Contrato? = null): Resumen {
+        val porDia = CalculoJornada.porDia(trabajos.map { it.intervalo(ahora, contrato) }, p)
         val terminados = trabajos.filter { it.terminado }
         val averias = terminados.filter { it.tipo == TipoTramo.AVERIA }
         return Resumen(
@@ -114,9 +117,9 @@ object CalculoReportes {
     }
 
     /** Un trabajo sin terminar suma hasta ahora, salvo que lleve más de un día abierto. */
-    private fun Trabajo.intervalo(ahora: Long) = Intervalo(
+    private fun Trabajo.intervalo(ahora: Long, contrato: Contrato?) = Intervalo(
         inicio, fin ?: ahora.takeIf { it - inicio in 0..86_400_000L } ?: inicio,
-        tipo == TipoTramo.AVERIA || tipo == TipoTramo.COLABORACION
+        tipo == TipoTramo.AVERIA || tipo == TipoTramo.COLABORACION, contrato, trasladoAntes, trasladoDespues
     )
 
     fun causa(texto: String?): String =

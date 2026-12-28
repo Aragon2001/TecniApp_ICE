@@ -41,6 +41,9 @@ interface JornadaDao {
     suspend fun planilla(uid: String, dia: String): PlanillaDiaEntity?
 
     @Query("SELECT * FROM jornada_planilla WHERE uid = :uid AND dia BETWEEN :desde AND :hasta")
+    fun observarPlanillas(uid: String, desde: String, hasta: String): Flow<List<PlanillaDiaEntity>>
+
+    @Query("SELECT * FROM jornada_planilla WHERE uid = :uid AND dia BETWEEN :desde AND :hasta")
     suspend fun planillas(uid: String, desde: String, hasta: String): List<PlanillaDiaEntity>
 
     @Query("SELECT * FROM jornada_planilla WHERE uid = :uid AND pendiente = 1")

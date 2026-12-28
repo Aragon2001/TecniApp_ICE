@@ -18,6 +18,8 @@ class GuardiaSheet : HojaPlanilla(R.layout.sheet_guardia) {
     private var primerDia: LocalDate = JornadaRepository.hoy().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     private var relevo = 7 * 60
 
+    private var encargadoPrevio: String? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val b = SheetGuardiaBinding.bind(view)
@@ -44,6 +46,7 @@ class GuardiaSheet : HojaPlanilla(R.layout.sheet_guardia) {
             val yo = repo.trabajador() ?: return@lanzar dismissAllowingStateLoss()
             b.tvPlacaGuardia.text = getString(R.string.planilla_guardia_para, yo.placa)
             if (savedInstanceState != null) {
+                encargadoPrevio = savedInstanceState.getString("encargado")
                 primerDia = LocalDate.parse(savedInstanceState.getString("dia"))
                 relevo = savedInstanceState.getInt("relevo")
             } else {
@@ -52,6 +55,8 @@ class GuardiaSheet : HojaPlanilla(R.layout.sheet_guardia) {
                 relevo = g.relevo
                 b.etCada.setText(g.cadaSemanas.toString())
                 b.etDias.setText(g.dias.toString())
+                b.swEncargado.isChecked = g.encargado == yo.uid
+                encargadoPrevio = g.encargado
             }
             pintar()
             b.etPrimerDia.setOnClickListener {
@@ -61,7 +66,8 @@ class GuardiaSheet : HojaPlanilla(R.layout.sheet_guardia) {
             b.etCada.doAfterTextChanged { pintar() }
             b.etDias.doAfterTextChanged { pintar() }
             b.btnGuardar.setOnClickListener { boton ->
-                val g = leer() ?: return@setOnClickListener
+                // Quien no se marca deja a la persona encargada que ya estaba.
+                val g = leer()?.copy(encargado = if (b.swEncargado.isChecked) yo.uid else encargadoPrevio.takeIf { it != yo.uid }) ?: return@setOnClickListener
                 guardarYCerrar(boton) {
                     repo.guardarGuardia(yo.placa, g)
                     com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker.ahora(requireContext())
@@ -72,6 +78,7 @@ class GuardiaSheet : HojaPlanilla(R.layout.sheet_guardia) {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString("encargado", encargadoPrevio)
         outState.putString("dia", primerDia.toString())
         outState.putInt("relevo", relevo)
     }

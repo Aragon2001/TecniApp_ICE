@@ -64,6 +64,7 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 // 1. Sube los pendientes a Firebase
                 repo.syncPendientesConFirebase()
                 ProgramacionRepository(db).subirPendientes()
+                com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore.subirPendientes(applicationContext)
 
                 // Sin las zonas nuevas se sigue con las que ya tiene el teléfono.
                 runCatching { ZonasAtencion.actualizar() }.onFailure { if (it is CancellationException) throw it }
@@ -80,10 +81,11 @@ class AveriasSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 }
                 if (recientes.isNotEmpty() && AveriaNotificationPreferences.debeAvisar(applicationContext)) {
                     val agencias = agenciaDe(auth.currentUser?.uid?.let { RoomRepository.getInstance(applicationContext).obtenerUsuario(it) })
-                    AveriaNotificationDispatcher.notifyNewCases(
-                        applicationContext,
-                        recientes.filter { shouldNotifyForAgency(it, agencias) }
-                    )
+                    val propias = recientes.filter { shouldNotifyForAgency(it, agencias) }
+                    AveriaNotificationDispatcher.notifyNewCases(applicationContext, propias, propias.associate { a ->
+                        val pueblo = a.puebloEfectivo().toIntOrNull()?.let { db.puebloDao().buscarPorId(it)?.nombre }.orEmpty()
+                        a.caseId to LugarDeAviso(pueblo, leerCerca(a.cercaJson)?.let { "${it.pueblo}-${it.calle}" }.orEmpty())
+                    })
                 }
 
                 val uid = auth.currentUser?.uid

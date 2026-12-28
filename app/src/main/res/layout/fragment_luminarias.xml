@@ -60,21 +60,29 @@
             android:id="@+id/filaOrden"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="8dp">
+            android:layout_marginBottom="8dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="8dp">
             <TextView
                 android:id="@+id/tvResumen"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
                 android:textColor="?attr/colorOnSurfaceVariant" />
+            <LinearLayout
+                android:id="@+id/orden"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOrden"
-                style="@style/Tecni.Button.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+                android:id="@+id/btnRuta"
+                style="@style/Tecni.Button.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/luminarias_iniciar_ruta"
+                android:visibility="gone"
+                app:icon="@drawable/ic_car" />
         </LinearLayout>
         <FrameLayout
             android:layout_width="match_parent"

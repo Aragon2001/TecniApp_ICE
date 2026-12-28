@@ -14,7 +14,13 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
+import com.Arasoftsolutions.tecniapp_ice.formatos.Membrete
+import com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras
+import com.Arasoftsolutions.tecniapp_ice.formatos.frases
+import com.Arasoftsolutions.tecniapp_ice.formatos.renglones
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.Firma
 import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
@@ -22,9 +28,9 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.ParametrosJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.Trabajador
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
-import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import org.apache.poi.ss.usermodel.FillPatternType
 import org.apache.poi.ss.usermodel.IndexedColors
 import org.apache.poi.ss.util.CellRangeAddress
@@ -49,6 +55,9 @@ data class DocumentoPlanilla(
     val estado: EstadoPlanilla? = null,
     val firma: String? = null,
     val revisadoPor: String? = null,
+    val contrato: Contrato? = null,
+    val puesto: String = "",
+    val centroGestor: String = "",
     val atenciones: Int = tramos.count { it.esAtencion }
 ) {
     data class Fila(val t: TramoEntity, val horas: Horas)
@@ -61,30 +70,36 @@ data class DocumentoPlanilla(
     val total: Horas
 
     init {
+        val terminados = tramos.filter { it.fin != null }.sortedBy { it.inicio }
+        val pendientes = CalculoJornada.reconocidos(terminados.map { it.intervalo(0, contrato) }, parametros).toMutableList()
         val previos = mutableListOf<Intervalo>()
         var acumulado = Horas()
-        filas = tramos.filter { it.fin != null }.sortedBy { it.inicio }.map { t ->
+        filas = terminados.map { t ->
             previos += t.intervalo(0)
             val hasta = CalculoJornada.clasificar(previos, parametros)
-            Fila(t, Horas(hasta.ordinarias - acumulado.ordinarias, hasta.extras - acumulado.extras, hasta.feriado - acumulado.feriado))
-                .also { acumulado = hasta }
+            val efectivas = Horas(hasta.ordinarias - acumulado.ordinarias, hasta.extras - acumulado.extras, hasta.feriado - acumulado.feriado)
+            acumulado = hasta
+            // La garantía de una salida va en su primer trabajo.
+            val suyos = pendientes.filter { it.inicio >= t.inicio / CalculoJornada.MINUTO * CalculoJornada.MINUTO && it.inicio < t.fin!! }
+            pendientes -= suyos.toSet()
+            Fila(t, suyos.fold(efectivas) { h, r -> h + CalculoJornada.comoHoras(r, parametros) })
         }
-        total = acumulado
+        total = filas.fold(Horas()) { h, x -> h + x.horas }
     }
 
-    val nombreArchivo: String
-        get() = "$titulo $nombre $periodo".paraBuscar().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+    val nombreArchivo: String get() = Documentos.nombre(titulo, nombre, periodo)
+    fun persona() = PersonaDeHoras(nombre, cedula, puesto, centroGestor, agencia, contrato)
 
     companion object {
         fun de(yo: Trabajador, titulo: String, periodo: String, tramos: List<TramoEntity>, p: ParametrosJornada) =
-            DocumentoPlanilla(titulo, periodo, yo.nombre, yo.cedula, yo.placa, yo.agencia, tramos, p)
+            DocumentoPlanilla(titulo, periodo, yo.nombre, yo.cedula, yo.placa, yo.agencia, tramos, p, contrato = yo.contrato, puesto = yo.puesto, centroGestor = yo.centroGestor)
 
         fun compas(t: TramoEntity): String =
-            TecnicosSerializer.fromJson(t.participantesJson).joinToString { it.nombre }
+            TecnicosSerializer.fromJson(t.participantesJson).joinToString("\n") { it.nombre }
 
         fun referencia(t: TramoEntity): String = listOfNotNull(
-            t.referencia?.takeIf { t.esAtencion }?.let { "Caso $it" }, t.ordenSap?.let { "SAP $it" }
-        ).joinToString(" · ")
+            t.referencia?.takeIf { t.esAtencion }?.let { "Caso ${Formatos.arandaCorto(it)}" }, t.ordenSap?.let { "SAP $it" }
+        ).joinToString("\n")
     }
 }
 
@@ -93,7 +108,7 @@ internal object PlanillaPdf {
     private const val ANCHO = 792
     private const val ALTO = 612
     private const val MARGEN = 32f
-    private const val LIMITE = ALTO - 40f
+    private const val LIMITE = ALTO - 42f
 
     private class Columna(val titulo: String, val ancho: Float, val valor: (DocumentoPlanilla.Fila) -> String)
 
@@ -101,7 +116,7 @@ internal object PlanillaPdf {
         Columna("Fecha", 48f) { LocalDate.parse(it.t.dia).corta() },
         Columna("Inicio", 36f) { it.t.inicio.hora() },
         Columna("Fin", 36f) { it.t.fin?.hora().orEmpty() },
-        Columna("Labor", 158f) { listOfNotNull(it.t.labor, it.t.detalle).joinToString(". ") },
+        Columna("Labor", 158f) { frases(it.t.labor, it.t.detalle) },
         Columna("Caso u orden", 84f) { DocumentoPlanilla.referencia(it.t) },
         Columna("Lugar", 98f) { it.t.lugar.orEmpty() },
         Columna("Participaron", 124f) { DocumentoPlanilla.compas(it.t) },
@@ -115,17 +130,22 @@ internal object PlanillaPdf {
     fun escribir(context: Context, documentos: List<DocumentoPlanilla>, salida: OutputStream) {
         val pdf = PdfDocument()
         try {
-            documentos.forEach { Hojas(context, pdf, it).dibujar() }
+            val membrete = Membrete(context, ANCHO.toFloat(), ALTO.toFloat(), MARGEN)
+            // Se arma dos veces: el total de páginas solo se sabe al terminar la primera.
+            documentos.forEach { d ->
+                val prueba = PdfDocument()
+                val total = try { Hojas(context, prueba, membrete, d, 0).dibujar() } finally { prueba.close() }
+                Hojas(context, pdf, membrete, d, total).dibujar()
+            }
             pdf.writeTo(salida)
         } finally {
             pdf.close()
         }
     }
 
-    private class Hojas(context: Context, private val pdf: PdfDocument, private val d: DocumentoPlanilla) {
+    private class Hojas(context: Context, private val pdf: PdfDocument, private val membrete: Membrete, private val d: DocumentoPlanilla, private val total: Int) {
         private val tinta = Color.parseColor("#0E1B2A")
         private val apagado = Color.parseColor("#51606E")
-        private val azul = Color.parseColor("#005DAA")
         private val fuerte = ResourcesCompat.getFont(context, R.font.barlow_bold) ?: Typeface.DEFAULT_BOLD
         private val media = ResourcesCompat.getFont(context, R.font.barlow_medium) ?: Typeface.DEFAULT
         private val fondo = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -137,15 +157,14 @@ internal object PlanillaPdf {
         private fun letra(tam: Float, color: Int, tipo: Typeface = media) =
             Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = tam; this.color = color; typeface = tipo }
 
-        private val pTitulo = letra(18f, Color.WHITE, fuerte)
-        private val pSub = letra(10.5f, Color.parseColor("#D3E6F7"))
         private val pCabeza = letra(9f, tinta, fuerte)
         private val pCelda = letra(9f, tinta)
         private val pEtiqueta = letra(8.5f, apagado)
         private val pDato = letra(11f, tinta, fuerte)
         private val pCifra = letra(17f, tinta, fuerte)
 
-        fun dibujar() {
+        /** Devuelve cuántas páginas ocupó. */
+        fun dibujar(): Int {
             abrir()
             persona()
             cabezaTabla()
@@ -156,50 +175,40 @@ internal object PlanillaPdf {
             d.filas.forEachIndexed(::fila)
             cierre()
             cerrar()
+            return numero
         }
 
         private fun abrir() {
             hoja = pdf.startPage(PdfDocument.PageInfo.Builder(ANCHO, ALTO, pdf.pages.size + 1).create())
             lienzo = hoja.canvas
             numero++
-            fondo.color = azul
-            if (numero == 1) {
-                lienzo.drawRect(0f, 0f, ANCHO.toFloat(), 62f, fondo)
-                lienzo.drawText(d.titulo, MARGEN, 28f, pTitulo)
-                lienzo.drawText("Instituto Costarricense de Electricidad · ${d.periodo}", MARGEN, 47f, pSub)
-                y = 78f
-            } else {
-                lienzo.drawRect(0f, 0f, ANCHO.toFloat(), 6f, fondo)
-                lienzo.drawText("${d.nombre} · ${d.periodo}", MARGEN, 24f, pEtiqueta)
-                y = 34f
-            }
+            y = if (numero == 1) membrete.primera(lienzo, d.titulo, listOf("Período" to d.periodo)) else membrete.siguiente(lienzo, "${d.nombre} · ${d.periodo}")
         }
 
         private fun cerrar() {
-            lienzo.drawText("Generado con TecniApp", MARGEN, ALTO - 18f, pEtiqueta)
-            val texto = "Página $numero"
-            lienzo.drawText(texto, ANCHO - MARGEN - pEtiqueta.measureText(texto), ALTO - 18f, pEtiqueta)
+            membrete.pie(lienzo, numero, total)
             pdf.finishPage(hoja)
         }
 
-        private fun reservar(alto: Float, conCabeza: Boolean = false) {
+        private fun reservar(alto: Float) {
             if (y + alto <= LIMITE) return
             cerrar()
             abrir()
-            if (conCabeza) cabezaTabla()
         }
 
         private fun persona() {
-            listOf(
+            val datos = listOf(
                 "Trabajador" to d.nombre, "Cédula" to d.cedula, "Vehículo" to d.placa, "Agencia" to d.agencia,
                 "Averías atendidas" to d.atenciones.toString()
-            ).fold(MARGEN) { x, (etiqueta, valor) ->
-                val ancho = if (etiqueta == "Trabajador") 230f else 124f
+            )
+            val alto = datos.foldIndexed(MARGEN to 1) { i, (x, alto), (etiqueta, valor) ->
+                val ancho = if (i == 0) 230f else 124f
+                val renglones = pDato.renglones(valor.ifBlank { "Sin dato" }, ancho - 10f)
                 lienzo.drawText(etiqueta, x, y + 9f, pEtiqueta)
-                lienzo.drawText(recortar(valor.ifBlank { "Sin dato" }, pDato, ancho - 10f), x, y + 23f, pDato)
-                x + ancho
-            }
-            y += 38f
+                renglones.forEachIndexed { n, r -> lienzo.drawText(r, x, y + 23f + n * 14f, pDato) }
+                x + ancho to maxOf(alto, renglones.size)
+            }.second
+            y += 24f + alto * 14f
         }
 
         private fun cabezaTabla() {
@@ -213,18 +222,27 @@ internal object PlanillaPdf {
         }
 
         private fun fila(indice: Int, f: DocumentoPlanilla.Fila) {
-            val celdas = columnas.map { partir(it.valor(f), pCelda, it.ancho - 8f) }
-            val alto = celdas.maxOf { it.size } * 11.5f + 8f
-            reservar(alto, conCabeza = true)
-            if (indice % 2 == 1) {
-                fondo.color = Color.parseColor("#F5F6F3")
-                lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + alto, fondo)
+            val celdas = columnas.map { pCelda.renglones(it.valor(f), it.ancho - 8f) }
+            val total = celdas.maxOf { it.size }
+            var desde = 0
+            // Una fila más alta que la hoja sigue en la siguiente: nada queda cortado.
+            while (desde < total) {
+                val quedan = total - desde
+                val caben = ((LIMITE - y - 8f) / 11.5f).toInt()
+                if (caben < minOf(quedan, FILA_JUNTA)) { cerrar(); abrir(); cabezaTabla(); continue }
+                val renglones = minOf(caben, quedan)
+                val alto = renglones * 11.5f + 8f
+                if (indice % 2 == 1) {
+                    fondo.color = Color.parseColor("#F5F6F3")
+                    lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + alto, fondo)
+                }
+                columnas.foldIndexed(MARGEN) { i, x, c ->
+                    celdas[i].drop(desde).take(renglones).forEachIndexed { n, r -> lienzo.drawText(r, x + 4f, y + 12f + n * 11.5f, pCelda) }
+                    x + c.ancho
+                }
+                y += alto
+                desde += renglones
             }
-            columnas.foldIndexed(MARGEN) { i, x, c ->
-                celdas[i].forEachIndexed { n, r -> lienzo.drawText(r, x + 4f, y + 12f + n * 11.5f, pCelda) }
-                x + c.ancho
-            }
-            y += alto
             fondo.color = Color.parseColor("#D5D8D2")
             lienzo.drawRect(MARGEN, y - 0.5f, ANCHO - MARGEN, y, fondo)
         }
@@ -251,14 +269,14 @@ internal object PlanillaPdf {
             val base = y + 62f
             fondo.color = apagado
             listOf(
-                MARGEN to "Firma de ${d.nombre}",
+                MARGEN to "Firma de ${d.nombre}${if (d.cedula.isBlank()) "" else ", cédula ${d.cedula}"}",
                 ANCHO / 2f + 20f to when {
                     d.revisadoPor != null && d.estado == EstadoPlanilla.APROBADA -> "Aprobada por ${d.revisadoPor}"
                     else -> "Firma de la jefatura"
                 }
             ).forEach { (x, texto) ->
                 lienzo.drawRect(x, base, x + 260f, base + 0.7f, fondo)
-                lienzo.drawText(texto, x, base + 13f, pEtiqueta)
+                pEtiqueta.renglones(texto, 300f).forEachIndexed { n, r -> lienzo.drawText(r, x, base + 13f + n * 11f, pEtiqueta) }
             }
             val trazos = Firma.deTexto(d.firma)
             val altoFirma = trazos.flatten().maxOfOrNull { it.second } ?: return
@@ -271,31 +289,13 @@ internal object PlanillaPdf {
             })
         }
 
-        private fun recortar(texto: String, p: Paint, ancho: Float): String =
-            if (p.measureText(texto) <= ancho) texto else texto.take(p.breakText(texto, true, ancho - 8f, null)) + "…"
-
-        private fun partir(texto: String, p: Paint, ancho: Float): List<String> {
-            val renglones = mutableListOf("")
-            texto.replace('\n', ' ').split(' ').filter { it.isNotEmpty() }.forEach { palabra ->
-                val junta = (renglones.last() + " " + palabra).trim()
-                when {
-                    p.measureText(junta) <= ancho -> renglones[renglones.lastIndex] = junta
-                    else -> {
-                        if (renglones.last().isEmpty()) renglones.removeAt(renglones.lastIndex)
-                        renglones += recortar(palabra, p, ancho)
-                    }
-                }
-            }
-            return if (renglones.size <= MAX_RENGLONES) renglones
-            else renglones.take(MAX_RENGLONES - 1) + recortar(renglones[MAX_RENGLONES - 1] + " …", p, ancho)
-        }
     }
 
-    private const val MAX_RENGLONES = 6
+    /** Renglones que no se separan de los demás de su fila si caben en la hoja siguiente. */
+    const val FILA_JUNTA = 34
 }
 
 internal object PlanillaExcel {
-    /** Una hoja de resumen por persona y otra con cada trabajo. Las horas van como número para sumarlas. */
     /** Libro con el estilo de la casa. Lo usan también los reportes. */
     fun libro(salida: OutputStream, armar: (hoja: (nombre: String, titulos: List<String>, anchos: List<Int>, filas: List<List<Any?>>) -> Unit) -> Unit) {
         XSSFWorkbook().use { libro ->
@@ -305,11 +305,13 @@ internal object PlanillaExcel {
                 fillPattern = FillPatternType.SOLID_FOREGROUND
             }
             val decimal = libro.createCellStyle().apply { dataFormat = libro.createDataFormat().getFormat("0.00") }
-            armar { nombre, titulos, anchos, filas -> tabla(libro, nombre, cabeza, decimal, titulos, anchos, filas) }
+            val varios = libro.createCellStyle().apply { wrapText = true }
+            armar { nombre, titulos, anchos, filas -> tabla(libro, nombre, cabeza, decimal, varios, titulos, anchos, filas) }
             libro.write(salida)
         }
     }
 
+    /** Una hoja de resumen por persona y otra con cada trabajo. Las horas van como número para sumarlas. */
     fun escribir(documentos: List<DocumentoPlanilla>, salida: OutputStream) {
         libro(salida) { hoja ->
             fun h(min: Int) = min / 60.0
@@ -331,7 +333,7 @@ internal object PlanillaExcel {
                 documentos.flatMap { d ->
                     d.filas.map { (t, horas) ->
                         listOf(t.dia, d.nombre, d.cedula, t.inicio.hora(), t.fin?.hora(), t.tipo.lowercase(), t.labor,
-                            t.referencia.takeIf { t.esAtencion }, t.ordenSap, t.lugar, t.detalle, DocumentoPlanilla.compas(t), t.placa,
+                            t.referencia?.takeIf { t.esAtencion }?.let(Formatos::arandaCorto), t.ordenSap, t.lugar, t.detalle, DocumentoPlanilla.compas(t), t.placa,
                             t.kmInicio, t.kmFin, h(horas.ordinarias), h(horas.extras), h(horas.feriado))
                     }
                 }
@@ -340,7 +342,7 @@ internal object PlanillaExcel {
     }
 
     private fun tabla(
-        libro: XSSFWorkbook, nombre: String, cabeza: XSSFCellStyle, decimal: XSSFCellStyle,
+        libro: XSSFWorkbook, nombre: String, cabeza: XSSFCellStyle, decimal: XSSFCellStyle, varios: XSSFCellStyle,
         titulos: List<String>, anchos: List<Int>, filas: List<List<Any?>>
     ) {
         val hoja = libro.createSheet(nombre)
@@ -352,7 +354,7 @@ internal object PlanillaExcel {
                     null -> Unit
                     is Double -> r.createCell(i).apply { setCellValue(v); cellStyle = decimal }
                     is Number -> r.createCell(i).setCellValue(v.toDouble())
-                    else -> r.createCell(i).setCellValue(v.toString().take(32_000))
+                    else -> v.toString().take(32_000).let { t -> r.createCell(i).apply { setCellValue(t); if ('\n' in t) cellStyle = varios } }
                 }
             }
         }

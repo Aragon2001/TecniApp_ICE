@@ -46,7 +46,9 @@ data class LuminariaReparacionEntity(
     val motivoEn: Long? = null,
     val corregidoPor: String? = null,
     /** Agencia normalizada: un reporte puede no tener camión. */
-    @ColumnInfo(defaultValue = "''") val agencia: String = ""
+    @ColumnInfo(defaultValue = "''") val agencia: String = "",
+    /** La lámpara que quedó instalada, si se cambió (ver `LamparaInstalada`). */
+    val instaladaJson: String? = null
 )
 
 enum class LuminariaEstado {

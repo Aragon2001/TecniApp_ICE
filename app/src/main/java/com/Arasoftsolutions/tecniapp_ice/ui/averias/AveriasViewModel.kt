@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
@@ -8,7 +11,6 @@ import kotlinx.coroutines.channels.Channel
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
 import android.content.Context
-import android.location.Geocoder
 import android.util.Log
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Senas
 import kotlinx.coroutines.delay
@@ -35,8 +37,6 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.google.firebase.auth.FirebaseAuth
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import java.text.Normalizer
-import java.time.Instant
-import java.time.ZoneId
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -192,72 +192,55 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     private var filtersTouchedByUser = false
     private val drafts = mutableMapOf<String, AveriaDraft>()
 
-    data class FechaFiltro(val inicioMillis: Long, val finExclusiveMillis: Long)
-    data class HoraFiltro(val inicioMinutos: Int, val finMinutos: Int)
+    private val _filtros = MutableStateFlow(Filtros())
+    val filtros: StateFlow<Filtros> = _filtros.asStateFlow()
+    fun setFiltros(nuevos: Filtros) { _filtros.value = nuevos }
+    fun setPueblo(codigo: String) = _filtros.update { it.copy(pueblo = codigo) }
+    fun setTurno(turno: String) = _filtros.update { it.copy(turno = turno, pueblo = "") }
+    /** Pueblo y turno son de la agencia elegida: al cambiarla ya no aplican. */
+    private fun sinPueblo() = _filtros.update { it.copy(pueblo = "", turno = "") }
 
-    private data class FilterConfig(
-        val query: String,
-        val estado: Estado?,
-        val region: RegionUI,
-        val agencia: AgenciaUI,
-        val fecha: FechaFiltro?,
-        val hora: HoraFiltro? = null,
-        val pueblo: String? = null
-    )
+    /** Al cambiar las zonas, o cada cinco minutos por si cambió el turno, se vuelve a filtrar. */
+    private val zonasAhora = combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }
+    private val busqueda = q.debounce(250).map { it.trim() }.distinctUntilChanged()
+    private val catalogoPueblos: Flow<Map<String, String>> = roomRepo.observarTodosLosPueblos().map { PueblosAverias.nombres(it) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private val _pueblo = MutableStateFlow<String?>(null)
-    /** Código del pueblo elegido, o nulo si se ven todos. */
-    val puebloSeleccionado: StateFlow<String?> = _pueblo.asStateFlow()
-    fun setPueblo(codigo: String?) { _pueblo.value = codigo }
-
-    private val fechaFiltro = MutableStateFlow<FechaFiltro?>(null)
-    val fechaFiltroState: StateFlow<FechaFiltro?> = fechaFiltro.asStateFlow()
-    private val horaFiltro = MutableStateFlow<HoraFiltro?>(null)
-    val horaFiltroState: StateFlow<HoraFiltro?> = horaFiltro.asStateFlow()
-    private val zoneId: ZoneId = ZoneId.systemDefault()
-
-    private val filteredAverias =
-        combine(
-            q.debounce(250).map { it.trim() }.distinctUntilChanged(),
-            estado,
-            _regionSeleccionada,
-            _agenciaSeleccionada,
-            fechaFiltro
-        ) { qv, est, regionSel, agenciaSel, fechaSel ->
-            FilterConfig(qv, est, regionSel, agenciaSel, fechaSel)
+    /** Buscar un texto recorre toda la región: lo que se busca puede ser de un pueblo de otro turno o de otra agencia. */
+    private val filteredAverias: Flow<List<AveriaEntity>> =
+        combine(combine(busqueda, estado, _filtros, ::Triple), combine(_regionSeleccionada, _agenciaSeleccionada, zonasAhora, ::Triple), catalogoPueblos, repo.observe(emptyList(), "", "", "")) { (texto, est, f), (region, agencia, zonas), pueblos, lista ->
+            val yo = _usuario.value
+            val zona = PueblosAverias.zonaDe(agencia.nombreVisible, zonas).takeIf { agencia.id != null }
+            lista.filter { a ->
+                matchesEstado(a, est) && matchesRegion(a, region) &&
+                    (texto.isNotEmpty() || agencia.id == null || FiltrosAverias.delTurno(a.puebloEfectivo(), f.turno, zona) { matchesAgencia(a, agencia) }) &&
+                    FiltrosAverias.pasa(a, f, yo?.uid.orEmpty(), yo?.placaVehiculo.orEmpty()) && FiltrosAverias.contiene(a, texto, pueblos)
+            }.sortedWith(FiltrosAverias.orden(f.orden))
         }
-            .combine(horaFiltro) { config, hora -> config.copy(hora = hora) }
-            .combine(_pueblo) { config, pueblo -> config.copy(pueblo = pueblo) }
-            // Al cambiar las zonas, o cada cinco minutos por si cambió el turno, se vuelve a filtrar.
-            .combine(combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }) { config, _ -> config }
-            .flatMapLatest { config ->
-                repo.observe(emptyList(), "", config.query, "")
-                    .map { list ->
-                        list.filter { entity ->
-                            matchesEstado(entity, config.estado) &&
-                                    matchesRegion(entity, config.region) &&
-                                    matchesAgencia(entity, config.agencia) &&
-                                    (config.pueblo == null || PueblosAverias.codigoDe(entity) == config.pueblo) &&
-                                    matchesFecha(entity, config.fecha, config.hora)
-                        }
-                    }
-            }
 
     /** Averías abiertas en los pueblos de la agencia elegida, aunque alguno esté sin averías. */
     val pueblos: StateFlow<List<PuebloAverias>> =
-        combine(repo.observeParaInicio(System.currentTimeMillis()), _agenciaSeleccionada, _regionSeleccionada, combine(ZonasAtencion.zonas, cadaCincoMinutos()) { z, _ -> z }, roomRepo.observarTodosLosPueblos()) { lista, agencia, region, zonas, catalogo ->
-            val abiertas = lista.filter { matchesRegion(it, region) && matchesAgencia(it, agencia) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }
-            val suyos = if (agencia.id == null) emptyList() else PueblosAverias.delTurno(PueblosAverias.zonaDe(agencia.nombreVisible, zonas), System.currentTimeMillis())
-            PueblosAverias.porPueblo(abiertas, suyos, PueblosAverias.nombres(catalogo))
+        combine(repo.observeParaInicio(System.currentTimeMillis()), _agenciaSeleccionada, _filtros.map { it.turno }.distinctUntilChanged(), zonasAhora, catalogoPueblos) { lista, agencia, turno, zonas, nombres ->
+            pueblosDe(lista, agencia, turno, zonas, nombres)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Si la agencia elegida atiende pueblos distintos de día y de noche. */
+    val conTurnos: Flow<Boolean> = combine(_agenciaSeleccionada, ZonasAtencion.zonas) { a, z -> a.id != null && PueblosAverias.zonaDe(a.nombreVisible, z)?.pueblos.orEmpty().values.any { it != "A" } }
+
+    private fun pueblosDe(lista: List<AveriaEntity>, agencia: AgenciaUI, turno: String, zonas: Map<String, Zona>, nombres: Map<String, String>): List<PuebloAverias> {
+        val zona = PueblosAverias.zonaDe(agencia.nombreVisible, zonas).takeIf { agencia.id != null }
+        val abiertas = lista.filter { matchesRegion(it, _regionSeleccionada.value) && (agencia.id == null || FiltrosAverias.delTurno(it.puebloEfectivo(), turno, zona) { matchesAgencia(it, agencia) }) }
+        return PueblosAverias.porPueblo(abiertas.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }, PueblosAverias.delTurno(zona, System.currentTimeMillis(), turno), nombres)
+    }
+    suspend fun pueblosDe(agencia: AgenciaUI, turno: String): List<PuebloAverias> = withContext(Dispatchers.Default) {
+        pueblosDe(repo.observeParaInicio(System.currentTimeMillis()).first(), agencia, turno, ZonasAtencion.zonas.value, catalogoPueblos.first())
+    }
+    suspend fun circuitos(): List<String> = withContext(Dispatchers.Default) {
+        repo.observe(emptyList(), "", "", "").first().filter { matchesRegion(it, _regionSeleccionada.value) }.map { it.deRed("c") }.filter { it.isNotEmpty() }.distinct().sorted()
+    }
 
     val uiState: StateFlow<AveriasUiState> =
         combine(filteredAverias, _addresses, isLoading) { list, addresses, loading ->
-            val orderedByDate = list.sortedWith(
-                compareByDescending<AveriaEntity> { it.fechaInicioMillis }
-                    .thenByDescending { it.lastUpdated }
-            )
-            val items = orderedByDate.map { entity ->
+            val items = list.map { entity ->
                 queueAddressLookup(entity)
                 entity.aUi(addresses[entity.caseId])
             }
@@ -353,23 +336,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(value: String) = viewModelScope.launch(ErrorReporter.handler) { q.emit(value) }
     fun setEstado(value: Estado?) = viewModelScope.launch(ErrorReporter.handler) { estado.emit(value) }
 
-    fun clearFechaFiltro() {
-        fechaFiltro.value = null
-    }
-
-    fun setHoraFiltro(inicioH: Int, inicioM: Int, finH: Int, finM: Int) {
-        horaFiltro.value = HoraFiltro(inicioH * 60 + inicioM, finH * 60 + finM)
-    }
-
-    fun clearHoraFiltro() {
-        horaFiltro.value = null
-    }
-
-    /** Guarda el rango con millis precisos (incluye hora). Llamado desde el filtro avanzado. */
-    fun setFechaFiltroPreciso(inicioMillis: Long, finExclusiveMillis: Long) {
-        fechaFiltro.value = FechaFiltro(inicioMillis, finExclusiveMillis)
-    }
-
     fun observarInventarioPorPlaca(placa: String?): Flow<List<InventarioConVehiculo>> {
         val texto = placa?.trim().orEmpty()
         if (texto.isBlank()) return flowOf(emptyList<InventarioConVehiculo>())
@@ -416,7 +382,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                     opcion.nombreVisible.equals(actualNombre, ignoreCase = true)
         } ?: selectPendingAgency(nuevasAgencias)
         _agenciaSeleccionada.emit(agenciaPorDefecto)
-        _pueblo.value = null
+        sinPueblo()
         clearPendingAgencySelection()
     }
 
@@ -425,15 +391,14 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         val agencias = _agencias.value
         val selected = agencias.getOrNull(idx) ?: agencias.first()
         _agenciaSeleccionada.emit(selected)
-        _pueblo.value = null
+        sinPueblo()
         clearPendingAgencySelection()
     }
 
-    /** Quita pueblo y agencia elegidos: quedan los pueblos de la agencia propia. */
-    fun volverASuAgencia() {
-        _pueblo.value = null
+    /** La agencia del perfil dentro de las que se pueden elegir. */
+    fun suAgencia(): AgenciaUI {
         val suya = normalizeAveriaText(agenciaPropia)
-        _agencias.value.let { todas -> _agenciaSeleccionada.value = todas.firstOrNull { suya.isNotEmpty() && normalizeAveriaText(it.nombreVisible) == suya } ?: todas.first() }
+        return _agencias.value.let { todas -> todas.firstOrNull { suya.isNotEmpty() && normalizeAveriaText(it.nombreVisible) == suya } ?: todas.first() }
     }
 
     fun resetMedidorEstado() {
@@ -469,6 +434,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                         ?: firebaseSync.buscarMedidorEnFirebaseLigero(storageKey, subregionNombre, trimmed)?.also {
                             roomRepo.insertarMedidor(it)
                         }
+                        // El catálogo es de una subregión; la red del ICE, de todas.
+                        ?: ServicioRemoto.buscar(medidor = trimmed)?.comoMedidor(trimmed, storageKey)
                 }
                 if (medidor != null) {
                     _medidorEstado.value = MedidorLookupState.Success(medidor)
@@ -482,6 +449,19 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /** El servicio de un medidor y el nombre de su cliente, si el catálogo del teléfono lo tiene. */
+    suspend fun servicioDeMedidor(numero: String): Pair<Red?, String> {
+        val local = withContext(Dispatchers.IO) { roomRepo.buscarMedidorPorNumero(numero) }
+        val red = try {
+            ServicioRemoto.buscar(medidor = numero)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return (red ?: local?.localizacion?.let { Red(l = it.toString(), m = numero) }) to local?.cliente?.trim().orEmpty()
     }
 
     fun nombreTecnicoActual(): String? = _usuario.value?.let { nombreCompleto(it) }
@@ -516,22 +496,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     private fun matchesAgencia(entity: AveriaEntity, agencia: AgenciaUI): Boolean {
         if (agencia.id == null) return true
         return shouldNotifyForAgency(entity, setOf(normalizeAveriaText(agencia.nombreVisible), normalizeAveriaText(agencia.id)).filter { it.isNotEmpty() }.toSet())
-    }
-
-    private fun matchesFecha(entity: AveriaEntity, filtro: FechaFiltro?, hora: HoraFiltro?): Boolean {
-        val fechaMs = entity.fechaInicioMillis
-        if (fechaMs <= 0L) return (filtro == null && hora == null)
-        if (filtro != null) {
-            if (fechaMs < filtro.inicioMillis) return false
-            if (fechaMs >= filtro.finExclusiveMillis) return false
-        }
-        if (hora != null) {
-            val localTime = java.time.Instant.ofEpochMilli(fechaMs)
-                .atZone(zoneId).toLocalTime()
-            val minutos = localTime.hour * 60 + localTime.minute
-            if (minutos < hora.inicioMinutos || minutos > hora.finMinutos) return false
-        }
-        return true
     }
 
     private suspend fun loadUsuarioActual() {
@@ -670,48 +634,24 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         CuadrillasAverias.armar(vehiculos, integrantes.orEmpty(), casos, guardia)
     }
 
+    /** Código del pueblo → nombre. */
+    val nombresPueblo: StateFlow<Map<String, String>> = catalogoPueblos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    fun observarFalla(a: AveriaUI): Flow<List<AveriaEntity>> = repo.observarFalla(a)
+    fun unir(cambios: Map<String, String?>, listo: String) {
+        viewModelScope.launch(ErrorReporter.handler) { repo.unir(cambios); _messages.tryEmit(listo) }
+    }
+
+    fun atiende(): Boolean = Rol.atiende(_usuario.value?.rol)
+    fun fueraDeZona(a: AveriaUI): Boolean = _usuario.value.let { it != null && !ReglasDeCaso.esDeSuZona(a, agenciaPropia, isSupervisorRole(it)) }
+    fun permisoPara(a: AveriaUI): String = ReglasZona.motivoDeEmergencia(agenciaPropia, a.agencia, a.pueblo, ZonasAtencion.zonas.value, System.currentTimeMillis())
+
     val placaPropia: String get() = _usuario.value?.placaVehiculo?.trim().orEmpty()
     val agenciaPropia: String get() = _usuario.value?.agencia?.trim().orEmpty()
 
     /** Un caso guardado en el teléfono, sin importar los filtros. */
     suspend fun buscarCaso(caseId: String): AveriaUI? = withContext(Dispatchers.IO) {
-        AppDatabase.getInstance(getApplication<Application>()).averiaDao().getByCaseId(caseId)?.let { it.aUi() }
-    }
-
-    private fun buildResolvedUi(base: AveriaUI, data: AveriaActionData): AveriaUI {
-        val materialesResumen = MaterialesSerializer.toSummary(data.materiales)
-        val observaciones = data.observaciones?.trim().orEmpty()
-        val atendido = data.atendidoPorNombre?.trim().orEmpty()
-        val horaInicio = data.horaInicioMillis ?: base.horaInicio
-        val horaFinal = data.horaFinalMillis ?: base.horaFinal
-        return base.copy(
-            causa = data.causa,
-            estado = "Resuelta",
-            atendidoPor = atendido,
-            atendidoPorUid = data.atendidoPorUid,
-            observaciones = observaciones,
-            vehiculo = data.vehiculo ?: base.vehiculo,
-            materialesResumen = materialesResumen,
-            materialesDetalle = data.materiales,
-            horaAtencionInicio = data.horaInicioMillis ?: base.horaAtencionInicio,
-            horaAtencionFinal = data.horaFinalMillis ?: base.horaAtencionFinal,
-            horaLlegada = data.horaLlegadaMillis ?: base.horaLlegada,
-            kilometrajeInicio = data.kilometrajeInicio ?: base.kilometrajeInicio,
-            kilometrajeLlegada = data.kilometrajeLlegada ?: base.kilometrajeLlegada,
-            kilometrajeFinal = data.kilometrajeFinal ?: base.kilometrajeFinal,
-            horaInicio = horaInicio,
-            horaFinal = horaFinal,
-            cliente = data.cliente ?: base.cliente,
-            localizacion = data.localizacion ?: base.localizacion,
-            tecnicosAtendieron = data.tecnicos,
-            tipoAfectacion = data.tipoAfectacion,
-            numeroMedidor = data.numeroMedidor,
-            medidorCalle = data.medidorCalle,
-            medidorPueblo = data.medidorPueblo,
-            medidorMetros = data.medidorMetros,
-            medidorPoste = data.medidorPoste,
-            evidencias = data.evidencias
-        )
+        AppDatabase.getInstance(getApplication<Application>()).averiaDao().getByCaseId(caseId)?.aUi() ?: runCatching { repo.traerCaso(caseId)?.aUi() }.getOrNull()
     }
 
     /** Una vez por sesión y por localización: si el técnico la corrige, cambian las señas. */
@@ -848,7 +788,26 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _datosIce = MutableStateFlow<String?>(null)
+    /** De qué hora es lo que se consultó directamente al ICE. */
+    val datosIce: StateFlow<String?> = _datosIce
+
+    /** Sin conexión con el ICE la lista sigue igual: el servidor también la mantiene al día. */
+    fun traerDelIce() {
+        viewModelScope.launch(ErrorReporter.handler) {
+            try {
+                repo.traerDelIce()?.let { _datosIce.value = FuenteIce.texto(System.currentTimeMillis(), it.takeIf { ms -> ms > 0 }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "El ICE no respondió", e)
+                _datosIce.value = "El servicio del ICE no responde. Se muestra lo último que recibió TecniApp."
+            }
+        }
+    }
+
     fun syncNow() {
+        traerDelIce()
         viewModelScope.launch(ErrorReporter.handler) {
             isLoading.emit(true)
             val result = runCatching {
@@ -955,7 +914,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onResolver(ui: AveriaUI, data: AveriaActionData, esActualizacion: Boolean = false) {
+    fun onResolver(ui: AveriaUI, data: AveriaActionData, esActualizacion: Boolean = false, unidas: List<String> = emptyList()) {
         if (data.causa.isBlank()) {
             _messages.tryEmit(getApplication<Application>().getString(R.string.averia_error_causa_requerida))
             return
@@ -967,11 +926,14 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             val user = ensurePropietario(ui) ?: return@launch
             val resolved = resolveData(ui, data, user)
             repo.cerrar(ui.id, resolved)
+            JornadaRepository.getInstance(getApplication()).trabajador()?.let { yo ->
+                Descargos.avisarGasto(getApplication(), yo, JornadaRepository.idTramo("AV", ui.id), ui.numero, ui.vehiculo to ui.materialesDetalle.map(::gastado), resolved.vehiculo to resolved.materiales.map(::gastado))
+            }
+            if (unidas.isNotEmpty()) repo.cerrarUnidas(unidas, ui.id)
             vehiculos.lecturaDeCaso(resolved.vehiculo, resolved.kilometrajeFinal)
             val address = _addresses.value[ui.id] ?: ui.direccion
-            val baseUi = if (!address.isNullOrBlank()) ui.copy(direccion = address) else ui
-            val shareItem = buildResolvedUi(baseUi, resolved)
-            _shareRequests.tryEmit(shareItem)
+            // Se lee como quedó guardada: así el documento lleva también el cambio de medidor recién hecho.
+            buscarCaso(ui.id)?.let { _shareRequests.tryEmit(if (address.isNullOrBlank()) it else it.copy(direccion = address)) }
             val mensaje = if (esActualizacion) {
                 getApplication<Application>().getString(R.string.averia_exito_cambios_actualizados)
             } else {
@@ -982,6 +944,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             AveriasSyncWorker.triggerNow(getApplication(), showSyncNotification = false)
         }
     }
+
+    private fun gastado(m: MaterialUso) = MaterialEntrega(m.codigo, m.descripcion, m.cantidad.toDouble())
 
     fun onAnularPendiente(ui: AveriaUI) {
         viewModelScope.launch(ErrorReporter.handler) {

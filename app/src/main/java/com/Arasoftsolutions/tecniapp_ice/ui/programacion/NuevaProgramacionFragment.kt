@@ -22,7 +22,13 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculosEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentNuevaProgramacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.admin.MapCoordinatePickerBottomSheet
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.CatalogoTrabajo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.SelectorEvidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.common.evidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -34,14 +40,12 @@ class NuevaProgramacionFragment : Fragment() {
     private var vehiculos: List<VehiculosEntity> = emptyList()
     private var latSeleccionada: Double? = null
     private var lngSeleccionada: Double? = null
-    private val evidencias = mutableListOf<EvidenciaProgramacion>()
-
-    private val evidenciasPicker = ProgramacionEvidenciasPicker(this) { evidencia ->
-        if (evidencias.none { it.uri == evidencia.uri }) {
-            evidencias.add(evidencia)
-            renderEvidencias()
-        }
-    }
+    private val evidencias = mutableListOf<String>()
+    private val selectorEvidencias = SelectorEvidencias(this) { uri, _ -> evidencias.add(uri); renderEvidencias() }
+    /** Lo que pidió un técnico al cerrar una avería. */
+    @Suppress("DEPRECATION")
+    private val pedido get() = arguments?.getSerializable(PEDIDO) as? Sugerido
+    private var buscandoPunto: Job? = null
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@registerForActivityResult
@@ -61,6 +65,28 @@ class NuevaProgramacionFragment : Fragment() {
         setupActividad()
         setupMapa()
         setupEvidencias()
+        // Un punto elegido en el mapa llega con su localización y su coordenada.
+        if (savedInstanceState == null) arguments?.takeIf { it.containsKey(LAT) }?.let { a ->
+            latSeleccionada = a.getDouble(LAT)
+            lngSeleccionada = a.getDouble(LNG)
+            renderCoordenadas()
+            val l = a.getString(LOCALIZACION).orEmpty()
+            if (l.isEmpty()) posteDelPunto(latSeleccionada!!, lngSeleccionada!!) else binding.etLocalizacion.setText(l)
+        }
+        if (savedInstanceState == null) pedido?.let { p ->
+            latSeleccionada = p.lat
+            lngSeleccionada = p.lng
+            renderCoordenadas()
+            binding.etLocalizacion.setText(p.localizacion)
+            val nombre = CatalogoTrabajo.de(requireContext()).nombreDeTrabajo(p.tipo)
+            binding.actvActividad.setText(p.labor(nombre), false)
+            binding.etDetalleTrabajo.setText("${p.detalle.ifBlank { nombre }} (avería ${p.numero})")
+        }
+
+        if (savedInstanceState == null) arguments?.getString(PODA)?.let {
+            binding.actvActividad.setText(Sugerido.LABORES["PODA"], false)
+            binding.etDetalleTrabajo.setText(it)
+        }
 
         binding.btnImportarMasivo.setOnClickListener {
             importLauncher.launch(
@@ -116,7 +142,7 @@ class NuevaProgramacionFragment : Fragment() {
                         detalleTrabajo = detalle,
                         lat = latSeleccionada,
                         lng = lngSeleccionada,
-                        fotos = evidencias.map { it.uri },
+                        fotos = evidencias.toList(),
                         cuenta = binding.etCuenta.text?.toString().orEmpty(),
                         actividad = actividad
                     )
@@ -132,6 +158,7 @@ class NuevaProgramacionFragment : Fragment() {
                     binding.btnImportarMasivo.isEnabled = !state.creando
                     if (state.ordenCreada) {
                         viewModel.clearMessage()
+                        pedido?.let { viewModel.resolver(it, "PROGRAMADO") }
                         Toast.makeText(requireContext(), "Orden creada", Toast.LENGTH_SHORT).show()
                         findNavController().navigateUp()
                         return@collect
@@ -159,6 +186,7 @@ class NuevaProgramacionFragment : Fragment() {
             latSeleccionada = bundle.getDouble(MapCoordinatePickerBottomSheet.RESULT_LAT)
             lngSeleccionada = bundle.getDouble(MapCoordinatePickerBottomSheet.RESULT_LNG)
             renderCoordenadas()
+            posteDelPunto(latSeleccionada!!, lngSeleccionada!!)
         }
 
         binding.btnSeleccionarMapa.setOnClickListener {
@@ -186,20 +214,12 @@ class NuevaProgramacionFragment : Fragment() {
     }
 
     private fun setupEvidencias() {
-        binding.btnAgregarEvidencia.setOnClickListener { evidenciasPicker.abrirSelector() }
+        binding.btnAgregarEvidencia.setOnClickListener { selectorEvidencias.abrir() }
         renderEvidencias()
     }
 
     private fun renderEvidencias() {
-        ProgramacionEvidenciasUi.render(
-            fragment = this,
-            container = binding.containerEvidencias,
-            evidencias = evidencias,
-            editable = true
-        ) { evidencia ->
-            evidencias.remove(evidencia)
-            renderEvidencias()
-        }
+        binding.containerEvidencias.evidencias(this, evidencias) { uri -> evidencias.remove(uri); renderEvidencias() }
     }
 
     private fun setupLocalizacionValidation() {
@@ -214,6 +234,7 @@ class NuevaProgramacionFragment : Fragment() {
                     val fmt = LocalizacionUtils.formatearParaMostrar(result.getOrThrow())
                     binding.tvLocNormalizada.text = "→ $fmt"
                     binding.tvLocNormalizada.isVisible = true
+                    puntoDe(result.getOrThrow(), fmt)
                 } else {
                     binding.tvLocNormalizada.isVisible = false
                     if (raw.filter { it.isDigit() }.length >= 9) {
@@ -226,8 +247,37 @@ class NuevaProgramacionFragment : Fragment() {
         })
     }
 
+    /** El punto sale de la localización, y la localización del punto: basta con saber una. */
+    private fun puntoDe(localizacion: String, formato: String) {
+        buscandoPunto?.cancel()
+        buscandoPunto = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val p = PostesRed.de(requireContext(), localizacion) ?: return@launch
+            if (latSeleccionada == null) { latSeleccionada = p.poste.lat; lngSeleccionada = p.poste.lng; renderCoordenadas() }
+            binding.tvLocNormalizada.text = listOf("→ $formato", if (p.exacto) "Poste hallado en la red" else "Ese poste no está en la red; se usa el más cercano de la calle", PostesRed.verLamparas(p.poste.lamparas)).filter { it.isNotEmpty() }.joinToString(". ")
+        }
+    }
+
+    private fun posteDelPunto(lat: Double, lng: Double) {
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val l = PostesRed.localizacionEn(requireContext(), lat, lng)
+            if (l != null) {
+                binding.etLocalizacion.setText(l.first)
+                Snackbar.make(binding.root, "Poste ${ReglasRotulo.codigo(l.first)}, a ${l.second} m del punto", Snackbar.LENGTH_LONG).show()
+            } else if (binding.etLocalizacion.text.isNullOrBlank()) Snackbar.make(binding.root, "No hay un poste cargado cerca de ese punto. Escribe la localización.", Snackbar.LENGTH_LONG).show()
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        const val PEDIDO = "pedido"
+        /** Lo que hay que podar, escrito desde el tablero. */
+        const val PODA = "poda"
+        const val LOCALIZACION = "localizacion"
+        const val LAT = "lat"
+        const val LNG = "lng"
     }
 }

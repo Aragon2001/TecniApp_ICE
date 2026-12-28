@@ -8,6 +8,13 @@ import androidx.lifecycle.viewModelScope
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
+import com.Arasoftsolutions.tecniapp_ice.session.lugar
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ReglasZona
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +40,8 @@ data class ProgramacionUiState(
     val creando: Boolean = false,
     val ordenCreada: Boolean = false
 ) {
-    val isSupervisor get() = rol.equals("SUPERVISOR", ignoreCase = true) || rol.equals("ADMINISTRADOR", ignoreCase = true)
-    val isAdmin get() = rol.equals("ADMINISTRADOR", ignoreCase = true)
+    val isSupervisor get() = Rol.esJefatura(rol)
+    val isAdmin get() = Rol.esAdministrador(rol)
     val isTecnico get() = !isSupervisor
 }
 
@@ -62,12 +69,7 @@ class ProgramacionViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(ErrorReporter.handler) {
             val uid = auth.currentUser?.uid.orEmpty()
             val user = usuarioDao.getByUid(uid)
-            val rawRol = user?.rol.orEmpty()
-            val rol = when {
-                rawRol.contains("admin", ignoreCase = true) -> "ADMINISTRADOR"
-                rawRol.contains("super", ignoreCase = true) -> "SUPERVISOR"
-                else -> "TECNICO"
-            }
+            val rol = Rol.de(user?.rol).clave.uppercase()
             val subregion = user?.subregion.orEmpty()
             val agenciaTag = user?.agencia.orEmpty().ifBlank { subregion }
             // La placa del usuario ("829-227") puede no coincidir textualmente con el
@@ -85,6 +87,7 @@ class ProgramacionViewModel(app: Application) : AndroidViewModel(app) {
                 vehiculoFiltro = if (rol == "TECNICO") vehiculoPropio.ifBlank { null } else null
             )
 
+            user?.let { prepararSubregiones(it) }
             val flow = if (rol == "TECNICO" && vehiculoPropio.isNotBlank()) {
                 repository.observeTodasOrdenesTecnico(agenciaTag, vehiculoPropio, uid)
             } else {
@@ -107,6 +110,41 @@ class ProgramacionViewModel(app: Application) : AndroidViewModel(app) {
                 userState.value = userState.value.copy(
                     message = "No se pudo sincronizar: ${t.message ?: "error de conexión"}"
                 )
+            }
+        }
+    }
+
+    /** Lo que ve la jefatura de su subregión; coordinación y administración pueden elegir otra. */
+    private val _subregion = MutableStateFlow("")
+    val subregion: StateFlow<String> = _subregion
+    val subregiones = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    fun elegirSubregion(clave: String) { _subregion.value = clave }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val sugeridos: StateFlow<List<Sugerido>> = _subregion.flatMapLatest { if (it.isEmpty()) flowOf(emptyList()) else Sugeridos.observar(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private suspend fun prepararSubregiones(user: UserEntity) {
+        if (!Rol.esJefatura(user.rol)) return
+        _subregion.value = Rol.claveSubregion(user.lugar().subregion)
+        if (Rol.de(user.rol) == com.Arasoftsolutions.tecniapp_ice.session.NombreRol.SUPERVISOR) return
+        val repo = com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository.getInstance(getApplication())
+        val suya = repo.observarRegiones().first().firstOrNull { ReglasZona.region(it.nombre) == ReglasZona.region(user.lugar().region) }
+        subregiones.value = repo.observarSubregiones().first().filter { Rol.esAdministrador(user.rol) || (suya != null && ReglasZona.etiqueta(it.regionId) in listOf(suya.id, suya.nombre).map(ReglasZona::etiqueta)) }
+            .map { Rol.claveSubregion(it.nombre) to it.nombre }.distinctBy { it.first }.sortedBy { it.second }
+    }
+
+    fun resolver(s: Sugerido, estado: String, motivo: String = "") {
+        // Fuera del modelo: al crear la orden la pantalla se cierra enseguida.
+        val app = getApplication<Application>()
+        (app as com.Arasoftsolutions.tecniapp_ice.TecniApp).applicationScope.launch(ErrorReporter.handler) {
+            val user = usuarioDao.getByUid(auth.currentUser?.uid.orEmpty()) ?: return@launch
+            try {
+                Sugeridos.resolver(s, estado, user.uid, listOfNotNull(user.nombre, user.apellidosCompletos).joinToString(" ").trim(), motivo)
+                if (estado == "DESCARTADO") userState.value = userState.value.copy(message = "Trabajo descartado")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                ErrorReporter.registrar("trabajo sugerido", e)
+                userState.value = userState.value.copy(message = "No se pudo guardar. Revisa la conexión e intenta de nuevo.")
             }
         }
     }

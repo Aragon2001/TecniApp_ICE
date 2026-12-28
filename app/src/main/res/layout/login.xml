@@ -23,33 +23,60 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:importantForAccessibility="no" />
+
+        <include
+            android:id="@+id/ice"
+            layout="@layout/pieza_ice"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="24dp" />
     </FrameLayout>
 
         <LinearLayout
             android:layout_width="@dimen/ingreso_formulario_ancho"
+            android:layout_marginTop="-28dp"
+            android:background="@drawable/bg_ingreso_hoja"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="24dp"
             android:paddingTop="24dp"
             android:paddingBottom="24dp">
 
-            <TextView
-                style="@style/TextAppearance.Tecni.HeadlineMedium"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:drawablePadding="12dp"
                 android:gravity="center_vertical"
-                android:text="@string/app_name"
-                app:drawableStartCompat="@drawable/marca_en_linea" />
+                android:orientation="horizontal">
 
-            <TextView
-                style="@style/TextAppearance.Tecni.BodyLarge"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/marca_lema"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                <ImageView
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/marca_en_linea" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/TextAppearance.Tecni.HeadlineMedium"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:text="@string/app_name" />
+
+                    <TextView
+                        style="@style/TextAppearance.Tecni.BodyLarge"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/marca_lema"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+            </LinearLayout>
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/til_email"

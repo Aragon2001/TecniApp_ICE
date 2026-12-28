@@ -23,6 +23,9 @@ enum class TipoAviso(@DrawableRes val icono: Int, @ColorRes val color: Int) {
     PLANILLA_APROBADA(R.drawable.ic_aviso_planilla_aprobada, R.color.averia_notification_resolved),
     PLANILLA_DEVUELTA(R.drawable.ic_aviso_planilla_devuelta, R.color.averia_notification_alerta),
     COLABORACION(R.drawable.ic_aviso_colaboracion, R.color.averia_notification_accent),
+    ENTREGA(R.drawable.ic_aviso_entrega, R.color.averia_notification_accent),
+    /** Material por aprobar o por descargar. */
+    MATERIAL(R.drawable.ic_aviso_entrega, R.color.averia_notification_accent),
     LABOR_EN_CURSO(R.drawable.ic_aviso_labor_en_curso, R.color.averia_notification_accent),
     VEHICULO(R.drawable.ic_aviso_vehiculo, R.color.averia_notification_alerta),
     MANTENIMIENTO(R.drawable.ic_aviso_mantenimiento, R.color.averia_notification_alerta),
@@ -36,7 +39,7 @@ enum class TipoAviso(@DrawableRes val icono: Int, @ColorRes val color: Int) {
     companion object {
         /** Lo que manda el servidor en `clase`; sin ese dato, una planilla. */
         fun dePlanilla(clase: String?): TipoAviso =
-            listOf(PLANILLA_APROBADA, PLANILLA_DEVUELTA, COLABORACION).firstOrNull { it.name == clase } ?: PLANILLA
+            if (clase == "TRABAJO") PROGRAMACION else if (clase == "GASTO" || clase == "DESCARGO") MATERIAL else listOf(PLANILLA_APROBADA, PLANILLA_DEVUELTA, COLABORACION, ENTREGA).firstOrNull { it.name == clase } ?: PLANILLA
     }
 }
 

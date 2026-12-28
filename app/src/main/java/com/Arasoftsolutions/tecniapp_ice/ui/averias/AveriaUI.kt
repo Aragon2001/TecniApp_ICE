@@ -59,10 +59,26 @@ data class AveriaUI(
     /** Cuándo volvió el servicio según el ICE. */
     val cierreIce: Long? = null,
     /** De la red eléctrica. */
-    val red: Red = Red()
+    val red: Red = Red(),
+    /** Si al atenderla se instaló otro medidor. */
+    val cambio: CambioMedidorData? = null,
+    val pueblo: String = "",
+    val cerca: Cerca? = null,
+    val clientes: String = "",
+    /** Agencias que la ven a esta hora. */
+    val atienden: List<String> = emptyList(),
+    val restablecidoMillis: Long? = null,
+    val kilometrajeRestablecido: Double? = null,
+    val causaTipo: String = "",
+    val proteccion: String = "",
+    val danos: List<Dano> = emptyList(),
+    val reporte: ReporteSupervisor? = null,
+    val vinculadaA: String = "",
+    val emergencia: String = ""
 ) : Serializable {
 
     val seccion: String get() = red.s
+    val circuito: String get() = red.c
     val numero: String get() = numeroIce?.trim().orEmpty().ifEmpty { id }
 
     fun ownerUidFor(estado: Estado): String? {
@@ -97,6 +113,9 @@ data class AveriaUI(
         }
 }
 
+/** Sin elegir todavía: si el ICE reporta un solo cliente, es de ese cliente. */
+fun AveriaEntity.afectacion(): TipoAfectacion = if (tipoAfectacion.isNullOrBlank() && clientesAfectados?.trim() == "1") TipoAfectacion.CLIENTE else TipoAfectacion.fromRaw(tipoAfectacion)
+
 /** [senas]: las recién calculadas; sin ellas, las guardadas. */
 fun AveriaEntity.aUi(senas: String? = null): AveriaUI {
     val materiales = MaterialesSerializer.fromJson(materialesDetalleJson)
@@ -108,16 +127,22 @@ fun AveriaEntity.aUi(senas: String? = null): AveriaUI {
         horaAtencionInicio = atencionHoraInicioMillis, horaAtencionFinal = atencionHoraFinalMillis, horaLlegada = horaLlegadaMillis,
         kilometrajeInicio = kilometrajeInicio, kilometrajeLlegada = kilometrajeLlegada, kilometrajeFinal = kilometrajeFinal, horaInicio = horaInicioMillis, horaFinal = horaFinalMillis,
         cliente = cliente?.trim(), localizacion = localizacionEfectiva(), direccion = deRed("d").takeIf { it.isNotEmpty() && registradaPorUid.isNullOrBlank() } ?: senas ?: direccion?.trim(),
-        tecnicosAtendieron = TecnicosSerializer.fromJson(tecnicosAtendieronJson), tipoAfectacion = TipoAfectacion.fromRaw(tipoAfectacion),
+        tecnicosAtendieron = TecnicosSerializer.fromJson(tecnicosAtendieronJson),
+        tipoAfectacion = afectacion(),
         numeroMedidor = numeroMedidor?.trim(), medidorCalle = medidorCalle?.trim(), medidorPueblo = medidorPueblo?.trim(), medidorMetros = medidorMetros?.trim(), medidorPoste = medidorPoste?.trim(),
         causaClor = causaClor?.trim(), estadoClor = estadoClor?.trim(), observacionesClor = observacionesClor?.trim(), evidencias = EvidenciasSerializer.fromJson(evidenciasJson),
         numeroIce = numeroIce, manual = !registradaPorUid.isNullOrBlank(), registradaPor = registradaPor,
-        estadoIce = estadoIce.orEmpty(), salidaIce = salidaIceMillis?.takeIf { it > 0 }, cierreIce = cierreIceMillis?.takeIf { it > 0 }, red = FichaServicio.red(redJson)
+        estadoIce = estadoIce.orEmpty(), salidaIce = salidaIceMillis?.takeIf { it > 0 }, cierreIce = cierreIceMillis?.takeIf { it > 0 }, red = FichaServicio.red(redJson),
+        cambio = CambioMedidorSerializer.fromJson(cambioMedidorJson),
+        pueblo = puebloEfectivo(), cerca = if (localizacionEfectiva().isEmpty()) leerCerca(cercaJson) else null, clientes = clientesAfectados.orEmpty().trim(), atienden = ZonasAtencion.atienden(this),
+        restablecidoMillis = restablecidoMillis?.takeIf { it > 0 }, kilometrajeRestablecido = kilometrajeRestablecido, causaTipo = causaTipo.orEmpty(), proteccion = proteccion.orEmpty(),
+        danos = CatalogoTrabajo.leerDanos(danosJson), reporte = CatalogoTrabajo.leerReporte(reporteSupervisorJson), vinculadaA = vinculadaA.orEmpty(), emergencia = emergencia.orEmpty()
     )
 }
 
-/** Hora en que volvió el servicio, según el ICE. Misma regla en la web (`verRestablecido`). */
+/** Hora en que volvió el servicio: la que anotó el técnico y, si no, la del ICE. Misma regla en la web (`verRestablecido`). */
 fun AveriaUI.restablecido(context: android.content.Context, formato: (Long) -> String): String = when {
+    restablecidoMillis != null -> formato(restablecidoMillis)
     cierreIce != null -> formato(cierreIce)
     Estado.fromLabel(estado) == Estado.RESUELTA || estadoClor.equals("RESUELTA", true) -> context.getString(com.Arasoftsolutions.tecniapp_ice.R.string.averia_restablecido_sin_hora)
     Estado.fromLabel(estado) == Estado.ANULADA -> "—"

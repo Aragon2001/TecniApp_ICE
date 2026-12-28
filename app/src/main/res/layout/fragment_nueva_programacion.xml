@@ -17,7 +17,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Localización (9, 10 o 12 dígitos)"
-            app:helperText="Ej: 4830-817-001-00 o 483081700100">
+            app:helperText="Ej: 0483-081-700-00">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etLocalizacion"

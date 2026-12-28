@@ -8,12 +8,17 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.res.ResourcesCompat
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
+import com.Arasoftsolutions.tecniapp_ice.formatos.Membrete
+import com.Arasoftsolutions.tecniapp_ice.formatos.renglones
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaExcel
 import java.io.OutputStream
 
 /** Hoja carta horizontal. Colores de día: el papel es blanco. */
 internal class InformePdf(context: Context, private val informe: Informe) {
-    private val pdf = PdfDocument()
+    private val membrete = Membrete(context, ANCHO.toFloat(), ALTO.toFloat(), MARGEN)
+    private var pdf = PdfDocument()
+    private var total = 0
     private val tinta = Color.parseColor("#0E1B2A")
     private val apagado = Color.parseColor("#51606E")
     private val fuerte = ResourcesCompat.getFont(context, R.font.barlow_bold) ?: Typeface.DEFAULT_BOLD
@@ -28,14 +33,22 @@ internal class InformePdf(context: Context, private val informe: Informe) {
     private fun letra(tam: Float, color: Int, tipo: Typeface = media) =
         Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = tam; this.color = color; typeface = tipo }
 
-    fun escribir(salida: OutputStream) = try {
+    /** Se arma dos veces: el total de páginas solo se sabe al terminar la primera. */
+    fun escribir(salida: OutputStream) {
+        total = armar(null)
+        armar(salida)
+    }
+
+    private fun armar(salida: OutputStream?): Int = try {
+        pdf = PdfDocument()
         abrir()
         datos(informe.persona, letra(11f, tinta, fuerte), 24f)
         datos(informe.cifras, letra(17f, tinta, fuerte), 30f)
         informe.tablas.forEach(::tabla)
         firmas()
         cerrar()
-        pdf.writeTo(salida)
+        salida?.let(pdf::writeTo)
+        pdf.pages.size
     } finally {
         pdf.close()
     }
@@ -43,28 +56,16 @@ internal class InformePdf(context: Context, private val informe: Informe) {
     private fun abrir() {
         hoja = pdf.startPage(PdfDocument.PageInfo.Builder(ANCHO, ALTO, pdf.pages.size + 1).create())
         lienzo = hoja.canvas
-        fondo.color = Color.parseColor("#005DAA")
-        if (hoja.info.pageNumber == 1) {
-            lienzo.drawRect(0f, 0f, ANCHO.toFloat(), 62f, fondo)
-            lienzo.drawText(informe.titulo, MARGEN, 28f, letra(18f, Color.WHITE, fuerte))
-            lienzo.drawText("Instituto Costarricense de Electricidad · ${informe.periodo}", MARGEN, 47f, letra(10.5f, Color.parseColor("#D3E6F7")))
-            y = 78f
-        } else {
-            lienzo.drawRect(0f, 0f, ANCHO.toFloat(), 6f, fondo)
-            lienzo.drawText("${informe.titulo} · ${informe.periodo}", MARGEN, 24f, pEtiqueta)
-            y = 34f
-        }
+        y = if (hoja.info.pageNumber == 1) membrete.primera(lienzo, informe.titulo, listOf("Período" to informe.periodo)) else membrete.siguiente(lienzo, "${informe.titulo} · ${informe.periodo}")
     }
 
     private fun cerrar() {
-        lienzo.drawText("Generado con TecniApp", MARGEN, ALTO - 18f, pEtiqueta)
-        val texto = "Página ${hoja.info.pageNumber}"
-        lienzo.drawText(texto, ANCHO - MARGEN - pEtiqueta.measureText(texto), ALTO - 18f, pEtiqueta)
+        membrete.pie(lienzo, hoja.info.pageNumber, total)
         pdf.finishPage(hoja)
     }
 
     private fun reservar(alto: Float): Boolean {
-        if (y + alto <= ALTO - 40f) return false
+        if (y + alto <= ALTO - 42f) return false
         cerrar()
         abrir()
         return true
@@ -74,11 +75,15 @@ internal class InformePdf(context: Context, private val informe: Informe) {
     private fun datos(lista: List<Pair<String, String>>, letraValor: Paint, alto: Float) {
         val ancho = UTIL / 5
         lista.chunked(5).forEach { renglon ->
-            reservar(alto + 14f)
-            renglon.forEachIndexed { i, (etiqueta, valor) ->
+            val renglones = renglon.map { letraValor.renglones(it.second.ifBlank { "Sin dato" }, ancho - 8f) }
+            val salto = letraValor.textSize + 3f
+            val extra = (renglones.maxOf { it.size } - 1) * salto
+            reservar(alto + extra + 14f)
+            renglon.forEachIndexed { i, (etiqueta, _) ->
                 lienzo.drawText(etiqueta, MARGEN + i * ancho, y + 9f, pEtiqueta)
-                lienzo.drawText(recortar(valor.ifBlank { "Sin dato" }, letraValor, ancho - 8f), MARGEN + i * ancho, y + alto - 1f, letraValor)
+                renglones[i].forEachIndexed { n, r -> lienzo.drawText(r, MARGEN + i * ancho, y + alto - 1f + n * salto, letraValor) }
             }
+            y += extra
             y += alto + 14f
         }
     }
@@ -91,15 +96,17 @@ internal class InformePdf(context: Context, private val informe: Informe) {
         lienzo.drawText(t.titulo, MARGEN, y + 10f, letra(12f, tinta, fuerte))
         y += 17f
         val pCabeza = letra(9f, tinta, fuerte)
+        val titulos = visibles.map { (_, c) -> pCabeza.renglones(c.titulo, c.ancho * escala - 8f) }
+        val altoCabeza = 20f + (titulos.maxOf { it.size } - 1) * 11.5f
         fun cabeza() {
             fondo.color = Color.parseColor("#DCEAF6")
-            lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + 20f, fondo)
-            visibles.fold(MARGEN) { x, (_, c) ->
+            lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + altoCabeza, fondo)
+            visibles.foldIndexed(MARGEN) { k, x, (_, c) ->
                 val ancho = c.ancho * escala
-                dibujar(c.titulo, x, ancho, y + 13.5f, pCabeza, c.numero)
+                titulos[k].forEachIndexed { r, renglon -> dibujar(renglon, x, ancho, y + 13.5f + r * 11.5f, pCabeza, c.numero) }
                 x + ancho
             }
-            y += 20f
+            y += altoCabeza
         }
         cabeza()
         if (t.filas.isEmpty()) {
@@ -107,19 +114,28 @@ internal class InformePdf(context: Context, private val informe: Informe) {
             y += 24f
         }
         t.filas.forEachIndexed { n, valores ->
-            val celdas = visibles.map { (i, c) -> partir(texto(valores[i]), pCelda, c.ancho * escala - 8f) }
-            val alto = celdas.maxOf { it.size } * 11.5f + 8f
-            if (reservar(alto)) cabeza()
-            if (n % 2 == 1) {
-                fondo.color = Color.parseColor("#F5F6F3")
-                lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + alto, fondo)
+            val celdas = visibles.map { (i, c) -> pCelda.renglones(texto(valores[i]), c.ancho * escala - 8f) }
+            val total = celdas.maxOf { it.size }
+            var desde = 0
+            // Una fila más alta que la hoja sigue en la siguiente: nada queda cortado.
+            while (desde < total) {
+                val quedan = total - desde
+                val caben = ((ALTO - 42f - y - 8f) / 11.5f).toInt()
+                if (caben < minOf(quedan, FILA_JUNTA)) { cerrar(); abrir(); cabeza(); continue }
+                val renglones = minOf(caben, quedan)
+                val alto = renglones * 11.5f + 8f
+                if (n % 2 == 1) {
+                    fondo.color = Color.parseColor("#F5F6F3")
+                    lienzo.drawRect(MARGEN, y, ANCHO - MARGEN, y + alto, fondo)
+                }
+                visibles.foldIndexed(MARGEN) { k, x, (_, c) ->
+                    val ancho = c.ancho * escala
+                    celdas[k].drop(desde).take(renglones).forEachIndexed { r, renglon -> dibujar(renglon, x, ancho, y + 12f + r * 11.5f, pCelda, c.numero) }
+                    x + ancho
+                }
+                y += alto
+                desde += renglones
             }
-            visibles.foldIndexed(MARGEN) { k, x, (_, c) ->
-                val ancho = c.ancho * escala
-                celdas[k].forEachIndexed { r, renglon -> dibujar(renglon, x, ancho, y + 12f + r * 11.5f, pCelda, c.numero) }
-                x + ancho
-            }
-            y += alto
             fondo.color = Color.parseColor("#D5D8D2")
             lienzo.drawRect(MARGEN, y - 0.5f, ANCHO - MARGEN, y, fondo)
         }
@@ -130,14 +146,14 @@ internal class InformePdf(context: Context, private val informe: Informe) {
         lienzo.drawText(texto, if (aLaDerecha) x + ancho - 4f - p.measureText(texto) else x + 4f, base, p)
 
     private fun firmas() {
-        if (informe.firmas.isEmpty()) return
+        val firmas = informe.firmas.ifEmpty { listOf("Elaborado por ${membrete.emisor.quien.ifEmpty { "TecniApp" }}", "Jefatura que revisa") }
         reservar(80f)
         val base = y + 52f
         fondo.color = apagado
-        informe.firmas.forEachIndexed { i, quien ->
+        firmas.forEachIndexed { i, quien ->
             val x = MARGEN + i * (ANCHO / 2f - 12f)
             lienzo.drawRect(x, base, x + 260f, base + 0.7f, fondo)
-            lienzo.drawText(recortar(quien, pEtiqueta, 260f), x, base + 13f, pEtiqueta)
+            pEtiqueta.renglones(quien, 300f).forEachIndexed { n, r -> lienzo.drawText(r, x, base + 13f + n * 11f, pEtiqueta) }
         }
     }
 
@@ -147,38 +163,20 @@ internal class InformePdf(context: Context, private val informe: Informe) {
         else -> v.toString()
     }
 
-    private fun recortar(texto: String, p: Paint, ancho: Float): String =
-        if (p.measureText(texto) <= ancho) texto else texto.take(p.breakText(texto, true, ancho - 8f, null)) + "…"
-
-    private fun partir(texto: String, p: Paint, ancho: Float): List<String> {
-        val renglones = mutableListOf("")
-        texto.replace('\n', ' ').split(' ').filter { it.isNotEmpty() }.forEach { palabra ->
-            val junta = (renglones.last() + " " + palabra).trim()
-            when {
-                p.measureText(junta) <= ancho -> renglones[renglones.lastIndex] = junta
-                else -> {
-                    if (renglones.last().isEmpty()) renglones.removeAt(renglones.lastIndex)
-                    renglones += recortar(palabra, p, ancho)
-                }
-            }
-        }
-        return if (renglones.size <= MAX_RENGLONES) renglones
-        else renglones.take(MAX_RENGLONES - 1) + recortar(renglones[MAX_RENGLONES - 1] + " …", p, ancho)
-    }
-
     private companion object {
         const val ANCHO = 792
         const val ALTO = 612
         const val MARGEN = 32f
         const val UTIL = ANCHO - 2 * MARGEN
-        const val MAX_RENGLONES = 6
+        /** Renglones que no se separan de los demás de su fila si caben en la hoja siguiente. */
+        const val FILA_JUNTA = 34
     }
 }
 
 /** Una hoja con las cifras y otra por tabla. Los números van como número para poder sumarlos. */
 internal object InformeExcel {
-    fun escribir(i: Informe, salida: OutputStream) = PlanillaExcel.libro(salida) { hoja ->
-        hoja("Resumen", listOf("Dato", "Valor"), listOf(28, 40), listOf(listOf("Informe", i.titulo), listOf("Período", i.periodo)) + (i.persona + i.cifras).map { listOf(it.first, it.second) })
+    fun escribir(i: Informe, salida: OutputStream, emisor: Emisor) = PlanillaExcel.libro(salida) { hoja ->
+        hoja("Resumen", listOf("Dato", "Valor"), listOf(28, 40), listOf(listOf("Institución", Emisor.INSTITUCION), listOf("Emitido", emisor.constancia(System.currentTimeMillis())), listOf("Informe", i.titulo), listOf("Período", i.periodo)) + (i.persona + i.cifras).map { listOf(it.first, it.second) })
         i.tablas.forEach { t ->
             hoja(t.titulo, t.columnas.map { it.titulo }, t.columnas.map { c -> if (c.ancho > 0) (c.ancho / 6).toInt().coerceIn(10, 60) else 18 }, t.filas)
         }

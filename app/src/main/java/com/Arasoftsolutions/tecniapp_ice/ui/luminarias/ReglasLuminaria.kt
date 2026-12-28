@@ -4,6 +4,9 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaEstado
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.LuminariaReparacionEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles.metros
 import java.text.Normalizer
 import java.time.ZoneId
 
@@ -22,6 +25,12 @@ enum class AccionLuminaria(val titulo: String, val boton: String) {
     VER("Detalle de luminaria", "Cerrar"), CREAR("Nueva luminaria", "Guardar"), REPORTE("Editar reporte", "Guardar reporte"),
     ATENDER("Atender luminaria", "Guardar atención"), CORREGIR("Corregir reparación", "Guardar cambios")
 }
+
+/** La lámpara que quedó. [codigo] es el del mapa del ICE: L91120 es LED de 91 a 120 W. */
+data class LamparaInstalada(val codigo: String, val numero: String = "")
+val Luminaria.instalada: LamparaInstalada? get() = runCatching { org.json.JSONObject(instaladaJson.orEmpty()).let { o -> LamparaInstalada(o.getString("codigo"), o.optString("numero")).takeIf { it.codigo.isNotEmpty() } } }.getOrNull()
+/** Una luminaria ubicada en la ruta: su orden y los metros desde la parada anterior. */
+data class Parada(val orden: Int, val metros: Double, val punto: Coordenada)
 
 data class QuienLuminaria(val nombre: String, val cedula: String, val esJefatura: Boolean, val vehiculo: Int?)
 data class PermisosLuminaria(val editaReporte: Boolean, val atiende: Boolean, val corrige: Boolean, val elimina: Boolean)
@@ -109,6 +118,74 @@ object ReglasLuminaria {
         val k = poste(l.localizacion).take(7)
         if (k.isEmpty() || l.reparada) return 0
         return todas.filter { !it.reparada && poste(it.localizacion).startsWith(k) }.sumOf { it.cantidad.coerceAtLeast(1) }.takeIf { it >= JUNTAS } ?: 0
+    }
+
+    /** Los otros reportes pendientes de la calle, en el orden en que se recorren los postes. */
+    fun deLaCalle(l: Luminaria, todas: List<Luminaria>): List<Luminaria> {
+        val k = poste(l.localizacion).take(7)
+        return if (k.isEmpty()) emptyList() else todas.filter { it.id != l.id && !it.reparada && poste(it.localizacion).startsWith(k) }.sortedBy { poste(it.localizacion) }
+    }
+
+    // ─── La lámpara que se instala ──
+
+    /** Tipos y potencias del formulario del ICE, con los códigos del mapa. */
+    val TIPOS_DE_LAMPARA = listOf(
+        Triple("L", "LED", listOf("3090", "91120", "121180")), Triple("A", "Abierta", listOf("100")), Triple("C", "Cerrada", listOf("150", "175", "250")),
+        Triple("R", "Reflector", listOf("400", "500", "1000", "1500")), Triple("D", "Decorativa", listOf("100", "150", "175", "250", "3090", "91120", "121180"))
+    )
+    fun potenciasDe(tipo: String): List<String> = TIPOS_DE_LAMPARA.firstOrNull { it.first == tipo }?.third.orEmpty()
+    fun instaladaJson(i: LamparaInstalada?): String? = i?.let { org.json.JSONObject().put("codigo", it.codigo).put("numero", it.numero).toString() }
+    fun verInstalada(i: LamparaInstalada): String = PostesRed.verLampara(i.codigo) + if (i.numero.isEmpty()) "" else ", n.° ${i.numero}"
+
+    /** Las lámparas del poste después de cambiar [n] de [quitada]. Si el mapa no la tenía, se cambian las primeras. */
+    fun trasElCambio(actuales: List<String>, quitada: String, nueva: String, n: Int): List<String> {
+        val quedan = actuales.toMutableList()
+        repeat(n) { if (quedan.isNotEmpty()) quedan.removeAt(quedan.indexOf(quitada).coerceAtLeast(0)) }
+        return List(n) { nueva } + quedan
+    }
+
+    // ─── Orden de la ruta ──
+
+    /** El recorrido más corto desde [desde]: el más cercano cada vez, y luego se deshacen los cruces y se acomodan las que quedaron lejos. */
+    fun <T> ordenarRuta(desde: Coordenada, paradas: List<Pair<T, Coordenada>>): List<Pair<T, Coordenada>> {
+        val faltan = paradas.toMutableList()
+        val r = ArrayList<Pair<T, Coordenada>>()
+        var p = desde
+        while (faltan.isNotEmpty()) {
+            val x = faltan.minBy { metros(p, it.second) }
+            faltan.remove(x); r += x; p = x.second
+        }
+        if (r.size > 150) return r
+        var vueltas = 0
+        var mejora = true
+        while (mejora && vueltas++ < 30) {
+            mejora = false
+            for (i in 0 until r.size - 1) for (j in i + 1 until r.size) {
+                val a = if (i > 0) r[i - 1].second else desde
+                val z = r.getOrNull(j + 1)?.second
+                fun hasta(x: Coordenada) = z?.let { metros(x, it) } ?: 0.0
+                if (metros(a, r[j].second) + hasta(r[i].second) < metros(a, r[i].second) + hasta(r[j].second) - 0.5) { r.subList(i, j + 1).reverse(); mejora = true }
+            }
+            for (i in r.indices) {
+                val x = r.removeAt(i)
+                fun costo(k: Int): Double {
+                    val a = if (k > 0) r[k - 1].second else desde
+                    val z = r.getOrNull(k)?.second
+                    return metros(a, x.second) + if (z == null) 0.0 else metros(x.second, z) - metros(a, z)
+                }
+                var k = i
+                for (j in 0..r.size) if (costo(j) < costo(k) - 0.5) k = j
+                if (k != i) mejora = true
+                r.add(k, x)
+            }
+        }
+        return r
+    }
+
+    /** Google Maps recibe hasta nueve paradas y el destino. */
+    fun enlaceDeRuta(paradas: List<Coordenada>): String {
+        val p = paradas.take(10).map { String.format(java.util.Locale.US, "%.6f,%.6f", it.lat, it.lng) }
+        return "https://www.google.com/maps/dir/?api=1&destination=${p.last()}" + (if (p.size > 1) "&waypoints=" + p.dropLast(1).joinToString("%7C") else "") + "&travelmode=driving"
     }
 
     fun pendienteEn(todas: List<Luminaria>, localizacion: String): Luminaria? =

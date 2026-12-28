@@ -2,7 +2,6 @@ package com.Arasoftsolutions.tecniapp_ice
 
 import android.graphics.Bitmap
 import android.view.ViewGroup
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavController
 import androidx.navigation.Navigation
@@ -16,15 +15,15 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaStaticMapProvider
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaUI
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasAdapter
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TipoAfectacion
-import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionFragment
-import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionViewModel
-import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.OpcionPueblo
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.Elegido
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.MapaFragment
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.MapaViewModel
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.VistaCalleActivity
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -86,53 +85,51 @@ class MapasTest {
         }
     }
 
+    /** La red del ICE de unos postes de ejemplo: se dibuja, se toca, se busca y Street View se abre y se cierra dos veces. */
     @Test
-    fun mapaDeLocalizaciones() {
-        ActivityScenario.launch(RegistroActivity::class.java).use { escenario ->
-            lateinit var vm: LocalizacionViewModel
-            escenario.onActivity { a ->
-                val vista = a.findViewById<ViewGroup>(android.R.id.content)
-                vista.removeAllViews()
-                Navigation.setViewNavController(vista, NavController(a))
-                val f = LocalizacionFragment()
-                a.supportFragmentManager.beginTransaction().replace(android.R.id.content, f).commitNow()
-                vm = ViewModelProvider(f)[LocalizacionViewModel::class.java]
-            }
-            Thread.sleep(3000)
-            val pueblo = OpcionPueblo(PUEBLO, "Pueblo de prueba")
-            escenario.onActivity {
-                @Suppress("UNCHECKED_CAST")
-                (vm.pueblos as MutableLiveData<List<OpcionPueblo>>).value = listOf(pueblo)
-                vm.elegirPueblo(pueblo)
-            }
-            Thread.sleep(6000); capturar("mapa1")
-            var distancia: Double? = null
-            escenario.onActivity { vm.elegirCercana(10.2094, -83.7913, 400.0) { m -> distancia = m } }
-            Thread.sleep(5000); capturar("mapa2")
-            assertNotNull(distancia)
-            assertEquals(31, vm.localizacion.value?.calleValor)
-            // Los postes del mapa del ICE salen con su código y su lámpara.
-            escenario.onActivity {
-                @Suppress("UNCHECKED_CAST")
-                (vm.postes as MutableLiveData<List<com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Poste>>).value =
-                    com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed.leer("031001,1020980,-8379130,L91120|031002,1021020,-8379080,A100+T25|031003,1020930,-8379180")
-            }
-            Thread.sleep(2500); capturar("mapaPostes")
-            // Un medidor tocado queda elegido con su localización completa.
-            escenario.onActivity {
-                val m = com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed.leerMedidores("0102", "03100112,1020985,-8379125|03100114,1021000,-8379110")
-                @Suppress("UNCHECKED_CAST")
-                (vm.medidores as MutableLiveData<List<com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PuntoMedidor>>).value = m
-                vm.elegirMedidorDelMapa(m[0])
-                assertEquals("010203100112", vm.localizacion.value?.medidor)
-            }
-            Thread.sleep(3500); capturar("mapaMedidores")
-            repeat(2) { vez ->
-                escenario.onActivity { a -> a.findViewById<android.view.View>(R.id.actionStreetView).performClick() }
-                Thread.sleep(9000); capturar("mapaCalle${vez + 1}")
-                escenario.onActivity { a -> a.findViewById<android.view.View>(R.id.streetViewActionClose).performClick() }
+    fun mapaConLaRed() {
+        val carpetaRed = File(app.filesDir, "mapa").apply { mkdirs() }
+        File(carpetaRed, "version").writeText("0")
+        val postes = (1..12).joinToString("|") { n -> "P,${1021000 + n * 30},${-8379000 + n * 8},%04d031%03d00,C,10,A,1,1,S,,,707-1,102,,1".format(PUEBLO, n) }
+        File(carpetaRed, "detalle-1021_8378.0").writeText("T;S;2 ACSR;707-1;102;\n0,1021030,-8378992,330,88\n$postes|T,1021090,-8378975,%04d03100300,R,25,73627,A,,707-1,102|L,1021060,-8378984,%04d03100200,L91120".format(PUEBLO, PUEBLO))
+        File(carpetaRed, "lineas-102_837.0").writeText("A;RST;336 ACSR;1/0 ACSR;707-1;102;\n0,1021030,-8378992,330,88\nF,1021150,-8378960,R,R,707-1,102,DE PRUEBA")
+        try {
+            ActivityScenario.launch(RegistroActivity::class.java).use { escenario ->
+                val f = MapaFragment()
+                lateinit var vm: MapaViewModel
+                escenario.onActivity { a ->
+                    val vista = a.findViewById<ViewGroup>(android.R.id.content)
+                    vista.removeAllViews()
+                    Navigation.setViewNavController(vista, NavController(a))
+                    a.supportFragmentManager.beginTransaction().replace(android.R.id.content, f).commitNow()
+                    vm = ViewModelProvider(f)[MapaViewModel::class.java]
+                }
+                fun <T> en(hacer: () -> T): T { var r: Result<T>? = null; escenario.onActivity { r = runCatching(hacer) }; return r!!.getOrThrow() }
+                fun vista(id: Int) = f.requireView().findViewById<android.view.View>(id)
+                Thread.sleep(9000); capturar("mapa1")
+                val l = "%04d03100300".format(PUEBLO)
+                en { vm.elegir(Elegido.DePoste(l, Coordenada(10.2109, -83.78976)), 18.0) }
+                Thread.sleep(8000); capturar("mapa_poste")
+                assertEquals(12, en { vm.red.value.detalle.postes.size })
+                assertTrue(en { vista(R.id.tarjeta).isShown })
+                en { vm.elegirDeLaRed(mapOf("que" to "primaria", "t" to "A", "f" to "RST", "c" to "336 ACSR", "ct" to "707-1", "s" to "102"), Coordenada(10.2115, -83.7896)) }
+                Thread.sleep(1500); capturar("mapa_linea")
+                en { vista(R.id.btnCapas).performClick() }
+                Thread.sleep(1500); capturar("mapa_capas")
+                en { (f.childFragmentManager.findFragmentByTag("capas") as androidx.fragment.app.DialogFragment).dismiss(); vista(R.id.etBuscar).requestFocus(); f.requireView().findViewById<android.widget.EditText>(R.id.etBuscar).setText("%04d-31".format(PUEBLO)) }
+                Thread.sleep(2000); capturar("mapa_buscar")
+                assertTrue(en { vista(R.id.cajaSugerencias).isShown })
+                en { vm.elegir(Elegido.DePoste(l, Coordenada(10.2109, -83.78976))); vista(R.id.etBuscar).clearFocus() }
                 Thread.sleep(1500)
+                repeat(2) { vez ->
+                    en { vista(R.id.btnVerCalle).performClick() }
+                    Thread.sleep(8000); capturar("mapaCalle${vez + 1}")
+                    en { vista(R.id.btnCerrarCalle).performClick() }
+                    Thread.sleep(1500)
+                }
             }
+        } finally {
+            carpetaRed.listFiles().orEmpty().filter { it.name.startsWith("detalle-") || it.name.startsWith("lineas-") || it.name == "version" }.forEach { it.delete() }
         }
     }
 
@@ -161,7 +158,7 @@ class MapasTest {
     }
 
     private companion object {
-        const val PUEBLO = 990001
+        const val PUEBLO = 9901
         val SIN_FOTOS = 10.15 to -83.95
         const val ID = 990_000_000
     }

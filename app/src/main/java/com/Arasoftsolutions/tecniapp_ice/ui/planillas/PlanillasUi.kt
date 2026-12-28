@@ -18,6 +18,7 @@ import androidx.fragment.app.Fragment
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemTramoBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
 import com.Arasoftsolutions.tecniapp_ice.jornada.ParametrosJornada
@@ -90,10 +91,10 @@ private fun TextView.tinte(@ColorRes color: Int) {
 /** Fila de la línea de tiempo; la usan la planilla propia, la guardia y la revisión. */
 internal fun filaTramo(
     padre: ViewGroup, t: TramoEntity, p: ParametrosJornada, ahora: Long,
-    mostrarDia: Boolean = false, aviso: String? = null, alTocar: (() -> Unit)? = null
+    mostrarDia: Boolean = false, aviso: String? = null, contrato: Contrato? = null, alTocar: (() -> Unit)? = null
 ) {
     val b = ItemTramoBinding.inflate(LayoutInflater.from(padre.context), padre, true)
-    val intervalo = t.intervalo(ahora)
+    val intervalo = t.intervalo(ahora, contrato)
     b.tvInicio.text = t.inicio.hora()
     b.tvFin.text = t.fin?.hora() ?: padre.context.getString(R.string.planilla_en_curso)
     b.ivTipo.setImageResource(t.icono)

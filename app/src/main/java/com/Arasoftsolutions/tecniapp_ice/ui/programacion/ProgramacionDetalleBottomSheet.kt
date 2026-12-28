@@ -25,6 +25,9 @@ import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaMaterialSeleccio
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import com.Arasoftsolutions.tecniapp_ice.ui.common.SelectorEvidencias
+import com.Arasoftsolutions.tecniapp_ice.ui.common.evidencias
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
@@ -40,13 +43,11 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
     private lateinit var materialesAdapter: LuminariaMaterialAdapter
     private var miembrosCuadrilla: List<MiembroCuadrilla> = emptyList()
     private val tecnicosSeleccionados = linkedMapOf<String, TecnicoParticipante>()
-    private val evidencias = mutableListOf<EvidenciaProgramacion>()
+    private val evidencias = mutableListOf<String>()
 
-    private val evidenciasPicker = ProgramacionEvidenciasPicker(this) { evidencia ->
-        if (evidencias.none { it.uri == evidencia.uri }) {
-            evidencias.add(evidencia)
-            renderEvidencias()
-        }
+    private val evidenciasPicker = SelectorEvidencias(this) { uri, _ ->
+        evidencias.add(uri)
+        renderEvidencias()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -65,8 +66,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
             val item = db.programacionDao().getById(programacionId) ?: return@launch
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
             val currentUser = db.usuarioDao().getByUid(currentUid)
-            val rawRol = currentUser?.rol.orEmpty()
-            val isSupervisor = rawRol.contains("super", ignoreCase = true) || rawRol.contains("admin", ignoreCase = true)
+            val isSupervisor = Rol.esJefatura(currentUser?.rol)
             val isTecnicoPrincipal = currentUid == item.tecnicoPrincipalUid || currentUid == item.tecnicoId
             val tieneVehiculo = !currentUser?.placaVehiculo.isNullOrBlank()
 
@@ -98,6 +98,11 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
             if (!item.descripcion.isNullOrBlank()) append("\n${item.descripcion}")
             if (!item.descripcionAtencion.isNullOrBlank()) append("\nAtención: ${item.descripcionAtencion}")
         }
+
+        // Lo que adjuntó la jefatura y lo que tomó la cuadrilla.
+        val fotos = listOf(item.fotosSupervisorJson, item.fotosAtencionJson).flatMap { j -> runCatching { org.json.JSONArray(j.orEmpty()).let { a -> List(a.length()) { a.optString(it) } } }.getOrDefault(emptyList()) }.filter { it.isNotBlank() }
+        binding.tvFotos.isVisible = fotos.isNotEmpty()
+        binding.containerFotos.evidencias(this, fotos)
 
         binding.tvVehiculo.text = "Camión: ${item.placa.ifBlank { item.vehiculoId }}"
 
@@ -175,7 +180,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
             isNestedScrollingEnabled = false
         }
 
-        binding.btnAgregarEvidenciaAtencion.setOnClickListener { evidenciasPicker.abrirSelector() }
+        binding.btnAgregarEvidenciaAtencion.setOnClickListener { evidenciasPicker.abrir() }
         binding.btnSeleccionarTecnicos.setOnClickListener { mostrarSelectorTecnicos() }
 
         // ─── Botones supervisor ───────────────────────────────────────────────
@@ -217,7 +222,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
                 return@setOnClickListener
             }
 
-            val fotos = evidencias.map { it.uri }
+            val fotos = evidencias.toList()
             val tecnicos = tecnicosSeleccionados.values.toList()
 
             val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
@@ -402,15 +407,7 @@ class ProgramacionDetalleBottomSheet : BottomSheetDialogFragment() {
     // ─── Evidencias ───────────────────────────────────────────────────────────
 
     private fun renderEvidencias() {
-        ProgramacionEvidenciasUi.render(
-            fragment = this,
-            container = binding.containerEvidenciasAtencion,
-            evidencias = evidencias,
-            editable = true
-        ) { evidencia ->
-            evidencias.remove(evidencia)
-            renderEvidencias()
-        }
+        binding.containerEvidenciasAtencion.evidencias(this, evidencias) { uri -> evidencias.remove(uri); renderEvidencias() }
     }
 
     private fun formatCantidad(valor: Double): String =

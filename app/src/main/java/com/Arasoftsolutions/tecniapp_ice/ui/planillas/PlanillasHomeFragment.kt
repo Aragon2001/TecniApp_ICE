@@ -71,6 +71,10 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
         }
     }
 
+    fun verDia() {
+        view?.let(FragmentPlanillasHomeBinding::bind)?.grupoSecciones?.check(R.id.btnMiDia)
+    }
+
     private fun mostrar(id: Int) {
         val etiqueta = id.toString()
         if (childFragmentManager.findFragmentByTag(etiqueta) != null) return
@@ -79,6 +83,7 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
             replace(
                 R.id.contenedorPlanillas,
                 when (id) {
+                    R.id.btnMisHoras -> MisHorasFragment()
                     R.id.btnGuardia -> GuardiaFragment()
                     R.id.btnEquipo -> EquipoFragment()
                     else -> MiDiaFragment()

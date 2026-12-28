@@ -34,7 +34,6 @@
     <string name="planilla_kilometraje">Kilometraje</string>
     <string name="planilla_km_inicial">Km inicial</string>
     <string name="planilla_km_final">Km final</string>
-    <string name="planilla_quienes">Quiénes participaron</string>
     <string name="planilla_materiales">Materiales usados</string>
     <string name="planilla_buscar_material">Buscar material del vehículo</string>
     <string name="planilla_detalle_colab">Qué hicieron</string>
@@ -86,7 +85,6 @@
     <string name="planilla_enviar_revision">Enviar a revisión</string>
     <string name="planilla_colab_averia">Avería %1$s</string>
     <string name="planilla_agregar_cuadrilla">Agregar otra cuadrilla</string>
-    <string name="planilla_quien_mas">Quién más participó</string>
     <string name="planilla_estado_abierta">Abierta</string>
     <string name="planilla_estado_enviada">En revisión</string>
     <string name="planilla_estado_aprobada">Aprobada</string>
@@ -124,9 +122,6 @@
     <string name="planilla_quedan_huecos">Quedan %1$s de la jornada sin registrar.</string>
     <string name="planilla_colab_origen">Vehículo %1$s, %2$s\n%3$s, de %4$s a %5$s</string>
     <string name="planilla_sin_inventario">El vehículo no tiene materiales disponibles</string>
-    <string name="planilla_falta_km">Escribe el kilometraje</string>
-    <string name="planilla_km_menor">Debe ser igual o mayor que el inicial</string>
-    <string name="planilla_falta_tecnico">Agrega al menos una persona</string>
     <string name="planilla_colab_rechazar_mensaje">La cuadrilla %1$s verá que no participaron.</string>
     <string name="planilla_no_participamos">No participamos</string>
     <string name="planilla_volver">Volver</string>
@@ -142,8 +137,6 @@
     <string name="planilla_canal">Planillas y colaboraciones</string>
     <string name="planilla_canal_en_curso">Labor en curso</string>
     <string name="planilla_nada_que_exportar">No hay trabajos registrados en ese período.</string>
-    <string name="planilla_guardado_titulo">Planilla guardada</string>
-    <string name="planilla_guardado_en">%1$s está en Descargas, carpeta TecniApp.</string>
     <string name="planilla_compartir">Compartir</string>
     <string name="planilla_abrir">Abrir</string>
     <string name="planilla_error_exportar">No se pudo generar el archivo. Revisa la conexión y el espacio disponible.</string>
@@ -155,7 +148,6 @@
     <string name="planilla_proxima_guardia">Próxima guardia</string>
     <string name="planilla_guardia_hasta">Termina el %1$s</string>
     <string name="planilla_guardia_desde">Empieza el %1$s</string>
-    <string name="planilla_doc_guardia">Planilla de disponibilidad</string>
     <string name="planilla_doc_diaria">Planilla de trabajo</string>
     <string name="planilla_guardia_invalida">La duración no puede superar el ciclo.</string>
     <string name="planilla_guardia_para">Para todos los del vehículo %1$s</string>

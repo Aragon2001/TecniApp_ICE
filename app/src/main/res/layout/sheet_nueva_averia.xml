@@ -38,10 +38,52 @@
             android:paddingHorizontal="20dp"
             android:paddingTop="4dp"
             android:paddingBottom="20dp">
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilNumero"
+                style="@style/Tecni.TextInput.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:hint="@string/averia_nueva_numero">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etNumero"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLength="30" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilMedidor"
+                style="@style/Tecni.TextInput.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/averia_nueva_medidor">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etMedidor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLength="20" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilLocalizacion"
+                style="@style/Tecni.TextInput.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/averia_nueva_localizacion">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etLocalizacion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLength="20" />
+            </com.google.android.material.textfield.TextInputLayout>
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
+                android:layout_marginTop="16dp"
                 android:text="@string/averia_nueva_tipo"
                 android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                 android:textColor="?attr/colorOnSurface" />
@@ -67,33 +109,6 @@
                     android:layout_weight="1"
                     android:text="@string/averia_tipo_cliente" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/tilAgencia"
-                style="@style/Tecni.TextInput.Outlined.Dropdown"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:hint="@string/averias_filtrar_agencia">
-                <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                    android:id="@+id/actAgencia"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="none" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/tilMedidor"
-                style="@style/Tecni.TextInput.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:hint="@string/averia_nueva_medidor">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etMedidor"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="number"
-                    android:maxLength="20" />
-            </com.google.android.material.textfield.TextInputLayout>
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilCliente"
                 style="@style/Tecni.TextInput.Outlined"
@@ -123,18 +138,17 @@
                     android:maxLength="20" />
             </com.google.android.material.textfield.TextInputLayout>
             <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/tilLocalizacion"
-                style="@style/Tecni.TextInput.Outlined"
+                android:id="@+id/tilAgencia"
+                style="@style/Tecni.TextInput.Outlined.Dropdown"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:hint="@string/averia_nueva_localizacion">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etLocalizacion"
+                android:hint="@string/averias_filtrar_agencia">
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/actAgencia"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="number"
-                    android:maxLength="20" />
+                    android:inputType="none" />
             </com.google.android.material.textfield.TextInputLayout>
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/tilDireccion"
@@ -232,21 +246,6 @@
                     android:inputType="none"
                     android:cursorVisible="false"
                     android:focusable="false" />
-            </com.google.android.material.textfield.TextInputLayout>
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/tilNumero"
-                style="@style/Tecni.TextInput.Outlined"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:hint="@string/averia_nueva_numero"
-                app:helperText="@string/averia_nueva_numero_ayuda">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etNumero"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="text"
-                    android:maxLength="30" />
             </com.google.android.material.textfield.TextInputLayout>
             <TextView
                 android:id="@+id/tvSinVehiculo"

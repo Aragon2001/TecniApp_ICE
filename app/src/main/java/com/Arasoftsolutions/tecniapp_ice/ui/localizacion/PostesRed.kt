@@ -6,6 +6,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.google.firebase.database.FirebaseDatabase
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,7 +14,8 @@ import kotlinx.coroutines.withContext
 data class Poste(val codigo: String, val lat: Double, val lng: Double, val lamparas: List<String>, val equipos: List<String>)
 /** Un medidor en el mapa: [localizacion] de 12 dígitos. */
 data class PuntoMedidor(val localizacion: String, val lat: Double, val lng: Double)
-data class PosteHallado(val poste: Poste, val exacto: Boolean)
+/** [numero]: el de su luminaria, si se cambió desde que se cargó el mapa. */
+data class PosteHallado(val poste: Poste, val exacto: Boolean, val numero: String = "")
 
 /** Postes de la red del ICE. Mismas reglas que `logica/postes.ts` en la web. */
 object PostesRed {
@@ -48,6 +50,12 @@ object PostesRed {
         val n = codigo.drop(3).toInt()
         fun lejos(p: Poste) = p.codigo.drop(3).take(3).toIntOrNull()?.let { abs(it - n) } ?: Int.MAX_VALUE
         return l.filter { it.codigo.take(3) == codigo.take(3) }.minByOrNull(::lejos)?.takeIf { lejos(it) <= CERCA }?.let { PosteHallado(it, false) }
+    }
+
+    /** El poste más cercano a un punto, hasta 300 m, y a cuántos metros. */
+    fun posteCercano(l: List<Poste>, lat: Double, lng: Double): Pair<Poste, Int>? {
+        val aqui = Coordenada(lat, lng)
+        return l.map { it to RedDeCalles.metros(aqui, Coordenada(it.lat, it.lng)) }.minByOrNull { it.second }?.takeIf { it.second <= 300 }?.let { it.first to it.second.roundToInt() }
     }
 
     /** Las calles que el catálogo no trae, ubicadas en su primer poste. */
@@ -111,6 +119,19 @@ object PostesRed {
             archivo.readText()
         }
 
-    suspend fun de(context: Context, localizacion: String): PosteHallado? =
-        posteDe(delPueblo(context, localizacion.filter(Char::isDigit).takeIf { it.length == 10 || it.length == 12 }?.take(4).orEmpty()), localizacion)
+    /** La localización del poste más cercano a un punto del mapa y a cuántos metros; nula donde la red no está cargada. */
+    suspend fun localizacionEn(context: Context, lat: Double, lng: Double): Pair<String, Int>? {
+        val aqui = Coordenada(lat, lng)
+        val calle = com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase.getInstance(context).localizacionDao().obtenerEnZona(lat - 0.02, lat + 0.02, lng - 0.02, lng + 0.02)
+            .minByOrNull { RedDeCalles.metros(aqui, Coordenada(it.latitud, it.longitud)) } ?: return null
+        val pueblo = calle.pueblo.toString().padStart(4, '0')
+        return posteCercano(delPueblo(context, pueblo), lat, lng)?.let { (p, m) -> (pueblo + p.codigo.take(6) + p.codigo.drop(6).ifEmpty { "00" }) to m }
+    }
+
+    suspend fun de(context: Context, localizacion: String): PosteHallado? {
+        val pueblo = localizacion.filter(Char::isDigit).takeIf { it.length == 10 || it.length == 12 }?.take(4) ?: return null
+        val h = posteDe(delPueblo(context, pueblo), localizacion) ?: return null
+        val c = LamparasCambiadas.delPueblo(context, pueblo)[h.poste.codigo] ?: return h
+        return h.copy(poste = h.poste.copy(lamparas = c.lamparas), numero = c.numero)
+    }
 }

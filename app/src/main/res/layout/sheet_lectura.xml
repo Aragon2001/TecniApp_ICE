@@ -71,5 +71,14 @@
             android:id="@+id/btnGuardar"
             android:layout_marginTop="24dp"
             android:text="@string/planilla_guardar" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnEliminar"
+            style="@style/Tecni.Button.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/vehiculo_eliminar"
+            android:textColor="?attr/colorError"
+            android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

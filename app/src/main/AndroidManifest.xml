@@ -67,6 +67,28 @@
             android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />
 
+        <!-- El texto de un caso compartido desde Aranda, el correo o un mensaje -->
+        <activity
+            android:name=".ui.averias.RecibirCasoActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/averia_compartida_registrar"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.visor.VisorActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.TecniAppICE" />
+
         <activity
             android:name=".ui.mapa.VistaCalleActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"

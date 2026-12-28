@@ -29,7 +29,7 @@ class FirmaSheet : HojaPlanilla(R.layout.sheet_firma) {
             val yo = repo.trabajador() ?: return@lanzar
             val p = repo.parametros()
             val ahora = System.currentTimeMillis()
-            val intervalos = repo.tramos(yo.uid, dia, dia).map { it.intervalo(ahora) }
+            val intervalos = repo.tramos(yo.uid, dia, dia).map { it.intervalo(ahora, yo.contrato) }
             val sinRegistrar = CalculoJornada.huecos(dia, intervalos, p, ahora).sumOf { (it.fin - it.inicio) / CalculoJornada.MINUTO }
             b.tvResumen.text = listOfNotNull(
                 "${dia.larga()}: ${CalculoJornada.clasificar(intervalos, p).resumen()}.",

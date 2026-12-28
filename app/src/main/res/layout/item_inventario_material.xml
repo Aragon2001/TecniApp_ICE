@@ -103,6 +103,15 @@
                 app:icon="@drawable/ic_delete"
                 app:iconTint="@color/on_state_danger" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEntregar"
+                style="@style/Tecni.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/entrega_accion"
+                android:visibility="gone"
+                app:icon="@drawable/ic_entregar" />
+
             <Space
                 android:layout_width="0dp"
                 android:layout_height="1dp"

@@ -12,6 +12,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetTramoBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.Cuadrilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
@@ -44,6 +45,8 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         campo.setSelection(campo.length())
     }
 
+    private var contrato: Contrato? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val b = SheetTramoBinding.bind(view)
@@ -56,7 +59,11 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
             b.tilFin.isVisible = !b.swEnCurso.isChecked
             b.bloqueHoras.isVisible = !b.swEnCurso.isChecked
             val (a, z) = rango(dia, inicio, fin)
-            b.tvHoras.text = CalculoJornada.clasificar(listOf(Intervalo(a, z, original?.esAtencion == true)), parametros).resumen()
+            val esto = Intervalo(a, z, original?.esAtencion == true, contrato, b.etTrasladoIr.texto().toIntOrNull() ?: 0, b.etTrasladoVolver.texto().toIntOrNull() ?: 0)
+            // El traslado solo se reconoce en salidas que no tocan la jornada.
+            b.bloqueTraslado.isVisible = contrato == Contrato.P08 && !b.swEnCurso.isChecked &&
+                (esto.trasladoAntes + esto.trasladoDespues > 0 || CalculoJornada.reconocidos(listOf(esto.copy(trasladoAntes = 1)), parametros).isNotEmpty())
+            b.tvHoras.text = CalculoJornada.clasificar(listOf(esto), parametros).resumen()
             b.tvHorasNota.isVisible = fin <= inicio
             b.tvHorasNota.setText(R.string.planilla_termina_otro_dia)
         }
@@ -65,11 +72,13 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         b.etFin.setOnClickListener { elegirHora(fin, getString(R.string.planilla_hora_fin)) { fin = it; pintarHoras() } }
         b.swEnCurso.setOnCheckedChangeListener { _, _ -> pintarHoras() }
         b.actLabor.doAfterTextChanged { b.tilLabor.error = null }
+        listOf(b.tilTrasladoIr, b.tilTrasladoVolver).forEach { til -> til.editText?.doAfterTextChanged { til.error = null; pintarHoras() } }
         b.tilDetalle.setEndIconOnClickListener { dictar() }
 
         lanzar {
             val yo = repo.trabajador() ?: return@lanzar dismissAllowingStateLoss()
             parametros = repo.parametros()
+            contrato = yo.contrato
             val id = requireArguments().getString(ID)
             val t = id?.let { buscado -> repo.tramos(yo.uid, dia, dia).firstOrNull { it.id == buscado } }
             original = t
@@ -95,6 +104,8 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                     b.etOrden.setText(t.ordenSap)
                     b.etLugar.setText(t.lugar)
                     b.etDetalle.setText(t.detalle)
+                    b.etTrasladoIr.setText(t.trasladoAntes?.toString())
+                    b.etTrasladoVolver.setText(t.trasladoDespues?.toString())
                     b.swEnCurso.isChecked = t.fin == null
                 }
                 b.btnEliminar.isVisible = true
@@ -132,6 +143,12 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                 if (!b.tilFin.exigir(enCurso || fin != inicio, R.string.planilla_horas_iguales)) return@setOnClickListener
                 if (!b.tilFin.exigir(enCurso || hasta <= ahora + 60_000, R.string.planilla_hora_futura)) return@setOnClickListener
                 if (!b.tilCuadrilla.exigir(b.actCuadrilla.texto().isBlank() || cuadrilla != null, R.string.planilla_elige_cuadrilla)) return@setOnClickListener
+                val ir = b.etTrasladoIr.texto().ifBlank { "0" }.toInt()
+                val volver = b.etTrasladoVolver.texto().ifBlank { "0" }.toInt()
+                listOf(b.tilTrasladoIr to ir, b.tilTrasladoVolver to volver).firstOrNull { it.second > parametros.trasladoMaximo }?.let { (til, _) ->
+                    til.error = "Máximo ${parametros.trasladoMaximo} minutos."
+                    return@setOnClickListener
+                }
                 guardarYCerrar(boton) {
                     val base = t ?: TramoEntity(
                         id = JornadaRepository.nuevoIdLabor(yo.uid), uid = yo.uid, dia = dia.toString(),
@@ -143,8 +160,12 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                         lugar = if (esLabor) b.etLugar.texto().ifBlank { null } else base.lugar,
                         participantesJson = if (esLabor) TecnicosSerializer.toJson(listOf(yo.comoTecnico()) + equipo.lista)
                         else base.participantesJson,
-                        editado = true
-                    )
+                        trasladoAntes = ir.takeIf { it > 0 }, trasladoDespues = volver.takeIf { it > 0 }
+                    ).let {
+                        // Agregar solo el traslado no la desconecta del caso: seguirá recibiendo sus cambios.
+                        val igual = t != null && !esLabor && it.copy(trasladoAntes = t.trasladoAntes, trasladoDespues = t.trasladoDespues) == t
+                        if (igual) it else it.copy(editado = true)
+                    }
                     repo.guardarTramo(nuevo)
                     cuadrilla?.let { c ->
                         repo.invitarCuadrilla(

@@ -32,6 +32,29 @@
         ".read": "auth != null && auth.uid === $uid"
       }
     },
+    "alcances": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "personal": {
+      ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'administrador'",
+      "$region": {
+        ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'coordinador' && root.child('alcances').child(auth.uid).child('region').val() === $region",
+        "$sub": {
+          ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'supervisor' && root.child('alcances').child(auth.uid).child('subregion').val() === $sub"
+        }
+      }
+    },
+    "bitacora": {
+      ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'administrador'",
+      "$region": {
+        ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'coordinador' && root.child('alcances').child(auth.uid).child('region').val() === $region",
+        "$sub": {
+          ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'supervisor' && root.child('alcances').child(auth.uid).child('subregion').val() === $sub"
+        }
+      }
+    },
     "cuadrillas": {
       "$placa": {
         "$dia": {
@@ -52,6 +75,57 @@
           ".write": "auth != null && newData.exists()",
           ".validate": "newData.child('placaDestino').val() === $placa && newData.hasChildren(['id', 'estado', 'referencia', 'inicio', 'origenUid', 'updatedAt'])"
         }
+      }
+    },
+    "sugeridos": {
+      "$sub": {
+        ".indexOn": [
+          "estado"
+        ],
+        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        "$caso": {
+          ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'jefatura' || (newData.child('uid').val() === auth.uid && newData.child('estado').val() === 'PENDIENTE'))",
+          ".validate": "newData.hasChildren(['tipo', 'detalle', 'caso', 'uid', 'estado', 'en']) && newData.child('detalle').val().length <= 400"
+        }
+      }
+    },
+    "entregas": {
+      "$placa": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "updatedAt"
+        ]
+      }
+    },
+    "gastos": {
+      "$placa": {
+        ".read": "auth != null",
+        "$trabajo": {
+          ".write": "auth != null && newData.child('uid').val() === auth.uid && (newData.child('estado').val() === 'POR_APROBAR' || newData.child('estado').val() === 'RETIRADO')",
+          ".validate": "newData.hasChildren(['uid', 'nombre', 'estado', 'referencia', 'en']) && newData.child('nombre').val().length <= 120 && newData.child('referencia').val().length <= 80"
+        }
+      }
+    },
+    "descargos": {
+      "$placa": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "updatedAt"
+        ]
+      }
+    },
+    "ordenesAveria": {
+      "$sub": {
+        "$caso": {
+          ".read": "auth != null"
+        },
+        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+      }
+    },
+    "rendimiento": {
+      ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'administrador'",
+      "$region": {
+        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
       }
     },
     "planillas": {

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Senas
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import kotlinx.coroutines.runBlocking
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +19,6 @@ import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
@@ -27,6 +27,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Lo que dice el aviso del lugar: [pueblo] por su nombre y [cerca], la calle más cercana si no se reportó localización. */
+data class LugarDeAviso(val pueblo: String = "", val cerca: String = "")
+
+/** Títulos y datos iguales a los de `public/avisos-sw.js` en la web: cambiar los dos a la vez. */
 object AveriaNotificationDispatcher {
 
     private const val TAG = "AveriaDispatcher"
@@ -34,21 +38,21 @@ object AveriaNotificationDispatcher {
     /** El servicio de avisos dispone de pocos segundos: en una tormenta el resto va sin mapa. */
     private const val MAX_COMPLETADAS = 3
 
-    fun notifyNewCases(context: Context, averias: List<AveriaEntity>) {
-        notify(context, averias, type = NotifType.NEW)
+    fun notifyNewCases(context: Context, averias: List<AveriaEntity>, lugares: Map<String, LugarDeAviso>) {
+        notify(context, averias, NotifType.NEW, lugares)
     }
 
-    fun notifyResolvedCases(context: Context, averias: List<AveriaEntity>) {
-        notify(context, averias, type = NotifType.RESOLVED)
+    fun notifyResolvedCases(context: Context, averias: List<AveriaEntity>, lugares: Map<String, LugarDeAviso>) {
+        notify(context, averias, NotifType.RESOLVED, lugares)
     }
 
-    fun notifyAssignedCase(context: Context, averia: AveriaEntity) {
-        notify(context, listOf(averia), type = NotifType.ASSIGNED)
+    fun notifyAssignedCase(context: Context, averia: AveriaEntity, lugar: LugarDeAviso) {
+        notify(context, listOf(averia), NotifType.ASSIGNED, mapOf(averia.caseId to lugar))
     }
 
     private enum class NotifType { NEW, RESOLVED, ASSIGNED }
 
-    private fun notify(context: Context, averias: List<AveriaEntity>, type: NotifType) {
+    private fun notify(context: Context, averias: List<AveriaEntity>, type: NotifType, lugares: Map<String, LugarDeAviso>) {
         if (averias.isEmpty()) return
 
         AveriaNotifications.ensureChannel(context)
@@ -64,13 +68,13 @@ object AveriaNotificationDispatcher {
 
         // Primero el aviso; la dirección y el mapa necesitan red y con señal débil lo demoraban.
         averias.forEach { averia ->
-            manager.notify(averia.caseId.hashCode(), buildNotification(context, averia, type, mapa = null))
+            manager.notify(averia.caseId.hashCode(), buildNotification(context, averia, type, lugares[averia.caseId] ?: LugarDeAviso(), mapa = null))
         }
         averias.take(MAX_COMPLETADAS).forEach { averia ->
             val id = averia.caseId.hashCode()
             // Si la persona ya lo descartó, no vuelve a aparecer.
             fun completar(datos: AveriaEntity, mapa: Bitmap?) {
-                if (manager.activeNotifications.any { it.id == id }) manager.notify(id, buildNotification(context, datos, type, mapa))
+                if (manager.activeNotifications.any { it.id == id }) manager.notify(id, buildNotification(context, datos, type, lugares[averia.caseId] ?: LugarDeAviso(), mapa))
             }
             // El mapa se muestra sin esperar la dirección, que puede tardar más de lo que Android concede.
             val mapa = mapaDe(context, averia)
@@ -90,19 +94,22 @@ object AveriaNotificationDispatcher {
         context: Context,
         averia: AveriaEntity,
         type: NotifType,
+        lugar: LugarDeAviso,
         mapa: Bitmap?
     ): Notification {
         val hasCoords = averia.lat != null && averia.lng != null &&
             averia.lat != 0.0 && averia.lng != 0.0
 
         // ── Colores y texto según tipo ──────────────────────────────────────
-        val (tipo, titulo) = when (type) {
-            NotifType.NEW -> TipoAviso.AVERIA_NUEVA to "Nueva avería reportada"
+        val donde = lugar.pueblo.ifBlank { nombrePropio(agenciaDe(averia)) }
+        val (tipo, encabezado) = when (type) {
+            NotifType.NEW -> TipoAviso.AVERIA_NUEVA to "Nueva avería"
             NotifType.ASSIGNED -> TipoAviso.AVERIA_ASIGNADA to "Avería asignada a tu cuadrilla"
             NotifType.RESOLVED -> TipoAviso.AVERIA_RESUELTA to "Avería resuelta"
         }
-        val subtitulo = buildShortline(averia)
-        val cuerpo = buildBody(averia, type)
+        val titulo = if (donde.isEmpty()) encabezado else "$encabezado en $donde"
+        val subtitulo = buildShortline(averia, lugar)
+        val cuerpo = buildBody(averia, type, lugar)
 
         // ── Intents ─────────────────────────────────────────────────────────
         val openAveriaIntent = buildOpenAveriaIntent(context, averia)
@@ -206,31 +213,27 @@ object AveriaNotificationDispatcher {
     private suspend fun conSenas(context: Context, averia: AveriaEntity): AveriaEntity =
         if (averia.direccion.isNullOrBlank()) averia.copy(direccion = Senas.de(context, averia).ifEmpty { null }) else averia
 
-    /**
-     * Línea colapsada (contentText). Orden pedido: agencia · dirección · caso · estado
-     * · hora de reporte. La DIRECCIÓN siempre se muestra ("—" si no se pudo resolver);
-     * agencia/hora se omiten solo si vienen vacías.
-     */
-    private fun buildShortline(averia: AveriaEntity): String =
-        listOfNotNull(
-            agenciaDe(averia),
-            "Dirección: ${ov(averia.direccion)}",
-            "Caso ${averia.numero}",
-            estadoDe(averia),
-            horaReporte(averia)
-        ).joinToString(" · ")
+    /** El ICE escribe las agencias en mayúsculas. */
+    private fun nombrePropio(v: String?): String = v.orEmpty().trim().lowercase().split(' ').joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } }
+
+    private fun localizacionDe(averia: AveriaEntity, lugar: LugarDeAviso): String =
+        ReglasRotulo.codigo(averia.localizacion).ifEmpty { averia.localizacion.orEmpty() }.ifBlank { if (lugar.cerca.isEmpty()) "" else "Sin reportar, cerca de ${lugar.cerca}" }
+
+    /** Con el aviso cerrado se lee una sola línea: primero la localización y el número. */
+    private fun buildShortline(averia: AveriaEntity, lugar: LugarDeAviso): String =
+        listOf(localizacionDe(averia, lugar), averia.numero, averia.direccion.orEmpty(), horaReporte(averia).orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
 
     /**
      * Cuerpo expandido (BigText). Detalle profesional con etiquetas claras, sin
      * emojis. Orden pedido: caso, estado, agencia, dirección, localización (SIEMPRE,
      * aunque esté vacía), NISE, descripción, hora de reporte. Vacíos muestran "—".
      */
-    private fun buildBody(averia: AveriaEntity, type: NotifType): String = buildString {
+    private fun buildBody(averia: AveriaEntity, type: NotifType, lugar: LugarDeAviso): String = buildString {
         appendLine("N.° de caso: ${averia.numero}")
         appendLine("Estado: ${ov(estadoDe(averia))}")
         appendLine("Agencia: ${ov(agenciaDe(averia))}")
         appendLine("Dirección: ${ov(averia.direccion)}")
-        appendLine("Localización: ${ov(averia.localizacion)}")
+        appendLine("Localización: ${ov(localizacionDe(averia, lugar))}")
         appendLine("NISE: ${ov(averia.nise)}")
         averia.clientesAfectados?.takeIf { it.isNotBlank() && it != "0" }?.let { appendLine("Clientes afectados: $it") }
         averia.registradaPor?.takeIf { it.isNotBlank() }?.let { appendLine("Registrada por: $it") }

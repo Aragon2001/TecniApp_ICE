@@ -32,11 +32,15 @@ data class TramoEntity(
     val editado: Boolean = false,
     /** Se conserva la marca para que la carga automática no lo vuelva a crear. */
     val eliminado: Boolean = false,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Planilla 08: minutos de traslado antes de llegar al plantel y después de salir. */
+    val trasladoAntes: Int? = null,
+    val trasladoDespues: Int? = null
 ) {
-    fun intervalo(ahora: Long): Intervalo =
+    /** [contrato]: el de la persona; sin él se cuenta solo el tiempo efectivo. */
+    fun intervalo(ahora: Long, contrato: Contrato? = null): Intervalo =
         // Algo abierto desde hace más de un día quedó olvidado: no suma horas hasta corregirlo.
-        Intervalo(inicio, fin ?: ahora.takeIf { it - inicio in 0..86_400_000L } ?: inicio, tipo == TipoTramo.AVERIA.name || tipo == TipoTramo.COLABORACION.name)
+        Intervalo(inicio, fin ?: ahora.takeIf { it - inicio in 0..86_400_000L } ?: inicio, tipo == TipoTramo.AVERIA.name || tipo == TipoTramo.COLABORACION.name, contrato, trasladoAntes ?: 0, trasladoDespues ?: 0)
 }
 
 @Entity(tableName = "jornada_planilla", primaryKeys = ["uid", "dia"])

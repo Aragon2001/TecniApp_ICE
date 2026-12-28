@@ -381,4 +381,32 @@
     <style name="Tecni.IndicadorNavegacion" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/siguiente</item>
     </style>
+    <!-- Botones que flotan sobre el mapa -->
+    <style name="Tecni.Fab.Mapa" parent="Widget.Material3.FloatingActionButton.Surface">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="fabCustomSize">52dp</item>
+        <item name="maxImageSize">26dp</item>
+        <item name="backgroundTint">@color/background</item>
+        <item name="tint">?attr/colorPrimary</item>
+        <item name="elevation">4dp</item>
+    </style>
+
+    <!-- Acción con el icono arriba y el nombre debajo -->
+    <style name="Tecni.Button.AccionMapa" parent="Tecni.Button.Text">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">64dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.Tecni.LabelMedium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="iconGravity">top</item>
+        <item name="iconPadding">4dp</item>
+        <item name="iconSize">24dp</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+    </style>
 </resources>

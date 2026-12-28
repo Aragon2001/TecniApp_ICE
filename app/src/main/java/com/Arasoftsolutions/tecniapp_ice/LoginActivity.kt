@@ -106,6 +106,7 @@ class LoginActivity : AppCompatActivity() {
             v.updatePadding(
                 bottom = insets.getInsets(WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.navigationBars()).bottom
             )
+            vista.ice.root.translationY = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top.toFloat()
             insets
         }
         vista.paisaje.posicion = ESCENA_NOCTURNA

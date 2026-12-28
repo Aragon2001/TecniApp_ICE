@@ -30,13 +30,6 @@
         android:label="@string/menu_medidor"
         tools:layout="@layout/fragment_medidor" />
 
-    <!-- Fragmento de localización -->
-    <fragment
-        android:id="@+id/nav_localizacion"
-        android:name="com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionFragment"
-        android:label="@string/menu_localizacion"
-        tools:layout="@layout/fragment_localizacion" />
-
     <!-- Fragmento de averías -->
     <fragment
         android:id="@+id/nav_averias"
@@ -45,12 +38,12 @@
         tools:layout="@layout/fragment_averias">
     </fragment>
 
-    <!-- Mapa completo de averías -->
+    <!-- Averías, localizaciones y red eléctrica -->
     <fragment
         android:id="@+id/averiasMapFragment"
-        android:name="com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasMapFragment"
-        android:label="@string/averias_mapa_titulo"
-        tools:layout="@layout/fragment_averias_map" />
+        android:name="com.Arasoftsolutions.tecniapp_ice.ui.mapa.MapaFragment"
+        android:label="@string/menu_mapa"
+        tools:layout="@layout/fragment_mapa" />
 
     <!-- Fragmento de luminarias -->
     <fragment
@@ -123,6 +116,12 @@
         android:label="@string/menu_settings"
         tools:layout="@layout/fragment_settings" />
 
+    <fragment
+        android:id="@+id/nav_guia"
+        android:name="com.Arasoftsolutions.tecniapp_ice.ui.guia.GuiaFragment"
+        android:label="@string/menu_guia"
+        tools:layout="@layout/fragment_guia" />
+
     <!-- Fragmento de ayuda -->
     <fragment
         android:id="@+id/nav_help"
@@ -138,10 +137,22 @@
         tools:layout="@layout/fragment_policies" />
 
     <fragment
+        android:id="@+id/nav_personal"
+        android:name="com.Arasoftsolutions.tecniapp_ice.ui.jefatura.PersonalFragment"
+        android:label="@string/menu_personal"
+        tools:layout="@layout/fragment_lista" />
+
+    <fragment
+        android:id="@+id/nav_bitacora"
+        android:name="com.Arasoftsolutions.tecniapp_ice.ui.jefatura.BitacoraFragment"
+        android:label="@string/menu_bitacora"
+        tools:layout="@layout/fragment_lista" />
+
+    <fragment
         android:id="@+id/nav_zonas"
         android:name="com.Arasoftsolutions.tecniapp_ice.ui.zonas.ZonasFragment"
         android:label="@string/menu_zonas"
-        tools:layout="@layout/fragment_zonas" />
+        tools:layout="@layout/fragment_lista" />
 
     <fragment
         android:id="@+id/nav_tablero"

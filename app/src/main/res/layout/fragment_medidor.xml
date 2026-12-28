@@ -127,8 +127,38 @@
                         style="@style/TextAppearance.Tecni.LabelLarge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Número de medidor"
+                        android:text="@string/medidor_buscar_por"
                         android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggleBuscarPor"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPorMedidor"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/averia_nueva_medidor" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPorNise"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/averia_nueva_nise" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPorCliente"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/averia_tipo_cliente" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layoutMedidor"
@@ -160,6 +190,13 @@
                         app:iconPadding="8dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:id="@+id/contenedorHallados"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical" />
 
             <!-- ═══════════════════════════════════════════════════
                  RESULTADO — visible solo cuando hay medidor

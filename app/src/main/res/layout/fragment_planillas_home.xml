@@ -21,6 +21,13 @@
             android:layout_height="wrap_content" />
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Segmento"
+            android:id="@+id/btnMisHoras"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/planilla_tab_horas"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.button.MaterialButton
+            style="@style/Tecni.Button.Segmento"
             android:id="@+id/btnGuardia"
             android:layout_width="0dp"
             android:layout_weight="1"

@@ -8,6 +8,10 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formato
+import com.Arasoftsolutions.tecniapp_ice.formatos.FormatoExcel
+import com.Arasoftsolutions.tecniapp_ice.formatos.FormatoPdf
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +23,19 @@ import java.io.OutputStream
 internal class Descarga(val nombre: String, val tipo: String, val escribir: (OutputStream) -> Unit)
 
 internal fun descargaDePlanillas(app: Context, lista: List<DocumentoPlanilla>, excel: Boolean): Descarga {
-    val base = if (lista.size == 1) lista[0].nombreArchivo else "planillas_equipo_${lista[0].periodo.paraBuscar().replace(' ', '_')}"
+    val base = if (lista.size == 1) lista[0].nombreArchivo else Documentos.nombre("Planillas del equipo", lista[0].periodo)
     return if (excel) Descarga("$base.xlsx", DescargaPlanilla.EXCEL) { PlanillaExcel.escribir(lista, it) }
     else Descarga("$base.pdf", DescargaPlanilla.PDF) { PlanillaPdf.escribir(app, lista, it) }
+}
+
+/** Los formatos oficiales del ICE, en PDF o en Excel. */
+internal fun Fragment.descargarFormatos(boton: View, nombre: String, excel: Boolean, formatos: suspend () -> List<Formato>) {
+    val app = requireContext().applicationContext
+    descargar(boton) {
+        formatos().takeIf { it.isNotEmpty() }?.let { l ->
+            if (excel) Descarga("$nombre.xlsx", DescargaPlanilla.EXCEL) { FormatoExcel.escribir(l, it) } else Descarga("$nombre.pdf", DescargaPlanilla.PDF) { FormatoPdf(app).escribir(l, it) }
+        }
+    }
 }
 
 internal fun Fragment.descargarPlanilla(boton: View, excel: Boolean, documentos: suspend () -> List<DocumentoPlanilla>) {
@@ -29,7 +43,7 @@ internal fun Fragment.descargarPlanilla(boton: View, excel: Boolean, documentos:
     descargar(boton) { documentos().takeIf { it.isNotEmpty() }?.let { descargaDePlanillas(app, it, excel) } }
 }
 
-/** Genera el archivo, lo deja en Descargas y pregunta si abrirlo o compartirlo. Nulo: no hay nada que exportar. */
+/** Genera el archivo y lo muestra; desde ahí se descarga, se comparte o se envía. Nulo: no hay nada que exportar. */
 internal fun Fragment.descargar(boton: View, alGuardar: suspend (Descarga, Uri) -> Unit = { _, _ -> }, preparar: suspend () -> Descarga?) {
     val app = requireContext().applicationContext
     boton.isEnabled = false
@@ -41,14 +55,9 @@ internal fun Fragment.descargar(boton: View, alGuardar: suspend (Descarga, Uri) 
                     .setPositiveButton(android.R.string.ok, null).show()
                 return@launch
             }
-            val uri = withContext(Dispatchers.IO) { DescargaPlanilla.guardar(app, d.nombre, d.tipo, d.escribir) }
-            alGuardar(d, uri)
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.planilla_guardado_titulo)
-                .setMessage(getString(R.string.planilla_guardado_en, d.nombre))
-                .setNegativeButton(R.string.planilla_compartir) { _, _ -> startActivity(DescargaPlanilla.compartir(uri, d.tipo)) }
-                .setPositiveButton(R.string.planilla_abrir) { _, _ -> abrirArchivo(uri, d.tipo) }
-                .show()
+            val archivo = withContext(Dispatchers.IO) { Documentos.crear(app, d.nombre, d.escribir) }
+            alGuardar(d, Documentos.uri(app, archivo))
+            context?.let { Documentos.ver(it, archivo) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -63,7 +72,7 @@ internal fun Fragment.descargar(boton: View, alGuardar: suspend (Descarga, Uri) 
 
 /** Sin una app que lo abra, ofrece compartirlo. */
 internal fun Fragment.abrirArchivo(uri: Uri, tipo: String) = try {
-    startActivity(DescargaPlanilla.abrir(uri, tipo))
+    Documentos.deUri(requireContext(), uri)?.let { Documentos.ver(requireContext(), it) } ?: startActivity(DescargaPlanilla.abrir(uri, tipo))
 } catch (_: ActivityNotFoundException) {
     startActivity(DescargaPlanilla.compartir(uri, tipo))
 }

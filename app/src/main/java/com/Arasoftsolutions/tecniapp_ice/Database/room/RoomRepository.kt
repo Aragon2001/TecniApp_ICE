@@ -282,14 +282,6 @@ class   RoomRepository(context: Context) {
         db.usuarioDao().upsert(user)
     }
 
-    suspend fun buscarUsuarioPorEmail(email: String): UserEntity? = withContext(Dispatchers.IO) {
-        firebase.buscarUsuarioPorEmail(email)
-    }
-
-    suspend fun buscarUsuarioPorCedula(cedula: String): UserEntity? = withContext(Dispatchers.IO) {
-        firebase.buscarUsuarioPorCedula(cedula)
-    }
-
     suspend fun buildUserScope(uid: String): UserScope = withContext(Dispatchers.IO) {
         val user = db.usuarioDao().getByUid(uid) ?: runCatching { upsertUserFromFirebase(uid) }.getOrNull()
         SyncLog.i(
@@ -303,11 +295,6 @@ class   RoomRepository(context: Context) {
                 ?: user?.agenciaId?.trim()?.takeIf { it.isNotEmpty() },
             vehiculoKey = user?.placaVehiculo?.trim()?.takeIf { it.isNotEmpty() }
         )
-    }
-
-    suspend fun actualizarUsuarioAdmin(user: UserEntity) = withContext(Dispatchers.IO) {
-        firebase.actualizarUsuarioAdmin(user)
-        db.usuarioDao().upsert(user)
     }
 
     suspend fun obtenerPuebloPorId(puebloId: Int): PueblosEntity? =
@@ -516,6 +503,8 @@ class   RoomRepository(context: Context) {
         val una = conAgencia.singleOrNull() ?: return@withContext
         moverMateriales(antes, una)
     }
+
+    suspend fun guardarLampara(pueblo: String, poste: String, datos: Map<String, Any?>) = firebase.guardarLampara(pueblo, poste, datos)
 
     suspend fun eliminarLuminaria(agencia: String, l: LuminariaReparacionEntity) = withContext(Dispatchers.IO) {
         luminariaReparacionDao.eliminar(l.id)
@@ -747,6 +736,11 @@ class   RoomRepository(context: Context) {
         )
         return candidates
     }
+
+    /** Nombre del vehículo en Firebase, a partir del número local. */
+    suspend fun placaDeVehiculo(vehiculoId: Int): String? = withContext(Dispatchers.IO) { db.vehiculoDao().buscarPorId(vehiculoId)?.let { it.placaRaw.ifBlank { it.placa.toString() } } }
+
+    suspend fun claveDeVehiculo(vehiculoId: Int): String = withContext(Dispatchers.IO) { resolveVehiculoKey(vehiculoId) }
 
     private suspend fun resolveVehiculoKey(vehiculoId: Int): String {
         val vehiculo = db.vehiculoDao().buscarPorId(vehiculoId)

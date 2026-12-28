@@ -119,25 +119,6 @@ class PantallasTest {
         }
     }
 
-    /** Al elegir una calle el panel se recoge y deja ver el mapa; el botón lo vuelve a abrir. */
-    @Test
-    fun localizacionRecogeElPanel() {
-        val pantalla = com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionFragment()
-        abrirCon(pantalla) { escenario ->
-            val campos = { pantalla.requireView().findViewById<android.view.View>(R.id.camposBusqueda) }
-            escenario.onActivity {
-                assertTrue(campos().isShown)
-                val vm = androidx.lifecycle.ViewModelProvider(pantalla)[com.Arasoftsolutions.tecniapp_ice.ui.localizacion.LocalizacionViewModel::class.java]
-                vm.elegirCalle(com.Arasoftsolutions.tecniapp_ice.ui.localizacion.OpcionCalle(
-                    com.Arasoftsolutions.tecniapp_ice.Database.entities.LocalizacionesEntity(id = 1, calle = 3, direccion = "Bella Vista", latitud = 10.2052, longitud = -83.7434, pueblo = 310, alPoste = 99, delPoste = 44), false))
-                assertTrue("el panel sigue abierto", !campos().isShown)
-            }
-            Thread.sleep(3000); capturar("mapa_recogido")
-            escenario.onActivity { pantalla.requireView().findViewById<android.view.View>(R.id.btnBusqueda).performClick(); assertTrue(campos().isShown) }
-            Thread.sleep(800); capturar("mapa_abierto")
-        }
-    }
-
     @Test
     fun tableroYZonasConDatos() {
         val hoy = java.time.LocalDate.now()
@@ -163,6 +144,21 @@ class PantallasTest {
             estado.value = EstadoZonas(false, "Guácimo", listOf("Guácimo", "Guápiles"), Zona("Guácimo", pueblos = mapOf("0310" to "N", "0483" to "A")),
                 pueblos = listOf(PuebloRed("0483", "Guácimo", mapOf("GUACIMO" to 900)), PuebloRed("0310", "Guápiles", mapOf("GUAPILES" to 1200)), PuebloRed("0484", "Pocora", mapOf("GUACIMO" to 300))))
             Thread.sleep(1000); capturar("zonas")
+        }
+        val personal = com.Arasoftsolutions.tecniapp_ice.ui.jefatura.PersonalFragment()
+        abrirCon(personal) { escenario ->
+            val vm = androidx.lifecycle.ViewModelProvider(personal)[com.Arasoftsolutions.tecniapp_ice.ui.jefatura.PersonalViewModel::class.java]
+            val yo = com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity(uid = "jefa", nombre = "Marta", apellidos = "Prueba", rol = "supervisor", region = "Huetar Atlántica", subregion = "S.GUAPILES", subregionNombre = "SubRegion Guapiles")
+            fun ficha(uid: String, nombre: String, vararg mas: Pair<String, String>) = com.Arasoftsolutions.tecniapp_ice.ui.jefatura.Persona(uid, true, mapOf("nombre" to nombre, "primer_apellido" to "Prueba", "segundo_apellido" to "Mora", "cedula" to "101110111", "email" to "$uid@ejemplo.test", "region" to "Huetar Atlántica", "subregion" to "S.GUAPILES", "agencia" to "Guácimo", "rol" to "tecnico") + mas)
+            vm.filtrar { copy(cargando = false, yo = yo, personas = listOf(ficha("ana", "Ana", "placaVehiculo" to "103-9559", "planilla" to "01", "telefono" to "88881111"), ficha("luis", "Luis", "planilla" to "08", "supervisor_uid" to "jefa"), ficha("jefa", "Marta", "rol" to "supervisor"))) }
+            Thread.sleep(800); capturar("personal")
+            escenario.onActivity { com.Arasoftsolutions.tecniapp_ice.ui.jefatura.PersonaSheet.de("ana").show(personal.childFragmentManager, "persona") }
+            Thread.sleep(1500); capturar("personal_ficha")
+            escenario.onActivity {
+                (personal.childFragmentManager.findFragmentByTag("persona") as androidx.fragment.app.DialogFragment).dismissNow()
+                com.Arasoftsolutions.tecniapp_ice.ui.jefatura.EditarPersonaSheet.de("ana").show(personal.childFragmentManager, "editar")
+            }
+            Thread.sleep(1500); capturar("personal_editar")
         }
     }
 

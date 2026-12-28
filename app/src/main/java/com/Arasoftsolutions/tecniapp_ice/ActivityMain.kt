@@ -5,6 +5,7 @@
  */
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.InventarioFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaDeepLink
 import java.time.LocalDate
@@ -16,6 +17,7 @@ import android.util.Log
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,6 +41,7 @@ import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.permissions.PermissionInitializer
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDeepLink
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.CasoCompartido
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.ProgramacionNotifications
@@ -50,6 +53,7 @@ import com.Arasoftsolutions.tecniapp_ice.fcm.TokenAvisos
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.faltaRegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
+import com.Arasoftsolutions.tecniapp_ice.ui.guia.Recorrido
 import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -130,6 +134,18 @@ class ActivityMain : AppCompatActivity() {
         }
 
         handleIntentNavigation(intent)
+        recorrido = Recorrido(this, binding.barraNavegacion)
+        val paso = savedInstanceState?.takeIf { it.containsKey(PASO) }?.getInt(PASO)
+        if (currentUser != null) binding.barraNavegacion.doOnLayout { recorrido.ofrecer(paso) }
+    }
+
+    private lateinit var recorrido: Recorrido
+    fun verRecorrido() = recorrido.empezar()
+    internal fun irDesdeElRecorrido(id: Int) = irAPestana(id)
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        recorrido.paso?.let { outState.putInt(PASO, it) }
     }
 
     private val pestanas = setOf(
@@ -178,6 +194,15 @@ class ActivityMain : AppCompatActivity() {
 
     private fun handleIntentNavigation(intent: Intent?) {
         if (intent == null) return
+
+        // Un caso compartido desde otra aplicación: la lista abre «Nueva avería» con sus datos.
+        if (CasoCompartido.hay()) {
+            val navController = findNavController(R.id.nav_host_fragment_content_main)
+            if (navController.currentDestination?.id != R.id.nav_averias) {
+                navController.navigate(R.id.nav_averias, null, opcionesDePestana(navController.graph.startDestinationId))
+            }
+            return
+        }
 
         if (intent.getBooleanExtra(UpdateNotifications.EXTRA_ABRIR, false)) {
             intent.removeExtra(UpdateNotifications.EXTRA_ABRIR)
@@ -242,6 +267,14 @@ class ActivityMain : AppCompatActivity() {
 
         if (intent.getBooleanExtra(AvisosPlanilla.EXTRA_ABRIR, false)) {
             intent.removeExtra(AvisosPlanilla.EXTRA_ABRIR)
+            for ((extra, destino) in listOf(AvisosPlanilla.EXTRA_INVENTARIO to R.id.nav_inventario, AvisosPlanilla.EXTRA_PROGRAMACION to R.id.nav_programacion)) {
+                if (!intent.getBooleanExtra(extra, false)) continue
+                intent.removeExtra(extra)
+                InventarioFragment.abrirDescargo = destino == R.id.nav_inventario && intent.getBooleanExtra(AvisosPlanilla.EXTRA_DESCARGO, false)
+                val nav = findNavController(R.id.nav_host_fragment_content_main)
+                if (nav.currentDestination?.id != destino) nav.navigate(destino, null, opcionesDePestana(nav.graph.startDestinationId))
+                return
+            }
             PlanillaDeepLink.solicitud = intent.getStringExtra(AvisosPlanilla.EXTRA_SOLICITUD)
             PlanillaDeepLink.dia = intent.getStringExtra(AvisosPlanilla.EXTRA_DIA)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val navController = findNavController(R.id.nav_host_fragment_content_main)
@@ -440,6 +473,7 @@ class ActivityMain : AppCompatActivity() {
     }
 
     private companion object {
+        private const val PASO = "paso_recorrido"
         var actualizacionMostrada = false
     }
 }

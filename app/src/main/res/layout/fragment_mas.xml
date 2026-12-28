@@ -102,6 +102,21 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/fila_guia"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="60dp"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:drawablePadding="16dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/menu_guia"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyLarge"
+                    android:textColor="?attr/colorOnSurface"
+                    app:drawableStartCompat="@drawable/ic_menu_guia"
+                    app:drawableTint="?attr/colorOnSurfaceVariant" />
+
+                <TextView
                     android:id="@+id/fila_ajustes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

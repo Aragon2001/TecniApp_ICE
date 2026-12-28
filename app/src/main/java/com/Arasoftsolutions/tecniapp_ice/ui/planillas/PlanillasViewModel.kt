@@ -17,6 +17,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.Trabajador
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
+import com.Arasoftsolutions.tecniapp_ice.jornada.aMillis
 import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,8 +44,8 @@ data class EstadoMiDia(
     val parametros: ParametrosJornada = ParametrosJornada(),
     val ahora: Long = System.currentTimeMillis()
 ) {
-    val horas: Horas = CalculoJornada.clasificar(tramos.map { it.intervalo(ahora) }, parametros)
-    val huecos: List<Intervalo> = CalculoJornada.huecos(dia, tramos.map { it.intervalo(ahora) }, parametros, ahora)
+    val horas: Horas = CalculoJornada.clasificar(tramos.map { it.intervalo(ahora, yo?.contrato) }, parametros)
+    val huecos: List<Intervalo> = CalculoJornada.huecos(dia, tramos.map { it.intervalo(ahora, yo?.contrato) }, parametros, ahora)
     val estado: EstadoPlanilla =
         EstadoPlanilla.values().firstOrNull { it.name == planilla?.estado } ?: EstadoPlanilla.ABIERTA
     val laborEnCurso: TramoEntity? = tramos.lastOrNull { it.fin == null && it.tipo == TipoTramo.LABOR.name }
@@ -53,6 +54,20 @@ data class EstadoMiDia(
         val a = t.intervalo(ahora)
         return tramos.any { o -> o.id != t.id && o.intervalo(ahora).let { it.inicio < a.fin && it.fin > a.inicio } }
     }
+}
+
+data class EstadoHoras(
+    val yo: Trabajador? = null,
+    val desde: LocalDate = JornadaRepository.hoy().minusDays(14),
+    val hasta: LocalDate = JornadaRepository.hoy(),
+    val tramos: List<TramoEntity> = emptyList(),
+    val estados: Map<String, String> = emptyMap(),
+    val parametros: ParametrosJornada = ParametrosJornada()
+) {
+    private val porDia = CalculoJornada.porDia(tramos.map { it.intervalo(System.currentTimeMillis(), yo?.contrato) }, parametros)
+    val total: Horas = porDia.values.fold(Horas()) { t, h -> t + h }
+    /** Del más reciente al más viejo. */
+    val dias: List<Pair<String, List<TramoEntity>>> = tramos.groupBy { it.dia }.toList().sortedByDescending { it.first }
 }
 
 data class EstadoGuardia(
@@ -129,6 +144,24 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ─── Mis horas ───
+
+    private val rango = MutableStateFlow(JornadaRepository.hoy().minusDays(14) to JornadaRepository.hoy())
+
+    val misHoras: StateFlow<EstadoHoras> = combine(trabajador, rango, ::Pair).flatMapLatest { (yo, r) ->
+        val (desde, hasta) = r
+        if (yo == null) return@flatMapLatest flowOf(EstadoHoras(desde = desde, hasta = hasta))
+        combine(repo.observarTramos(yo.uid, desde, hasta), repo.observarPlanillas(yo.uid, desde, hasta), parametros) { tramos, planillas, p ->
+            EstadoHoras(yo, desde, hasta, tramos, planillas.associate { it.dia to it.estado }, p)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoHoras())
+
+    fun verHoras(desde: LocalDate, hasta: LocalDate) {
+        val hoy = JornadaRepository.hoy()
+        rango.value = minOf(desde, hoy) to minOf(hasta, hoy)
+        armarPeriodo(Intervalo(rango.value.first.aMillis(), rango.value.second.aMillis()))
+    }
+
     // ─── Guardia ───
 
     private val vueltas = MutableStateFlow(0)
@@ -141,7 +174,7 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
             combine(repo.observarTramos(yo.uid, periodo.inicio.diaCr(), periodo.fin.diaCr()), parametros) { todos, p ->
                 val tramos = todos.filter { it.esAtencion && it.inicio >= periodo.inicio && it.inicio < periodo.fin }
                 val ahora = System.currentTimeMillis()
-                EstadoGuardia(yo, g, periodo, tramos, CalculoJornada.clasificar(tramos.map { it.intervalo(ahora) }, p), p)
+                EstadoGuardia(yo, g, periodo, tramos, CalculoJornada.clasificar(tramos.map { it.intervalo(ahora, yo.contrato) }, p), p)
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoGuardia())

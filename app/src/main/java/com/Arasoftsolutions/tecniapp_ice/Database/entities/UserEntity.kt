@@ -46,7 +46,12 @@ data class UserEntity(
     @Deprecated("No persistir contraseñas en texto plano; usar Firebase Auth")
     var password: String? = null,
     var fotoUrl: String? = null,
-    var rol: String? = null
+    var rol: String? = null,
+    /** Contratación y trabajo; los lleva la jefatura. */
+    var planilla: String? = null,
+    var puesto: String? = null,
+    @get:PropertyName("centro_gestor") @set:PropertyName("centro_gestor")
+    var centroGestor: String? = null
 ) {
     constructor() : this(
         uid = "",
@@ -67,7 +72,10 @@ data class UserEntity(
         telefono = null,
         password = null,
         fotoUrl = null,
-        rol = null
+        rol = null,
+        planilla = null,
+        puesto = null,
+        centroGestor = null
     )
 }
 

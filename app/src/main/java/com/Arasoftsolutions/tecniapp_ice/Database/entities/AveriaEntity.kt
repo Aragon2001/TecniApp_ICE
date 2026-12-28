@@ -80,7 +80,24 @@ data class AveriaEntity(
     val salidaIceMillis: Long? = null,
     val cierreIceMillis: Long? = null,
     /** El servicio en la red eléctrica, según su NISE (ver `deRed`). */
-    val redJson: String? = null
+    val redJson: String? = null,
+
+    /** Cuando el técnico devolvió el servicio y el kilometraje en ese momento; el cierre puede ser después. */
+    val restablecidoMillis: Long? = null,
+    val kilometrajeRestablecido: Double? = null,
+    /** Lo que se cambió en la red, según el catálogo (ver `Danos.kt`). */
+    val danosJson: String? = null,
+    /** El primer caso de la misma falla (ver `Fallas`); nulo en ese primero. */
+    val vinculadaA: String? = null,
+    /** Lo que el técnico le pide a la jefatura (ver `ReporteSupervisor`). */
+    val reporteSupervisorJson: String? = null,
+    /** Causa y protección según el catálogo; `causa` conserva el detalle escrito. */
+    val causaTipo: String? = null,
+    val proteccion: String? = null,
+    /** El motivo, si se atendió con un permiso de emergencia. */
+    val emergencia: String? = null,
+    /** La calle más cercana a su punto (ver `leerCerca`). Solo la escribe el servidor. */
+    val cercaJson: String? = null
 ) {
     constructor() : this(
         caseId = "",

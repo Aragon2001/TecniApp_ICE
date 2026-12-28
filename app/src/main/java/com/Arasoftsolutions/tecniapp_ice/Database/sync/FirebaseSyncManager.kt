@@ -89,61 +89,6 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
         return snap.toUserEntity()
     }
 
-    suspend fun buscarUsuarioPorEmail(email: String): UserEntity? {
-        val emailLower = email.trim().lowercase()
-        val snap = dbUsers.child("usuarios")
-            .orderByChild("email_lower")
-            .equalTo(emailLower)
-            .limitToFirst(1)
-            .get()
-            .await()
-
-        val first = snap.children.firstOrNull() ?: return null
-        return first.toUserEntity()
-    }
-
-    suspend fun buscarUsuarioPorCedula(cedula: String): UserEntity? {
-        val cedulaTrim = cedula.trim()
-        if (cedulaTrim.isEmpty()) return null
-        val snap = dbUsers.child("usuarios")
-            .orderByChild("cedula")
-            .equalTo(cedulaTrim)
-            .limitToFirst(1)
-            .get()
-            .await()
-
-        val first = snap.children.firstOrNull() ?: return null
-        return first.toUserEntity()
-    }
-
-    suspend fun actualizarUsuarioAdmin(user: UserEntity) {
-        val uid = user.uid.trim()
-        require(uid.isNotEmpty()) { "UID vacío" }
-        val email = user.email?.trim()?.takeIf { it.isNotEmpty() }
-        val payload = buildMap<String, Any?> {
-            put("uid", uid)
-            if (email != null) {
-                put("email", email)
-                put("email_lower", email.lowercase())
-            }
-            user.nombre?.let { put("nombre", it) }
-            user.apellidos?.let { put("apellidos", it) }
-            user.primerApellido?.let { put("primer_apellido", it) }
-            user.segundoApellido?.let { put("segundo_apellido", it) }
-            user.cedula?.let { put("cedula", it) }
-            user.region?.let { put("region", it) }
-            user.regionNombre?.let { put("region_nombre", it) }
-            user.subregion?.let { put("subregion", it) }
-            user.subregionNombre?.let { put("subregion_nombre", it) }
-            user.agenciaId?.let { put("agencia_id", it) }
-            user.agencia?.let { put("agencia", it) }
-            user.placaVehiculo?.let { put("placaVehiculo", it) }
-            user.telefono?.let { put("telefono", it) }
-            user.rol?.let { put("rol", it) }
-        }
-        dbUsers.child("usuarios").child(uid).updateChildren(payload).awaitRtdb()
-    }
-
     // --- DATOS GENERALES (Regiones / Agencias / Subregiones / Vehículos) ---
     suspend fun obtenerRegiones(): List<RegionEntity> {
         val snap = dbDatosGenerales.child("regiones").get().await()
@@ -690,11 +635,17 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "observaciones" to l.observaciones, "materialesJson" to l.materialesJson, "estado" to l.estado, "ejecutorNombre" to l.ejecutorNombre, "ejecutorCedula" to l.ejecutorCedula,
                 "fechaRegistro" to l.fechaRegistro, "fechaCarga" to l.fechaCarga, "fechaReparacion" to l.fechaReparacion, "horaInicio" to l.horaInicio, "tecnicosJson" to l.tecnicosJson,
                 "cantidad" to l.cantidad, "falla" to l.falla, "creadoPor" to l.creadoPor, "creadoPorUid" to l.creadoPorUid, "resultado" to l.resultado,
-                "motivo" to l.motivo, "motivoPor" to l.motivoPor, "motivoEn" to l.motivoEn, "corregidoPor" to l.corregidoPor, "actualizada" to ServerValue.TIMESTAMP
+                "motivo" to l.motivo, "motivoPor" to l.motivoPor, "motivoEn" to l.motivoEn, "corregidoPor" to l.corregidoPor, "instaladaJson" to l.instaladaJson, "actualizada" to ServerValue.TIMESTAMP
             )
             cambios["${if (reparada) "pendientes" else "reparadas"}/${l.id}"] = null
         }
         luminariasRoot(agencia).updateChildren(cambios).encolar()
+    }
+
+    /** Lo que tiene ahora un poste, para el mapa y los próximos reportes. */
+    suspend fun guardarLampara(pueblo: String, poste: String, datos: Map<String, Any?>) {
+        FirebaseDatabase.getInstance("https://tecniapp-ice-luminarias.firebaseio.com/").getReference("lamparas").child(pueblo).child(poste)
+            .setValue(datos + mapOf("en" to ServerValue.TIMESTAMP, "u" to com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid)).encolar()
     }
 
     suspend fun eliminarReparacionLuminaria(id: Long, agencia: String?) {
@@ -1125,7 +1076,8 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             motivo = snapshot.stringChildAny("motivo"),
             motivoPor = snapshot.stringChildAny("motivoPor"),
             motivoEn = snapshot.longChildAny("motivoEn"),
-            corregidoPor = snapshot.stringChildAny("corregidoPor")
+            corregidoPor = snapshot.stringChildAny("corregidoPor"),
+            instaladaJson = snapshot.stringChildAny("instaladaJson")
         )
     }
 
@@ -1462,7 +1414,10 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             // No re-hidratamos la contraseña en texto plano desde Firebase.
             password = null,
             fotoUrl = stringValueAnyTrim("fotoUrl", "foto_url", "foto"),
-            rol = stringValueAnyTrim("rol")
+            rol = stringValueAnyTrim("rol"),
+            planilla = stringValueAnyTrim("planilla"),
+            puesto = stringValueAnyTrim("puesto"),
+            centroGestor = stringValueAnyTrim("centro_gestor")
         )
     }
 

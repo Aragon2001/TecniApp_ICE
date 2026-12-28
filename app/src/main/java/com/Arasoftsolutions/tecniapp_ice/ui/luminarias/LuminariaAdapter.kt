@@ -10,10 +10,11 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemLuminariaBinding
+import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-internal data class FilaLuminaria(val l: Luminaria, val poste: String, val placa: String, val nota: String, val accion: AccionLuminaria?)
+internal data class FilaLuminaria(val l: Luminaria, val poste: String, val placa: String, val nota: String, val accion: AccionLuminaria?, val tramo: String = "")
 
 internal object TextoLuminaria {
     private val fecha = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT)
@@ -38,7 +39,8 @@ internal object TextoLuminaria {
             else -> ""
         }
         val accion = if (p.atiende) AccionLuminaria.ATENDER else if (p.editaReporte) AccionLuminaria.REPORTE else if (p.corrige) AccionLuminaria.CORREGIR else null
-        return FilaLuminaria(l, poste(e, l.localizacion), e.placa(l.vehiculoId), nota, accion)
+        val tramo = e.filtro.ruta?.get(l.id)?.takeIf { !l.reparada }?.let { "Parada ${it.orden + 1}, a ${RedDeCalles.textoDistancia(it.metros)} ${if (it.orden == 0) "de ti" else "de la anterior"}" } ?: l.instalada?.let { "Se instaló: ${ReglasLuminaria.verInstalada(it)}" }.orEmpty()
+        return FilaLuminaria(l, poste(e, l.localizacion), e.placa(l.vehiculoId), nota, accion, tramo)
     }
 }
 
@@ -64,6 +66,8 @@ internal class LuminariaAdapter(private val abrir: (Luminaria, AccionLuminaria) 
         val n = l.materiales().size
         b.tvDetalle.text = (if (l.reparada) listOf(l.ejecutorNombre, f.placa, if (n == 0) "Sin materiales" else if (n == 1) "1 material" else "$n materiales")
         else listOf(if (f.placa.isEmpty()) "Sin camión" else "Camión ${f.placa}", l.cliente.orEmpty())).filter { it.isNotBlank() }.joinToString(" · ")
+        b.tvTramo.isVisible = f.tramo.isNotEmpty()
+        b.tvTramo.text = f.tramo
         b.tvNota.isVisible = f.nota.isNotEmpty()
         b.tvNota.text = f.nota
         b.btnAccion.isVisible = f.accion != null

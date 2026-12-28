@@ -25,18 +25,6 @@
                 android:importantForAccessibility="no"
                 android:src="@drawable/ilustracion_poste" />
 
-            <ImageView
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_gravity="end|top"
-                android:layout_marginTop="16dp"
-                android:layout_marginEnd="20dp"
-                android:background="@drawable/bg_logo_ice"
-                android:contentDescription="@string/home_logo_ice"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ice" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -50,6 +38,17 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
+                    <!-- A la izquierda: así no tapa el tendido. -->
+                    <ImageView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="12dp"
+                        android:background="@drawable/bg_logo_ice"
+                        android:contentDescription="@string/home_logo_ice"
+                        android:padding="4dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ice" />
 
                     <View
                         android:id="@+id/view_status_indicator"
@@ -140,7 +139,7 @@
                         android:maxLines="2"
                         android:textAppearance="@style/TextAppearance.Tecni.HeadlineSmall"
                         android:textColor="@color/on_siguiente"
-                        tools:text="Cable caído sobre la vía" />
+                        tools:text="0483-081-700-00 · Guácimo" />
 
                     <TextView
                         android:id="@+id/text_siguiente_lugar"

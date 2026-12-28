@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.jornada
 
+import com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras
+import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import android.content.Context
 import androidx.annotation.VisibleForTesting
@@ -13,6 +15,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.CuadrillasAverias
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.clave
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo.largo
@@ -53,8 +56,16 @@ data class Trabajador(
     val agencia: String,
     val subregion: String,
     val region: String,
-    val esSupervisor: Boolean
+    val esSupervisor: Boolean,
+    /** Planilla 01 u 08. Nulo mientras la jefatura no la indique. */
+    val contrato: Contrato? = null,
+    val puesto: String = "",
+    val centroGestor: String = "",
+    /** Como se escribe; [subregion] es la clave de Firebase. */
+    val nombreSubregion: String = subregion
 ) {
+    fun persona() = PersonaDeHoras(nombre, cedula, puesto, centroGestor, agencia, contrato)
+
     fun es(t: TecnicoAtencion): Boolean =
         t.uid == uid || (cedula.isNotBlank() && t.cedula?.trim() == cedula)
 
@@ -78,7 +89,10 @@ data class PlanillaEquipo(
     val updatedAt: Long,
     val tramos: List<TramoEntity>,
     /** Lo que la persona quitó, para que ningún equipo lo reponga. */
-    val quitados: Set<String> = emptySet()
+    val quitados: Set<String> = emptySet(),
+    val contrato: Contrato? = null,
+    val puesto: String = "",
+    val centroGestor: String = ""
 )
 
 /**
@@ -133,7 +147,6 @@ class JornadaRepository private constructor(private val app: Context) {
 
     private fun UserEntity.aTrabajador(): Trabajador {
         val sub = subregionNombre?.takeIf { it.isNotBlank() } ?: subregion
-        val rolLimpio = rol.orEmpty().lowercase()
         return Trabajador(
             uid = uid,
             cedula = cedula?.trim().orEmpty(),
@@ -142,7 +155,11 @@ class JornadaRepository private constructor(private val app: Context) {
             agencia = agencia?.trim().orEmpty(),
             subregion = RtdbNodeResolver.normalizar(SubregionNormalizer.canonicalIdOrSelf(sub)) ?: "sin_subregion",
             region = RtdbNodeResolver.normalizar(regionNombre?.takeIf { it.isNotBlank() } ?: region).orEmpty(),
-            esSupervisor = "super" in rolLimpio || "admin" in rolLimpio
+            esSupervisor = Rol.esJefatura(rol),
+            contrato = Contrato.de(planilla),
+            puesto = puesto.orEmpty(),
+            centroGestor = centroGestor.orEmpty(),
+            nombreSubregion = sub.orEmpty()
         )
     }
 
@@ -162,6 +179,13 @@ class JornadaRepository private constructor(private val app: Context) {
     suspend fun guardarGuardia(placa: String, g: Guardia) {
         require(placa.isNotBlank()) { "Asigna un vehículo a tu perfil para configurar la guardia." }
         dao.guardarConfig(ConfigJornadaEntity(GUARDIA + placa, JornadaMapeo.json(g), pendiente = true))
+    }
+
+    /** Quién dirige cada cuadrilla, para el reporte de guardia. */
+    suspend fun encargados(placas: List<String>): Map<String, String> = coroutineScope {
+        placas.filter { it.isNotBlank() }.map { placa ->
+            async { placa to JornadaMapeo.guardia(JornadaMapeo.texto(remoto.child("guardias").child(normalizarPlaca(placa)).get().awaitRtdb(10_000L)))?.encargado }
+        }.awaitAll().mapNotNull { (p, uid) -> uid?.let { p to it } }.toMap()
     }
 
     /** Cuáles de esas cuadrillas están de guardia ahora. Sin red, las que se sepan. */
@@ -186,6 +210,8 @@ class JornadaRepository private constructor(private val app: Context) {
         dao.tramos(uid, desde.toString(), hasta.toString())
 
     fun observarPlanilla(uid: String, dia: LocalDate) = dao.observarPlanilla(uid, dia.toString())
+
+    fun observarPlanillas(uid: String, desde: LocalDate, hasta: LocalDate) = dao.observarPlanillas(uid, desde.toString(), hasta.toString())
 
     suspend fun planillas(uid: String, desde: LocalDate, hasta: LocalDate) =
         dao.planillas(uid, desde.toString(), hasta.toString())
@@ -283,8 +309,8 @@ class JornadaRepository private constructor(private val app: Context) {
 
         return buildList {
             dao.averiasAtendidas(yo.uid, yo.cedula, desde, hasta)
-                // En las que ayudó cuentan las horas de su cuadrilla, no las de quien la invitó.
-                .filter { it.caseId !in colaboradas && !it.estado.contains("anulada", ignoreCase = true) }
+                // Las cerradas junto con otra ya están en las horas de esa otra. En las que ayudó cuentan las horas de su cuadrilla, no las de quien la invitó.
+                .filter { it.caseId !in colaboradas && !(!it.vinculadaA.isNullOrBlank() && it.kilometrajeInicio == null) && !it.estado.contains("anulada", ignoreCase = true) }
                 .forEach { a ->
                     add(
                         TramoEntity(
@@ -523,6 +549,7 @@ class JornadaRepository private constructor(private val app: Context) {
         }
         paso { sincronizarConfig(yo) }
         paso { sincronizarColaboraciones(yo) }
+        paso { Descargos.subirPendientes(app, yo.uid) }
         dias.distinct().forEach { dia ->
             paso { restaurar(yo, dia) }
             paso { recibirCompartidos(yo, dia) }
@@ -644,9 +671,10 @@ class JornadaRepository private constructor(private val app: Context) {
         dao.planillasPorSubir(yo.uid).forEach { planilla ->
             val todos = dao.tramosDelDia(yo.uid, planilla.dia)
             val vigentes = todos.filter { !it.eliminado }
-            val horas = CalculoJornada.clasificar(vigentes.filter { it.fin != null }.map { it.intervalo(0) }, p)
+            val horas = CalculoJornada.clasificar(vigentes.filter { it.fin != null }.map { it.intervalo(0, yo.contrato) }, p)
             val datos = mapOf(
                 "nombre" to yo.nombre, "cedula" to yo.cedula, "placa" to yo.placa, "agencia" to yo.agencia,
+                "contrato" to yo.contrato?.codigo, "puesto" to yo.puesto.ifBlank { null }, "centroGestor" to yo.centroGestor.ifBlank { null },
                 "estado" to planilla.estado, "firma" to planilla.firma,
                 "ordinarias" to horas.ordinarias, "extras" to horas.extras, "feriado" to horas.feriado,
                 "updatedAt" to planilla.updatedAt,
@@ -696,6 +724,13 @@ class JornadaRepository private constructor(private val app: Context) {
             .sortedWith(compareBy({ it.dia }, { it.nombre }))
     }
 
+    /** Planillas de una persona de otra subregión o de la propia, para su ficha. */
+    suspend fun dePersona(subregion: String, uid: String, desde: LocalDate, hasta: LocalDate): List<PlanillaEquipo> = coroutineScope {
+        generateSequence(desde) { it.plusDays(1).takeIf { d -> d <= hasta } }.map { dia ->
+            async { aPlanillaEquipo(remoto.child("planillas/$subregion/$dia/$uid").get().awaitRtdb(CATALOGO_ESPERA_MS), dia) }
+        }.toList().awaitAll().filterNotNull()
+    }
+
     private fun aPlanillaEquipo(s: DataSnapshot, dia: LocalDate): PlanillaEquipo? {
         val uid = s.key ?: return null
         val d = s.child("datos")
@@ -710,7 +745,8 @@ class JornadaRepository private constructor(private val app: Context) {
             firma = d.texto("firma"), comentario = r.texto("comentario").takeIf { revisada },
             revisadoPor = r.texto("por").takeIf { revisada }, updatedAt = version,
             tramos = d.child("tramos").children.mapNotNull { JornadaMapeo.tramo(it, uid) }.sortedBy { it.inicio },
-            quitados = d.child("quitados").children.mapNotNull { it.key }.toSet()
+            quitados = d.child("quitados").children.mapNotNull { it.key }.toSet(),
+            contrato = Contrato.de(d.texto("contrato")), puesto = d.texto("puesto").orEmpty(), centroGestor = d.texto("centroGestor").orEmpty()
         )
     }
 

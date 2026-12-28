@@ -2,6 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
 import android.content.Context
 import android.net.Uri
+import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.reportes.Columna
 import com.Arasoftsolutions.tecniapp_ice.reportes.Informe
 import com.Arasoftsolutions.tecniapp_ice.reportes.InformeExcel
@@ -14,6 +15,9 @@ import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaExcel
 import java.time.LocalDate
 import org.apache.poi.ss.usermodel.DataFormatter
 import org.apache.poi.ss.usermodel.WorkbookFactory
+import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Machote y reportes de luminarias, iguales a los de la web. */
 internal object ArchivosLuminarias {
@@ -25,7 +29,7 @@ internal object ArchivosLuminarias {
     fun machote(e: EstadoLuminarias): Descarga {
         val placas = e.vehiculos.map { e.placa(it.id) }
         val opciones = List(maxOf(Falla.entries.size, placas.size, INDICACIONES.size)) { i -> listOf(Falla.entries.getOrNull(i)?.texto, placas.getOrNull(i), INDICACIONES.getOrNull(i)) }
-        return Descarga("Machote_Luminarias_${e.agencia.replace(Regex("\\s+"), "_").ifEmpty { "General" }}_${LocalDate.now()}.xlsx", DescargaPlanilla.EXCEL) { salida ->
+        return Descarga("${Documentos.nombre("Machote luminarias", e.agencia)}.xlsx", DescargaPlanilla.EXCEL) { salida ->
             PlanillaExcel.libro(salida) { hoja ->
                 hoja("Luminarias", ReglasLuminaria.COLUMNAS, listOf(20, 10, 18, 28, 18, 40, 12), emptyList())
                 hoja("Opciones", listOf("Fallas", "Camiones", "Indicaciones"), listOf(20, 12, 64), opciones)
@@ -62,17 +66,17 @@ internal object ArchivosLuminarias {
                 "Luminarias",
                 listOf(
                     Columna("Estado", 58f), Columna("Localización", 92f), Columna("Lámparas", 50f, true), Columna("Falla", 70f), Columna("Cliente", 100f), Columna("Contacto", 0f), Columna("Observaciones", 130f), Columna("Reportó", 0f),
-                    Columna("Ejecutor", 100f), Columna("Vehículo", 55f), Columna("Fecha registro", 65f), Columna("Fecha reparación", 65f), Columna("Días", 0f, true), Columna("Materiales", 0f), Columna("Por qué sigue pendiente", 0f)
+                    Columna("Ejecutor", 100f), Columna("Vehículo", 55f), Columna("Fecha registro", 65f), Columna("Fecha reparación", 65f), Columna("Días", 0f, true), Columna("Luminaria instalada", 0f), Columna("Materiales", 0f), Columna("Por qué sigue pendiente", 0f)
                 ),
                 e.lista.sortedByDescending { it.fechaRegistro }.map { l ->
                     listOf(
                         TextoLuminaria.estado(l), ReglasLuminaria.verPoste(l.localizacion), l.cantidad, ReglasLuminaria.nombreFalla(l.falla), l.cliente, l.contacto, l.observaciones, l.creadoPor,
-                        l.ejecutorNombre, e.placa(l.vehiculoId), TextoLuminaria.fechaHora(l.fechaRegistro), TextoLuminaria.fechaHora(l.fechaReparacion), ReglasLuminaria.dias(l.fechaRegistro, l.fechaReparacion ?: System.currentTimeMillis()), TextoLuminaria.materiales(l), l.motivo
+                        l.ejecutorNombre, e.placa(l.vehiculoId), TextoLuminaria.fechaHora(l.fechaRegistro), TextoLuminaria.fechaHora(l.fechaReparacion), ReglasLuminaria.dias(l.fechaRegistro, l.fechaReparacion ?: System.currentTimeMillis()), l.instalada?.let(ReglasLuminaria::verInstalada), TextoLuminaria.materiales(l), l.motivo
                     )
                 }
             ))
         )
-        val nombre = "Reporte_Luminarias_${LocalDate.now()}"
-        return if (excel) Descarga("$nombre.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(i, it) } else Descarga("$nombre.pdf", DescargaPlanilla.PDF) { InformePdf(c.applicationContext, i).escribir(it) }
+        val nombre = Documentos.nombre("Luminarias", e.agencia, LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM", Locale("es", "CR"))).replace(".", ""))
+        return if (excel) Descarga("$nombre.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(i, it, Emisor.de(c.applicationContext)) } else Descarga("$nombre.pdf", DescargaPlanilla.PDF) { InformePdf(c.applicationContext, i).escribir(it) }
     }
 }

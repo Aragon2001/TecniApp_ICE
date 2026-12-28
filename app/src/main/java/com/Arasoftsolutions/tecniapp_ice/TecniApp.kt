@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class TecniApp : Application() {
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + ErrorReporter.handler)
+    /** Para lo que debe terminar aunque se cierre la pantalla que lo pidió. */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + ErrorReporter.handler)
     private val networkAlertManager by lazy { NetworkAlertManager(this) }
     private val roomRepository by lazy { RoomRepository.getInstance(this) }
 
