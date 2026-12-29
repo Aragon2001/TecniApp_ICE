@@ -1,5 +1,5 @@
 {
-  "version": "1.4.10",
+  "version": "1.4.11",
   "portada": {
     "adios": ["La libreta", "La bitácora", "El cuaderno"],
     "titulo": "El futuro es hoy",
@@ -10,6 +10,7 @@
     { "titulo": "La orden SAP se pone sola", "texto": "Escribe la localización o usa tu ubicación: con el circuito y el trabajo, TecniApp encuentra la orden.", "ir": "planilla" },
     { "titulo": "El material de una labor también se descarga", "texto": "Lo que usas en una labor sale de tu camión y aparece en Por descargar, con su orden.", "ir": "inventario" },
     { "titulo": "El mapa encuentra medidores", "texto": "Escribe la localización completa y llega al medidor, con su circuito, su poste y sus averías anteriores.", "ir": "mapa" },
+    { "titulo": "Órdenes SAP a la vista", "texto": "Al agregar una labor, toca Orden SAP y busca por nombre, circuito o número. Cada trabajo sale con su nombre completo.", "ir": "planilla" },
     { "titulo": "Un caso, cuatro partes", "texto": "Caso, Atención, Trabajo y Cuadrilla: cada cosa en su lugar. El fusible instalado se descuenta del camión sin anotarlo dos veces.", "ir": "averias" },
     { "titulo": "Unir averías con su motivo", "texto": "Si varias son la misma falla, únelas. Queda escrito quién lo hizo, cuándo y por qué.", "ir": "averias" },
     { "titulo": "Días sin actividad", "texto": "Si un día laboral quedó vacío, TecniApp te pregunta por qué: vacaciones, incapacidad u otro motivo.", "ir": "planilla" },

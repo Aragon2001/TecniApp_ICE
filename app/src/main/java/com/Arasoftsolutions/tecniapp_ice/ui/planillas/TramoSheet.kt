@@ -264,7 +264,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
 
     private fun prepararLabor(labores: List<com.Arasoftsolutions.tecniapp_ice.jornada.LaborEntity>) {
         val opciones = catalogo.elegibles.map { l -> Opcion(l.texto, l.nota) { elegir(l.a, l.s) } } + labores.filterNot { it.id.startsWith("base_") }.map { l ->
-            Opcion(l.nombre, listOfNotNull(l.categoria.ifBlank { null }, l.ordenSap?.let { "Orden $it" }).joinToString(" · ")) {
+            Opcion(l.nombre, (listOfNotNull(l.categoria.ifBlank { null }?.takeIf { it != "Orden SAP" }, l.ordenSap?.let { "Orden SAP $it" }) + l.circuito.orEmpty().split(",").filter(String::isNotEmpty).map(::nombreDeCircuito)).joinToString(" · ")) {
                 val orden = l.ordenSap?.ifBlank { null }
                 val o = ordenes.firstOrNull { it.orden == orden }
                 if (o != null) desdeOrden(o) else { b.actLabor.setText(l.nombre, false); ponerOrden(orden); ordenAMano = orden != null }
