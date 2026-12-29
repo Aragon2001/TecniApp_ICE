@@ -90,6 +90,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:layout_marginBottom="8dp"
             android:contentDescription="@string/averia_partes"
             app:selectionRequired="true"
             app:singleSelection="true">
@@ -99,9 +100,12 @@
                 style="@style/Tecni.Button.Segmento"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:paddingHorizontal="4dp"
+                android:layout_weight="3"
+                android:minWidth="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:text="@string/averia_parte_caso"
+                android:textSize="15sp"
                 android:textAllCaps="false" />
 
             <com.google.android.material.button.MaterialButton
@@ -109,9 +113,12 @@
                 style="@style/Tecni.Button.Segmento"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:paddingHorizontal="4dp"
+                android:layout_weight="4"
+                android:minWidth="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:text="@string/averia_parte_atencion"
+                android:textSize="15sp"
                 android:textAllCaps="false" />
 
             <com.google.android.material.button.MaterialButton
@@ -119,9 +126,12 @@
                 style="@style/Tecni.Button.Segmento"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:paddingHorizontal="4dp"
+                android:layout_weight="4"
+                android:minWidth="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:text="@string/averia_parte_trabajo"
+                android:textSize="15sp"
                 android:textAllCaps="false" />
 
             <com.google.android.material.button.MaterialButton
@@ -129,9 +139,12 @@
                 style="@style/Tecni.Button.Segmento"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:paddingHorizontal="4dp"
+                android:layout_weight="4"
+                android:minWidth="0dp"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp"
                 android:text="@string/averia_parte_cuadrilla"
+                android:textSize="15sp"
                 android:textAllCaps="false" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
