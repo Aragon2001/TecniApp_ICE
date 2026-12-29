@@ -143,6 +143,12 @@
         tools:layout="@layout/fragment_lista" />
 
     <fragment
+        android:id="@+id/nav_centro"
+        android:name="com.Arasoftsolutions.tecniapp_ice.ui.jefatura.CentroFragment"
+        android:label="@string/menu_centro"
+        tools:layout="@layout/fragment_centro" />
+
+    <fragment
         android:id="@+id/nav_bitacora"
         android:name="com.Arasoftsolutions.tecniapp_ice.ui.jefatura.BitacoraFragment"
         android:label="@string/menu_bitacora"

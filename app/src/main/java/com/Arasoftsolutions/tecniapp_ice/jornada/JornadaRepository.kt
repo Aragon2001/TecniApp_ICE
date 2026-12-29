@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.jornada
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
@@ -660,7 +661,7 @@ class JornadaRepository private constructor(private val app: Context) {
     private suspend fun sincronizarColaboraciones(yo: Trabajador) {
         val nodo = remoto.child("colaboraciones")
         dao.colaboracionesPorSubir().forEach { c ->
-            nodo.child(c.placaDestino).child(c.id).updateChildren(JornadaMapeo.mapa(c)).awaitRtdb()
+            Rechazos.subir("solicitud ${c.id}, ${c.updatedAt}") { nodo.child(c.placaDestino).child(c.id).updateChildren(JornadaMapeo.mapa(c)).awaitRtdb() }
             dao.marcarColaboracionSubida(c.id, c.updatedAt)
         }
         val desde = (System.currentTimeMillis() - COLABORACION_VENTANA_MS).toDouble()
@@ -768,7 +769,7 @@ class JornadaRepository private constructor(private val app: Context) {
                     .filter { it.eliminado || TecnicosSerializer.fromJson(it.participantesJson).any { t -> !yo.es(t) } }
                     .forEach { cambios["cuadrillas/${yo.placa}/${planilla.dia}/${it.id}"] = JornadaMapeo.mapa(it) }
             }
-            remoto.updateChildren(cambios).awaitRtdb()
+            Rechazos.subir("planilla ${planilla.dia}, ${planilla.updatedAt}") { remoto.updateChildren(cambios).awaitRtdb() }
             dao.marcarSubida(yo.uid, planilla.dia, planilla.updatedAt)
         }
     }

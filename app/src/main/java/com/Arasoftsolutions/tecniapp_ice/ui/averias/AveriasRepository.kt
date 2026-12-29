@@ -3,6 +3,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.averias
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
+import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import kotlinx.coroutines.CancellationException
 import com.google.firebase.database.ServerValue
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
@@ -1085,7 +1086,7 @@ class AveriasRepository(private val db: AppDatabase) {
         val pendiente = entity.takeIf { CatalogoTrabajo.porEnviar(it.reporteSupervisorJson) }
         val limpio = CatalogoTrabajo.escribirReporte(CatalogoTrabajo.leerReporte(entity.reporteSupervisorJson))
         val payload = entity.toFirebaseAppPayload() + mapOf("lastUpdated" to ServerValue.TIMESTAMP, "reporteSupervisorJson" to limpio)
-        firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS)
+        Rechazos.subir("avería ${entity.numero}, ${entity.lastUpdated}") { firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS) }
         if (pendiente != null) {
             enviarReporte(pendiente)
             dao.reporteEnviado(entity.caseId, limpio, entity.reporteSupervisorJson)

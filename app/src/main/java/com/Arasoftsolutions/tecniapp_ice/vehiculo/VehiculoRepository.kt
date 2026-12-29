@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.vehiculo
 
 import android.content.Context
+import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoLogEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
@@ -248,7 +249,7 @@ class VehiculoRepository private constructor(private val app: Context) {
             val pendientes = logs.pendientesDe(SERVICIO, LECTURA_TIPO, DANO)
             val afectados = pendientes.map { it.vehiculoId }.toMutableSet()
             pendientes.chunked(LOTE).forEach { lote ->
-                remoto.updateChildren(lote.associate { ruta(it) to if (it.eliminado) null else it.aRemoto() }).awaitRtdb()
+                Rechazos.subir("vehículo ${lote.first().vehiculoId}, ${lote.maxOf { it.updatedAt }}") { remoto.updateChildren(lote.associate { ruta(it) to if (it.eliminado) null else it.aRemoto() }).awaitRtdb() }
                 lote.forEach { marcar(it) }
             }
             propio()?.let { afectados += it.vehiculo.vehiculoId }

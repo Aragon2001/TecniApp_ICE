@@ -964,6 +964,8 @@
     <string name="planilla_traslado_volver">Traslado al volver (min)</string>
     <string name="planilla_guardia_encargado">Soy la persona encargada de esta cuadrilla</string>
     <string name="averia_compartida_registrar">Registrar avería</string>
+    <string name="menu_centro">Centro operativo</string>
+    <string name="error_sin_permiso">El servidor no aceptó un cambio: no corresponde a tu lugar o a tus permisos. Consulta a tu jefatura.</string>
     <string name="menu_personal">Personal</string>
     <string name="personal_agregar">Agregar persona</string>
     <string name="personal_editar">Editar datos</string>

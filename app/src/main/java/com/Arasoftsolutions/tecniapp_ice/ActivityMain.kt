@@ -5,6 +5,7 @@
  */
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.InventarioFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
@@ -107,7 +108,7 @@ class ActivityMain : AppCompatActivity() {
         lifecycleScope.launch(ErrorReporter.handler) {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ErrorReporter.errores.collect {
-                    Snackbar.make(binding.root, R.string.error_operacion_fallida, Snackbar.LENGTH_LONG).show()
+                    Snackbar.make(binding.root, if (Rechazos.es(it)) R.string.error_sin_permiso else R.string.error_operacion_fallida, Snackbar.LENGTH_LONG).show()
                 }
             }
         }

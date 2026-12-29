@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mas
 
 import com.Arasoftsolutions.tecniapp_ice.session.permisos
+import com.Arasoftsolutions.tecniapp_ice.session.NombreRol
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import android.content.Context
 import android.os.Bundle
@@ -48,7 +49,8 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
             Modulo(R.id.nav_reportes, R.string.menu_reportes, R.drawable.ic_menu_reportes)
         )),
         Grupo("personal", R.string.mas_personal, listOf(Modulo(R.id.nav_personal, R.string.menu_personal, R.drawable.ic_accounts))).takeIf { Rol.esJefatura(u?.rol) },
-        Grupo("region", R.string.mas_region, listOf(
+        Grupo("region", R.string.mas_region, listOfNotNull(
+            Modulo(R.id.nav_centro, R.string.menu_centro, R.drawable.ic_settings).takeIf { Rol.de(u?.rol) == NombreRol.ADMINISTRADOR },
             Modulo(R.id.nav_tablero, R.string.menu_tablero, R.drawable.ic_menu_tablero),
             Modulo(R.id.nav_zonas, R.string.menu_zonas, R.drawable.map_24px),
             Modulo(R.id.nav_bitacora, R.string.menu_bitacora, R.drawable.ic_report_clock),
