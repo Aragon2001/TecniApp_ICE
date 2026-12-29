@@ -130,7 +130,7 @@ class UserFragment : Fragment() {
             try {
                 // La contraseña primero: si se rechaza, los datos siguen en pantalla para reintentar.
                 if (clave != null) auth.currentUser?.updatePassword(clave)?.await()
-                subir(user.uid, mapOf("telefono" to telefono.ifEmpty { null }))
+                subir(user.uid, mapOf("telefono" to telefono.filter(Char::isDigit).ifEmpty { null }))
                 viewModel.guardarLocal(user.copy(telefono = telefono.ifEmpty { null }))
                 binding.switchChangePassword.isChecked = false
                 avisar(getString(R.string.profile_save_success))

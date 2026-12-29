@@ -50,6 +50,10 @@ await caso('se da un rol junto con otros datos', false, 'usuarios', 'usuarios/te
 await caso('borra su perfil para rehacerlo', false, 'usuarios', 'usuarios/tec', 'DELETE', undefined, tec)
 await caso('una cuenta nueva llega con rol', false, 'usuarios', 'usuarios/nue', 'PUT', { ...perfil, uid: 'nue', rol: 'admin' }, ficha('nue', { nivel: 0 }))
 await caso('una cuenta nueva sin rol', true, 'usuarios', 'usuarios/nue', 'PUT', { ...perfil, uid: 'nue', rol: '' }, ficha('nue', { nivel: 0 }))
+await caso('una cuenta sin perfil deja uno en blanco', true, 'usuarios', 'usuarios/bla', 'PUT', { uid: 'bla', nombre: '', cedula: '', telefono: '', region: '', rol: '' }, ficha('bla', { nivel: 0 }))
+await caso('y después lo completa, con DIMEX y teléfono con guion', true, 'usuarios', 'usuarios/bla', 'PUT', { ...perfil, uid: 'bla', cedula: '155812345678', telefono: '8765-1234', rol: '' }, ficha('bla', { nivel: 0 }))
+await caso('ya completo, no cambia de región', false, 'usuarios', 'usuarios/bla', 'PATCH', { region: 'R9' }, ficha('bla', { nivel: 0 }))
+await caso('una cédula con letras', false, 'usuarios', 'usuarios/ble', 'PUT', { ...perfil, uid: 'ble', cedula: 'ABC123456', rol: '' }, ficha('ble', { nivel: 0 }))
 await caso('cambia el perfil de otra persona', false, 'usuarios', 'usuarios/sup/telefono', 'PUT', '88880009', tec)
 await caso('lee el perfil de otra persona', false, 'usuarios', 'usuarios/sup', 'GET', undefined, tec)
 await caso('cambia su teléfono y manda el resto igual', true, 'usuarios', 'usuarios/tec', 'PATCH', { telefono: '88880003', region: 'R1', placaVehiculo: '103001', password: null }, tec)
@@ -90,6 +94,7 @@ for (const [texto, base, ruta, metodo, cuerpo, si, no] of [
   ['ver solicitudes de su subregión', 'planilla', 'solicitudes/HUETAR_ATLANTICA/sguapiles', 'GET', undefined, [], [tec, supSiq]],
   ['escribir una solicitud a mano', 'planilla', 'solicitudes/HUETAR_ATLANTICA/sguapiles/tec', 'PUT', { uid: 'tec' }, [], [tec, sup, adm]],
   ['medidores de su subregión', 'medidores', 'Medidores/S_GUAPILES/56', 'PUT', { medidorNumber: '56' }, [tec, comercial, sup, coord, adm], [operaciones, siq, lejos, sinLugar]],
+  ['medidores con el nombre largo de la subregión', 'medidores', 'Medidores/SubRegion%20Guapiles/56', 'PUT', { medidorNumber: '56' }, [tec, comercial, sup, coord, adm], [operaciones, siq, lejos, sinLugar]],
   ['avanzar una orden', 'programacion', 'programaciones/S_GUAPILES/v1/p1', 'PATCH', { estado: 'REALIZADA' }, [tec, sup, coord, adm], [siq, supSiq, coordLejos, sinLugar]],
   ['lugares', 'inventario', 'lugares/placas/zzz', 'PUT', { a: 'GUACIMO' }, [], [tec, sup, coord, adm]]
 ]) { for (const q of si) await caso(`${texto} (${nombres.get(q)})`, true, base, ruta, metodo, cuerpo, q); for (const q of no) await caso(`${texto} (${nombres.get(q)})`, false, base, ruta, metodo, cuerpo, q) }

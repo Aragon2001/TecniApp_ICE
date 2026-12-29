@@ -456,7 +456,7 @@ class JornadaRepository private constructor(private val app: Context) {
     suspend fun sinHacer(): List<SinHacer> = withContext(Dispatchers.IO) {
         val u = sesion()?.let { db.usuarioDao().getByUid(it) } ?: return@withContext emptyList()
         dao.averiasEnCurso().filter { it.pendientePara(u) }.map { SinHacer("Avería ${it.numero}", it.direccion ?: it.localizacion.orEmpty(), it.caseId) } +
-            dao.programacionesAbiertas().filter { VehiculoPlacaUtils.mismaPlaca(it.placa, u.placaVehiculo) }.map { SinHacer(it.actividad, it.localizacion, null) }
+            dao.programacionesSinTerminar().filter { VehiculoPlacaUtils.mismaPlaca(it.placa, u.placaVehiculo) }.map { SinHacer(it.actividad, it.localizacion, null) }
     }
 
     fun observarSolicitudes(placa: String) = dao.observarSolicitudes(placa)

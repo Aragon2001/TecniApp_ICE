@@ -113,7 +113,7 @@ interface JornadaDao {
     suspend fun averiasEnCurso(): List<AveriaEntity>
 
     @Query("SELECT * FROM programaciones WHERE eliminada = 0 AND estado IN ('PENDIENTE', 'EN_ATENCION', 'REABIERTA') ORDER BY fechaAsignacion")
-    suspend fun programacionesAbiertas(): List<ProgramacionEntity>
+    suspend fun programacionesSinTerminar(): List<ProgramacionEntity>
 
     @Query("SELECT * FROM jornada_config WHERE pendiente = 1")
     suspend fun configPorSubir(): List<ConfigJornadaEntity>
