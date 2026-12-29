@@ -101,6 +101,28 @@ class TrabajoAveriaTest {
     private val base = FormularioCaso(inicio = "08:00", fin = "14:00", restablecido = "13:00", kmInicio = "100", kmFinal = "120", vehiculo = "103001", causa = "Rama", observaciones = "Listo", localizacion = "010203001")
     private fun mal(d: FormularioCaso, para: Guardado = Guardado.RESOLVER, ultimo: Double? = null) = (ReglasDeCaso.revisar(d, para, previo, ultimo, ms(dia, 900)) as? Revision.Mal)?.campo
 
+    /** Una avería devuelta a pendiente se puede iniciar otra vez, y su salida es de hoy. */
+    @Test fun alIniciarNoCuentaLaAtencionAnterior() {
+        val viejo = HorasCaso(ms(dia, 480), ms(dia, 500), ms(dia, 510), ms(dia, 520)); val ahora = ms("2026-01-07", 900)
+        val r = ReglasDeCaso.revisar(base.copy(inicio = "14:50", llegada = "08:20", fin = "08:40", restablecido = "08:30"), Guardado.INICIAR, viejo, null, ahora) as Revision.Bien
+        assertEquals(HorasCaso(inicio = ms("2026-01-07", 890), kmInicio = 100.0), r.horas)
+    }
+
+    @Test fun diceQueTieneLaHora() {
+        fun texto(d: FormularioCaso, ahora: Long = ms(dia, 900), p: HorasCaso = previo) = (ReglasDeCaso.revisar(d, Guardado.RESOLVER, p, null, ahora) as Revision.Mal).mensaje
+        assertEquals("Es la misma hora del inicio. Debe pasar al menos un minuto.", texto(base.copy(fin = "08:00", restablecido = "08:00")))
+        assertEquals("Es la misma hora del inicio. Debe pasar al menos un minuto.", texto(base.copy(fin = "08:00", restablecido = "08:00"), p = HorasCaso(ms(dia, 480) + 30_000)))
+        assertEquals("Esa hora aún no ha llegado.", texto(base.copy(fin = "15:30")))
+        assertEquals("Es antes del inicio (08:00).", texto(base.copy(fin = "07:00")))
+        assertEquals("Serían más de 20 horas desde el inicio (08:00 del 05/01). Corrige la hora de inicio.", texto(base.copy(fin = "07:00"), ms("2026-01-06", 450)))
+    }
+
+    @Test fun ahoraMarcaLaSalidaDeHoy() {
+        val hoy = ms("2026-01-07", 890) + 20_000
+        val r = ReglasDeCaso.revisar(base.copy(inicio = "14:50", restablecido = "14:55", fin = "14:58", diaSalida = hoy), Guardado.RESOLVER, previo, null, ms("2026-01-07", 900)) as Revision.Bien
+        assertEquals(listOf(hoy, ms("2026-01-07", 898)), listOf(r.horas.inicio, r.horas.fin))
+    }
+
     @Test fun alResolverPideCadaDato() {
         val h = (ReglasDeCaso.revisar(base, Guardado.RESOLVER, previo, 5000.0, ms(dia, 900)) as Revision.Bien).horas
         assertEquals(listOf("08:00", "14:00"), listOf(h.inicio, h.fin).map { horaTexto(it!!.minutoDelDia()) })

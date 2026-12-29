@@ -571,8 +571,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
         val horaInicio = data.horaInicioMillis
             ?: ui.horaAtencionInicio
             ?: ui.horaInicio
-        val horaFinal = data.horaFinalMillis ?: ui.horaAtencionFinal ?: ui.horaFinal
-        val horaLlegada = data.horaLlegadaMillis ?: ui.horaLlegada
         val kmInicio = data.kilometrajeInicio ?: ui.kilometrajeInicio
         val kmLlegada = data.kilometrajeLlegada ?: ui.kilometrajeLlegada
         val kmFinal = data.kilometrajeFinal ?: ui.kilometrajeFinal
@@ -584,8 +582,6 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             tecnicos = tecnicos,
             cliente = cliente,
             horaInicioMillis = horaInicio,
-            horaFinalMillis = horaFinal,
-            horaLlegadaMillis = horaLlegada,
             kilometrajeInicio = kmInicio,
             kilometrajeLlegada = kmLlegada,
             kilometrajeFinal = kmFinal,

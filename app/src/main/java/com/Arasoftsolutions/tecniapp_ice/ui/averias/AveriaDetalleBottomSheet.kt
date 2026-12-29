@@ -58,6 +58,8 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
+import com.Arasoftsolutions.tecniapp_ice.jornada.HorasDeCaso
+import com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
 import com.google.android.material.textfield.TextInputLayout
 import com.Arasoftsolutions.tecniapp_ice.ui.admin.MapCoordinatePickerBottomSheet.Companion.TAG
 import com.Arasoftsolutions.tecniapp_ice.ui.materiales.MaterialMetadataRules
@@ -107,6 +109,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private var snapshotEdicionResuelta: AveriaActionData? = null
     private var tieneCambiosEdicionResuelta = false
     private var persistDraftOnDestroy = true
+    private var diaSalida: Long? = null
     private var medidorLookupJob: Job? = null
     private var lastMedidorLookup: String? = null
     private var inventarioJob: Job? = null
@@ -316,7 +319,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
         estadoActual = estadoInicial
         vm.resetMedidorEstado()
-        val draft = vm.getDraft(item.id)
+        val draft = borrador()
         tipoSeleccionado = draft?.tipoAfectacion ?: item.tipoAfectacion
         clienteSeleccionado = draft?.cliente ?: item.cliente
         medidorDelServicio = item.cambio?.medidorAnterior ?: (draft?.numeroMedidor?.trim()?.ifEmpty { null } ?: item.numeroMedidor?.trim()?.ifEmpty { null } ?: item.red.m)
@@ -346,12 +349,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                 Snackbar.make(b.root, R.string.averia_error_vehiculo_requerido, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            openTimePicker { h, m ->
+            openTimePicker(b.etHoraInicio) { h, m ->
                 b.etHoraInicio.setText(String.format(Locale.getDefault(), "%02d:%02d", h, m))
             }
         }
         listOf(b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin).forEach { campo ->
-            campo.setOnClickListener { if (finalInputsEnabled) openTimePicker { h, m -> campo.setText("%02d:%02d".format(Locale.ROOT, h, m)) } }
+            campo.setOnClickListener { if (finalInputsEnabled) openTimePicker(campo) { h, m -> campo.setText("%02d:%02d".format(Locale.ROOT, h, m)) } }
         }
         listOf(b.etHoraInicio, b.etHoraLlegada, b.etHoraRestablecido, b.etHoraFin).forEach { campo ->
             fun puede() = if (campo == b.etHoraInicio) horaInicioEditable else finalInputsEnabled
@@ -364,6 +367,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         // Al marcar la hora, el kilometraje que casi siempre se repite queda puesto y se puede corregir.
         listOf(b.btnAhora1 to b.etHoraInicio, b.btnAhora2 to b.etHoraLlegada, b.btnAhora3 to b.etHoraRestablecido, b.btnAhora4 to b.etHoraFin).forEach { (boton, campo) ->
             boton.setOnClickListener {
+                if (campo == b.etHoraInicio) diaSalida = System.currentTimeMillis()
                 campo.setText(horaFormatter.format(Date()))
                 if (campo == b.etHoraRestablecido && b.etKmRestablecido.text.isNullOrBlank()) b.etKmRestablecido.setText(b.etKmLlegada.text)
             }
@@ -372,9 +376,6 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
 
         bindHeader(estadoInicial)
         bindInputs()
-        if ((estadoInicial == Estado.ASIGNADA || estadoInicial == Estado.PENDIENTE) && b.etHoraInicio.text.isNullOrBlank()) {
-            b.etHoraInicio.setText(horaFormatter.format(Date()))
-        }
         setupTipoAfectacion()
         setupMedidorBusqueda()
 
@@ -421,7 +422,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                     adapter.notifyDataSetChanged()
                     // Pre-fill if not yet set
                     if (b.actvVehiculo.text.isNullOrBlank()) {
-                        val prefill = vm.getDraft(item.id)?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
+                        val prefill = borrador()?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
                         opcionesBase.firstOrNull { VehiculoPlacaUtils.mismaPlaca(it, prefill) }?.let {
                             b.actvVehiculo.setText(it, false)
                             usarVehiculo(it)
@@ -556,6 +557,11 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         val kms = listOf(b.tilKmInicio, b.tilKmLlegada, b.tilKmRestablecido, b.tilKmFinal)
         val puntos = listOf(b.punto1, b.punto2, b.punto3, b.punto4)
         val hilos = listOf(b.hilo1, b.hilo2, b.hilo3, b.hilo4)
+        // El día de una hora que no es de hoy, para que se note antes de guardar.
+        val ahora = System.currentTimeMillis()
+        val reales = ReglasDeCaso.horas(FormularioCaso(horas[0].text.toString(), horas[1].text.toString(), horas[2].text.toString(), horas[3].text.toString(), diaSalida = diaSalida), horasPrevias(), ahora)
+        listOf(b.tilHoraInicio to reales.inicio, b.tilHoraLlegada to reales.llegada, b.tilHoraRestablecido to reales.restablecido, b.tilHoraFinal to reales.fin)
+            .forEach { (til, ms) -> til.helperText = ms?.let { HorasDeCaso.nota(it, ahora, ZONA_CR) }?.ifEmpty { null } }
         horas.forEachIndexed { i, h ->
             val lleno = !h.text.isNullOrBlank()
             puntos[i].isActivated = lleno
@@ -824,7 +830,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun bindInputs() {
-        val draft = vm.getDraft(item.id)
+        val draft = borrador()
         val vehiculo = draft?.vehiculo ?: item.vehiculo ?: vm.vehiculoPreferido()
         b.etLocalizacion.setText(draft?.localizacion ?: item.localizacion.orEmpty())
 
@@ -843,7 +849,9 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
             b.actvVehiculo.setText(vehiculo.trim(), false)
         }
         b.etHoraLlegada.setText(draft?.horaLlegada ?: formatHora(item.horaLlegada))
-        b.etHoraInicio.setText(draft?.horaInicio ?: formatHora(item.horaAtencionInicio))
+        diaSalida = draft?.diaSalida
+        // En un caso nuevo la salida es ahora; la escrita hace rato ya no sirve.
+        b.etHoraInicio.setText(if (esNuevaAtencion) draft?.takeIf { System.currentTimeMillis() - it.en < BORRADOR_MS }?.horaInicio ?: horaFormatter.format(Date()) else draft?.horaInicio ?: formatHora(item.horaAtencionInicio))
         // Si el ICE ya dio la hora en que volvió, se propone.
         val vuelve = item.restablecidoMillis ?: item.cierreIce?.takeIf { it > (item.horaAtencionInicio ?: Long.MAX_VALUE) }
         b.etHoraRestablecido.setText(draft?.restablecido ?: formatHora(vuelve))
@@ -1442,10 +1450,12 @@ private fun configureButtonsForRules(
     }
 }
 
-    private fun openTimePicker(onPick: (Int, Int) -> Unit) {
+    /** Abre en la hora que ya tiene el campo; vacío, en la de ahora. */
+    private fun openTimePicker(campo: TextInputEditText, onPick: (Int, Int) -> Unit) {
         val cal = Calendar.getInstance()
+        val (hora, minuto) = campo.text?.split(':')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: listOf(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         TimePickerDialog(requireContext(), { _, h, m -> onPick(h, m) },
-            cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true
+            hora, minuto, true
         ).show()
     }
 
@@ -1957,6 +1967,12 @@ private fun configureButtonsForRules(
         b.chipGroupMateriales.isVisible = canShowSection && materiales.isNotEmpty()
     }
 
+    /** Lo escrito sin guardar en el estado actual del caso. */
+    private fun borrador(): AveriaDraft? = vm.getDraft(item.id)?.takeIf { it.estado == item.estado }
+
+    /** En un caso nuevo no cuentan las de una atención anterior. */
+    private fun horasPrevias() = if (estadoActual == Estado.PENDIENTE || estadoActual == Estado.ASIGNADA) HorasCaso() else HorasCaso(item.horaAtencionInicio?.takeIf { it > 0 }, item.horaLlegada, item.restablecidoMillis, item.horaAtencionFinal)
+
     private fun formatHora(millis: Long?): String =
         millis?.takeIf { it > 0 }?.let { horaFormatter.format(it) } ?: ""
 
@@ -1988,11 +2004,10 @@ private fun configureButtonsForRules(
         fun t(e: TextInputEditText) = e.text?.toString()?.trim().orEmpty()
         val escrito = FormularioCaso(
             t(b.etHoraInicio), t(b.etHoraLlegada), t(b.etHoraRestablecido), t(b.etHoraFin), t(b.etKmInicio), t(b.etKmLlegada), t(b.etKmRestablecido), t(b.etKmFinal),
-            vehiculo.orEmpty(), causa, trabajo.causaTipo, obs.orEmpty(), t(b.etLocalizacion)
+            vehiculo.orEmpty(), causa, trabajo.causaTipo, obs.orEmpty(), t(b.etLocalizacion), diaSalida
         )
-        val previo = HorasCaso(item.horaAtencionInicio?.takeIf { it > 0 }, item.horaLlegada, item.restablecidoMillis, item.horaAtencionFinal)
         campos().values.forEach { it.error = null }
-        val h = when (val r = ReglasDeCaso.revisar(escrito, contexto, previo, ultimoKmRegistrado)) {
+        val h = when (val r = ReglasDeCaso.revisar(escrito, contexto, horasPrevias(), ultimoKmRegistrado)) {
             is Revision.Mal -> {
                 if (r.campo == CampoCaso.LOCALIZACION) { pideLugar = true; pintarServicio() }
                 campos().getValue(r.campo).error = r.mensaje
@@ -2090,7 +2105,10 @@ private fun configureButtonsForRules(
             causaTipo = trabajo.causaTipo.ifEmpty { null },
             proteccion = trabajo.proteccion.ifEmpty { null },
             danos = trabajo.danos,
-            reporte = trabajo.reporte
+            reporte = trabajo.reporte,
+            estado = item.estado,
+            en = System.currentTimeMillis(),
+            diaSalida = diaSalida
         )
     }
 
@@ -2116,7 +2134,7 @@ private fun configureButtonsForRules(
     }
 
     override fun onDestroyView() {
-        if (persistDraftOnDestroy) {
+        if (persistDraftOnDestroy && (horaInicioEditable || finalInputsEnabled)) {
             vm.saveDraft(item.id, buildDraft())
         } else {
             vm.clearDraft(item.id)
@@ -2129,6 +2147,7 @@ private fun configureButtonsForRules(
 
     companion object {
         private const val ARG_AVERIA = "arg_averia"
+        private const val BORRADOR_MS = 15 * 60_000L
 
 
         fun newInstance(item: AveriaUI): AveriaDetalleBottomSheet {

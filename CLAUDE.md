@@ -4,6 +4,11 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.13:**
+- **Horas de un caso:** `ReglasDeCaso.horas` ↔ `horasDe`; el texto de cada rechazo sale de `HorasDeCaso.motivo` y el día de una hora que no es de hoy, de `nota` (↔ `horasDeCaso`). Al iniciar solo cuenta la salida. «Ahora» en la salida la pasa a hoy (`diaSalida`).
+- **Borrador de una avería:** solo sirve en el estado en que se escribió (`AveriaDraft.estado`).
+- **Siempre 24 horas:** en la app, patrón `HH:mm` y nunca `DateFormat` del teléfono; en la web, `Entrada type="time"` usa un campo propio (`CajaHora`) y las fechas, `hourCycle: 'h23'`.
+
 **Cambios 1.4.12 (publicada el 2026-12-28):**
 - **Labor como cuestionario:** tipo, actividad, subactividad, lugar, circuito y orden (`pregunta` en `Piezas.kt` ↔ `Pregunta` en `EditarLabor.tsx`). Lo demás aparece al saber el trabajo; cambiar una respuesta borra las que dependían de ella.
 - **Regiones:** comparar siempre con `mismaRegion`; el perfil puede decir «Región Huetar Atlántica» y el catálogo, `huetar`. Los datos de prueba usan el nombre completo.

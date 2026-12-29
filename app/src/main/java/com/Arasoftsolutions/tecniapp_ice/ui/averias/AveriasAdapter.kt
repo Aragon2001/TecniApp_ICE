@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.text.Normalizer
 import java.util.Date
 import java.util.Locale
@@ -208,7 +208,7 @@ class AveriasAdapter(
                 mostrarDetalle(item, abrir)
             }
 
-            tvHora.text = if (DateUtils.isToday(item.fechaMillis)) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(item.fechaMillis)) else fecha(item.fechaMillis)
+            tvHora.text = if (DateUtils.isToday(item.fechaMillis)) SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(item.fechaMillis)) else fecha(item.fechaMillis)
 
             // ── Coordenadas y mapa ────────────────────────────────────────
             val lat = item.lat
@@ -345,7 +345,7 @@ class AveriasAdapter(
             }
         }
 
-        private fun fecha(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ms))
+        private fun fecha(ms: Long) = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT).format(Date(ms))
 
         /** Los datos se arman solo al abrirlos: son muchos para hacerlo en cada tarjeta al desplazarse. */
         private fun ponerDatos(item: AveriaUI) {

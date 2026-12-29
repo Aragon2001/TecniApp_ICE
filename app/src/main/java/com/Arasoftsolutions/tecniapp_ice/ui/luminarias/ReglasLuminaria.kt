@@ -217,7 +217,7 @@ object ReglasLuminaria {
         }
         val inicio = HorasDeCaso.inicio(d.inicio, previo?.horaInicio ?: previo?.fechaReparacion, ahora, zona)
         val fin = d.fin?.let { HorasDeCaso.posterior(it, inicio, ahora, zona) }?.takeIf { it > inicio }
-        if (fin == null) e[CampoLuminaria.FIN] = "La hora final debe ser mayor a la inicial."
+        if (fin == null) e[CampoLuminaria.FIN] = d.fin?.let { HorasDeCaso.motivo(it, inicio, ahora, zona) } ?: "Ingresa la hora final."
         return ValidacionLuminaria(e, inicio, fin)
     }
 

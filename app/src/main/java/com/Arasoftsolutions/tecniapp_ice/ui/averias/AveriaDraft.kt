@@ -23,7 +23,11 @@ data class AveriaDraft(
     val causaTipo: String? = null,
     val proteccion: String? = null,
     val danos: List<Dano> = emptyList(),
-    val reporte: ReporteSupervisor? = null
+    val reporte: ReporteSupervisor? = null,
+    /** Estado del caso al escribirlo: en otro estado ya no aplica. */
+    val estado: String = "",
+    val en: Long = 0,
+    val diaSalida: Long? = null
 ) {
     fun isEmpty(): Boolean {
         return localizacion.isNullOrBlank() &&

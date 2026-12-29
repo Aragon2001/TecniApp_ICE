@@ -14,7 +14,9 @@ enum class Guardado { NADA, INICIAR, RESOLVER }
 data class FormularioCaso(
     val inicio: String = "", val llegada: String = "", val restablecido: String = "", val fin: String = "",
     val kmInicio: String = "", val kmLlegada: String = "", val kmRestablecido: String = "", val kmFinal: String = "",
-    val vehiculo: String = "", val causa: String = "", val causaTipo: String = "", val observaciones: String = "", val localizacion: String = ""
+    val vehiculo: String = "", val causa: String = "", val causaTipo: String = "", val observaciones: String = "", val localizacion: String = "",
+    /** Cuándo se marcó la salida con «Ahora»: la hora es de ese día y no del que ya tenía el caso. */
+    val diaSalida: Long? = null
 )
 data class HorasCaso(
     val inicio: Long? = null, val llegada: Long? = null, val restablecido: Long? = null, val fin: Long? = null,
@@ -41,22 +43,34 @@ object ReglasDeCaso {
     private fun km(t: String): Double? = t.filterNot { it.isWhitespace() }.replace(',', '.').takeIf(KM::matches)?.toDouble()
     fun verKm(n: Double): String = if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
 
-    /** Se detiene en el primer problema. [previo]: lo que ya tenía el caso. */
-    fun revisar(d: FormularioCaso, para: Guardado, previo: HorasCaso, ultimoKm: Double?, ahora: Long = System.currentTimeMillis(), zona: ZoneId = ZONA_CR): Revision {
-        val textos = listOf(CampoCaso.LLEGADA to d.llegada, CampoCaso.INICIO to d.inicio, CampoCaso.RESTABLECIDO to d.restablecido, CampoCaso.FIN to d.fin)
-        textos.firstOrNull { (_, t) -> t.isNotBlank() && minutos(t) == null }?.let { return Revision.Mal(it.first, "Ingresa la hora en formato HH:mm.") }
+    /** El momento real de cada hora escrita; nulo si falta o no puede ser. */
+    fun horas(d: FormularioCaso, previo: HorasCaso, ahora: Long = System.currentTimeMillis(), zona: ZoneId = ZONA_CR): HorasCaso {
         // Si la hora no cambió se conserva tal cual, con su día y sus segundos.
         fun igual(p: Long?, t: String, desde: Long = 0) = p?.takeIf { it > 0 && horaTexto(it.minutoDelDia()) == t.trim() && it >= desde }
-        val inicio = minutos(d.inicio)?.let { igual(previo.inicio, d.inicio) ?: HorasDeCaso.inicio(it, previo.inicio, ahora, zona) }
-        val desde = inicio ?: previo.inicio ?: ahora
+        val salida = d.diaSalida ?: previo.inicio
+        val inicio = minutos(d.inicio)?.let { igual(salida, d.inicio) ?: HorasDeCaso.inicio(it, salida, ahora, zona) }
+        val desde = inicio ?: salida ?: ahora
         fun luego(t: String, p: Long?) = minutos(t)?.let { igual(p, t, desde) ?: HorasDeCaso.posterior(it, desde, ahora, zona) }
-        val llegada = luego(d.llegada, previo.llegada)
-        val fin = luego(d.fin, previo.fin)
-        val vuelve = luego(d.restablecido, previo.restablecido)
-        if (d.fin.isNotBlank() && (fin == null || fin == inicio)) return Revision.Mal(CampoCaso.FIN, "La hora final debe ser mayor a la inicial.")
-        if (d.llegada.isNotBlank() && (llegada == null || (fin != null && llegada > fin))) return Revision.Mal(CampoCaso.LLEGADA, "La hora de llegada no puede ser menor a la hora de inicio.")
-        if (d.restablecido.isNotBlank() && (vuelve == null || (fin != null && vuelve > fin) || (llegada != null && vuelve < llegada))) return Revision.Mal(CampoCaso.RESTABLECIDO, "El servicio vuelve entre la llegada y el fin del trabajo.")
+        return HorasCaso(inicio, luego(d.llegada, previo.llegada), luego(d.restablecido, previo.restablecido), luego(d.fin, previo.fin))
+    }
+
+    /** Se detiene en el primer problema. [previo]: lo que ya tenía el caso. */
+    fun revisar(escrito: FormularioCaso, para: Guardado, anterior: HorasCaso, ultimoKm: Double?, ahora: Long = System.currentTimeMillis(), zona: ZoneId = ZONA_CR): Revision {
+        // Al iniciar solo cuenta la salida: lo que quede de una atención anterior no se ve en pantalla.
+        val nueva = para == Guardado.INICIAR
+        val d = if (nueva) escrito.copy(llegada = "", restablecido = "", fin = "", kmLlegada = "", kmRestablecido = "", kmFinal = "") else escrito
+        val previo = if (nueva) HorasCaso() else anterior
+        val textos = listOf(CampoCaso.LLEGADA to d.llegada, CampoCaso.INICIO to d.inicio, CampoCaso.RESTABLECIDO to d.restablecido, CampoCaso.FIN to d.fin)
+        textos.firstOrNull { (_, t) -> t.isNotBlank() && minutos(t) == null }?.let { return Revision.Mal(it.first, "Ingresa la hora en formato HH:mm.") }
         if (para != Guardado.NADA && d.inicio.isBlank()) return Revision.Mal(CampoCaso.INICIO, "Ingresa la hora de inicio.")
+        val (inicio, llegada, vuelve, fin) = horas(d, previo, ahora, zona)
+        val desde = inicio ?: d.diaSalida ?: previo.inicio ?: ahora
+        fun despues(a: Long?, b: Long?) = a != null && b != null && a / 60_000 > b / 60_000
+        // En el orden en que pasan las cosas.
+        listOf(Triple(CampoCaso.LLEGADA, d.llegada, llegada), Triple(CampoCaso.RESTABLECIDO, d.restablecido, vuelve), Triple(CampoCaso.FIN, d.fin, fin.takeUnless { it == inicio }))
+            .firstOrNull { it.second.isNotBlank() && it.third == null }?.let { (campo, t) -> return Revision.Mal(campo, HorasDeCaso.motivo(minutos(t)!!, desde, ahora, zona)) }
+        if (despues(llegada, fin)) return Revision.Mal(CampoCaso.LLEGADA, "La llegada no puede ser después del fin del trabajo.")
+        if (despues(vuelve, fin) || despues(llegada, vuelve)) return Revision.Mal(CampoCaso.RESTABLECIDO, "El servicio vuelve entre la llegada y el fin del trabajo.")
         if (para == Guardado.RESOLVER && d.fin.isBlank()) return Revision.Mal(CampoCaso.FIN, "Ingresa la hora de fin.")
         if (para == Guardado.RESOLVER && d.restablecido.isBlank()) return Revision.Mal(CampoCaso.RESTABLECIDO, "Ingresa la hora en que volvió el servicio.")
 

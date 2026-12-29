@@ -1,11 +1,12 @@
 {
-  "version": "1.4.12",
+  "version": "1.4.13",
   "portada": {
     "adios": ["La libreta", "La bitácora", "El cuaderno"],
     "titulo": "El futuro es hoy",
     "texto": "No más papel. El ICE se transforma: cada avería, cada hora y cada material, ahora en digital."
   },
   "novedades": [
+    { "titulo": "Horas claras, en 24 horas", "texto": "Todas las horas van de 00:00 a 23:59. Si una no cuadra, TecniApp dice por qué, y si es de otro día muestra la fecha.", "ir": "averias" },
     { "titulo": "Registra cualquier trabajo", "texto": "Responde paso a paso: tipo, actividad, subactividad y circuito. Pide solo los datos de ese trabajo, con materiales y fotos. Reemplaza la encuesta de Survey.", "ir": "planilla" },
     { "titulo": "La orden SAP se pone sola", "texto": "Escribe la localización o usa tu ubicación: con el circuito y el trabajo, TecniApp encuentra la orden.", "ir": "planilla" },
     { "titulo": "El material de una labor también se descarga", "texto": "Lo que usas en una labor sale de tu camión y aparece en Por descargar, con su orden.", "ir": "inventario" },

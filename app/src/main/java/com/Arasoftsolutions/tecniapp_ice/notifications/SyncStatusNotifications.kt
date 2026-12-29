@@ -14,8 +14,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.Arasoftsolutions.tecniapp_ice.ActivityMain
 import com.Arasoftsolutions.tecniapp_ice.R
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 @SuppressLint("MissingPermission") // hasNotificationPermission() se comprueba antes de cada notify()
 object SyncStatusNotifications {
@@ -46,10 +47,7 @@ object SyncStatusNotifications {
         ensureChannel(context)
         val manager = NotificationManagerCompat.from(context)
         if (!hasNotificationPermission(context, manager)) return
-        val timestamp = DateFormat.getDateTimeInstance(
-            DateFormat.MEDIUM,
-            DateFormat.SHORT
-        ).format(Date())
+        val timestamp = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT).format(Date())
         val message = context.getString(R.string.sync_notification_message, timestamp)
         val intent = Intent(context, ActivityMain::class.java)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

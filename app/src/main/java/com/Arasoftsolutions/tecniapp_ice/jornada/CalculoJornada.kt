@@ -304,10 +304,32 @@ object HorasDeCaso {
     }
 
     fun posterior(minuto: Int, inicio: Long, ahora: Long, zona: ZoneId): Long? {
+        return siguiente(minuto, inicio, zona).takeIf { it <= ahora + TOLERANCIA && it - inicio <= MAXIMO_ATENCION }
+    }
+
+    /** Por qué [posterior] no aceptó esa hora, o la aceptó sin que pasara tiempo. Mismos textos que `horasDeCaso` en la web. */
+    fun motivo(minuto: Int, inicio: Long, ahora: Long, zona: ZoneId): String {
+        val valor = siguiente(minuto, inicio, zona)
+        val empezo = listOf(horaTexto(Instant.ofEpochMilli(inicio).atZone(zona).let { it.hour * 60 + it.minute }), nota(inicio, ahora, zona)).filter { it.isNotEmpty() }.joinToString(" ").replace("Del", "del")
+        return when {
+            valor == inicio -> "Es la misma hora del inicio. Debe pasar al menos un minuto."
+            valor <= ahora + TOLERANCIA -> "Serían más de 20 horas desde el inicio ($empezo). Corrige la hora de inicio."
+            Instant.ofEpochMilli(valor).atZone(zona).toLocalDate() == Instant.ofEpochMilli(inicio).atZone(zona).toLocalDate() -> "Esa hora aún no ha llegado."
+            else -> "Es antes del inicio ($empezo)."
+        }
+    }
+
+    /** El día de una hora que no es de hoy; vacío si es de hoy. */
+    fun nota(momento: Long, ahora: Long, zona: ZoneId): String {
+        val d = Instant.ofEpochMilli(momento).atZone(zona).toLocalDate()
+        return if (d == Instant.ofEpochMilli(ahora).atZone(zona).toLocalDate()) "" else "Del %02d/%02d".format(java.util.Locale.ROOT, d.dayOfMonth, d.monthValue)
+    }
+
+    /** La primera vez que da esa hora desde [inicio]. Se compara por minuto: el inicio puede traer segundos. */
+    private fun siguiente(minuto: Int, inicio: Long, zona: ZoneId): Long {
         val dia = Instant.ofEpochMilli(inicio).atZone(zona).toLocalDate()
         val mismo = enDia(dia, minuto, zona)
-        val valor = if (mismo >= inicio) mismo else enDia(dia.plusDays(1), minuto, zona)
-        return valor.takeIf { it <= ahora + TOLERANCIA && it - inicio <= MAXIMO_ATENCION }
+        return if (mismo / 60_000 >= inicio / 60_000) maxOf(mismo, inicio) else enDia(dia.plusDays(1), minuto, zona)
     }
 
     private fun enDia(dia: LocalDate, minuto: Int, zona: ZoneId): Long =

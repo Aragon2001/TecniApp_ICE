@@ -860,10 +860,6 @@ class AveriasRepository(private val db: AppDatabase) {
         val horaInicio = data.horaInicioMillis
             ?: base?.atencionHoraInicioMillis
             ?: base?.horaInicioMillis
-        val horaFinal = data.horaFinalMillis
-            ?: base?.atencionHoraFinalMillis
-            ?: base?.horaFinalMillis
-        val horaLlegada = data.horaLlegadaMillis ?: base?.horaLlegadaMillis
         val resumen = MaterialesSerializer.toSummary(data.materiales).ifBlank { null }
         val detalle = MaterialesSerializer.toJson(data.materiales)
         val tecnicosEntrada = ensurePrincipalInTecnicos(
@@ -893,8 +889,8 @@ class AveriasRepository(private val db: AppDatabase) {
             causa = data.causa,
             obs = data.observaciones,
             horaInicio = horaInicio,
-            horaFinal = horaFinal,
-            horaLlegada = horaLlegada,
+            horaFinal = data.horaFinalMillis,
+            horaLlegada = data.horaLlegadaMillis,
             kmInicio = data.kilometrajeInicio,
             kmLlegada = data.kilometrajeLlegada,
             kmFinal = data.kilometrajeFinal,

@@ -62,7 +62,7 @@
                     android:layout_height="wrap_content"
                     android:textAppearance="@style/TextAppearance.Tecni.LabelMedium"
                     android:textColor="?attr/colorOnSurfaceVariant"
-                    tools:text="7:46 a. m." />
+                    tools:text="07:46" />
 
                 <ImageButton
                     android:id="@+id/btnCompartir"
