@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice
 
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formato
+import com.Arasoftsolutions.tecniapp_ice.formatos.Firmas
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
 import com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia
 import com.Arasoftsolutions.tecniapp_ice.formatos.FormatoExcel
@@ -76,12 +77,12 @@ class PlanillasIceTest {
 
     @Test fun elExcelTraeLosDatos() {
         val ana = PersonaDeHoras("Ana <Prueba> & Cía", "101110111", "TNE1A", "1510", "Guácimo", c01)
-        val l: List<Formato> = Formatos.deGuardia("Guápiles", lunes, sabado, listOf(FilaGuardia(ana, true, tramos)), p, sabado)
+        val l: List<Formato> = Formatos.deGuardia("Guápiles", lunes, sabado, listOf(FilaGuardia(ana, true, tramos)), p, sabado, Firmas("QUIEN REVISA", "QUIEN APRUEBA"))
         val bytes = ByteArrayOutputStream().also { FormatoExcel.escribir(l, it) }.toByteArray()
         WorkbookFactory.create(bytes.inputStream()).use { libro ->
             assertEquals(listOf("Guardia", "Horas extras"), libro.map { it.sheetName })
             val texto = libro.getSheet("Horas extras").flatMap { f -> f.map { it.toString() } }.joinToString("|")
-            listOf("Caso 453822", "Ana <Prueba> & Cía", "garantía por salida", "Planilla 01").forEach { assertTrue(it, it in texto) }
+            listOf("Caso 453822", "Ana <Prueba> & Cía", "garantía por salida", "Planilla 01", "QUIEN REVISA", "QUIEN APRUEBA").forEach { assertTrue(it, it in texto) }
             assertEquals(2.0, libro.getSheet("Horas extras").first { it.getCell(0)?.toString() == "TOTALES" }.getCell(6).numericCellValue, 0.0)
             assertEquals("Encargado", libro.getSheet("Guardia").getRow(5).getCell(4).stringCellValue)
         }

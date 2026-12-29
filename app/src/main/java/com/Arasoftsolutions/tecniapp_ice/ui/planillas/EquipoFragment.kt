@@ -158,13 +158,14 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
     }
 
     private suspend fun formatos(guardia: Boolean, desde: LocalDate, hasta: LocalDate): List<Formato> {
+        val firmas = pedirFirmas(vm.repo, delEquipo = true)
         val p = vm.repo.parametros()
         val hoy = JornadaRepository.hoy()
         val personas = porPersona(desde, hasta).map { dias -> dias.last().let { PersonaDeHoras(it.nombre, it.cedula, it.puesto, it.centroGestor, it.agencia, it.contrato) } to dias }
-        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }), p, hoy).conNombre(q.nombre) }
+        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }), p, hoy, firmas).conNombre(q.nombre) }
         val encargados = vm.repo.encargados(personas.map { it.second.last().placa }.distinct())
         val subregion = vm.repo.trabajador()?.nombreSubregion.orEmpty()
-        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }.filter { it.esAtencion })) }, p, hoy)
+        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }.filter { it.esAtencion })) }, p, hoy, firmas)
     }
 
     private companion object {

@@ -22,6 +22,9 @@ data class Jefaturas(val agencias: Map<String, Jefe> = emptyMap(), val subregion
         return buscar("supervisor") to buscar("coordinador")
     }
 
+    /** Todas las personas con ese cargo, sin repetir. */
+    fun conCargo(cargo: String): List<Jefe> = (agencias.values + subregiones.values + regiones.values).filter { it.cargo == cargo }.distinctBy { it.cedula.ifEmpty { it.nombre } }.sortedBy { it.nombre }
+
     companion object {
         private const val VIGENCIA_MS = 30 * 60_000L
         @Volatile private var guardadas: Pair<Long, Jefaturas>? = null
@@ -33,7 +36,7 @@ data class Jefaturas(val agencias: Map<String, Jefe> = emptyMap(), val subregion
             return leer().de(a.agencia, agencia?.subregion.orEmpty(), a.region)
         }
 
-        private suspend fun leer(): Jefaturas {
+        suspend fun leer(): Jefaturas {
             guardadas?.let { (cuando, j) -> if (System.currentTimeMillis() - cuando < VIGENCIA_MS) return j }
             return try {
                 val s = FirebaseDatabase.getInstance("https://tecniapp-ice-datosgenerales.firebaseio.com").getReference("jefaturas").get().awaitRtdb(6_000L)

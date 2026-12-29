@@ -66,7 +66,9 @@ data class Trabajador(
     val puesto: String = "",
     val centroGestor: String = "",
     /** Como se escribe; [subregion] es la clave de Firebase. */
-    val nombreSubregion: String = subregion
+    val nombreSubregion: String = subregion,
+    /** Coordinación o administración: su ámbito es más de una agencia. */
+    val vaMasAlla: Boolean = false
 ) {
     fun persona() = PersonaDeHoras(nombre, cedula, puesto, centroGestor, agencia, contrato)
 
@@ -166,6 +168,7 @@ class JornadaRepository private constructor(private val app: Context) {
             contrato = Contrato.de(planilla),
             puesto = puesto.orEmpty(),
             centroGestor = centroGestor.orEmpty(),
+            vaMasAlla = Rol.esCoordinador(rol) || Rol.esAdministrador(rol),
             nombreSubregion = sub.orEmpty()
         )
     }

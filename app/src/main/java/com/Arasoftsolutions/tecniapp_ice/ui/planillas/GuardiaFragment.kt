@@ -95,8 +95,9 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         val desde = periodo.inicio.diaCr()
         val hasta = periodo.fin.diaCr()
         descargarFormatos(boton, Documentos.nombre("Guardia", yo.nombre, periodo.texto()), excel) {
+            val firmas = pedirFirmas(vm.repo, delEquipo = false)
             val persona = FilaGuardia(yo.persona(), e.guardia?.encargado == yo.uid, OrdenesSap.enTramos(requireContext(), e.tramos))
-            Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, JornadaRepository.hoy())
+            Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, JornadaRepository.hoy(), firmas)
         }
     }
 }

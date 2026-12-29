@@ -74,7 +74,8 @@ class MisHorasFragment : Fragment() {
                 texto(yo.contrato?.let { "Formato del ICE, planilla ${it.codigo}." } ?: "Formato del ICE. Pide a tu jefatura que indique si eres planilla 01 u 08.", tenue = true)
                 fun hoja(excel: Boolean) = { v: View ->
                     descargarFormatos(v, Documentos.nombre("Horas extras", yo.nombre, periodo), excel) {
-                        listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, OrdenesSap.enTramos(requireContext(), e.tramos), e.parametros, JornadaRepository.hoy()))
+                        val firmas = pedirFirmas(vm.repo, delEquipo = false)
+                        listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, OrdenesSap.enTramos(requireContext(), e.tramos), e.parametros, JornadaRepository.hoy(), firmas))
                     }
                 }
                 boton("Ver en PDF", R.drawable.ic_pdf, TipoBoton.PRINCIPAL, hoja(false))

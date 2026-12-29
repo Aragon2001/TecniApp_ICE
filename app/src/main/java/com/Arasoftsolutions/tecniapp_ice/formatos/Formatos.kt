@@ -41,6 +41,9 @@ class Formato(
 data class PersonaDeHoras(val nombre: String, val cedula: String, val puesto: String, val centroGestor: String, val agencia: String, val contrato: Contrato?)
 class FilaGuardia(val datos: PersonaDeHoras, val encargado: Boolean, val tramos: List<TramoEntity>)
 
+/** Quién revisa (supervisión) y quién aprueba (coordinación) la hoja de horas extras. */
+data class Firmas(val supervisor: String = "", val coordinador: String = "")
+
 object Formatos {
     private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val ARANDA = Regex("^IM-\\d+-\\d{1,2}-(\\d{5,7})$", RegexOption.IGNORE_CASE)
@@ -59,7 +62,7 @@ object Formatos {
     private fun extras(l: List<TramoEntity>, contrato: Contrato?, r: ParametrosJornada) = CalculoJornada.extrasDe(l.map { it.intervalo(0, contrato) }, r)
 
     /** Reporte individual quincenal de tiempo extraordinario. */
-    fun horasExtras(p: PersonaDeHoras, desde: LocalDate, hasta: LocalDate, tramos: List<TramoEntity>, r: ParametrosJornada, hoy: LocalDate): Formato {
+    fun horasExtras(p: PersonaDeHoras, desde: LocalDate, hasta: LocalDate, tramos: List<TramoEntity>, r: ParametrosJornada, hoy: LocalDate, firmas: Firmas = Firmas()): Formato {
         val l = terminados(tramos)
         val extras = extras(l, p.contrato, r)
         val filas = extras.map { x ->
@@ -105,8 +108,8 @@ object Formatos {
                 ),
                 listOf("DESDE", "HASTA", "Diurna", "Mixta", "Nocturna").mapIndexed { i, v -> Celda(i + 1, v, Estilo.CABEZA) }
             ) + filas + listOf(listOf(Celda(0, "TOTALES", Estilo.TOTAL, n = 6), Celda(6, horas(extras.sumOf { it.minutos }), Estilo.TOTAL), Celda(7, "", Estilo.TOTAL, n = 3))) +
-                firma("Realizado por", p.nombre) + firma("Revisado por: jefatura inmediata", "") +
-                firma("Aprobado por jefatura: por el nivel 1 o por el responsable inmediato debajo de esta jefatura", "") +
+                firma("Realizado por", p.nombre) + firma("Revisado por: jefatura inmediata", firmas.supervisor) +
+                firma("Aprobado por jefatura: por el nivel 1 o por el responsable inmediato debajo de esta jefatura", firmas.coordinador) +
                 listOf(
                     ancha("La responsabilidad del pago de tiempo extraordinario recae sobre la jefatura que lo autoriza.", Estilo.NOTA),
                     ancha("Observaciones:", Estilo.ROTULO)
@@ -140,10 +143,10 @@ object Formatos {
     }
 
     /** El reporte de guardia y la hoja de horas extras de quienes la atendieron, en un solo archivo. */
-    fun deGuardia(subregion: String, desde: LocalDate, hasta: LocalDate, personas: List<FilaGuardia>, r: ParametrosJornada, hoy: LocalDate): List<Formato> {
+    fun deGuardia(subregion: String, desde: LocalDate, hasta: LocalDate, personas: List<FilaGuardia>, r: ParametrosJornada, hoy: LocalDate, firmas: Firmas = Firmas()): List<Formato> {
         val conHoras = personas.filter { it.tramos.isNotEmpty() }
         return listOf(reporteGuardia(subregion, desde, hasta, personas, r)) + conHoras.mapIndexed { i, p ->
-            horasExtras(p.datos, desde, hasta, p.tramos, r, hoy).let { if (conHoras.size > 1) it.conNombre("Horas ${i + 1} ${p.datos.nombre}") else it }
+            horasExtras(p.datos, desde, hasta, p.tramos, r, hoy, firmas).let { if (conHoras.size > 1) it.conNombre("Horas ${i + 1} ${p.datos.nombre}") else it }
         }
     }
 }
