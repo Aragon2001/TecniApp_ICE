@@ -12,11 +12,13 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetFormularioBinding
 import com.Arasoftsolutions.tecniapp_ice.session.NombreRol
+import com.Arasoftsolutions.tecniapp_ice.session.Permisos
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.session.lugar
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ReglasZona
 import com.Arasoftsolutions.tecniapp_ice.ui.common.buscador
 import com.Arasoftsolutions.tecniapp_ice.ui.common.campo
+import com.Arasoftsolutions.tecniapp_ice.ui.common.casilla
 import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
