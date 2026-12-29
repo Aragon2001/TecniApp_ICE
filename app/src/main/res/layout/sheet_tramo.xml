@@ -33,6 +33,7 @@
             android:layout_height="wrap_content" />
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilLabor"
+            android:visibility="gone"
             style="@style/Tecni.TextInput.Outlined.Dropdown"
             android:hint="@string/planilla_labor"
             app:startIconDrawable="@drawable/ic_build"
@@ -52,6 +53,7 @@
             android:layout_height="wrap_content" />
         <LinearLayout
             android:id="@+id/bloqueDatos"
+            android:visibility="gone"
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
@@ -359,6 +361,7 @@
         <com.google.android.material.button.MaterialButton
             style="@style/Tecni.Button.Primary"
             android:id="@+id/btnGuardar"
+            android:visibility="gone"
             android:layout_marginTop="24dp"
             android:text="@string/planilla_guardar"
             android:layout_width="match_parent"

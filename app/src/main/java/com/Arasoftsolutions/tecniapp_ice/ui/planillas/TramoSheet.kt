@@ -473,7 +473,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
             if (x != null && (!campo || (otraOrden && posibles.isNotEmpty())))
                 boton(getString(if (otraOrden) R.string.planilla_volver_ordenes else R.string.planilla_otra_orden)) { ordenFija = false; otraOrden = !otraOrden; pintarOrden() }
         }
-        prepararOrdenes(posibles)
+        if (campo) prepararOrdenes(posibles)
         notaDeOrden()
     }
 

@@ -217,6 +217,8 @@ class PlanillasTest {
             }
             fun datos(si: Boolean) = ver { assertEquals(if (si) View.VISIBLE else View.GONE, it.findViewById<View>(R.id.bloqueDatos).visibility) }
             fun orden(n: String) = ver { assertEquals(n, it.findViewById<android.widget.TextView>(R.id.etOrden).text.toString()) }
+            var lista = false
+            for (i in 0 until 40) { ver { raiz -> lista = textos(raiz).any { it.text.toString() == "Comercial" } }; if (lista) break; Thread.sleep(500) }
             datos(false)
             tocar("Mantenimiento Preventivo"); capturar("q_actividad"); datos(false)
             tocar("Inspección de Línea"); capturar("q_sub"); datos(false)
@@ -226,8 +228,8 @@ class PlanillasTest {
             tocar("Inspección de Línea"); datos(false); orden("")
             tocar("Mantenimiento de Aisladores"); datos(true); orden(""); capturar("q_circuito")
             ver { raiz ->
-                val lista = raiz.findViewById<ViewGroup>(R.id.cajaCircuito).getChildAt(0) as com.google.android.material.textfield.TextInputLayout
-                (lista.editText as android.widget.AutoCompleteTextView).onItemClickListener.onItemClick(null, null, 0, 0)
+                val circuito = raiz.findViewById<ViewGroup>(R.id.cajaCircuito).getChildAt(0) as com.google.android.material.textfield.TextInputLayout
+                (circuito.editText as android.widget.AutoCompleteTextView).onItemClickListener.onItemClick(null, null, 0, 0)
             }
             Thread.sleep(500); orden("102"); capturar("q_lista")
             tocar(app.getString(R.string.planilla_otra_orden)); capturar("q_otra")
