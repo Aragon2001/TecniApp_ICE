@@ -114,4 +114,19 @@ class LaboresTest {
         assertEquals(TipoTramo.LABOR, r[0].tipo)
         assertEquals("101", r[0].orden)
     }
+
+    @Test
+    fun laCuentaDeUnaLamparaEsLaDeAlumbradoCorrectivoDeSuCircuito() {
+        val o = listOf(
+            OrdenSap("900003", "MANTENIMIENTO CORRECTIVO ALUM PÚBLICO CABEZOTE", listOf("101-1")),
+            OrdenSap("900002", "MANTO CORRECTIVO DE ALUMBRADO PÚBLICO NORTE", listOf("101-1")),
+            OrdenSap("900001", "MANTO CORRECTIVO DE ALUMBRADO PÚBLICO NORTE UNO", listOf("101-1")),
+            OrdenSap("900010", "MANTO CORRECTIVO DE ALUMBRADO PÚBLICO SUR", listOf("102-1")),
+            OrdenSap("900011", "MANTO PREVENTIVO DE ALUMBRADO PÚBLICO SUR", listOf("102-1"))
+        )
+        assertEquals("900001", c.cuentaDeAlumbrado("101-1", o)?.orden)
+        assertEquals("900010", c.cuentaDeAlumbrado("102-1", o)?.orden)
+        assertEquals(null, c.cuentaDeAlumbrado("707-1", o))
+        assertEquals(null, c.cuentaDeAlumbrado("", o))
+    }
 }

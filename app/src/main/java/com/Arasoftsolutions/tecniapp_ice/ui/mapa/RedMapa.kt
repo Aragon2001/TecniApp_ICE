@@ -34,6 +34,20 @@ sealed interface Busqueda {
 /** La red eléctrica dibujada en el mapa: cuadros, figuras y fichas. Mismas reglas que `logica/redMapa.ts` en la web: cambiar las dos a la vez. */
 object RedMapa {
     const val ZOOM_DE_MEDIDORES = 17.5
+    /** Los medidores buscan pueblos este margen fuera de lo que se ve: así no desaparecen al quedar entre dos postes. */
+    const val MARGEN_DE_MEDIDORES = 0.002
+
+    /** Los medidores que comparten un punto se reparten alrededor de él: el segundo dice dónde va cada uno en el estilo
+     *  (1 derecha, 2 izquierda, 3 arriba, 4 abajo y luego las diagonales); vacío si está solo. ↔ `repartirMedidores`. */
+    fun <T> repartirMedidores(lista: List<T>, punto: (T) -> Pair<Double, Double>): List<Pair<T, String>> {
+        val cuantos = lista.groupingBy(punto).eachCount()
+        val vistos = HashMap<Pair<Double, Double>, Int>()
+        return lista.map { m ->
+            val k = punto(m)
+            if ((cuantos[k] ?: 0) < 2) m to ""
+            else { val i = (vistos[k] ?: 0) + 1; vistos[k] = i; m to if (i <= 8) "$i" else "" }
+        }
+    }
 
     /** Los cuadros que cubren lo que se ve, primero los del centro. */
     fun cuadrosEn(l: Limites, nivel: Nivel): List<String> {

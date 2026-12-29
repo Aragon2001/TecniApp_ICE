@@ -241,7 +241,7 @@ class MotorMapa(caja: ViewGroup, private val dueno: LifecycleOwner, estado: Bund
         private const val VACIA = """{"type":"FeatureCollection","features":[]}"""
         private val NUMEROS = setOf("margen", "rumbo", "orden", "radio", "pin")
         /** De lo más importante a lo menos. */
-        private val TOCABLES = listOf("averias", "pin", "equipos", "trafos", "medidores", "postes", "lamparas", "primaria", "primaria-sub", "secundaria", "secundaria-sub", "alumbrado-linea")
+        private val TOCABLES = listOf("averias", "pin", "equipos", "trafos", "medidores", "postes", "lamparas", "primaria", "primaria-sub", "secundaria", "secundaria-sub", "triplex", "alumbrado-linea")
 
         fun coleccion(figuras: List<Figura>): String = buildString(figuras.size * 160 + 64) {
             append("""{"type":"FeatureCollection","features":[""")

@@ -59,6 +59,14 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
 
     override fun onResume() {
         super.onResume()
+        LuminariaDeepLink.consumirNueva()?.let { l ->
+            viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+                // El técnico espera a sus datos para que el reporte quede en su camión.
+                withTimeoutOrNull(5_000) { vm.estado.first { it.yo.esJefatura || it.yo.vehiculo != null } }
+                abrir(vm.nueva().copy(localizacion = l), AccionLuminaria.CREAR)
+            }
+            return
+        }
         val id = LuminariaDeepLink.consume() ?: return
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             // Al llegar desde otra pantalla la lista todavía no ha cargado.

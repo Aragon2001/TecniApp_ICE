@@ -1,6 +1,10 @@
 package com.Arasoftsolutions.tecniapp_ice
 
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.CasoDeRed
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Protecciones
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Reconectador
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -99,5 +103,49 @@ class RedMapaTest {
         assertEquals("Poste 4830-817-001-00", titulos("4830-817-1-44", m)[0])
         assertEquals(listOf("Poste 4830-817-001", "Medidor 4830-817-001-32", "Medidor 4830-817-001-50"), titulos("4830-817-1", m).take(3))
         assertEquals(listOf("4830", "", ""), listOf("4830-817-1", "4830-8", "453822").map { BuscarMapa.puebloEscrito(it, pueblos.keys) })
+    }
+
+    @Test
+    fun losMedidoresDelMismoPuntoSeReparten() {
+        val l = listOf("a" to (1.0 to 2.0), "b" to (1.0 to 2.0), "c" to (3.0 to 4.0), "d" to (1.0 to 2.0))
+        assertEquals(listOf("1", "2", "", "3"), RedMapa.repartirMedidores(l) { it.second }.map { it.second })
+        assertEquals(List(9) { "${it + 1}" }.take(8) + "", RedMapa.repartirMedidores(List(9) { 0.0 to 0.0 }) { it }.map { it.second })
+    }
+
+    @Test
+    fun losReconectadoresSeBuscanPorNombreCircuitoOPalabra() {
+        val l = listOf(Reconectador("707-1", "PLAZA CENTRAL", "Recloser Plaza Central", 10.2, -83.6), Reconectador("709-1", "LA LOMA", "Recloser La Loma", 10.0, -83.0))
+        fun buscar(t: String) = BuscarMapa.sugerir(t, DondeBuscar(reconectadores = l)).filter { it.que == QueSugiere.EQUIPO }.map { it.titulo }
+        assertEquals(listOf("Recloser Plaza Central"), buscar("plaza"))
+        assertEquals(listOf("Recloser La Loma"), buscar("reconectador loma"))
+        assertEquals(listOf("Recloser La Loma", "Recloser Plaza Central"), buscar("recloser"))
+        assertEquals(emptyList<String>(), buscar("nada"))
+    }
+
+    @Test
+    fun laLineaDiceQueEquipoLaProtege() {
+        val p = Protecciones.leer("707-1", "SUBESTACION,S,1000000,-8300000,,|CENTRO,R,1000100,-8300100,,0\nS1,1")
+        val r = listOf("Fases" to "A", "Circuito" to "707-1", "Sector de la red" to "S1", "Conductor" to "1/0")
+        val con = Protecciones.conProteccion(r, p.recloser("S1"))
+        assertEquals(listOf("Fases", "Circuito", "Sector de la red", "Lo protege", "Conductor"), con.map { it.first })
+        assertEquals("Recloser Centro", con[3].second)
+        assertEquals(r, Protecciones.conProteccion(r, null))
+        assertEquals(listOf("CENTRO"), Protecciones.reconectadores(mapOf("707-1" to p)).map { it.nombre })
+    }
+
+    @Test
+    fun variasDelMismoEquipoEnPocoTiempoApuntanAlEquipoYLasDelMismoSectorAlSector() {
+        val p = Protecciones.leer("707-1", "SUBESTACION,S,1000000,-8300000,,|CENTRO,R,1000100,-8300100,0999-001-001-00,0\nS1,1|S2,1")
+        fun caso(seccion: String, min: Long) = CasoDeRed("$seccion$min", "", Estado.PENDIENTE, min * 60_000, seccion = seccion, circuito = "707-1")
+        val equipo = p.pista(caso("S1", 0), listOf(caso("S2", 5), caso("S2", 12)))!!
+        assertEquals("equipo", equipo.tipo)
+        assertEquals("Recloser Centro", equipo.titulo)
+        assertEquals("3 averías de 2 sectores en 12 minutos: posiblemente abrió este equipo. Revísalo primero.", equipo.texto)
+        assertEquals("0999-001-001-00", equipo.equipo?.poste)
+        val sector = p.pista(caso("S1", 0), listOf(caso("S1", 30)))!!
+        assertEquals("sector", sector.tipo)
+        assertEquals("Esta avería y otra son del mismo sector: posiblemente la falla está en ese sector. Lo protege Recloser Centro.", sector.texto)
+        assertEquals("Esta avería y otra dependen del mismo equipo. Revísalo primero.", p.pista(caso("S1", 0), listOf(caso("S2", Protecciones.EQUIPO_MS / 60_000 + 1)))?.texto)
+        assertNull(p.pista(caso("S9", 0), listOf(caso("S8", 1))))
     }
 }

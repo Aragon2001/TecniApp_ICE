@@ -8,6 +8,9 @@ data class Proteccion(val clave: String, val nombre: String, val tipo: String, v
     val titulo: String get() = "${TIPO[tipo] ?: "Recloser"} ${nombre.lowercase().replace(Regex("(^|[\\s-])(\\p{L})")) { it.value.uppercase() }}"
     private companion object { val TIPO = mapOf("S" to "Subestación", "R" to "Recloser", "C" to "Seccionalizador") }
 }
+data class Reconectador(val circuito: String, val nombre: String, val titulo: String, val lat: Double, val lng: Double)
+/** Qué revisar primero en una posible falla común. [equipo]: el que la protege, si se sabe. */
+data class Pista(val tipo: String, val titulo: String, val texto: String, val equipo: Proteccion?)
 data class RecloserComun(val equipo: Proteccion, val otras: Int) {
     val aviso: String get() = if (otras == 1) "Esta avería y otra dependen del mismo equipo. Revísalo primero." else "Esta avería y otras $otras dependen del mismo equipo. Revísalo primero."
 }
@@ -36,7 +39,27 @@ class Protecciones(val equipos: List<Proteccion>, val secciones: Map<String, Int
         return cadena(a.seccion).filter { it.tipo != "S" }.map { e -> RecloserComun(e, suyas.count { e in it }) }.filter { it.otras > 0 }.maxByOrNull { it.otras }
     }
 
+    /** Qué revisar primero: varias de sectores distintos del mismo equipo en poco tiempo, el equipo; si comparten sector, ese sector. ↔ `pistaDeFalla`. */
+    fun pista(a: CasoDeRed, otras: List<CasoDeRed>): Pista? {
+        val c = comun(a, otras)
+        if (c != null) {
+            val grupo = listOf(a) + otras.filter { a.circuito.isNotEmpty() && it.circuito == a.circuito && c.equipo in cadena(it.seccion) }
+            val sectores = grupo.map { it.seccion.trim() }.filter { it.isNotEmpty() }.toSet().size
+            val lapso = grupo.maxOf { it.inicio } - grupo.minOf { it.inicio }
+            if (sectores >= 2 && lapso <= EQUIPO_MS) {
+                val m = maxOf(1L, Math.round(lapso / 60_000.0))
+                return Pista("equipo", c.equipo.titulo, "${grupo.size} averías de $sectores sectores en ${if (m == 1L) "1 minuto" else "$m minutos"}: posiblemente abrió este equipo. Revísalo primero.", c.equipo)
+            }
+        }
+        val sector = a.seccion.trim()
+        val delSector = if (sector.isEmpty()) 0 else otras.count { it.seccion.trim() == sector && (a.circuito.isEmpty() || it.circuito.isEmpty() || it.circuito == a.circuito) }
+        if (delSector > 0) return Pista("sector", "Sector de la red $sector", "${if (delSector == 1) "Esta avería y otra son" else "Esta avería y otras $delSector son"} del mismo sector: posiblemente la falla está en ese sector.${c?.let { " Lo protege ${it.equipo.titulo}." }.orEmpty()}", c?.equipo)
+        return c?.let { Pista("equipo", it.equipo.titulo, it.aviso, it.equipo) }
+    }
+
     companion object {
+        /** Averías de sectores distintos bajo el mismo equipo en menos de esto: posiblemente abrió el equipo. */
+        const val EQUIPO_MS = 20 * 60_000L
         val VACIAS = Protecciones(emptyList(), emptyMap())
         fun claveDe(circuito: String) = circuito.filterNot { it.isWhitespace() }
         /** «707-2 Río Frío»; sin nombre registrado, el número como viene. */
@@ -57,6 +80,17 @@ class Protecciones(val equipos: List<Proteccion>, val secciones: Map<String, Int
         suspend fun de(c: Context, circuito: String): Protecciones {
             val clave = claveDe(circuito)
             return if (!clave.matches(Regex("[\\w-]+"))) VACIAS else CuadrosRed.protecciones(c, clave)?.let { leer(clave, it) } ?: VACIAS
+        }
+        /** Los datos de una línea o un poste con el equipo que los protege, después del sector de la red. ↔ `conProteccion`. */
+        fun conProteccion(r: List<Pair<String, String>>, x: Proteccion?): List<Pair<String, String>> {
+            if (x == null) return r
+            val i = r.indexOfFirst { it.first == "Sector de la red" }
+            val fila = "Lo protege" to x.titulo
+            return if (i < 0) r + fila else r.take(i + 1) + fila + r.drop(i + 1)
+        }
+        /** Los reconectadores de los circuitos, para el buscador del mapa. ↔ `reconectadores`. */
+        fun reconectadores(p: Map<String, Protecciones>): List<Reconectador> = p.flatMap { (circuito, x) ->
+            x.equipos.filter { it.tipo == "R" && it.nombre.isNotEmpty() && it.lat != 0.0 }.map { Reconectador(circuito, it.nombre, it.titulo, it.lat, it.lng) }
         }
         /** Renglón de la ficha y del documento. */
         suspend fun fila(c: Context, circuito: String, seccion: String) = "Lo protege" to if (seccion.isBlank()) "" else de(c, circuito).recloser(seccion)?.titulo.orEmpty()

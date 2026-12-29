@@ -37,6 +37,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.DatosCompartidos
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.FichaServicio
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Protecciones
+import com.Arasoftsolutions.tecniapp_ice.ui.luminarias.LuminariaDeepLink
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.aUi
 import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.localizacionEfectiva
@@ -201,7 +202,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         m.datos("postes", r.detalle.postes)
         m.datos("trafos", r.detalle.trafos)
         m.datos("lamparas", r.detalle.lamparas)
-        m.datos("medidores", r.medidores.map { Figura(Coordenada(it.lat, it.lng), mapOf("que" to "medidor", "l" to it.localizacion, "e" to ReglasRotulo.codigo(it.localizacion))) })
+        m.datos("medidores", RedMapa.repartirMedidores(r.medidores) { it.lat to it.lng }.map { (m, p) -> Figura(Coordenada(m.lat, m.lng), buildMap { put("que", "medidor"); put("l", m.localizacion); put("e", ReglasRotulo.codigo(m.localizacion)); if (p.isNotEmpty()) put("p", p) }) })
     }
 
     private fun dibujarAverias() {
@@ -267,6 +268,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         QueSugiere.PUEBLO -> R.drawable.map_24px
         QueSugiere.AVERIA -> R.drawable.ic_menu_averias
         QueSugiere.TRANSFORMADOR -> R.drawable.ic_notification_bolt
+        QueSugiere.EQUIPO -> R.drawable.ic_menu_admin
         QueSugiere.MEDIDOR, QueSugiere.SERVICIO, QueSugiere.NISE -> R.drawable.ic_menu_medidor
         QueSugiere.CLIENTE -> R.drawable.ic_person
     }
@@ -307,8 +309,8 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         val caso = averia(e)
         val figura = (e as? Elegido.DePoste)?.let { p -> r.detalle.postes.firstOrNull { p.l.isNotEmpty() && it["l"] == p.l } ?: r.detalle.postes.firstOrNull { RedDeCalles.metros(it.punto, p.punto) < 2 } }
         val ficha: RedMapa.Ficha = when (e) {
-            is Elegido.DePoste -> figura?.let { RedMapa.fichaDe(it.datos) }.let { x -> RedMapa.Ficha(if (e.l.isEmpty()) x?.titulo ?: "Poste" else "Poste ${ReglasRotulo.codigo(e.l)}", x?.renglones.orEmpty()) }
-            is Elegido.DeRed -> RedMapa.fichaDe(e.datos)
+            is Elegido.DePoste -> figura?.let { RedMapa.fichaDe(it.datos) }.let { x -> RedMapa.Ficha(if (e.l.isEmpty()) x?.titulo ?: "Poste" else "Poste ${ReglasRotulo.codigo(e.l)}", Protecciones.conProteccion(x?.renglones.orEmpty(), f.protege)) }
+            is Elegido.DeRed -> RedMapa.fichaDe(e.datos).let { x -> if (e.datos["que"] == "equipo") x else RedMapa.Ficha(x.titulo, Protecciones.conProteccion(x.renglones, f.protege)) }
             is Elegido.DeMedidor -> RedMapa.Ficha(if (e.numero.isEmpty()) "Medidor" else "Medidor ${e.numero}", listOf("Localización" to ReglasRotulo.codigo(e.l), "NISE" to e.nise) + f.medidor.servicio?.let { FichaServicio.datosDeRed(it.copy(m = "", s = ""), vm.circuitos) }.orEmpty())
             is Elegido.DeCalle -> {
                 val n = e.postes.mapNotNull { it.codigo.drop(3).take(3).toIntOrNull() }
@@ -362,7 +364,11 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         val puedeNueva = e !is Elegido.DeAveria && e !is Elegido.DeCalle
         b.filaNueva.isVisible = puedeNueva
         b.btnNueva.isVisible = vm.registraAverias
-        b.btnProgramar.isVisible = puedeNueva && vm.esJefatura
+        // En una lámpara, en lugar de programar se reporta.
+        val lampara = e is Elegido.DeRed && e.datos["que"] == "lampara"
+        b.btnProgramar.setText(if (lampara) R.string.mapa_reportar_lampara else R.string.mapa_programar)
+        b.btnProgramar.setIconResource(if (lampara) R.drawable.ic_menu_luminarias else R.drawable.ic_calendar)
+        b.btnProgramar.isVisible = puedeNueva && if (lampara) vm.reportaLamparas else vm.esJefatura
     }
 
     private fun chip(e: Estado) = com.google.android.material.chip.Chip(requireContext()).apply {
@@ -427,6 +433,11 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
             findNavController().navigate(R.id.nav_averias)
         })
         b.btnProgramar.setOnClickListener(con {
+            if (it is Elegido.DeRed && it.datos["que"] == "lampara") {
+                LuminariaDeepLink.nuevaEn = it.localizacion.filter(Char::isDigit).take(10)
+                findNavController().navigate(R.id.nav_luminarias)
+                return@con
+            }
             findNavController().navigate(R.id.nuevaProgramacionFragment, bundleOf(NuevaProgramacionFragment.LOCALIZACION to it.localizacion, NuevaProgramacionFragment.LAT to it.punto.lat, NuevaProgramacionFragment.LNG to it.punto.lng))
         })
     }

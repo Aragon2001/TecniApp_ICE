@@ -53,7 +53,7 @@ internal class MismaFallaView(
                     yo = enRed.firstOrNull { it.caseId == a.id } ?: return@collect
                     parientes = Fallas.mismaFalla(yo, enRed)
                     red = enRed
-                    comun = equipos.comun(yo, parientes.map { it.caso })
+                    pista = equipos.pista(yo, parientes.map { it.caso })
                     pintar()
                     alCambiar()
                 }
@@ -61,16 +61,17 @@ internal class MismaFallaView(
         }
     }
     private var red = emptyList<CasoDeRed>()
-    private var comun: RecloserComun? = null
+    private var pista: Pista? = null
 
     fun pintar() {
         caja.removeAllViews()
         if (parientes.isEmpty()) return
         caja.aviso(Fallas.titulo(parientes))
-        comun?.let { c ->
-            caja.tarjeta(c.equipo.titulo) {
-                texto(c.aviso, tenue = true)
-                if (c.equipo.poste.isNotEmpty()) boton("Ver el poste ${ReglasRotulo.codigo(c.equipo.poste)}") { alVerPoste(c.equipo.poste) }
+        pista?.let { c ->
+            caja.tarjeta(c.titulo) {
+                texto(c.texto, tenue = true)
+                val poste = c.equipo?.poste.orEmpty()
+                if (poste.isNotEmpty()) boton("Ver el poste ${ReglasRotulo.codigo(poste)}") { alVerPoste(poste) }
             }
         }
         val vistas = if (todas) parientes else parientes.take(A_LA_VISTA)

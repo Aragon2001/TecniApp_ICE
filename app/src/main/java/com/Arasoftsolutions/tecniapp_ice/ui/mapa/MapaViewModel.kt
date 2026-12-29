@@ -22,7 +22,9 @@ import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClienteHallado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.FichaServicio
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Lugar
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Proteccion
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Protecciones
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Reconectador
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.PueblosAverias
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Red
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ServicioRemoto
@@ -44,6 +46,9 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,7 +87,7 @@ sealed interface Paso {
 class RedALaVista(val version: Int = 0, val primaria: RedPrimaria = RedPrimaria(), val detalle: RedDetalle = RedDetalle(), val medidores: List<PuntoMedidor> = emptyList())
 class AveriaEnMapa(val entidad: AveriaEntity, val estado: Estado, val titulo: String) { val punto = Coordenada(entidad.lat!!, entidad.lng!!) }
 data class VistaMapa(val capas: Map<String, Boolean>, val estados: Set<Estado>)
-data class FichaMapa(val direccion: String = "", val pueblo: String = "", val antes: Poste? = null, val despues: Poste? = null, val medidor: FichaMedidor = FichaMedidor())
+data class FichaMapa(val direccion: String = "", val pueblo: String = "", val antes: Poste? = null, val despues: Poste? = null, val medidor: FichaMedidor = FichaMedidor(), val protege: Proteccion? = null)
 /** Todo lo del medidor elegido: lo que da el servidor, el poste que lo alimenta y sus averías anteriores. */
 data class FichaMedidor(val servicio: Red? = null, val pidiendo: Boolean = false, val sinServidor: Boolean = false, val alimentacion: List<Pair<String, String>> = emptyList(), val previas: List<AveriaEntity> = emptyList(), val cliente: String? = null)
 sealed interface EnServicio {
@@ -122,6 +127,7 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
     private val _usuario = MutableStateFlow<UserEntity?>(null)
     val registraAverias get() = _usuario.value.permisos().atiende && !_usuario.value.esperaAprobacion
     val esJefatura get() = Rol.esJefatura(_usuario.value?.rol)
+    val reportaLamparas get() = esJefatura || _usuario.value.permisos().luminarias
     private val _pasos = Channel<Paso>(Channel.BUFFERED)
     val pasos = _pasos.receiveAsFlow()
 
@@ -229,8 +235,8 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
         if (_vista.value.capas["medidores"] != true || zoom < RedMapa.ZOOM_DE_MEDIDORES) return
         medidoresJob?.cancel()
         medidoresJob = viewModelScope.launch(ErrorReporter.handler) {
-            val cerca = _red.value.detalle.postes.filter { it["l"].isNotEmpty() && l.tiene(it.punto) }.map { it["l"].take(4) }.distinct()
-                .flatMap { PostesRed.medidoresDe(getApplication(), it) }.filter { l.tiene(Coordenada(it.lat, it.lng), 0.002) }
+            val cerca = _red.value.detalle.postes.filter { it["l"].isNotEmpty() && l.tiene(it.punto, RedMapa.MARGEN_DE_MEDIDORES) }.map { it["l"].take(4) }.distinct()
+                .flatMap { PostesRed.medidoresDe(getApplication(), it) }.filter { l.tiene(Coordenada(it.lat, it.lng), RedMapa.MARGEN_DE_MEDIDORES) }
             _red.update { RedALaVista(it.version + 1, it.primaria, it.detalle, cerca) }
         }
     }
@@ -279,6 +285,16 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
                 val i = c.indexOfFirst { it.codigo.padEnd(8, '0') == l.drop(4).padEnd(8, '0') }
                 if (i >= 0) _ficha.update { it.copy(antes = c.getOrNull(i - 1), despues = c.getOrNull(i + 1)) }
             }
+        }
+        // Lo que protege a la línea o al poste elegido: el primer equipo antes de la subestación.
+        val deRed = when (e) {
+            is Elegido.DeRed -> e.datos.takeIf { it["que"] != "equipo" }
+            is Elegido.DePoste -> _red.value.detalle.postes.firstOrNull { e.l.isNotEmpty() && it["l"] == e.l }?.datos
+            else -> null
+        }
+        if (!deRed?.get("s").isNullOrBlank()) viewModelScope.launch(ErrorReporter.handler) {
+            val p = Protecciones.de(getApplication(), deRed!!["ct"].orEmpty()).recloser(deRed["s"].orEmpty())
+            if (_elegido.value == e) _ficha.update { it.copy(protege = p) }
         }
         if (e is Elegido.DeMedidor) medidorJob = viewModelScope.launch(ErrorReporter.handler) {
             val ficha = { cambio: (FichaMedidor) -> FichaMedidor -> _ficha.update { it.copy(medidor = cambio(it.medidor)) } }
@@ -349,11 +365,18 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Los reconectadores de los circuitos de la región, para buscarlos por nombre; se bajan una vez. */
+    private var equipos: List<Reconectador>? = null
+    private suspend fun reconectadores(): List<Reconectador> = equipos ?: coroutineScope {
+        val c = circuitos.keys.toList()
+        Protecciones.reconectadores(c.zip(c.map { async { Protecciones.de(getApplication(), it) } }.awaitAll()).toMap()).also { if (c.isNotEmpty()) equipos = it }
+    }
+
     suspend fun sugerir(texto: String): List<Sugerencia> = withContext(Dispatchers.Default) {
         val q = camara?.first?.centro?.let(::calleCercana)?.takeIf { it.second < 5000 }?.first
         val pueblo = BuscarMapa.puebloEscrito(texto, donde.pueblos.keys)
         val medidores = if (pueblo.isEmpty()) null else PostesRed.medidoresDe(getApplication(), pueblo).map { it.localizacion }.ifEmpty { null }
-        BuscarMapa.sugerir(texto, donde.let { DondeBuscar(it.pueblos, it.calles, it.averias, q?.pueblo?.toString()?.padStart(4, '0').orEmpty(), medidores) })
+        BuscarMapa.sugerir(texto, donde.let { DondeBuscar(it.pueblos, it.calles, it.averias, q?.pueblo?.toString()?.padStart(4, '0').orEmpty(), medidores, reconectadores()) })
     }
 
     fun recientes(): List<Sugerencia> = runCatching {
@@ -391,6 +414,13 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
                         val f = d.trafos.firstOrNull { t -> t["n"].split('+').any { it.filter(Char::isDigit) == s.valor } }
                         elegir(Elegido.DeRed(f?.datos ?: mapOf("que" to "transformador", "n" to s.valor), p), 18.0)
                     }
+                }
+                QueSugiere.EQUIPO -> {
+                    val (lat, lng) = s.valor.split(',').map { it.toDouble() }
+                    val p = Coordenada(lat, lng)
+                    val f = CuadrosRed.primaria(getApplication(), RedMapa.cuadrosEn(alrededor(p, 5.0), Nivel.LINEAS)).equipos
+                        .filter { it["k"] == "R" }.minByOrNull { RedDeCalles.metros(it.punto, p) }?.takeIf { RedDeCalles.metros(it.punto, p) < 30 }
+                    elegir(Elegido.DeRed(f?.datos ?: mapOf("que" to "equipo", "k" to "R", "n" to s.titulo.substringAfter(' ')), p), 17.5)
                 }
                 QueSugiere.SERVICIO -> irAlServicio(Red(l = s.valor), "")
                 QueSugiere.MEDIDOR -> irAlServicio(ServicioRemoto.buscar(medidor = s.valor), "Ese medidor no está en el mapa del ICE.")

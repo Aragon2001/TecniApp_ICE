@@ -113,6 +113,13 @@ class CatalogoLabores(json: String) {
         if (ct.isNullOrBlank()) return suyas
         return suyas.filter { ct in it.circuitos }.ifEmpty { suyas.filter { it.circuitos.isEmpty() } }
     }
+    /** La cuenta de una lámpara: la orden de «Correctivo de alumbrado público» de su circuito. Entre varias, la que
+     *  dice «de alumbrado» (no las de cabezote o estructura) y, entre esas, la de menor número. ↔ `cuentaDeAlumbrado`. */
+    fun cuentaDeAlumbrado(ct: String, ordenes: List<OrdenSap>): OrdenSap? {
+        if (ct.isEmpty()) return null
+        return ordenesPara("Mantener_Alumbrado", null, ct, ordenes).filter { ct in it.circuitos }
+            .sortedWith(compareBy<OrdenSap> { !plano(it.nombre).contains("DE ALUMBRADO") }.thenBy { it.orden }).firstOrNull()
+    }
     /** Los circuitos entre los que hay que elegir para saber la orden. */
     fun circuitosPara(a: String, s: String?, ordenes: List<OrdenSap>): List<String> = ordenesPara(a, s, null, ordenes).flatMap { it.circuitos }.distinct().sorted()
     /** Lo único que falta para dar con la orden es saber el circuito. */

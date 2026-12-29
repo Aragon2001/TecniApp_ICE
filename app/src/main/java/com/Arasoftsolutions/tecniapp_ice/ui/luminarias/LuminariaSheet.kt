@@ -37,7 +37,11 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PosteHallado
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
 import com.Arasoftsolutions.tecniapp_ice.ui.materiales.MaterialMetadataRules
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.CuadrosRed
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.OrdenSap
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.SelectorTecnicos
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.buscarEn
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirHora
@@ -327,11 +331,22 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         busqueda?.cancel()
         busqueda = lanzar {
             delay(espera)
-            pintarPoste(PostesRed.de(requireContext().applicationContext, ReglasLuminaria.localizacion(d.localizacion)))
+            val c = requireContext().applicationContext
+            val l = ReglasLuminaria.localizacion(d.localizacion)
+            pintarPoste(PostesRed.de(c, l), cuentaEn(c, l))
         }
     }
 
-    private fun pintarPoste(h: PosteHallado?) {
+    /** La cuenta SAP sale del circuito del poste; no se escribe en la luminaria. */
+    private suspend fun cuentaEn(c: android.content.Context, l: String): OrdenSap? {
+        if (l.filter(Char::isDigit).length < 10) return null
+        val ct = runCatching { CuadrosRed.circuitoDe(c, l)?.circuito }.getOrNull().orEmpty()
+        if (ct.isEmpty()) return null
+        val ordenes = JornadaRepository.getInstance(c).labores().mapNotNull { x -> x.ordenSap?.ifBlank { null }?.let { OrdenSap(it, x.nombre, x.circuito.orEmpty().split(",").filter(String::isNotEmpty)) } }
+        return CatalogoLabores.de(c).cuentaDeAlumbrado(ct, ordenes)
+    }
+
+    private fun pintarPoste(h: PosteHallado?, cuenta: OrdenSap? = null) {
         cajaPoste.removeAllViews()
         val lamparas = h?.takeIf { it.exacto }?.poste?.lamparas.orEmpty()
         if (d.habia != lamparas) { d.habia = lamparas; pintarLampara() }
@@ -339,6 +354,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         cajaPoste.tarjeta(if (h.exacto) "En este poste" else "Cerca, en el poste ${h.poste.codigo.substring(3, 6)}") {
             texto(PostesRed.verLamparas(h.poste.lamparas).ifEmpty { "El mapa del ICE no registra lámparas aquí." } + if (h.numero.isEmpty()) "" else ", n.° ${h.numero}")
             if (h.poste.equipos.isNotEmpty()) texto(h.poste.equipos.joinToString(" · ", transform = PostesRed::verEquipo), tenue = true)
+            if (cuenta != null) texto("Cuenta SAP: ${cuenta.orden} · ${cuenta.nombre}", tenue = true)
             boton("Cómo llegar", R.drawable.ic_navegar_maps) { AveriaMapLauncher.show(context, h.poste.lat, h.poste.lng, "Poste ${ReglasLuminaria.verPoste(d.localizacion)}") }.iconTint = null
         }
     }

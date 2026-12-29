@@ -1,18 +1,21 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mapa
 
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Reconectador
 import java.text.Normalizer
 
-enum class QueSugiere { POSTE, CALLE, PUEBLO, AVERIA, TRANSFORMADOR, MEDIDOR, SERVICIO, NISE, CLIENTE }
+enum class QueSugiere { POSTE, CALLE, PUEBLO, AVERIA, TRANSFORMADOR, MEDIDOR, SERVICIO, NISE, CLIENTE, EQUIPO }
 /** [valor]: la localización, el número o el código que hay que abrir. */
 data class Sugerencia(val que: QueSugiere, val valor: String, val titulo: String, val nota: String)
 class CalleDe(val pueblo: Int, val calle: Int, val direccion: String)
 class AveriaDe(val id: String, val numero: String, val lugar: String, val texto: String)
 /** [actual]: el pueblo que se está viendo. [medidores]: las localizaciones de los medidores del pueblo escrito; nulo si no se pudieron traer. */
-class DondeBuscar(val pueblos: Map<String, String> = emptyMap(), val calles: List<CalleDe> = emptyList(), val averias: List<AveriaDe> = emptyList(), val actual: String = "", val medidores: List<String>? = null)
+class DondeBuscar(val pueblos: Map<String, String> = emptyMap(), val calles: List<CalleDe> = emptyList(), val averias: List<AveriaDe> = emptyList(), val actual: String = "", val medidores: List<String>? = null, val reconectadores: List<Reconectador> = emptyList())
 
 /** Sugerencias del buscador del mapa. Mismas reglas que `logica/buscarMapa.ts` en la web. */
 object BuscarMapa {
     private const val MEDIDORES = 6
+    /** «reconectador», «recerrador» o «recloser» al escribir: busca entre los reconectadores. */
+    private val ES_EQUIPO = Regex("^(recon|recer|reclo)")
     private val TILDES = Regex("\\p{M}+")
     private fun plano(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).replace(TILDES, "").lowercase()
     private fun cuatro(n: Int) = n.toString().padStart(4, '0')
@@ -64,6 +67,12 @@ object BuscarMapa {
             is Busqueda.Texto -> {
                 val t = plano(b.texto)
                 if (t.length < 2) return emptyList()
+                val palabras = t.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val pide = palabras.any { ES_EQUIPO.containsMatchIn(it) }
+                val resto = palabras.filterNot { ES_EQUIPO.containsMatchIn(it) }.joinToString(" ")
+                val suyos = if (resto.length >= 2) d.reconectadores.filter { resto in plano(it.nombre) || resto in plano(it.circuito) } else if (pide) d.reconectadores else emptyList()
+                suyos.sortedBy { plano(it.titulo) }.take(if (pide) 8 else 4).forEach { poner(QueSugiere.EQUIPO, "${it.lat},${it.lng}", it.titulo, "Circuito ${it.circuito}") }
+                if (pide && resto.isEmpty()) return r.values.take(12)
                 d.pueblos.filterValues { t in plano(it) }.keys.take(5).forEach(::pueblo)
                 d.calles.asSequence().filter { it.direccion.isNotBlank() && t in plano(it.direccion) }.take(6).forEach { calle(cuatro(it.pueblo), tres(it.calle), it.direccion) }
                 d.averias.filter { t in plano(it.texto) }.take(4).forEach(::averia)

@@ -1002,6 +1002,7 @@
     <string name="mapa_enviar">Enviar</string>
     <string name="mapa_nueva_averia">Nueva avería</string>
     <string name="mapa_programar">Programar</string>
+    <string name="mapa_reportar_lampara">Reportar lámpara</string>
     <string name="mapa_calle_tamano">Cambiar el tamaño de Street View</string>
     <plurals name="mapa_ver_medidores">
         <item quantity="one">Ver su medidor</item>

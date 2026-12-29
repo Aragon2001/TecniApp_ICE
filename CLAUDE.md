@@ -4,7 +4,14 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-**Cambios 1.4.13 (web publicada el 2026-12-29; la app, sin publicar):**
+**Cambios 1.4.14 (sin publicar):**
+- **Medidores en el mapa:** buscan pueblos `MARGEN_DE_MEDIDORES` fuera de lo que se ve (no desaparecen entre dos postes) y los que comparten punto se reparten alrededor (`repartirMedidores` ↔ `RedMapa.repartirMedidores`, propiedad `p`). Sus capas van encima de los nombres de postes y calles. El tríplex (`t = T`) tiene su propia capa `triplex`, punteada y del color de los medidores. Las capas salen de `herramientas/capas.mjs`.
+- **Lo protege:** la ficha de una línea o un poste dice qué equipo la protege (`conProteccion` ↔ `Protecciones.conProteccion`).
+- **Buscar reconectadores** por nombre, circuito o con la palabra «reconectador», «recerrador» o «recloser» (`reconectadores`; tipo de sugerencia `equipo`).
+- **Reportar lámpara:** en una lámpara del mapa, en lugar de «Programar». La cuenta SAP es la orden de alumbrado correctivo del circuito del poste (`cuentaDeAlumbrado` ↔ `CatalogoLabores.cuentaDeAlumbrado`); se muestra en la tarjeta del poste, no se guarda.
+- **Misma falla, qué revisar:** sectores distintos bajo el mismo equipo en menos de `EQUIPO_MS` → el equipo; mismo sector → el sector (`pistaDeFalla` ↔ `Protecciones.pista`).
+
+**Cambios 1.4.13 (publicada el 2026-12-29):**
 - **Horas de un caso:** `ReglasDeCaso.horas` ↔ `horasDe`; el texto de cada rechazo sale de `HorasDeCaso.motivo` y el día de una hora que no es de hoy, de `nota` (↔ `horasDeCaso`). Al iniciar solo cuenta la salida. «Ahora» en la salida la pasa a hoy (`diaSalida`).
 - **Avería ↔ orden SAP:** las une solo el consecutivo de Aranda (`casoSap`), en `ordenesAveria/{sub}/{consecutivo}`. La terminación en SAP es la agencia (`arandaCorto` con agencia: Guápiles 03, Guácimo 48…), no el 3 de `IM-…-3-…`. La orden se muestra en el caso, la hoja, los informes y las planillas (`OrdenesSap.kt` ↔ `datos/ordenes.ts`), sin escribirla en ellos. La lista sale de la hoja «Cuentas averías» y se actualiza en Reglas de jornada.
 - **Excel de órdenes conectado (solo web):** `datos/excelOrdenes.ts` y `ui/VigilaOrdenes.tsx`. La jefatura escoge el archivo una vez en Reglas de jornada (Chrome o Edge); se revisa una vez al entrar y sube solo lo nuevo a las subregiones de su región. Prueba: `pruebas/excel.mjs`.
