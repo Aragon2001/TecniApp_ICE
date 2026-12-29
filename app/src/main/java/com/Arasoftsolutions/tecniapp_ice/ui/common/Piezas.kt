@@ -84,6 +84,22 @@ fun ViewGroup.pares(datos: List<Pair<String, String?>>) {
     fila?.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 }
 
+/** Parte que se abre y se cierra. Cerrada dice qué trae, como `Grupo` en la web. */
+fun ViewGroup.grupo(titulo: String, resumen: String, abierto: Boolean, alAlternar: (Boolean) -> Unit = {}, armar: LinearLayout.() -> Unit): View = pieza<LinearLayout>(R.layout.pieza_grupo).apply {
+    val cuerpo = findViewById<LinearLayout>(R.id.cuerpoGrupo)
+    val cabeza = findViewById<View>(R.id.cabezaGrupo)
+    fun ver(si: Boolean) {
+        cuerpo.isVisible = si
+        findViewById<TextView>(R.id.tvResumen).apply { text = resumen; isVisible = !si && resumen.isNotBlank() }
+        findViewById<ImageView>(R.id.ivGrupo).setImageResource(if (si) R.drawable.ic_expand_less else R.drawable.ic_expand_more)
+        androidx.core.view.ViewCompat.setStateDescription(cabeza, context.getString(if (si) R.string.grupo_abierto else R.string.grupo_cerrado))
+    }
+    findViewById<TextView>(R.id.tvGrupo).text = titulo
+    cuerpo.armar()
+    ver(abierto)
+    cabeza.setOnClickListener { val si = !cuerpo.isVisible; ver(si); alAlternar(si) }
+}
+
 /** Renglón que abre algo: título, detalle y flecha. */
 fun ViewGroup.fila(titulo: String, detalle: String, alTocar: () -> Unit): View = pieza<LinearLayout>(R.layout.pieza_fila).apply {
     findViewById<TextView>(R.id.tvTitulo).text = titulo

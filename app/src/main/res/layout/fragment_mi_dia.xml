@@ -159,6 +159,11 @@
                         android:layout_height="wrap_content" />
                 </LinearLayout>
                 <LinearLayout
+                    android:id="@+id/listaAusencias"
+                    android:orientation="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <LinearLayout
                     android:id="@+id/listaSolicitudes"
                     android:orientation="vertical"
                     android:layout_width="match_parent"

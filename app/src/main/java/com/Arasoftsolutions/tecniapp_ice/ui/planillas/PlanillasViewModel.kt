@@ -118,6 +118,19 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
         ) { tramos, planilla, solicitudes, p, ahora -> EstadoMiDia(yo, fecha, tramos, planilla, solicitudes, p, ahora) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoMiDia())
 
+    private val _sinActividad = MutableStateFlow<List<LocalDate>>(emptyList())
+    /** Días de trabajo sin nada registrado, del más viejo al más reciente. */
+    val sinActividad: StateFlow<List<LocalDate>> = _sinActividad
+
+    fun revisarSinActividad() {
+        viewModelScope.launch(ErrorReporter.handler) { _sinActividad.value = repo.diasSinActividad().orEmpty() }
+    }
+
+    suspend fun registrarAusencia(dias: List<LocalDate>, motivo: String) {
+        repo.registrarAusencia(dias, motivo)
+        revisarSinActividad()
+    }
+
     fun irA(fecha: LocalDate) {
         dia.value = minOf(fecha, JornadaRepository.hoy())
         refrescar()
@@ -140,6 +153,7 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
                 // Sin red se sigue trabajando con lo local; quedó registrado en el repositorio.
             } finally {
                 _sincronizando.value = false
+                revisarSinActividad()
             }
         }
     }

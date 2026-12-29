@@ -188,4 +188,20 @@
     <string name="planilla_colab_fallo">No se pudo enviar. Revisa la conexión e intenta de nuevo.</string>
     <string name="planilla_enviando">Enviando…</string>
     <string name="planilla_horas">Horas</string>
+    <string name="ausencia_titulo">Días sin registrar</string>
+    <string name="ausencia_que_paso">¿Qué pasó?</string>
+    <string name="ausencia_falta">Elige el motivo.</string>
+    <string name="ausencia_dias">Días</string>
+    <string name="ausencia_si_trabaje">Sí trabajé el %1$s</string>
+    <string name="ausencia_sin_hacer">Te quedó sin hacer (%1$d)</string>
+    <string name="ausencia_nota">Queda en tu planilla con la jornada de ese día y tu jefatura lo ve al revisarla.</string>
+    <string name="ausencia_guardar">Guardar motivo</string>
+    <string name="ausencia_un_dia">No registraste nada el %1$s</string>
+    <string name="ausencia_varios_dias">Tienes %1$d días sin registrar</string>
+    <string name="ausencia_indica">Indica qué pasó.</string>
+    <string name="ausencia_del_al">Del %1$s al %2$s. Indica qué pasó.</string>
+    <string name="ausencia_indicar">Indicar motivo</string>
+    <string name="ausencia_inicio">No registraste nada el %1$s. Indica qué pasó en la planilla.</string>
+    <string name="ausencia_aviso_titulo">Ayer quedó sin registrar</string>
+    <string name="ausencia_aviso_titulo_dia">Quedó un día sin registrar</string>
 </resources>

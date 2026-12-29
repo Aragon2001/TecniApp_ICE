@@ -19,7 +19,10 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
@@ -40,8 +43,22 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { vm.miDia.collect { pintar(b, it) } }
+                launch { vm.sinActividad.collect { pintarSinActividad(b, it) } }
                 launch { vm.sincronizando.collect { if (!it) b.refrescarDia.isRefreshing = false } }
             }
+        }
+    }
+
+    private fun pintarSinActividad(b: FragmentMiDiaBinding, dias: List<LocalDate>) {
+        b.listaAusencias.removeAllViews()
+        if (dias.isEmpty()) return
+        val uno = dias.size == 1
+        b.listaAusencias.aviso(
+            if (uno) getString(R.string.ausencia_un_dia, dias[0].larga().replaceFirstChar { it.lowercase() }) else getString(R.string.ausencia_varios_dias, dias.size),
+            if (uno) getString(R.string.ausencia_indica) else getString(R.string.ausencia_del_al, dias.first().corta(), dias.last().corta())
+        )
+        b.listaAusencias.boton(getString(R.string.ausencia_indicar)) {
+            if (childFragmentManager.findFragmentByTag("ausencia") == null) SinActividadSheet.nueva(dias).show(childFragmentManager, "ausencia")
         }
     }
 

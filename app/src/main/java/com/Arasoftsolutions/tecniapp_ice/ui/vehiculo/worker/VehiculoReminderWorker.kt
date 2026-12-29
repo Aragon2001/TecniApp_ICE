@@ -11,6 +11,9 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.ZONA_CR
 import com.Arasoftsolutions.tecniapp_ice.notifications.VehiculoNotifications
+import com.Arasoftsolutions.tecniapp_ice.notifications.TipoAviso
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.larga
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.RegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.cuando
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.falta
@@ -22,7 +25,7 @@ import java.time.Duration
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
-/** Cada mañana revisa el vehículo. Avisa cuando algo cambia y, si sigue vencido, una vez por semana. */
+/** Cada mañana revisa el vehículo y si el último día de trabajo quedó sin registrar. Avisa cuando algo cambia y, si sigue vencido, una vez por semana. */
 class VehiculoReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -34,10 +37,24 @@ class VehiculoReminderWorker(context: Context, params: WorkerParameters) : Corou
         } catch (_: Exception) {
             // Sin red se avisa con lo que hay en el teléfono.
         }
+        avisarSinActividad()
         val f = repo.propio() ?: return Result.success()
         if (RegistroEtm.activo) avisarRegistroDiario(f)
         avisarMantenimiento(f)
         return Result.success()
+    }
+
+    /** Una sola vez por día sin registro: el fin de semana no se repite lo del viernes. */
+    private suspend fun avisarSinActividad() {
+        val dia = JornadaRepository.getInstance(applicationContext).diasSinActividad(soloUltimo = true)?.firstOrNull() ?: return
+        val previo = applicationContext.getSharedPreferences("planilla_avisos", Context.MODE_PRIVATE)
+        if (previo.getString("sin_actividad", null) == dia.toString()) return
+        val ayer = dia == JornadaRepository.hoy().minusDays(1)
+        AvisosPlanilla.mostrar(
+            applicationContext, ID_SIN_ACTIVIDAD, TipoAviso.PLANILLA, applicationContext.getString(if (ayer) R.string.ausencia_aviso_titulo else R.string.ausencia_aviso_titulo_dia),
+            applicationContext.getString(R.string.ausencia_inicio, dia.larga().replaceFirstChar { it.lowercase() }), dia.toString()
+        )
+        previo.edit().putString("sin_actividad", dia.toString()).apply()
     }
 
     private suspend fun avisarRegistroDiario(f: FichaVehiculo) {
@@ -73,6 +90,7 @@ class VehiculoReminderWorker(context: Context, params: WorkerParameters) : Corou
     }
 
     companion object {
+        private const val ID_SIN_ACTIVIDAD = 7_312
         private const val UNICO = "vehiculo_reminder_daily"
         private val REPETIR_MS = TimeUnit.DAYS.toMillis(7) - TimeUnit.HOURS.toMillis(6)
 

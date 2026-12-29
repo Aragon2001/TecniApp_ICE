@@ -55,6 +55,8 @@ import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaDeepLink
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.larga
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -173,6 +175,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
         }
         view.findViewById<View>(R.id.aviso_solicitudes).setOnClickListener { abrirEncima(R.id.nav_planillas) }
+        view.findViewById<View>(R.id.aviso_sin_actividad).setOnClickListener { PlanillaDeepLink.dia = vm.sinActividad.value; abrirEncima(R.id.nav_planillas) }
         actionMedidor.setOnClickListener { abrirEncima(R.id.nav_medidor) }
         actionLuminarias?.setOnClickListener {
             ejecutarOperacionSiRegistroCompleto { abrirEncima(R.id.nav_luminarias) }
@@ -235,6 +238,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
                 launch {
                     vm.averiasPorPueblo.collect(::pintarPueblos)
+                }
+
+                vm.revisarSinActividad()
+                launch {
+                    vm.sinActividad.collect { d ->
+                        view.findViewById<View>(R.id.aviso_sin_actividad).isVisible = d != null
+                        if (d != null) view.findViewById<TextView>(R.id.tv_sin_actividad).text = getString(R.string.ausencia_inicio, d.larga().replaceFirstChar { it.lowercase() })
+                    }
                 }
 
                 launch {

@@ -9,6 +9,8 @@ import androidx.room.withTransaction
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.InventarioItemEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.apellidosCompletos
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.pendientePara
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.RtdbNodeResolver
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
@@ -72,6 +74,9 @@ data class Trabajador(
 
     fun comoTecnico() = TecnicoAtencion(uid = uid, cedula = cedula, nombre = nombre)
 }
+
+/** Trabajo que le tocaba y sigue abierto. [averia] nulo: es una orden de programación. */
+data class SinHacer(val titulo: String, val nota: String, val averia: String?)
 
 data class Cuadrilla(val placa: String, val texto: String)
 
@@ -398,6 +403,61 @@ class JornadaRepository private constructor(private val app: Context) {
     }
 
     // ─── Colaboración entre cuadrillas ──────────────────────────────────────
+
+    /** Días ya comprobados con el servidor: no se vuelven a pedir en un rato. */
+    private val comprobados = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Días de trabajo sin nada registrado, aquí ni en el servidor. Nulo si no lleva planilla o no se pudo comprobar:
+     * mejor no decir nada que reclamar un día que sí tiene registro.
+     */
+    suspend fun diasSinActividad(soloUltimo: Boolean = false): List<LocalDate>? = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: return@withContext null
+        val rol = db.usuarioDao().getByUid(yo.uid)?.rol
+        if (Rol.esCoordinador(rol) || Rol.esAdministrador(rol)) return@withContext null
+        val p = parametros()
+        val hoy = hoy()
+        val desde = hoy.minusDays(Ausencias.DIAS_QUE_REVISA)
+        suspend fun faltan(): List<LocalDate> {
+            val con = (dao.tramos(yo.uid, desde.toString(), hoy.toString()) + derivar(yo, desde, hoy)).map { LocalDate.parse(it.dia) }.toSet()
+            val creada = FirebaseAuth.getInstance().currentUser?.metadata?.creationTimestamp?.takeIf { it > 0 }
+            val ultimo = Ausencias.ultimoLaboral(hoy, p)
+            return Ausencias.diasSinActividad(hoy, con, p, creada).filter { !soloUltimo || it == ultimo }
+        }
+        val ahora = System.currentTimeMillis()
+        try {
+            faltan().filter { ahora - (comprobados["${yo.uid}$it"] ?: 0) > COMPROBADO_MS }.forEach { dia ->
+                restaurar(yo, dia)
+                recibirCompartidos(yo, dia)
+                comprobados["${yo.uid}$dia"] = ahora
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        faltan()
+    }
+
+    /** Anota el motivo en cada día. Si ya tiene algo registrado, no se toca. */
+    suspend fun registrarAusencia(dias: List<LocalDate>, motivo: String) = withContext(Dispatchers.IO) {
+        val yo = trabajador() ?: error("Vuelve a iniciar sesión para guardar.")
+        val p = parametros()
+        var n = System.currentTimeMillis()
+        dias.forEach { dia ->
+            if (dao.tramos(yo.uid, dia.toString(), dia.toString()).isNotEmpty()) return@forEach
+            Ausencias.laboresDe(dia, motivo, p, CatalogoLabores.de(app)).forEach { l ->
+                guardarTramo(TramoEntity(id = "LA_${yo.uid}_${n++}", uid = yo.uid, dia = dia.toString(), inicio = l.inicio, fin = l.fin, tipo = TipoTramo.LABOR.name, labor = l.labor,
+                    participantesJson = TecnicosSerializer.toJson(listOf(yo.comoTecnico())), trabajoJson = l.trabajo))
+            }
+        }
+    }
+
+    suspend fun sinHacer(): List<SinHacer> = withContext(Dispatchers.IO) {
+        val u = sesion()?.let { db.usuarioDao().getByUid(it) } ?: return@withContext emptyList()
+        dao.averiasEnCurso().filter { it.pendientePara(u) }.map { SinHacer("Avería ${it.numero}", it.direccion ?: it.localizacion.orEmpty(), it.caseId) } +
+            dao.programacionesAbiertas().filter { VehiculoPlacaUtils.mismaPlaca(it.placa, u.placaVehiculo) }.map { SinHacer(it.actividad, it.localizacion, null) }
+    }
 
     fun observarSolicitudes(placa: String) = dao.observarSolicitudes(placa)
     fun observarColaboraciones(referencia: String) = dao.observarColaboraciones(referencia)
@@ -794,6 +854,7 @@ class JornadaRepository private constructor(private val app: Context) {
         private const val CATALOGO_ESPERA_MS = 45_000L
         private const val COLABORACION_VENTANA_MS = 30 * 24 * 3_600_000L
 
+        private const val COMPROBADO_MS = 30 * 60_000L
         fun hoy(): LocalDate = System.currentTimeMillis().diaCr()
 
         /** El autor va en el id para distinguir lo propio de lo que comparte un compañero. */

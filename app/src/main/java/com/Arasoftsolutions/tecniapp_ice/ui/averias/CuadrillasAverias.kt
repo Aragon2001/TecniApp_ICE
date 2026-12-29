@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
+import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.google.firebase.database.FirebaseDatabase
@@ -7,6 +9,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+
+/** Un caso asignado a la cuadrilla no tiene técnico: pertenece a quien lleva ese vehículo. */
+fun AveriaEntity.esDe(user: UserEntity): Boolean =
+    tecnicoAsignadoUid?.takeIf { it.isNotBlank() }?.equals(user.uid, ignoreCase = true) ?: VehiculoPlacaUtils.mismaPlaca(vehiculoAsignado, user.placaVehiculo)
+
+/** Si le toca atenderlo o terminarlo. */
+fun AveriaEntity.pendientePara(user: UserEntity): Boolean = when (Estado.fromLabel(estado)) {
+    Estado.EN_ATENCION -> atendidoPorUid?.takeIf { it.isNotBlank() }?.equals(user.uid, ignoreCase = true) ?: esDe(user)
+    Estado.ASIGNADA -> esDe(user) && !estadoClor.equals("Resuelta", ignoreCase = true)
+    else -> false
+}
 
 data class Integrante(val nombre: String, val placa: String)
 data class CuadrillaAverias(val placa: String, val agencia: String, val integrantes: List<String>, val guardia: Boolean, val enCurso: Int) {

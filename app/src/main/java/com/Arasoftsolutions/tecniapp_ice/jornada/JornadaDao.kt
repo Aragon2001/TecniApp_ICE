@@ -109,6 +109,12 @@ interface JornadaDao {
     @Query("SELECT * FROM jornada_config WHERE clave = :clave")
     fun observarConfig(clave: String): Flow<ConfigJornadaEntity?>
 
+    @Query("SELECT * FROM averias WHERE estado LIKE 'Asign%' OR estado LIKE 'En at%' ORDER BY fechaInicioMillis")
+    suspend fun averiasEnCurso(): List<AveriaEntity>
+
+    @Query("SELECT * FROM programaciones WHERE eliminada = 0 AND estado IN ('PENDIENTE', 'EN_ATENCION', 'REABIERTA') ORDER BY fechaAsignacion")
+    suspend fun programacionesAbiertas(): List<ProgramacionEntity>
+
     @Query("SELECT * FROM jornada_config WHERE pendiente = 1")
     suspend fun configPorSubir(): List<ConfigJornadaEntity>
 

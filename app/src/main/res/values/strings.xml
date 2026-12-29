@@ -777,7 +777,6 @@
     <string name="menu_vehiculo_corto">Vehículo</string>
     <string name="menu_mas">Más</string>
     <string name="mas_ver_perfil">Ver mi perfil</string>
-    <string name="mas_sistema">Aplicación</string>
     <string name="home_siguiente">Sigue ahora</string>
     <string name="home_siguiente_en_atencion">En atención</string>
     <string name="home_ir_al_caso">Ir al caso</string>
@@ -1028,4 +1027,11 @@
     <string name="vehiculo_flota">Toda la flota</string>
     <string name="vehiculo_buscar">Buscar por placa, tipo o agencia</string>
     <string name="vehiculo_flota_vacia">Ningún vehículo con ese filtro.</string>
+    <string name="mas_trabajo">Mi trabajo</string>
+    <string name="mas_horas">Horas y reportes</string>
+    <string name="mas_personal">Personal</string>
+    <string name="mas_region">Región</string>
+    <string name="mas_aplicacion">Aplicación</string>
+    <string name="grupo_abierto">Abierto</string>
+    <string name="grupo_cerrado">Cerrado</string>
 </resources>
