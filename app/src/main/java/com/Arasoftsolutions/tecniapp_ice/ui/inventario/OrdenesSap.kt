@@ -9,20 +9,22 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.reportes.Trabajo
 import com.google.firebase.database.FirebaseDatabase
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 
-/** La orden SAP de una avería, por su consecutivo de Aranda. Se busca cada vez: la de un caso nuevo sale en cuanto la jefatura carga la lista. Igual que `datos/ordenes.ts` en la web. */
+/** La orden SAP de una avería, por su consecutivo de Aranda. Se consulta una vez por ingreso a la app: la de un caso nuevo sale al volver a entrar, después de que la jefatura carga la lista. Igual que `datos/ordenes.ts` en la web. */
 object OrdenesSap {
     const val SIN_ORDEN = "Aún sin orden"
     private const val ESPERA_MS = 5_000L
+    private val consultadas = ConcurrentHashMap<String, String>()
 
     /** Vacía si todavía no está en la lista; nulo si no se pudo consultar. */
-    suspend fun leer(subregion: String, caso: String): String? = if (subregion.isBlank()) null else try {
-        FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).getReference("ordenesAveria").child(subregion).child(caso).get().awaitRtdb(ESPERA_MS).value?.toString().orEmpty()
+    suspend fun leer(subregion: String, caso: String): String? = if (subregion.isBlank()) null else consultadas["$subregion/$caso"] ?: try {
+        FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).getReference("ordenesAveria").child(subregion).child(caso).get().awaitRtdb(ESPERA_MS).value?.toString().orEmpty().also { consultadas["$subregion/$caso"] = it }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     /** Por referencia. Sin señal usa la última que se vio en este teléfono. Las que no registró el ICE no salen. */
