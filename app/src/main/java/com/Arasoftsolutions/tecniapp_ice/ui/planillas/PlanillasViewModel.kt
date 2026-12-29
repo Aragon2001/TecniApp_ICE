@@ -145,8 +145,10 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
             repo.armarDia(fecha)
             _sincronizando.value = true
             try {
-                repo.sincronizar(listOf(fecha))
+                // Aparte: si algo de la planilla falla, las órdenes igual se bajan.
+                val planilla = runCatching { repo.sincronizar(listOf(fecha)) }
                 repo.actualizarCatalogo()
+                planilla.getOrThrow()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

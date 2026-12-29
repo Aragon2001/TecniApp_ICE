@@ -566,8 +566,8 @@ class JornadaRepository private constructor(private val app: Context) {
         val nuevas = mutableListOf<LaborEntity>()
 
         // Sin respuesta se vuelve a intentar: antes quedaba un mes sin órdenes por un solo fallo de red.
-        val region = (RtdbNodeResolver.claves(raiz) ?: return@withContext 0).firstOrNull { RtdbNodeResolver.mismaRegion(it, yo.region) }
-        val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) ?: return@withContext 0 }.orEmpty()
+        val region = (RtdbNodeResolver.claves(raiz) ?: throw java.io.IOException(SIN_LISTA)).firstOrNull { RtdbNodeResolver.mismaRegion(it, yo.region) }
+        val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) ?: throw java.io.IOException(SIN_LISTA) }.orEmpty()
         // Un mismo catálogo puede cubrir varias subregiones de la región.
         val sub = subs.firstOrNull { RtdbNodeResolver.normalizar(it).orEmpty() in yo.subregion } ?: subs.firstOrNull()
         if (region != null && sub != null) {
@@ -587,6 +587,8 @@ class JornadaRepository private constructor(private val app: Context) {
             nuevas += LaborEntity("propia_${l.key}", l.texto("nombre") ?: return@forEach, l.texto("categoria").orEmpty(), l.texto("ordenSap"))
         }
         dao.agregarLabores(nuevas)
+        // Sin lista para esta región se vuelve a preguntar: pudo publicarse después.
+        if (region == null) return@withContext nuevas.size
         preferencias.setSyncMeta(META_CATALOGO, System.currentTimeMillis())
         preferencias.setSyncMeta(META_VERSION, version)
         nuevas.size
@@ -854,7 +856,8 @@ class JornadaRepository private constructor(private val app: Context) {
         private const val URL_ORDENES = "https://tecniapp-ice-ordenes.firebaseio.com/"
         private const val PARAMETROS = "parametros"
         private const val GUARDIA = "guardia:"
-        private const val META_CATALOGO = "labores_v4"
+        private const val SIN_LISTA = "No se pudo bajar la lista de órdenes."
+        private const val META_CATALOGO = "labores_v5"
         private const val META_VERSION = "labores_version"
         private const val CIRCUITO = "cir_"
         private const val CATALOGO_VIGENCIA_MS = 30 * 24 * 3_600_000L

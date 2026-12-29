@@ -107,6 +107,26 @@ fun ViewGroup.fila(titulo: String, detalle: String, alTocar: () -> Unit): View =
     setOnClickListener { alTocar() }
 }
 
+/**
+ * Una pregunta del cuestionario: las opciones en renglones y, al responder, un solo renglón que se toca para
+ * cambiarla. Cada opción: valor, nombre y nota. Igual que `Pregunta` en la web.
+ */
+fun ViewGroup.pregunta(titulo: String, opciones: List<Triple<String, String, String>>, elegida: String?, alCambiar: (() -> Unit)?, alElegir: (String) -> Unit) {
+    val o = opciones.firstOrNull { it.first == elegida }
+    if (o == null) {
+        texto(titulo, R.style.TextAppearance_Tecni_TitleSmall).apply { setPadding(0, dp(12), 0, 0); androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) }
+        opciones.forEach { (valor, nombre, nota) -> fila(nombre, nota) { alElegir(valor) } }
+        return
+    }
+    pieza<LinearLayout>(R.layout.pieza_respuesta).apply {
+        findViewById<TextView>(R.id.tvPregunta).text = titulo
+        findViewById<TextView>(R.id.tvRespuesta).text = o.second
+        findViewById<TextView>(R.id.tvNota).apply { text = o.third; isVisible = o.third.isNotBlank() }
+        findViewById<View>(R.id.tvCambiar).isVisible = alCambiar != null
+        if (alCambiar != null) { contentDescription = context.getString(R.string.planilla_cambiar_de, titulo, o.second); setOnClickListener { alCambiar() } }
+    }
+}
+
 enum class TipoBoton(val layout: Int) { PRINCIPAL(R.layout.pieza_boton_principal), NORMAL(R.layout.pieza_boton), PELIGRO(R.layout.pieza_boton_peligro) }
 
 fun ViewGroup.boton(texto: String, @DrawableRes icono: Int? = null, tipo: TipoBoton = TipoBoton.NORMAL, alTocar: (MaterialButton) -> Unit): MaterialButton =

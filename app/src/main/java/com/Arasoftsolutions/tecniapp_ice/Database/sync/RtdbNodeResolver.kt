@@ -86,14 +86,14 @@ internal object RtdbNodeResolver {
         prefs?.edit()?.putString(clave, valor)?.apply()
     }
 
-    /** Debe coincidir con `normalizarClave` de `functions/index.js`. */
-    /** El perfil dice «HUETAR» y otras veces «Huetar Atlántica»: es la misma región. Igual que `mismaRegion` en la web. */
+    /** El perfil dice «HUETAR», «Huetar Atlántica» o «Región Huetar Atlántica»: es la misma región. Igual que `mismaRegion` en la web. */
     fun mismaRegion(a: String?, b: String?): Boolean {
-        fun de(v: String?) = normalizar(v).let { if (it in CARIBE) "huetaratlantica" else it }
+        fun de(v: String?) = normalizar(v)?.removePrefix("region").let { if (it in CARIBE) "huetaratlantica" else it }
         return de(a) == de(b)
     }
     private val CARIBE = setOf("huetar", "caribe", "atlantica", "atlantico", "huetaratlantico", "huetarcaribe")
 
+    /** Debe coincidir con `normalizarClave` de `functions/index.js`. */
     fun normalizar(valor: String?): String? {
         if (valor.isNullOrBlank()) return null
         val sinTildes = diacritics.replace(Normalizer.normalize(valor, Normalizer.Form.NFD), "")

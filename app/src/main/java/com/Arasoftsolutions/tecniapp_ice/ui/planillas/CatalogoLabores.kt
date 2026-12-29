@@ -115,15 +115,22 @@ class CatalogoLabores(json: String) {
     }
     /** Los circuitos entre los que hay que elegir para saber la orden. */
     fun circuitosPara(a: String, s: String?, ordenes: List<OrdenSap>): List<String> = ordenesPara(a, s, null, ordenes).flatMap { it.circuitos }.distinct().sorted()
+    /** Lo único que falta para dar con la orden es saber el circuito. */
+    fun faltaCircuito(t: TrabajoLabor, ordenes: List<OrdenSap>): Boolean = t.ct.isNullOrBlank() && circuitosPara(t.a, t.s, ordenes).size > 1
+    /** Al cambiar una respuesta: la orden puesta sigue si todavía corresponde; si solo hay una, es esa. */
+    fun ordenQueQueda(actual: String, posibles: List<OrdenSap>): String =
+        if (posibles.any { it.orden == actual }) actual else posibles.singleOrNull()?.orden.orEmpty()
+    /** Ya se respondió qué trabajo es: se puede pasar a los demás datos. */
+    fun trabajoElegido(t: TrabajoLabor): Boolean = actividadDe(t.a)?.let { it.subs.isEmpty() || subDe(t.a, t.s) != null } ?: false
     /** Qué hacer para dar con la orden cuando no sale sola. */
     fun ayudaDeOrden(t: TrabajoLabor?, ordenes: List<OrdenSap>): String {
-        if (ordenes.isEmpty()) return "No hay lista de órdenes en este equipo. Escribe el número o vuelve a abrir con conexión."
+        if (ordenes.isEmpty()) return "Tu región aún no tiene lista de órdenes. Escribe el número."
         if (t == null) return "Busca por nombre, circuito o número."
         val n = ordenesPara(t.a, t.s, t.ct, ordenes).size
         return when {
             n == 0 && ordenesPara(t.a, t.s, null, ordenes).isNotEmpty() -> "Este trabajo no tiene orden en ese circuito. Busca por nombre o número."
             n == 0 -> "La lista de SAP no trae una orden para este trabajo. Busca por nombre o número."
-            t.ct.isNullOrBlank() && circuitosPara(t.a, t.s, ordenes).size > 1 -> "Elige el circuito y se llena sola, o búscala aquí."
+            faltaCircuito(t, ordenes) -> "Elige el circuito y sale la orden."
             n > 1 -> "Hay $n para este trabajo: abre la lista y elige."
             else -> "Busca por nombre, circuito o número."
         }

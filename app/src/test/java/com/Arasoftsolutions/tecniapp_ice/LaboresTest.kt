@@ -45,7 +45,7 @@ class LaboresTest {
 
     @Test fun diceQueFaltaParaDarConLaOrden() {
         fun de(a: String, ct: String?) = c.ayudaDeOrden(TrabajoLabor(a, ct = ct), ordenes)
-        assertTrue(c.ayudaDeOrden(null, emptyList()).startsWith("No hay lista"))
+        assertTrue(c.ayudaDeOrden(null, emptyList()).startsWith("Tu región aún"))
         assertTrue(de("Mantener_Aisladores", null).startsWith("Elige el circuito"))
         assertTrue("en ese circuito" in de("Mantener_Aisladores", "709-1"))
         assertTrue("no trae" in de("Apoyo_Interno", null))
@@ -87,8 +87,23 @@ class LaboresTest {
     }
 
     @Test fun laMismaRegionConOtroNombre() {
-        assertTrue(RtdbNodeResolver.mismaRegion("huetar", "Huetar Atlántica"))
-        assertFalse(RtdbNodeResolver.mismaRegion("huetar", "Chorotega"))
+        listOf("HUETAR", "Huetar Atlántica", "Región Huetar Atlántica", "Región Huetar Caribe", "HUETAR_ATLANTICA").forEach { assertTrue(it, RtdbNodeResolver.mismaRegion("huetar", it)) }
+        listOf("Región Chorotega", "Huetar Norte", "").forEach { assertFalse(it, RtdbNodeResolver.mismaRegion("huetar", it)) }
+    }
+
+    @Test fun lasRespuestasLlevanALaOrden() {
+        val x = TrabajoLabor("Mantener_Aisladores")
+        assertTrue(c.faltaCircuito(x, ordenes))
+        assertFalse(c.faltaCircuito(x.copy(ct = "707-4"), ordenes))
+        assertFalse(c.faltaCircuito(TrabajoLabor("Apoyo_Interno"), ordenes))
+        assertEquals("101", c.ordenQueQueda("", ordenes.take(1)))
+        assertEquals("102", c.ordenQueQueda("102", ordenes.take(2)))
+        assertEquals("", c.ordenQueQueda("104", ordenes.take(2)))
+        assertEquals("", c.ordenQueQueda("104", emptyList()))
+        assertFalse(c.trabajoElegido(TrabajoLabor("Lectura")))
+        assertTrue(c.trabajoElegido(TrabajoLabor("Lectura", c.actividadDe("Lectura")!!.subs[0].id)))
+        assertTrue(c.trabajoElegido(TrabajoLabor("Suspension")))
+        assertFalse(c.trabajoElegido(TrabajoLabor("No_existe")))
     }
 
     @Test fun elMaterialDeUnaLaborSeDescarga() {

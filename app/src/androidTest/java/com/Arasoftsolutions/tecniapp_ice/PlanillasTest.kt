@@ -191,6 +191,51 @@ class PlanillasTest {
         }
     }
 
+    /** Tipo, actividad, subactividad y circuito, hasta llegar a la orden. */
+    @Test
+    fun laLaborSeRespondePasoAPaso() = runBlocking {
+        db.jornadaDao().renovarOrdenes(listOf(
+            LaborEntity("sap_101", "Manto de aisladores Guápiles", "Orden SAP", "101", circuito = "707-4"),
+            LaborEntity("sap_102", "Manto de aisladores Cariari", "Orden SAP", "102", circuito = "707-3"),
+            LaborEntity("sap_201", "Inspección ordinaria de red Guápiles", "Orden SAP", "201", circuito = "707-4"),
+            LaborEntity("sap_202", "Inspección con dron de red Guápiles", "Orden SAP", "202", circuito = "707-4"),
+            LaborEntity("cir_707-4", "Guápiles", "Circuito"), LaborEntity("cir_707-3", "Cariari", "Circuito")
+        ))
+        abrir(false) { escenario ->
+            escenario.onActivity { TramoSheet.nueva(dia, null, null).show(it.supportFragmentManager, "hoja") }
+            Thread.sleep(1500)
+            fun ver(uso: (View) -> Unit) = escenario.onActivity { a -> uso((a.supportFragmentManager.findFragmentByTag("hoja") as DialogFragment).requireView()) }
+            fun textos(v: View): List<android.widget.TextView> = if (v.visibility != View.VISIBLE) emptyList() else if (v is ViewGroup) (0 until v.childCount).flatMap { textos(v.getChildAt(it)) } else listOfNotNull(v as? android.widget.TextView)
+            fun tocar(t: String) {
+                ver { raiz ->
+                    var v: View? = textos(raiz).firstOrNull { it.text.toString() == t }
+                    assertTrue("no se ve «$t»", v != null)
+                    while (v != null && !v.isClickable) v = v.parent as? View
+                    v!!.performClick()
+                }
+                Thread.sleep(500)
+            }
+            fun datos(si: Boolean) = ver { assertEquals(if (si) View.VISIBLE else View.GONE, it.findViewById<View>(R.id.bloqueDatos).visibility) }
+            fun orden(n: String) = ver { assertEquals(n, it.findViewById<android.widget.TextView>(R.id.etOrden).text.toString()) }
+            datos(false)
+            tocar("Mantenimiento Preventivo"); capturar("q_actividad"); datos(false)
+            tocar("Inspección de Línea"); capturar("q_sub"); datos(false)
+            tocar("Inspección de Red Aérea"); datos(true); orden(""); capturar("q_ordenes")
+            tocar("202"); orden("202"); capturar("q_elegida")
+            // Cambiar una respuesta borra las que dependían de ella.
+            tocar("Inspección de Línea"); datos(false); orden("")
+            tocar("Mantenimiento de Aisladores"); datos(true); orden(""); capturar("q_circuito")
+            ver { raiz ->
+                val lista = raiz.findViewById<ViewGroup>(R.id.cajaCircuito).getChildAt(0) as com.google.android.material.textfield.TextInputLayout
+                (lista.editText as android.widget.AutoCompleteTextView).onItemClickListener.onItemClick(null, null, 0, 0)
+            }
+            Thread.sleep(500); orden("102"); capturar("q_lista")
+            tocar(app.getString(R.string.planilla_otra_orden)); capturar("q_otra")
+            tocar(app.getString(R.string.planilla_volver_ordenes)); orden("102")
+            tocar("Mantenimiento Preventivo"); datos(false); tocar(app.getString(R.string.planilla_buscar_nombre)); capturar("q_buscar")
+        }
+    }
+
     @Test
     fun laPlanillaSeArmaSolaSinDuplicarNiPisarCorrecciones() = runBlocking {
         llenar()

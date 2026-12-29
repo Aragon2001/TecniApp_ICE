@@ -4,6 +4,10 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.12:**
+- **Labor como cuestionario:** tipo, actividad, subactividad, lugar, circuito y orden (`pregunta` en `Piezas.kt` ↔ `Pregunta` en `EditarLabor.tsx`). Lo demás aparece al saber el trabajo; cambiar una respuesta borra las que dependían de ella.
+- **Regiones:** comparar siempre con `mismaRegion`; el perfil puede decir «Región Huetar Atlántica» y el catálogo, `huetar`. Los datos de prueba usan el nombre completo.
+
 **Cambios 1.4.11 (publicada el 2026-12-28):**
 - **Orden SAP** se busca en su propio campo (`TramoSheet` ↔ `EditarLabor`); la ayuda sale de `ayudaDeOrden`. Al publicar otra lista en `tecniapp-ice-ordenes`, subir `pm_catalogos/version`: los equipos la bajan de nuevo.
 

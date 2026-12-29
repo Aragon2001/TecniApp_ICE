@@ -55,6 +55,53 @@
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilLugar"
+            style="@style/Tecni.TextInput.Outlined"
+            android:hint="@string/planilla_lugar"
+            app:endIconMode="custom"
+            app:endIconDrawable="@drawable/ic_my_location"
+            app:endIconContentDescription="@string/planilla_usar_ubicacion"
+            app:startIconDrawable="@drawable/ic_location"
+            android:layout_marginTop="16dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etLugar"
+                android:inputType="textCapSentences"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <LinearLayout
+            android:id="@+id/cajaCircuito"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <LinearLayout
+            android:id="@+id/cajaOrden"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilOrden"
+            style="@style/Tecni.TextInput.Outlined.Dropdown"
+            android:hint="@string/planilla_orden_sap"
+            app:startIconDrawable="@drawable/ic_copy"
+            app:helperText="@string/planilla_orden_ayuda"
+            android:layout_marginTop="10dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/etOrden"
+                android:inputType="textCapSentences"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <LinearLayout
+            android:id="@+id/cajaOtraOrden"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
         <LinearLayout
             android:orientation="horizontal"
             android:layout_marginTop="14dp"
@@ -163,43 +210,11 @@
                     android:layout_height="wrap_content" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilLugar"
-            style="@style/Tecni.TextInput.Outlined"
-            android:hint="@string/planilla_lugar"
-            app:endIconMode="custom"
-            app:endIconDrawable="@drawable/ic_my_location"
-            app:endIconContentDescription="@string/planilla_usar_ubicacion"
-            app:startIconDrawable="@drawable/ic_location"
-            android:layout_marginTop="16dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etLugar"
-                android:inputType="textCapSentences"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
         <LinearLayout
             android:id="@+id/cajaCampos"
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilOrden"
-            style="@style/Tecni.TextInput.Outlined.Dropdown"
-            android:hint="@string/planilla_orden_sap"
-            app:startIconDrawable="@drawable/ic_copy"
-            app:helperText="@string/planilla_orden_ayuda"
-            android:layout_marginTop="10dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                android:id="@+id/etOrden"
-                android:inputType="textCapSentences"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilDetalle"
             style="@style/Tecni.TextInput.Outlined"
