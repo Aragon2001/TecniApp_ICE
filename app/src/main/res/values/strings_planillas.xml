@@ -18,7 +18,7 @@
     <string name="planilla_en_curso_switch">Sigo en esta labor</string>
     <string name="planilla_labor">Trabajo u orden SAP</string>
     <string name="planilla_orden_sap">Orden SAP</string>
-    <string name="planilla_orden_ayuda">Se llena sola si la labor la tiene</string>
+    <string name="planilla_orden_ayuda">Busca por nombre, circuito o número.</string>
     <string name="planilla_lugar">Lugar</string>
     <string name="planilla_detalle">Qué se hizo</string>
     <string name="planilla_dictar">Dictar</string>
@@ -129,7 +129,7 @@
     <string name="planilla_cambiar_trabajo">Cambiar trabajo</string>
     <string name="planilla_cual">Cuál</string>
     <string name="planilla_circuito">Circuito</string>
-    <string name="planilla_para_que_orden">Para qué orden</string>
+    <string name="planilla_orden_invalida">Elige una orden de la lista o escribe solo su número.</string>
     <string name="planilla_sin_indicar">Sin indicar</string>
     <string name="planilla_labor_materiales">Materiales usados</string>
     <string name="planilla_labor_fotos">Fotos</string>

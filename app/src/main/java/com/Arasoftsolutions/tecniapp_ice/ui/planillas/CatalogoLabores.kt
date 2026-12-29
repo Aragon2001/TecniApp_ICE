@@ -103,7 +103,7 @@ class CatalogoLabores(json: String) {
     /** Todas las que se pueden elegir. Las de averías y luminarias se registran en su propia pantalla. */
     val elegibles: List<LaborHallada> = actividades.filter { it.modulo == null }.flatMap { a ->
         val nota = nombreDeProceso(a.id)
-        if (a.subs.isEmpty()) listOf(LaborHallada(a.id, null, a.nombre, nota)) else a.subs.map { LaborHallada(a.id, it.id, it.nombre, "${a.nombre} · $nota") }
+        if (a.subs.isEmpty()) listOf(LaborHallada(a.id, null, a.nombre, nota)) else a.subs.map { LaborHallada(a.id, it.id, nombreDe(a.id, it.id), nota) }
     }
 
     /** Las órdenes de ese trabajo: las del circuito y, si no tiene, las generales. Sin circuito, todas. */
@@ -115,6 +115,19 @@ class CatalogoLabores(json: String) {
     }
     /** Los circuitos entre los que hay que elegir para saber la orden. */
     fun circuitosPara(a: String, s: String?, ordenes: List<OrdenSap>): List<String> = ordenesPara(a, s, null, ordenes).flatMap { it.circuitos }.distinct().sorted()
+    /** Qué hacer para dar con la orden cuando no sale sola. */
+    fun ayudaDeOrden(t: TrabajoLabor?, ordenes: List<OrdenSap>): String {
+        if (ordenes.isEmpty()) return "No hay lista de órdenes en este equipo. Escribe el número o vuelve a abrir con conexión."
+        if (t == null) return "Busca por nombre, circuito o número."
+        val n = ordenesPara(t.a, t.s, t.ct, ordenes).size
+        return when {
+            n == 0 && ordenesPara(t.a, t.s, null, ordenes).isNotEmpty() -> "Este trabajo no tiene orden en ese circuito. Busca por nombre o número."
+            n == 0 -> "La lista de SAP no trae una orden para este trabajo. Busca por nombre o número."
+            t.ct.isNullOrBlank() && circuitosPara(t.a, t.s, ordenes).size > 1 -> "Elige el circuito y se llena sola, o búscala aquí."
+            n > 1 -> "Hay $n para este trabajo: abre la lista y elige."
+            else -> "Busca por nombre, circuito o número."
+        }
+    }
     /** A qué trabajo corresponde una orden. Con varios posibles, la actividad sin precisar cuál. */
     fun trabajoDeOrden(o: OrdenSap): TrabajoLabor? {
         val n = plano(o.nombre)

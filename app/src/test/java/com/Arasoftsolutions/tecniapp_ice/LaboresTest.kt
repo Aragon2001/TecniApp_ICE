@@ -43,6 +43,15 @@ class LaboresTest {
         assertEquals(listOf("707-3", "707-4"), c.circuitosPara("Mantener_Aisladores", null, ordenes))
     }
 
+    @Test fun diceQueFaltaParaDarConLaOrden() {
+        fun de(a: String, ct: String?) = c.ayudaDeOrden(TrabajoLabor(a, ct = ct), ordenes)
+        assertTrue(c.ayudaDeOrden(null, emptyList()).startsWith("No hay lista"))
+        assertTrue(de("Mantener_Aisladores", null).startsWith("Elige el circuito"))
+        assertTrue("en ese circuito" in de("Mantener_Aisladores", "709-1"))
+        assertTrue("no trae" in de("Apoyo_Interno", null))
+        assertTrue(": " in c.elegibles.first { it.a == "Lectura" }.texto)
+    }
+
     @Test fun unaOrdenDiceQueTrabajoEs() {
         assertEquals(TrabajoLabor("Mantener_Aisladores", ct = "707-4"), c.trabajoDeOrden(ordenes[0]))
         assertNull(c.trabajoDeOrden(OrdenSap("1", "ALGO RARO", emptyList())))

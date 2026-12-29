@@ -187,16 +187,16 @@
             android:layout_height="wrap_content" />
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilOrden"
-            style="@style/Tecni.TextInput.Outlined"
+            style="@style/Tecni.TextInput.Outlined.Dropdown"
             android:hint="@string/planilla_orden_sap"
             app:startIconDrawable="@drawable/ic_copy"
             app:helperText="@string/planilla_orden_ayuda"
             android:layout_marginTop="10dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <com.google.android.material.textfield.TextInputEditText
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
                 android:id="@+id/etOrden"
-                android:inputType="number"
+                android:inputType="textCapSentences"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </com.google.android.material.textfield.TextInputLayout>

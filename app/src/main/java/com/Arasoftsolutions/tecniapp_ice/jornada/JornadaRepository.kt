@@ -558,12 +558,16 @@ class JornadaRepository private constructor(private val app: Context) {
         val yo = trabajador() ?: return@withContext 0
         val preferencias = DataStoreManager.getInstance(app)
         val ultima = preferencias.getSyncMeta(META_CATALOGO)
-        if (!forzar && System.currentTimeMillis() - ultima < CATALOGO_VIGENCIA_MS) return@withContext 0
+        val raiz = FirebaseDatabase.getInstance(URL_ORDENES).reference.child("pm_catalogos")
+        // Unos bytes para saber si publicaron otra lista, sin esperar al mes.
+        val version = raiz.child("version").get().awaitRtdb(CATALOGO_ESPERA_MS).value?.toString()?.toLongOrNull() ?: 0L
+        val vigente = System.currentTimeMillis() - ultima < CATALOGO_VIGENCIA_MS && version == preferencias.getSyncMeta(META_VERSION)
+        if (!forzar && vigente) return@withContext 0
         val nuevas = mutableListOf<LaborEntity>()
 
-        val raiz = FirebaseDatabase.getInstance(URL_ORDENES).reference.child("pm_catalogos")
-        val region = RtdbNodeResolver.claves(raiz)?.firstOrNull { RtdbNodeResolver.mismaRegion(it, yo.region) }
-        val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) }.orEmpty()
+        // Sin respuesta se vuelve a intentar: antes quedaba un mes sin órdenes por un solo fallo de red.
+        val region = (RtdbNodeResolver.claves(raiz) ?: return@withContext 0).firstOrNull { RtdbNodeResolver.mismaRegion(it, yo.region) }
+        val subs = region?.let { RtdbNodeResolver.claves(raiz.child(it)) ?: return@withContext 0 }.orEmpty()
         // Un mismo catálogo puede cubrir varias subregiones de la región.
         val sub = subs.firstOrNull { RtdbNodeResolver.normalizar(it).orEmpty() in yo.subregion } ?: subs.firstOrNull()
         if (region != null && sub != null) {
@@ -584,6 +588,7 @@ class JornadaRepository private constructor(private val app: Context) {
         }
         dao.agregarLabores(nuevas)
         preferencias.setSyncMeta(META_CATALOGO, System.currentTimeMillis())
+        preferencias.setSyncMeta(META_VERSION, version)
         nuevas.size
     }
 
@@ -849,7 +854,8 @@ class JornadaRepository private constructor(private val app: Context) {
         private const val URL_ORDENES = "https://tecniapp-ice-ordenes.firebaseio.com/"
         private const val PARAMETROS = "parametros"
         private const val GUARDIA = "guardia:"
-        private const val META_CATALOGO = "labores_v3"
+        private const val META_CATALOGO = "labores_v4"
+        private const val META_VERSION = "labores_version"
         private const val CIRCUITO = "cir_"
         private const val CATALOGO_VIGENCIA_MS = 30 * 24 * 3_600_000L
         private const val CATALOGO_ESPERA_MS = 45_000L

@@ -159,7 +159,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                 b.tvContexto.setText(R.string.planilla_viene_de_modulo)
                 if (savedInstanceState == null) {
                     b.actLabor.setText(t.labor, false)
-                    b.etOrden.setText(t.ordenSap)
+                    b.etOrden.setText(t.ordenSap.orEmpty(), false)
                     b.etLugar.setText(t.lugar)
                     b.etDetalle.setText(t.detalle)
                     b.etTrasladoIr.setText(t.trasladoAntes?.toString())
@@ -206,6 +206,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
                 if (!b.tilFin.exigir(enCurso || hasta <= ahora + 60_000, R.string.planilla_hora_futura)) return@setOnClickListener
                 if (!b.tilCuadrilla.exigir(b.actCuadrilla.texto().isBlank() || cuadrilla != null, R.string.planilla_elige_cuadrilla)) return@setOnClickListener
                 if (falta != null) { pintarTrabajo(); irAFalta(); return@setOnClickListener }
+                if (!b.tilOrden.exigir(b.etOrden.texto().all(Char::isDigit), R.string.planilla_orden_invalida)) return@setOnClickListener
                 if (!b.tilDetalle.exigir(enCurso || trabajo?.let(catalogo::pideDetalle) != true || b.etDetalle.texto().isNotBlank(), R.string.planilla_falta_detalle)) return@setOnClickListener
                 val listo = trabajo?.let(catalogo::limpio)
                 val nombre = listo?.let { catalogo.nombreDe(it.a, it.s) } ?: labor
@@ -262,17 +263,17 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
     private class Opcion(val texto: String, val nota: String, val alElegir: () -> Unit)
 
     private fun prepararLabor(labores: List<com.Arasoftsolutions.tecniapp_ice.jornada.LaborEntity>) {
-        val opciones = catalogo.elegibles.map { l -> Opcion(l.texto, l.nota) { elegir(l.a, l.s) } } + labores.map { l ->
+        val opciones = catalogo.elegibles.map { l -> Opcion(l.texto, l.nota) { elegir(l.a, l.s) } } + labores.filterNot { it.id.startsWith("base_") }.map { l ->
             Opcion(l.nombre, listOfNotNull(l.categoria.ifBlank { null }, l.ordenSap?.let { "Orden $it" }).joinToString(" · ")) {
                 val orden = l.ordenSap?.ifBlank { null }
-                b.actLabor.setText(l.nombre, false)
-                ponerOrden(orden)
-                ordenAMano = orden != null
-                orden?.let { o -> ordenes.firstOrNull { it.orden == o } }?.let(catalogo::trabajoDeOrden)?.let { conLoPuesto(it.a, it.s, it.ct) }
+                val o = ordenes.firstOrNull { it.orden == orden }
+                if (o != null) desdeOrden(o) else { b.actLabor.setText(l.nombre, false); ponerOrden(orden); ordenAMano = orden != null }
             }
         }
         b.actLabor.buscarEn(opciones, { listOf(it.texto, it.nota).filter(String::isNotBlank).joinToString(" · ") }) { it.alElegir() }
         b.actLabor.doAfterTextChanged { b.tilLabor.error = null; pintarTipos() }
+        // Vacío, al tocarlo se ven primero las de este trabajo.
+        b.etOrden.setOnClickListener { if (b.etOrden.texto().isBlank()) b.etOrden.showDropDown() }
         b.etOrden.doAfterTextChanged { if (!poniendoOrden) ordenAMano = true; notaDeOrden() }
         b.etDetalle.doAfterTextChanged { b.tilDetalle.error = null }
         b.etLugar.doAfterTextChanged { b.tilLugar.error = null; buscarCircuito() }
@@ -281,7 +282,25 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
             val ya = trabajo?.m?.firstOrNull { it.codigo == m.codigoMaterial }
             pedirCantidad(ya ?: MaterialUso(m.codigoMaterial, m.descripcionMaterial, 1))
         }
+        prepararOrdenes()
         notaDeOrden()
+    }
+
+    /** Primero las de este trabajo; al escribir se buscan todas. */
+    private fun prepararOrdenes() {
+        val posibles = trabajo?.let { catalogo.ordenesPara(it.a, it.s, it.ct, ordenes) }.orEmpty()
+        val suyas = posibles.mapTo(HashSet()) { it.orden }
+        b.etOrden.buscarEn(posibles + ordenes.filterNot { it.orden in suyas }, { o -> (listOf(o.nombre, "Orden ${o.orden}") + o.circuitos.map(::nombreDeCircuito)).joinToString(" · ") }) { o ->
+            if (esLabor && trabajo == null) desdeOrden(o) else { ponerOrden(o.orden); ordenAMano = true }
+        }
+    }
+
+    /** La orden ya dice qué trabajo es y en qué circuito. */
+    private fun desdeOrden(o: OrdenSap) {
+        b.actLabor.setText(o.nombre, false)
+        ponerOrden(o.orden)
+        ordenAMano = true
+        catalogo.trabajoDeOrden(o)?.let { conLoPuesto(it.a, it.s, it.ct) }
     }
 
     private fun elegir(a: String, s: String?) { ordenAMano = false; conLoPuesto(a, s, null) }
@@ -296,13 +315,14 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
     private fun ponerOrden(orden: String?) {
         if (b.etOrden.texto() == orden.orEmpty()) return
         poniendoOrden = true
-        b.etOrden.setText(orden)
+        b.etOrden.setText(orden.orEmpty(), false)
         poniendoOrden = false
     }
 
     private fun notaDeOrden() {
         val o = b.etOrden.texto()
-        b.tilOrden.helperText = ordenes.firstOrNull { it.orden == o }?.nombre ?: getString(R.string.planilla_orden_ayuda)
+        b.tilOrden.error = null
+        b.tilOrden.helperText = ordenes.firstOrNull { it.orden == o }?.nombre ?: catalogo.ayudaDeOrden(trabajo, ordenes)
     }
 
     private fun pintarTipos() {
@@ -359,7 +379,7 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
     private fun pintarCampos() {
         val caja = b.cajaCampos
         caja.removeAllViews()
-        val x = trabajo ?: return ordenAutomatica()
+        val x = trabajo ?: return run { ordenAutomatica(); prepararOrdenes(); notaDeOrden() }
         catalogo.camposDe(x).forEach { c ->
             val valor = x.d[c.id].orEmpty()
             fun poner(v: String) { trabajo = trabajo?.let { it.copy(d = it.d + (c.id to v)) }; if (falta?.campo == c.id) falta = null }
@@ -389,8 +409,8 @@ class TramoSheet : HojaPlanilla(R.layout.sheet_tramo) {
         caja.removeAllViews()
         val suyos = catalogo.circuitosPara(x.a, x.s, ordenes)
         if (suyos.size > 1) caja.lista(getString(R.string.planilla_circuito), suyos.map { it to nombreDeCircuito(it) }, x.ct) { c -> ordenAMano = false; trabajo = trabajo?.copy(ct = c, sc = null); pintarCircuito() }
-        val posibles = catalogo.ordenesPara(x.a, x.s, x.ct, ordenes)
-        if (posibles.size in 2..6) caja.lista(getString(R.string.planilla_para_que_orden), posibles.map { it.orden to it.nombre }, b.etOrden.texto()) { ponerOrden(it); ordenAMano = true }
+        prepararOrdenes()
+        notaDeOrden()
     }
 
     private fun ordenAutomatica() {
