@@ -6,7 +6,7 @@
 
 **Cambios 1.4.13:**
 - **Horas de un caso:** `ReglasDeCaso.horas` ↔ `horasDe`; el texto de cada rechazo sale de `HorasDeCaso.motivo` y el día de una hora que no es de hoy, de `nota` (↔ `horasDeCaso`). Al iniciar solo cuenta la salida. «Ahora» en la salida la pasa a hoy (`diaSalida`).
-- **Avería ↔ orden SAP:** las une solo el consecutivo de Aranda (`casoSap`), en `ordenesAveria/{sub}/{consecutivo}`. La terminación en SAP es la agencia (`arandaCorto` con agencia: Guápiles 03, Guácimo 48…), no el 3 de `IM-…-3-…`. La lista sale de la hoja «Cuentas averías» y se actualiza en Reglas de jornada.
+- **Avería ↔ orden SAP:** las une solo el consecutivo de Aranda (`casoSap`), en `ordenesAveria/{sub}/{consecutivo}`. La terminación en SAP es la agencia (`arandaCorto` con agencia: Guápiles 03, Guácimo 48…), no el 3 de `IM-…-3-…`. La orden se muestra en el caso, la hoja, los informes y las planillas (`OrdenesSap.kt` ↔ `datos/ordenes.ts`), sin escribirla en ellos. La lista sale de la hoja «Cuentas averías» y se actualiza en Reglas de jornada.
 - **Borrador de una avería:** solo sirve en el estado en que se escribió (`AveriaDraft.estado`).
 - **Siempre 24 horas:** en la app, patrón `HH:mm` y nunca `DateFormat` del teléfono; en la web, `Entrada type="time"` usa un campo propio (`CajaHora`) y las fechas, `hourCycle: 'h23'`.
 

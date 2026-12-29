@@ -11,6 +11,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
@@ -73,7 +74,7 @@ class MisHorasFragment : Fragment() {
                 texto(yo.contrato?.let { "Formato del ICE, planilla ${it.codigo}." } ?: "Formato del ICE. Pide a tu jefatura que indique si eres planilla 01 u 08.", tenue = true)
                 fun hoja(excel: Boolean) = { v: View ->
                     descargarFormatos(v, Documentos.nombre("Horas extras", yo.nombre, periodo), excel) {
-                        listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, e.tramos, e.parametros, JornadaRepository.hoy()))
+                        listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, OrdenesSap.enTramos(requireContext(), e.tramos), e.parametros, JornadaRepository.hoy()))
                     }
                 }
                 boton("Ver en PDF", R.drawable.ic_pdf, TipoBoton.PRINCIPAL, hoja(false))
@@ -81,7 +82,7 @@ class MisHorasFragment : Fragment() {
             }
             caja.tarjeta("Planilla de trabajo") {
                 fun planilla(excel: Boolean) = { v: View ->
-                    descargarPlanilla(v, excel) { listOf(DocumentoPlanilla.de(yo, getString(R.string.planilla_doc_diaria), periodo, e.tramos, e.parametros)) }
+                    descargarPlanilla(v, excel) { listOf(DocumentoPlanilla.de(yo, getString(R.string.planilla_doc_diaria), periodo, OrdenesSap.enTramos(requireContext(), e.tramos), e.parametros)) }
                 }
                 boton("Ver en PDF", R.drawable.ic_pdf, alTocar = planilla(false))
                 boton("Ver en Excel", R.drawable.ic_excel, alTocar = planilla(true))

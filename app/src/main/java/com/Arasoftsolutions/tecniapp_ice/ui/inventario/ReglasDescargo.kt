@@ -65,8 +65,9 @@ object ReglasDescargo {
     }
 
     /** El consecutivo de Aranda, que es lo que une la avería con su orden; nulo si no la registró el ICE. También el de una colaboración en esa avería. */
-    fun casoSap(g: GastoDeTrabajo): String? = if (g.tipo != TipoTramo.AVERIA && g.tipo != TipoTramo.COLABORACION) null
-        else CASO.find(g.referencia)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+    fun casoSap(g: GastoDeTrabajo): String? = casoSap(g.tipo, g.referencia)
+    fun casoSap(tipo: TipoTramo, referencia: String): String? = if (tipo != TipoTramo.AVERIA && tipo != TipoTramo.COLABORACION) null
+        else CASO.find(referencia)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
 
     /**
      * Qué hay que pedirle al otro camión al guardar un caso, por cuadrilla. Vacío si el camión es el propio.

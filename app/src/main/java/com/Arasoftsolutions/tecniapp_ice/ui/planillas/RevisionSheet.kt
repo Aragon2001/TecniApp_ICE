@@ -5,6 +5,7 @@ import android.view.View
 import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.setFragmentResult
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetRevisionBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
@@ -44,7 +45,7 @@ class RevisionSheet : HojaPlanilla(R.layout.sheet_revision) {
                 descargarPlanilla(it, excel = false) {
                     listOf(
                         DocumentoPlanilla(
-                            getString(R.string.planilla_doc_diaria), q.dia.larga(), q.nombre, q.cedula, q.placa, q.agencia, q.tramos, p,
+                            getString(R.string.planilla_doc_diaria), q.dia.larga(), q.nombre, q.cedula, q.placa, q.agencia, OrdenesSap.enTramos(requireContext(), q.tramos), p,
                             q.estado, q.firma, q.revisadoPor, q.contrato, q.puesto, q.centroGestor
                         )
                     )

@@ -18,7 +18,6 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
 import com.google.firebase.database.ValueEventListener
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -151,10 +150,8 @@ object Descargos {
 
     /** La orden SAP de cada avería, por su consecutivo de Aranda. */
     suspend fun ordenes(subregion: String, l: List<GastoDeTrabajo>): Map<String, String> = coroutineScope {
-        if (subregion.isBlank()) return@coroutineScope emptyMap()
-        val nodo = base.getReference("ordenesAveria").child(subregion)
         l.mapNotNull { g -> ReglasDescargo.casoSap(g)?.let { g.trabajo to it } }.map { (trabajo, caso) ->
-            async { trabajo to try { nodo.child(caso).get().awaitRtdb(10_000L).value?.toString().orEmpty() } catch (e: CancellationException) { throw e } catch (_: Exception) { "" } }
+            async { trabajo to OrdenesSap.leer(subregion, caso).orEmpty() }
         }.awaitAll().filter { it.second.isNotEmpty() }.toMap()
     }
 }

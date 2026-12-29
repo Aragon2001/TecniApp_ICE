@@ -24,6 +24,12 @@ class HojaDeAveriaTest {
     private fun filas(a: AveriaUI, t: String) = (armar(a).bloques.first { it.titulo == t } as HojaDeAveria.Cuadro).filas
     private fun datos(a: AveriaUI, t: String) = (armar(a).bloques.first { it.titulo == t } as HojaDeAveria.Datos).datos.toMap()
 
+    @Test fun laOrdenSapSaleSoloSiYaExiste() {
+        fun orden(o: String) = (HojaDeAveria.armar(caso, c, emptyMap(), "", orden = o).bloques.first { it.titulo == "Asignación" } as HojaDeAveria.Datos).datos.toMap()["Orden SAP"]
+        assertEquals("10100447700", orden("10100447700"))
+        assertEquals(null, orden(""))
+    }
+
     @Test fun horasYKilometrajeDeRestablecido() {
         assertTrue(listOf("Servicio restablecido", "28/12/2026", "11:00", "1012.5") in filas(caso, "Horas y kilometraje"))
         assertEquals("3 h", datos(caso, "Resumen de tiempos")["Tiempo sin servicio"])

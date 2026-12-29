@@ -20,6 +20,7 @@ import com.Arasoftsolutions.tecniapp_ice.formatos.Membrete
 import com.Arasoftsolutions.tecniapp_ice.formatos.renglones
 import com.Arasoftsolutions.tecniapp_ice.reportes.Columna
 import com.Arasoftsolutions.tecniapp_ice.ui.common.EvidenciaStore
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ object DocumentoAveria {
         val app = context.applicationContext
         try {
             val f = withContext(Dispatchers.IO) {
-                val hoja = HojaDeAveria.armar(a, CatalogoTrabajo.de(app), pueblos, a.restablecido(app, HojaDeAveria::diaYHora), Protecciones.fila(app, a.circuito, a.seccion), Jefaturas.deAveria(a, RoomRepository.getInstance(app).observarAgenciasCatalogo().first()))
+                val hoja = HojaDeAveria.armar(a, CatalogoTrabajo.de(app), pueblos, a.restablecido(app, HojaDeAveria::diaYHora), Protecciones.fila(app, a.circuito, a.seccion), Jefaturas.deAveria(a, RoomRepository.getInstance(app).observarAgenciasCatalogo().first()), OrdenesSap.de(app, listOf(a.numero))[a.numero].orEmpty())
                 val fotos = a.evidencias.map { it.uri to EvidenciaStore.archivoDe(app, it.uri) }
                 Documentos.crear(app, archivo(a)) { AveriaPdf(app, hoja, fotos).escribir(it) }
             }

@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import com.Arasoftsolutions.tecniapp_ice.session.Permisos
 import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
@@ -666,6 +667,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         bindRegistrada()
         fichaServicio.mostrar(item)
         bindIce()
+        buscarOrden()
         bindCambioDeMedidor()
     }
 
@@ -676,6 +678,17 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         pintarDatos()
     }
 
+    private var ordenSap = ""
+
+    /** Se consulta al abrir: la de una avería nueva sale en cuanto está en la lista de SAP. */
+    private fun buscarOrden() {
+        val numero = item.numero
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            ordenSap = OrdenesSap.de(requireContext(), listOf(numero))[numero]?.ifEmpty { OrdenesSap.SIN_ORDEN } ?: return@launch
+            pintarDatos()
+        }
+    }
+
     /** Siempre los mismos datos y en el mismo orden que la web. */
     private fun pintarDatos() {
         if (_b == null) return
@@ -684,7 +697,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         b.contenedorDatos.removeAllViews()
         b.contenedorDatos.pares(listOf(
             "Localización" to Lugar.localizacion(item.copy(localizacion = lugar)).ifEmpty { "—" }, "Dirección" to direccion, "Medidor" to medidor, "NISE" to item.nise,
-            "Agencia" to item.agencia, "Región" to item.region, "Clientes afectados" to item.clientes, "Afectación" to if (tipoSeleccionado == TipoAfectacion.CLIENTE) "Un cliente" else "Un sector",
+            "Orden SAP" to ordenSap, "Agencia" to item.agencia, "Región" to item.region, "Clientes afectados" to item.clientes, "Afectación" to if (tipoSeleccionado == TipoAfectacion.CLIENTE) "Un cliente" else "Un sector",
             "Se reportó" to formato.format(item.fechaMillis), "Se restableció" to item.restablecido(requireContext()) { formato.format(it) }
         ))
     }

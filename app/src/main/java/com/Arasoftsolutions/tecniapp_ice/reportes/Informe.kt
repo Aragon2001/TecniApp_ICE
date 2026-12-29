@@ -95,24 +95,24 @@ object Informes {
     private fun trabajos(titulo: String, lista: List<Trabajo>) = Tabla(
         titulo,
         listOf(
-            Columna("Fecha", 54f), Columna("Inicio", 38f), Columna("Final", 38f), Columna("Trabajo", 128f), Columna("Lugar", 104f),
-            Columna("Detalle", 142f), Columna("Participaron", 116f), Columna("Materiales", 108f), Columna("Minutos", 0f, true), Columna("Vehículo", 0f)
+            Columna("Fecha", 54f), Columna("Inicio", 38f), Columna("Final", 38f), Columna("Trabajo", 112f), Columna("Orden", 58f), Columna("Lugar", 104f),
+            Columna("Detalle", 118f), Columna("Participaron", 108f), Columna("Materiales", 98f), Columna("Minutos", 0f, true), Columna("Vehículo", 0f)
         ),
-        lista.map { listOf(dia(it.inicio), hora(it.inicio), hora(it.fin), it.titulo, it.lugar, it.detalle, it.tecnicos, usados(it), it.minutos, it.placa) }
+        lista.map { listOf(dia(it.inicio), hora(it.inicio), hora(it.fin), it.titulo, it.ordenSap, it.lugar, it.detalle, it.tecnicos, usados(it), it.minutos, it.placa) }
     )
 
     private fun averias(lista: List<Trabajo>) = Tabla(
         "Averías",
         listOf(
-            Columna("Fecha", 54f), Columna("Caso", 62f), Columna("Reportada", 74f), Columna("Salida", 38f), Columna("Llegada", 42f), Columna("Final", 38f),
-            Columna("Localización", 80f), Columna("Causa", 90f), Columna("Clientes", 42f, true), Columna("Km", 34f, true), Columna("Atendieron", 88f), Columna("Materiales", 86f),
+            Columna("Fecha", 54f), Columna("Caso", 62f), Columna("Orden", 58f), Columna("Reportada", 56f), Columna("Salida", 38f), Columna("Llegada", 42f), Columna("Final", 38f),
+            Columna("Localización", 70f), Columna("Causa", 80f), Columna("Clientes", 42f, true), Columna("Km", 34f, true), Columna("Atendieron", 76f), Columna("Materiales", 78f),
             Columna("Minutos", 0f, true), Columna("Agencia", 0f), Columna("Dirección", 0f), Columna("Cliente", 0f), Columna("NISE", 0f), Columna("Medidor", 0f),
             Columna("Km inicial", 0f, true), Columna("Km final", 0f, true), Columna("Vehículo", 0f), Columna("Observaciones", 0f)
         ),
         lista.map {
             val c = it.caso
             listOf(
-                dia(it.inicio), c?.numero ?: it.referencia, c?.reportada?.takeIf { ms -> ms > 0 }?.let { ms -> "${dia(ms)} ${hora(ms)}" }, hora(it.inicio), hora(c?.llegada), hora(it.fin),
+                dia(it.inicio), c?.numero ?: it.referencia, it.ordenSap, c?.reportada?.takeIf { ms -> ms > 0 }?.let { ms -> "${dia(ms)} ${hora(ms)}" }, hora(it.inicio), hora(c?.llegada), hora(it.fin),
                 c?.localizacion, c?.causa ?: it.detalle, c?.clientes, it.recorrido, it.tecnicos, usados(it),
                 it.minutos, c?.agencia, c?.direccion, c?.cliente, c?.nise, c?.medidor, it.kmInicio, it.kmFin, it.placa, c?.observaciones
             )

@@ -89,7 +89,7 @@ class ReportesRepository(context: Context) {
                     observaciones = it.observaciones.orEmpty(), conTecnicos = tecnicos.isNotEmpty()
                 )
             },
-            sinHoraInicio = l != null && l.horaInicio == null && !t.editado,
+            ordenSap = t.ordenSap, sinHoraInicio = l != null && l.horaInicio == null && !t.editado,
             editado = t.editado
         )
     }

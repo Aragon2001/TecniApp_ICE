@@ -8,6 +8,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentEquipoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemEquipoBinding
@@ -136,7 +137,7 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         porPersona(desde, hasta).map { dias ->
             val u = dias.last()
             DocumentoPlanilla(
-                getString(R.string.planilla_doc_diaria), "${desde.corta()} al ${hasta.corta()}", u.nombre, u.cedula, u.placa, u.agencia, dias.flatMap { it.tramos }, p,
+                getString(R.string.planilla_doc_diaria), "${desde.corta()} al ${hasta.corta()}", u.nombre, u.cedula, u.placa, u.agencia, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }), p,
                 // Un período se da por aprobado solo si todos sus días lo están.
                 estado = dias.map { it.estado }.distinct().singleOrNull() ?: EstadoPlanilla.ABIERTA,
                 contrato = u.contrato, puesto = u.puesto, centroGestor = u.centroGestor
@@ -160,10 +161,10 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         val p = vm.repo.parametros()
         val hoy = JornadaRepository.hoy()
         val personas = porPersona(desde, hasta).map { dias -> dias.last().let { PersonaDeHoras(it.nombre, it.cedula, it.puesto, it.centroGestor, it.agencia, it.contrato) } to dias }
-        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, dias.flatMap { it.tramos }, p, hoy).conNombre(q.nombre) }
+        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }), p, hoy).conNombre(q.nombre) }
         val encargados = vm.repo.encargados(personas.map { it.second.last().placa }.distinct())
         val subregion = vm.repo.trabajador()?.nombreSubregion.orEmpty()
-        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, dias.flatMap { it.tramos }.filter { it.esAtencion }) }, p, hoy)
+        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }.filter { it.esAtencion })) }, p, hoy)
     }
 
     private companion object {

@@ -8,6 +8,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentGuardiaBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
@@ -94,7 +95,7 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         val desde = periodo.inicio.diaCr()
         val hasta = periodo.fin.diaCr()
         descargarFormatos(boton, Documentos.nombre("Guardia", yo.nombre, periodo.texto()), excel) {
-            val persona = FilaGuardia(yo.persona(), e.guardia?.encargado == yo.uid, e.tramos)
+            val persona = FilaGuardia(yo.persona(), e.guardia?.encargado == yo.uid, OrdenesSap.enTramos(requireContext(), e.tramos))
             Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, JornadaRepository.hoy())
         }
     }

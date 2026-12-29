@@ -39,6 +39,7 @@ data class Trabajo(
     val materiales: List<Material> = emptyList(),
     val caso: Caso? = null,
     val sinHoraInicio: Boolean = false,
+    val ordenSap: String? = null,
     /** Horas corregidas en la planilla: mandan sobre las del caso. */
     val editado: Boolean = false,
     val trasladoAntes: Int = 0,

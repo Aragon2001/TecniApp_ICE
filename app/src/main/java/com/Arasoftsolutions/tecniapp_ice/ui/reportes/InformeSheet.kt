@@ -10,6 +10,7 @@ import android.widget.RadioGroup
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.formatos.Emisor
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ReporteGeneradoEntity
 import com.Arasoftsolutions.tecniapp_ice.R
@@ -68,13 +69,13 @@ class InformeSheet : HojaPlanilla(R.layout.sheet_informe) {
             vm.estado.value.reporte?.let { preparar(it, tipo, excel) }
         }
 
-    private fun preparar(r: Reporte, tipo: TipoInforme, excel: Boolean): Descarga? {
+    private suspend fun preparar(r: Reporte, tipo: TipoInforme, excel: Boolean): Descarga? {
         val app = requireContext().applicationContext
         if (tipo == TipoInforme.HORAS) {
             if (r.tramos.isEmpty()) return null
-            return descargaDePlanillas(app, listOf(DocumentoPlanilla.de(r.yo, tipo.titulo, Informes.periodo(r.desde, r.hasta), r.tramos, r.parametros)), excel)
+            return descargaDePlanillas(app, listOf(DocumentoPlanilla.de(r.yo, tipo.titulo, Informes.periodo(r.desde, r.hasta), OrdenesSap.enTramos(app, r.tramos), r.parametros)), excel)
         }
-        val i = Informes.armar(tipo, r)
+        val i = Informes.armar(tipo, r.copy(trabajos = OrdenesSap.enTrabajos(app, r.trabajos)))
         if (i.tablas.all { it.filas.isEmpty() }) return null
         return if (excel) Descarga("${i.nombreArchivo}.xlsx", DescargaPlanilla.EXCEL) { InformeExcel.escribir(i, it, Emisor.de(app)) }
         else Descarga("${i.nombreArchivo}.pdf", DescargaPlanilla.PDF) { InformePdf(app, i).escribir(it) }

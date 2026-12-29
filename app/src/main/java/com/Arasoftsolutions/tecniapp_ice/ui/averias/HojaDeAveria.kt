@@ -38,7 +38,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
         }
 
         /** [volvio]: texto cuando no hay hora de restablecido. */
-        fun armar(a: AveriaUI, c: CatalogoTrabajo, pueblos: Map<String, String>, volvio: String, protege: Pair<String, String> = "" to "", jefes: Pair<Jefe?, Jefe?> = null to null): HojaDeAveria {
+        fun armar(a: AveriaUI, c: CatalogoTrabajo, pueblos: Map<String, String>, volvio: String, protege: Pair<String, String> = "" to "", jefes: Pair<Jefe?, Jefe?> = null to null, orden: String = ""): HojaDeAveria {
             fun entre(x: Long?, y: Long?) = if (x != null && y != null && x > 0 && y > x) duracionTexto(Math.round((y - x) / 60_000.0).toInt()) else ""
             val vuelve = a.restablecidoMillis ?: a.cierreIce
             val km = a.kilometrajeInicio?.let { i -> a.kilometrajeFinal?.takeIf { it >= i }?.let { "${ReglasDeCaso.verKm(Math.round((it - i) * 10) / 10.0)} km" } }.orEmpty()
@@ -52,6 +52,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
                 )))
                 add(Datos("Red eléctrica", listOf("Circuito" to a.circuito, "Sector de la red" to a.seccion, protege, "Fase" to RedMapa.verFases(a.red.f), "Voltaje" to if (a.red.v.isBlank()) "" else "${a.red.v} V")))
                 add(Datos("Asignación", listOf(
+                    "Orden SAP" to orden,
                     "Asignada a" to a.tecnico.ifBlank { "Sin asignar" }, "Vehículo" to a.vehiculo.orEmpty(), "Agencia" to a.agencia, "Región" to a.region,
                     "Registrada por" to if (a.manual) a.registradaPor.orEmpty().ifBlank { "El técnico" } else "", "Permiso de emergencia" to a.emergencia, "Misma falla que la avería" to a.vinculadaA,
                     "Unión de averías" to if (a.vinculadaA.isEmpty()) "" else a.union?.texto.orEmpty()
