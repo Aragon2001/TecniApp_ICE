@@ -53,7 +53,8 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
                 add(Datos("Red eléctrica", listOf("Circuito" to a.circuito, "Sector de la red" to a.seccion, protege, "Fase" to RedMapa.verFases(a.red.f), "Voltaje" to if (a.red.v.isBlank()) "" else "${a.red.v} V")))
                 add(Datos("Asignación", listOf(
                     "Asignada a" to a.tecnico.ifBlank { "Sin asignar" }, "Vehículo" to a.vehiculo.orEmpty(), "Agencia" to a.agencia, "Región" to a.region,
-                    "Registrada por" to if (a.manual) a.registradaPor.orEmpty().ifBlank { "El técnico" } else "", "Permiso de emergencia" to a.emergencia, "Misma falla que la avería" to a.vinculadaA
+                    "Registrada por" to if (a.manual) a.registradaPor.orEmpty().ifBlank { "El técnico" } else "", "Permiso de emergencia" to a.emergencia, "Misma falla que la avería" to a.vinculadaA,
+                    "Unión de averías" to if (a.vinculadaA.isEmpty()) "" else a.union?.texto.orEmpty()
                 )))
                 add(Cuadro("Horas y kilometraje", listOf(Columna("Momento", 40f), Columna("Fecha", 22f), Columna("Hora", 16f), Columna("Kilometraje", 22f, true)), listOf(
                     Triple("Inicio de la avería", a.fechaMillis, null), Triple("Inicio de atención", a.horaAtencionInicio, a.kilometrajeInicio), Triple("Llegada", a.horaLlegada, a.kilometrajeLlegada),

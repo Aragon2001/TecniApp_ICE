@@ -501,6 +501,7 @@ class AveriasRepository(private val db: AppDatabase) {
             kilometrajeRestablecido = map["kilometrajeRestablecido"].asDoubleOrNull(),
             danosJson = map["danosJson"].asStringOrNull(),
             vinculadaA = map["vinculadaA"].asStringOrNull(),
+            unionJson = map["unionJson"].asStringOrNull(),
             reporteSupervisorJson = map["reporteSupervisorJson"].asStringOrNull(),
             causaTipo = map["causaTipo"].asStringOrNull(),
             proteccion = map["proteccion"].asStringOrNull(),
@@ -933,9 +934,9 @@ class AveriasRepository(private val db: AppDatabase) {
     fun observarFalla(a: AveriaUI): Flow<List<AveriaEntity>> = dao.observarFalla(a.fechaMillis - Fallas.VENTANA_MS, a.fechaMillis + Fallas.VENTANA_MS, a.vinculadaA.ifEmpty { a.id })
 
     /** Guarda cada unión en el teléfono y la sube. */
-    suspend fun unir(cambios: Map<String, String?>) = withContext(Dispatchers.IO) {
+    suspend fun unir(cambios: Map<String, String?>, union: String) = withContext(Dispatchers.IO) {
         val ahora = System.currentTimeMillis()
-        db.withTransaction { cambios.forEach { (id, principal) -> dao.vincular(id, principal, ahora) } }
+        db.withTransaction { cambios.forEach { (id, principal) -> dao.vincular(id, principal, union, ahora) } }
         cambios.keys.forEach { syncSingle(it) }
     }
 
@@ -1155,6 +1156,7 @@ class AveriasRepository(private val db: AppDatabase) {
         "proteccion" to proteccion,
         "danosJson" to danosJson,
         "vinculadaA" to vinculadaA,
+        "unionJson" to unionJson,
         "reporteSupervisorJson" to reporteSupervisorJson,
         "emergencia" to emergencia,
 
@@ -1618,6 +1620,7 @@ class AveriasRepository(private val db: AppDatabase) {
                             kilometrajeRestablecido = remote.kilometrajeRestablecido,
                             danosJson = dato(remote.danosJson, existing.danosJson),
                             vinculadaA = dato(remote.vinculadaA, existing.vinculadaA),
+                            unionJson = dato(remote.unionJson, existing.unionJson),
                             reporteSupervisorJson = dato(remote.reporteSupervisorJson, existing.reporteSupervisorJson),
                             causaTipo = dato(remote.causaTipo, existing.causaTipo),
                             proteccion = dato(remote.proteccion, existing.proteccion),

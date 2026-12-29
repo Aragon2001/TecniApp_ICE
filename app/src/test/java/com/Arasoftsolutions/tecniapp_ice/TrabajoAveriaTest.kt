@@ -63,6 +63,15 @@ class TrabajoAveriaTest {
         assertEquals(mapOf("b" to null, "c" to "b"), Fallas.alSoltar(a, listOf(a, caso("b", 110, v = "a"), caso("c", 120, v = "a"))))
     }
 
+    @Test fun pideElMotivoYAnotaQuienLasUnio() {
+        assertEquals(listOf("", "Mismo transformador", "Mismo sector de la red", "", "", ""), Lazo.entries.map(Fallas::motivoSeguro))
+        assertEquals("Son de circuitos distintos: C1 y C2.", Fallas.duda(caso("a", 1, ci = "C1"), caso("b", 1, ci = "C2")))
+        assertEquals("", Fallas.duda(caso("a", 1, ci = "C1"), caso("b", 1)))
+        val u = Union("Luis Mora", "tec1", ms("2026-12-28", 620), "Lo confirmó el operador")
+        assertEquals("Unida por Luis Mora el 28/12/2026 a las 10:20. Lo confirmó el operador", Union.leer(u.json())?.texto)
+        assertEquals(null, Union.leer("{malo"))
+    }
+
     private fun averia(id: String, inicio: Long, agencia: String = "Guácimo", f: (AveriaEntity) -> AveriaEntity = { it }) = f(AveriaEntity().copy(caseId = id, fechaInicioMillis = inicio, nombreAgencia = agencia, estado = "Pendiente"))
 
     @Test fun filtraPorFechaHoraYPueblo() {

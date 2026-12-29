@@ -97,7 +97,9 @@ data class AveriaEntity(
     /** El motivo, si se atendió con un permiso de emergencia. */
     val emergencia: String? = null,
     /** La calle más cercana a su punto (ver `leerCerca`). Solo la escribe el servidor. */
-    val cercaJson: String? = null
+    val cercaJson: String? = null,
+    /** Quién la unió a otra, cuándo y por qué (ver `Union`). */
+    val unionJson: String? = null
 ) {
     constructor() : this(
         caseId = "",

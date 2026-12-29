@@ -258,6 +258,7 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE jornada_tramo ADD COLUMN trabajoJson TEXT")
                 db.execSQL("ALTER TABLE jornada_labor ADD COLUMN circuito TEXT")
+                db.execSQL("ALTER TABLE averias ADD COLUMN unionJson TEXT")
                 listOf("departamento TEXT", "permisoAverias TEXT", "permisoGuardias TEXT", "permisoLuminarias TEXT", "permisoMedidores TEXT", "porConfirmar INTEGER")
                     .forEach { db.execSQL("ALTER TABLE usuarios ADD COLUMN $it") }
             }

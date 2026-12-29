@@ -13,7 +13,9 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaCasoBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.Arasoftsolutions.tecniapp_ice.ui.mapa.ReglasRotulo
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
@@ -76,23 +78,49 @@ internal class MismaFallaView(
             vistas.groupBy { it.lazo }.forEach { (lazo, grupo) ->
                 val cual = when (lazo) { Lazo.SECCION -> a.seccion; Lazo.CIRCUITO -> a.circuito; else -> "" }
                 texto(lazo.titulo + if (cual.isEmpty()) "" else " ($cual)", R.style.TextAppearance_Tecni_TitleSmall)
-                grupo.forEach { (caso, _) -> renglon(caso, lazo == Lazo.VINCULADA) }
+                grupo.forEach { (caso, _) -> renglon(caso, lazo) }
             }
             if (parientes.size > A_LA_VISTA) boton(if (todas) "Ver menos" else "Ver las ${parientes.size}") { todas = !todas; pintar() }
         }
     }
 
-    private fun LinearLayout.renglon(caso: CasoDeRed, unida: Boolean) {
+    private fun LinearLayout.renglon(caso: CasoDeRed, lazo: Lazo) {
+        val unida = lazo == Lazo.VINCULADA
         val x = casos[caso.caseId] ?: return
         val v = PiezaCasoBinding.inflate(LayoutInflater.from(context), this, true)
         v.tvTitulo.text = Lugar.titulo(x, nombres)
-        v.tvDetalle.text = listOf(caso.numero, haceCuanto(caso.inicio), x.estado).joinToString(" · ")
+        v.tvDetalle.text = listOf(caso.numero, haceCuanto(caso.inicio), x.estado).joinToString(" · ") +
+            (if (!unida) null else if (x.vinculadaA.isNotEmpty()) x.union else a.union.takeIf { a.vinculadaA == x.id })?.let { "\n${it.texto}" }.orEmpty()
         v.abrir.setOnClickListener { alAbrir(caso.caseId) }
         v.btnUnir.isVisible = puede()
         v.btnUnir.text = if (unida) "Separar" else "Unir"
         v.btnUnir.setOnClickListener {
-            it.isEnabled = false
-            if (unida) vm.unir(Fallas.alSoltar(caso, red), "Averías separadas") else vm.unir(Fallas.alVincular(yo, caso, red), "Averías unidas")
+            val seguro = Fallas.motivoSeguro(lazo)
+            val duda = Fallas.duda(yo, caso)
+            when {
+                unida -> MaterialAlertDialogBuilder(context).setTitle("Separar averías").setMessage("La avería ${caso.numero} dejará de contar como la misma falla.")
+                    .setNegativeButton(R.string.permissions_exit_cancel, null).setPositiveButton("Separar") { _, _ -> vm.unir(Fallas.alSoltar(caso, red), "Separada", "Averías separadas") }.show()
+                seguro.isNotEmpty() && duda.isEmpty() -> { it.isEnabled = false; unir(caso, seguro) }
+                else -> preguntar(caso, lazo, duda)
+            }
+        }
+    }
+
+    private fun unir(caso: CasoDeRed, motivo: String) = vm.unir(Fallas.alVincular(yo, caso, red), motivo, "Averías unidas")
+
+    /** Un parecido amplio no basta: queda dicho por qué son la misma. */
+    private fun preguntar(caso: CasoDeRed, lazo: Lazo, duda: String) {
+        val contexto = pantalla.requireContext()
+        var motivo = ""
+        val borde = (24 * contexto.resources.displayMetrics.density).toInt()
+        val cuerpo = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL; setPadding(borde, borde / 3, borde, 0) }
+        cuerpo.texto("Solo coincide esto con la avería ${caso.numero}: ${lazo.titulo.lowercase()}. Indica por qué son la misma falla.")
+        if (duda.isNotEmpty()) cuerpo.aviso(duda)
+        val campo = cuerpo.lista("Motivo", Fallas.MOTIVOS.map { it to it }, null) { motivo = it }
+        val dialogo = MaterialAlertDialogBuilder(contexto).setTitle("Unir averías").setView(cuerpo).setNegativeButton(R.string.permissions_exit_cancel, null).setPositiveButton("Unir", null).show()
+        // Se pone aparte para que falte el motivo sin cerrar el aviso.
+        dialogo.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            if (motivo.isEmpty()) campo.error = "Elige el motivo." else { dialogo.dismiss(); unir(caso, motivo) }
         }
     }
 

@@ -84,6 +84,8 @@ for (const [texto, base, ruta, metodo, cuerpo, si, no] of [
   ['agencias', 'generales', 'agencias/0/nombre', 'PUT', 'X', [], [tec, sup, coord, adm]], ['jefaturas', 'generales', 'jefaturas/agencias/GUACIMO', 'PUT', { nombre: 'X' }, [], [tec, sup, coord]],
   ['calles', 'localizaciones', 'Localizaciones/9', 'PUT', { calle: 1 }, [sup, adm], [tec, sinLugar]], ['borrar todas las calles', 'localizaciones', 'Localizaciones', 'DELETE', undefined, [], [tec, sup, adm]],
   ['atender una avería', 'averias', 'averias/A1', 'PATCH', { estado: 'En atención', lastUpdated: 2 }, [tec, operaciones, vecino, siq, sup, coord, adm], [comercial, lejos, coordLejos, sinLugar]],
+  ['unir dos averías', 'averias', 'averias/A1', 'PATCH', { vinculadaA: 'A2', unionJson: '{"p":"Luis"}' }, [tec, sup], [comercial, lejos, sinLugar]], ['unir una avería consigo misma', 'averias', 'averias/A1/vinculadaA', 'PUT', 'A1', [], [tec, sup]],
+  ['unir a una avería que no existe', 'averias', 'averias/A1/vinculadaA', 'PUT', 'NOEXISTE', [], [tec, sup]], ['separar una avería', 'averias', 'averias/A1/vinculadaA', 'PUT', null, [tec, sup], [lejos]],
   ['cambiar de región una avería', 'averias', 'averias/A1/region', 'PUT', 'Brunca', [], [tec, sup, coord]], ['marcar una avería como prueba', 'averias', 'averias/A2/prueba', 'PUT', true, [], [lejos, coordLejos]],
   ['avería asignada a su camión', 'averias', 'averias/A2/estado', 'PUT', 'Asignada', [lejos, coordLejos], [tec, sup]], ['avería sin región', 'averias', 'averias/A3/estado', 'PUT', 'Asignada', [tec, lejos], [sinLugar]],
   ['zona de atención', 'averias', 'zonas/GUACIMO', 'PUT', { nombre: 'Guácimo', diaDesde: 1, nocheDesde: 2, updatedAt: 1 }, [sup, coord, adm], [tec, supSiq, coordLejos]],

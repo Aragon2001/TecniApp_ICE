@@ -2,6 +2,9 @@ package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.AveriaEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.numero
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
+import com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto
+import com.Arasoftsolutions.tecniapp_ice.jornada.minutoDelDia
 
 data class CasoDeRed(
     val caseId: String, val numero: String, val estado: Estado, val inicio: Long, val localizacion: String = "", val seccion: String = "", val circuito: String = "",
@@ -11,6 +14,18 @@ data class CasoDeRed(
 enum class Lazo(val titulo: String) {
     VINCULADA("Vinculadas a este caso"), TRANSFORMADOR("Mismo transformador"), SECCION("Mismo sector de la red"), CALLE("Misma calle"), RECLOSER("Mismo recloser"), CIRCUITO("Mismo circuito")
 }
+/** Quién la unió, cuándo y por qué. Claves cortas, iguales en la web. */
+data class Union(val por: String, val uid: String, val en: Long, val motivo: String) : java.io.Serializable {
+    fun json(): String = org.json.JSONObject().put("p", por).put("u", uid).put("en", en).put("m", motivo).toString()
+    /** «Unida por Luis Mora el 28/12/2026 a las 10:20. Mismo transformador» */
+    val texto: String get() = en.diaCr().let { d -> "Unida por $por el %02d/%02d/%d a las ${horaTexto(en.minutoDelDia())}".format(java.util.Locale.ROOT, d.dayOfMonth, d.monthValue, d.year) } + if (motivo.isEmpty()) "" else ". $motivo"
+
+    companion object {
+        fun leer(json: String?): Union? = try {
+            org.json.JSONObject(json.orEmpty().ifBlank { "{}" }).let { o -> Union(o.optString("p"), o.optString("u"), o.optLong("en"), o.optString("m")) }.takeIf { it.por.isNotEmpty() && it.en > 0 }
+        } catch (_: org.json.JSONException) { null }
+    }
+}
 data class Pariente(val caso: CasoDeRed, val lazo: Lazo)
 
 fun AveriaEntity.enRed(transformador: String = "", recloser: String = "") =
@@ -19,6 +34,13 @@ fun AveriaEntity.enRed(transformador: String = "", recloser: String = "") =
 /** Averías que pueden ser la misma falla. Mismas reglas y textos que `logica/fallas.ts` en la web: cambiar los dos. */
 object Fallas {
     const val VENTANA_MS = 2 * 3_600_000L
+    val MOTIVOS = listOf("Es el mismo daño en el sitio", "Abrió el mismo equipo de protección", "Lo confirmó el operador")
+    /** Con esto basta para unirlas; con los demás parecidos hay que decir por qué. */
+    fun motivoSeguro(l: Lazo): String = if (l == Lazo.TRANSFORMADOR || l == Lazo.SECCION) l.titulo else ""
+    /** Lo que conviene mirar antes de unirlas. */
+    fun duda(a: CasoDeRed, b: CasoDeRed): String =
+        if (a.circuito.isNotEmpty() && b.circuito.isNotEmpty() && a.circuito != b.circuito) "Son de circuitos distintos: ${a.circuito} y ${b.circuito}." else ""
+
     private val CasoDeRed.raiz get() = vinculadaA.ifEmpty { caseId }
     private fun iguales(x: String, y: String) = x.isNotEmpty() && x == y
     /** El número de sección se repite de un circuito a otro. */

@@ -74,6 +74,7 @@ data class AveriaUI(
     val danos: List<Dano> = emptyList(),
     val reporte: ReporteSupervisor? = null,
     val vinculadaA: String = "",
+    val union: Union? = null,
     val emergencia: String = ""
 ) : Serializable {
 
@@ -136,7 +137,7 @@ fun AveriaEntity.aUi(senas: String? = null): AveriaUI {
         cambio = CambioMedidorSerializer.fromJson(cambioMedidorJson),
         pueblo = puebloEfectivo(), cerca = if (localizacionEfectiva().isEmpty()) leerCerca(cercaJson) else null, clientes = clientesAfectados.orEmpty().trim(), atienden = ZonasAtencion.atienden(this),
         restablecidoMillis = restablecidoMillis?.takeIf { it > 0 }, kilometrajeRestablecido = kilometrajeRestablecido, causaTipo = causaTipo.orEmpty(), proteccion = proteccion.orEmpty(),
-        danos = CatalogoTrabajo.leerDanos(danosJson), reporte = CatalogoTrabajo.leerReporte(reporteSupervisorJson), vinculadaA = vinculadaA.orEmpty(), emergencia = emergencia.orEmpty()
+        danos = CatalogoTrabajo.leerDanos(danosJson), reporte = CatalogoTrabajo.leerReporte(reporteSupervisorJson), vinculadaA = vinculadaA.orEmpty(), union = Union.leer(unionJson), emergencia = emergencia.orEmpty()
     )
 }
 

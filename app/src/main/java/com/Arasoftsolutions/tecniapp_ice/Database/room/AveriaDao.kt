@@ -206,8 +206,8 @@ fun observe(
     @Query("UPDATE averias SET reporteSupervisorJson = :limpio WHERE caseId = :caseId AND reporteSupervisorJson = :enviado")
     suspend fun reporteEnviado(caseId: String, limpio: String?, enviado: String?)
 
-    @Query("UPDATE averias SET vinculadaA = :principal, lastUpdated = :lastUpdated, isSynced = 0 WHERE caseId = :caseId")
-    suspend fun vincular(caseId: String, principal: String?, lastUpdated: Long)
+    @Query("UPDATE averias SET vinculadaA = :principal, unionJson = :union, lastUpdated = :lastUpdated, isSynced = 0 WHERE caseId = :caseId")
+    suspend fun vincular(caseId: String, principal: String?, union: String, lastUpdated: Long)
 
     /** Las que empezaron cerca de esa hora o están unidas al mismo caso. */
     @Query("SELECT * FROM averias WHERE fechaInicioMillis BETWEEN :desde AND :hasta OR caseId = :principal OR vinculadaA = :principal")

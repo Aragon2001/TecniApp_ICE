@@ -640,8 +640,10 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     val nombresPueblo: StateFlow<Map<String, String>> = catalogoPueblos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     fun observarFalla(a: AveriaUI): Flow<List<AveriaEntity>> = repo.observarFalla(a)
-    fun unir(cambios: Map<String, String?>, listo: String) {
-        viewModelScope.launch(ErrorReporter.handler) { repo.unir(cambios); _messages.tryEmit(listo) }
+    fun unir(cambios: Map<String, String?>, motivo: String, listo: String) {
+        val u = _usuario.value ?: return
+        val union = Union(listOfNotNull(u.nombre, u.apellidosCompletos).joinToString(" ").trim(), u.uid, System.currentTimeMillis(), motivo)
+        viewModelScope.launch(ErrorReporter.handler) { repo.unir(cambios, union.json()); _messages.tryEmit(listo) }
     }
 
     fun atiende(): Boolean = Rol.atiende(_usuario.value?.rol)

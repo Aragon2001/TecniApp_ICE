@@ -20,6 +20,12 @@
         "lastUpdated": {
           ".validate": "newData.isNumber() && newData.val() <= now + 600000"
         },
+        "vinculadaA": {
+          ".validate": "newData.val() === data.val() || newData.val() === '' || (newData.isString() && newData.val() !== $caso && newData.parent().parent().child(newData.val()).exists())"
+        },
+        "unionJson": {
+          ".validate": "newData.isString() && newData.val().length <= 600"
+        },
         "regLU": {
           ".validate": "newData.val() === data.val()"
         },
