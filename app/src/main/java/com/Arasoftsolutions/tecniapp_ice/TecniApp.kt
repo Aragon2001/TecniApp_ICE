@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.preferences.DataStoreManager
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotifications
@@ -132,6 +133,7 @@ class TecniApp : Application() {
         if (realtimeActive) return
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         realtimeActive = true
+        OrdenesSap.olvidar()
         lugarEnSesion.iniciar(uid)
         applicationScope.launch(Dispatchers.IO) {
             try {

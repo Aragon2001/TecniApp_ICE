@@ -22,6 +22,9 @@ object OrdenesSap {
     private const val ESPERA_MS = 5_000L
     private val consultadas = ConcurrentHashMap<String, String>()
 
+    /** Al volver a la app tras un rato: Android puede dejarla días en segundo plano. */
+    fun olvidar() = consultadas.clear()
+
     /** Vacía si todavía no está en la lista; nulo si no se pudo consultar. */
     suspend fun leer(subregion: String, caso: String): String? = if (subregion.isBlank()) null else consultadas["$subregion/$caso"] ?: try {
         FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).getReference("ordenesAveria").child(subregion).child(caso).get().awaitRtdb(ESPERA_MS).value?.toString().orEmpty().also { consultadas["$subregion/$caso"] = it }
