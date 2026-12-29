@@ -73,7 +73,8 @@ class AvisosTest {
             publicar()
             Thread.sleep(700)
             // El trabajo en segundo plano puede poner a la vez el suyo de actualización.
-            val suyo = barra.activeNotifications.map { it.notification }.firstOrNull { it.smallIcon.resId == tipo.icono }
+            // El resumen que Android arma al agrupar no es un aviso de la app.
+            val suyo = barra.activeNotifications.map { it.notification }.filter { it.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0 }.firstOrNull { it.smallIcon.resId == tipo.icono }
             assertTrue(nombre, suyo != null)
             // En Samsung el ícono pequeño no se ve: el tipo tiene que estar también en el grande.
             assertTrue("$nombre sin ícono grande", suyo?.getLargeIcon() != null)

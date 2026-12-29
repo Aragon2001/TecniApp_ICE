@@ -4,7 +4,7 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-**Cambios 1.4.10 (en preparación, rama `pruebas/1.4.10`):**
+**Cambios 1.4.10 (publicada el 2026-12-28):**
 - **Room v36.** Labores con tipo, orden SAP, circuito, materiales y fotos; permisos de la persona; `unionJson` en averías. El esquema `app/schemas/…/36.json` se toma del resultado `esquema` de GitHub.
 - **Seguridad por lugar:** la sesión lleva `{nivel, region, subr, agencia, placa, sin…}` y las reglas de las 12 bases (`firebase/rules/`) la comprueban. Casos en `firebase/pruebas/reglas.mjs`. **Para publicar: funciones, después las sesiones (`armarPersonal`), esperar una hora y al final las reglas**; al revés, la 1.4.9 recibe rechazos.
 - **Rechazos:** toda subida que pueda chocar con una regla pasa por `session/Rechazos.kt`: renueva la sesión, repite una vez y avisa.

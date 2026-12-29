@@ -1355,7 +1355,7 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Pruebas: 39 de las funciones, 173 de la web, 18 guiones en navegador y los 4 emuladores.
 - Orden para publicar: reglas, funciones, `mapa/` en `tecniapp-ice-averias` (líneas, detalle, transformadores, protecciones y versión), web y app.
 
-## 1.4.10, en preparación
+## 1.4.10, publicada el 2026-12-28
 
 - Seguridad por lugar en las 12 bases, solicitudes de cuenta y de cambio de lugar, departamentos y permisos por persona.
 - Centro operativo en la web y la app: territorio, jefaturas y cuentas de SAP.
