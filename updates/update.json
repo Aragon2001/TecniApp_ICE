@@ -1,7 +1,7 @@
 {
-  "versionCode": 10409,
-  "versionName": "1.4.9",
-  "apkUrl": "https://github.com/Aragon2001/TecniApp_ICE/releases/download/v1.4.9/tecniapp-ice-1.4.9.apk",
-  "sha256": "9a9ca70560b6be231a707162605e683f33a5109165d517a6200de5942481f907",
-  "notes": "Actualización a la versión 1.4.9."
+  "versionCode": 10410,
+  "versionName": "1.4.10",
+  "apkUrl": "https://github.com/Aragon2001/TecniApp_ICE/releases/download/v1.4.10/tecniapp-ice-1.4.10.apk",
+  "sha256": "36b1d1ce33f4959b5306f2946aa05b5938fc827048c1d9527bf4c0755acf63da",
+  "notes": "Actualización a la versión 1.4.10."
 }
