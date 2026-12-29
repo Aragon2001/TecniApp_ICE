@@ -6,6 +6,11 @@ on:
   push:
     branches: ["pruebas/**"]
 
+# Una subida nueva reemplaza a la anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -21,6 +26,12 @@ jobs:
         with:
           name: apks
           path: app/build/outputs/apk/**/*.apk
+          retention-days: 1
+      # El esquema de Room que hay que guardar en el repositorio al cambiar la base.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esquema
+          path: app/schemas/com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase/*.json
           retention-days: 1
 
   emulador:
