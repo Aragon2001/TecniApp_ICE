@@ -11,6 +11,8 @@
     <string name="vehiculo_reportar_dano">Reportar daño</string>
     <string name="vehiculo_danos">Daños sin reparar</string>
     <string name="vehiculo_que_sigue">Qué sigue</string>
+    <string name="vehiculo_parte_uso">Uso</string>
+    <string name="vehiculo_sin_lecturas">Las lecturas que anotes salen aquí.</string>
     <string name="vehiculo_historial">Historial</string>
     <string name="vehiculo_sin_vencimientos">Registra el último cambio de aceite que recuerdes y aquí verás cuándo toca el próximo.</string>
     <string name="vehiculo_sin_historial">Aún no hay mantenimientos registrados.</string>

@@ -473,7 +473,8 @@ class PlanillasTest {
             escenario.onActivity { a ->
                 val hoja = a.supportFragmentManager.fragments.first { it is AveriasFragment }.childFragmentManager
                     .findFragmentByTag("caso")!!.requireView()
-                listOf(R.id.tvSeccionTecnicos, R.id.cardTecnicos, R.id.tilTecnicoBuscar, R.id.btnInvitarCuadrilla,
+                hoja.findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.grupoPartes).check(R.id.btnParteCuadrilla)
+                listOf(R.id.cardTecnicos, R.id.tilTecnicoBuscar, R.id.btnInvitarCuadrilla,
                     R.id.tvSeccionHorarios, R.id.cardHorarios).forEach { hoja.findViewById<View>(it).visibility = View.VISIBLE }
                 hoja.findViewById<View>(R.id.cardTecnicos).let { it.post { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height + 900), true) } }
             }

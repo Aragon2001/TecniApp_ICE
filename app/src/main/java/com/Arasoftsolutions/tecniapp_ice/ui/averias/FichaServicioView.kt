@@ -12,6 +12,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.PiezaClienteBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
@@ -46,12 +47,15 @@ internal class FichaServicioView(
     /** El recloser de la sección, con la sección a la que corresponde. */
     private var protege: Pair<Pair<String, String>, Pair<String, String>>? = null
     private var previas = emptyList<AveriaUI>()
+    private var circuitos = emptyMap<String, String>()
 
     fun mostrar(a: AveriaUI) {
         pintar(a)
         tarea?.cancel()
         tarea = pantalla.viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             val app = pantalla.requireContext().applicationContext
+            circuitos = JornadaRepository.getInstance(app).circuitos()
+            if (circuitos.isNotEmpty()) pintar(a)
             var lugar = a.localizacion.orEmpty().filter(Char::isDigit)
             val sinRed = a.red.c.isEmpty() && a.red.m.isEmpty()
             // El NISE dice exactamente cuál servicio es; la localización, solo cuáles hay en el poste.
@@ -121,7 +125,7 @@ internal class FichaServicioView(
                 if (protege?.first == lugar && fila.second.isNotEmpty()) { protege = lugar to fila; caso?.let(::pintar) }
             }
         }
-        val filas = FichaServicio.datosDeRed(red) + listOfNotNull(protege?.takeIf { it.first == lugar }?.second?.takeIf { it.second.isNotEmpty() }) + poste?.filas.orEmpty()
+        val filas = FichaServicio.datosDeRed(red, circuitos) + listOfNotNull(protege?.takeIf { it.first == lugar }?.second?.takeIf { it.second.isNotEmpty() }) + poste?.filas.orEmpty()
         if (red.g || l.any { it.g }) caja.aviso(
             if (l.size > 1) "En este poste hay un cliente que genera su propia electricidad." else "Este cliente genera su propia electricidad.",
             "Puede haber tensión aunque la línea esté abierta.", TonoAviso.PELIGRO

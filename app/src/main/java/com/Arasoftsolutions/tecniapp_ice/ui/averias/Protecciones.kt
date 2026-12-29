@@ -39,6 +39,8 @@ class Protecciones(val equipos: List<Proteccion>, val secciones: Map<String, Int
     companion object {
         val VACIAS = Protecciones(emptyList(), emptyMap())
         fun claveDe(circuito: String) = circuito.filterNot { it.isWhitespace() }
+        /** «707-2 Río Frío»; sin nombre registrado, el número como viene. */
+        fun conNombre(circuito: String, nombres: Map<String, String>) = nombres[claveDe(circuito)]?.let { "${claveDe(circuito)} $it" } ?: circuito
 
         /** `nombre,tipo,lat,lng,poste,antes|…` y en la segunda línea `sección,equipo|…`. */
         fun leer(circuito: String, t: String): Protecciones {

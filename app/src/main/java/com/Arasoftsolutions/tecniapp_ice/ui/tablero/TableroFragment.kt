@@ -61,8 +61,10 @@ enum class ParteTablero { REGION, PERSONAS, CUADRILLAS, DESCUAJE }
 data class EstadoTablero(
     val region: String = "", val regiones: List<String> = emptyList(), val plazo: Int = 30, val cargando: Boolean = true, val error: Boolean = false,
     val datos: List<Pair<String, ResumenDia>> = emptyList(), val abonados: Abonados? = null,
-    val parte: ParteTablero = ParteTablero.REGION, /** Nulo mientras no se ha bajado. */ val rinde: List<Pair<String, RendimientoDia>>? = null, val redes: Map<String, Protecciones> = emptyMap()
+    val parte: ParteTablero = ParteTablero.REGION, /** Nulo mientras no se ha bajado. */ val rinde: List<Pair<String, RendimientoDia>>? = null, val redes: Map<String, Protecciones> = emptyMap(),
+    /** Cómo se llama cada circuito. */ val nombres: Map<String, String> = emptyMap()
 ) {
+    fun circuito(c: String): String = Protecciones.conNombre(c, nombres)
     fun protege(x: Descuaje): String = redes[Protecciones.claveDe(x.circuito)]?.recloser(x.seccion)?.titulo.orEmpty()
 }
 
@@ -77,6 +79,7 @@ class TableroViewModel(app: Application) : AndroidViewModel(app) {
             val mia = ReglasZona.region(FirebaseAuth.getInstance().currentUser?.uid?.let { repo.obtenerUsuario(it) }?.region)
             val todas = (repo.observarRegiones().first().map { ReglasZona.region(it.nombre) } + mia).filter { it.isNotEmpty() }.distinct().sorted()
             _estado.update { it.copy(regiones = todas) }
+            JornadaRepository.getInstance(app).circuitos().let { n -> _estado.update { it.copy(nombres = n) } }
             elegir(mia)
         }
     }
@@ -156,7 +159,7 @@ class TableroFragment : Fragment(R.layout.fragment_tablero) {
     }
 
     /** La orden se abre ya escrita. */
-    private fun podar(x: Descuaje) = findNavController().navigate(R.id.nuevaProgramacionFragment, bundleOf(NuevaProgramacionFragment.PODA to "${lineaDe(x)}. ${x.motivo}"))
+    private fun podar(x: Descuaje) = findNavController().navigate(R.id.nuevaProgramacionFragment, bundleOf(NuevaProgramacionFragment.PODA to "${lineaDe(x, vm.estado.value)}. ${x.motivo}"))
 
     companion object {
         private val MESES = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
@@ -166,7 +169,7 @@ class TableroFragment : Fragment(R.layout.fragment_tablero) {
 
         private val CLAVE = DateTimeFormatter.BASIC_ISO_DATE
         private fun fechaDe(d: String) = "${d.drop(6)}/${d.substring(4, 6)}/${d.take(4)}"
-        private fun lineaDe(x: Descuaje) = "Circuito ${x.circuito}" + if (x.seccion.isEmpty()) "" else ", sección ${x.seccion}"
+        private fun lineaDe(x: Descuaje, e: EstadoTablero) = "Circuito ${e.circuito(x.circuito)}" + if (x.seccion.isEmpty()) "" else ", sección ${x.seccion}"
         private fun columnas(vararg c: Pair<String, Int>) = c.map { (t, ancho) -> Columna(t.removePrefix("#"), ancho.toFloat(), t.startsWith("#")) }
 
         /** Técnicos, cuadrillas o descuaje, con los mismos datos y textos que la web. */
@@ -181,7 +184,7 @@ class TableroFragment : Fragment(R.layout.fragment_tablero) {
                 c.boton("Exportar") { exportar(it, informeDeDescuaje(l, e, periodo)) }
                 c.texto("Sale de la causa que anotan los técnicos y de la que reporta el ICE. Tres fallas en el período, o dos en el último mes, dan prioridad alta.", tenue = true)
                 l.forEach { x ->
-                    c.tarjeta(lineaDe(x)) {
+                    c.tarjeta(lineaDe(x, e)) {
                         val tono = when (x.prioridad) { Prioridad.ALTA -> TonoAviso.PELIGRO; Prioridad.MEDIA -> TonoAviso.ALERTA; Prioridad.BAJA -> TonoAviso.INFO }
                         aviso("Prioridad ${x.prioridad.titulo.lowercase()}", x.motivo, tono)
                         texto(listOfNotNull(
@@ -217,8 +220,8 @@ class TableroFragment : Fragment(R.layout.fragment_tablero) {
         )
         private fun informeDeDescuaje(l: List<Descuaje>, e: EstadoTablero, periodo: String) = Informe(
             "Plan de descuaje", periodo, listOf("Región" to e.region), listOf("Líneas con fallas por vegetación" to "${l.size}", "Prioridad alta" to "${l.count { it.prioridad == Prioridad.ALTA }}"),
-            listOf(Tabla("Líneas", columnas("Circuito" to 65, "Sección" to 60, "Lo protege" to 130, "Prioridad" to 60, "#Por vegetación" to 80, "#Fallas" to 50, "Última" to 70, "Qué conviene" to 213), l.map {
-                listOf(it.circuito, it.seccion, e.protege(it), it.prioridad.titulo, it.flora, it.fallas, fechaDe(it.ultima), it.motivo)
+            listOf(Tabla("Líneas", columnas("Circuito" to 105, "Sección" to 60, "Lo protege" to 120, "Prioridad" to 60, "#Por vegetación" to 80, "#Fallas" to 50, "Última" to 70, "Qué conviene" to 183), l.map {
+                listOf(e.circuito(it.circuito), it.seccion, e.protege(it), it.prioridad.titulo, it.flora, it.fallas, fechaDe(it.ultima), it.motivo)
             }))
         )
 
@@ -249,7 +252,7 @@ class TableroFragment : Fragment(R.layout.fragment_tablero) {
                     if (t.sinDato > 0) " En ${cantidad(t.sinDato)} averías el ICE no indicó cuántos abonados afectó y se contó uno: el valor real es mayor." else "", tenue = true)
             }
             barras("DPIR por agencia", indices(t.porAgencia), "La línea es el límite para $periodo.", limite)
-            barras("DPIR por circuito", indices(t.porCircuito), "Los que más tiempo dejan sin servicio.", limite)
+            barras("DPIR por circuito", indices(t.porCircuito.map { it.copy(nombre = e.circuito(it.nombre)) }), "Los que más tiempo dejan sin servicio.", limite)
             if (e.plazo != 30) barras("DPIR por mes", t.meses.map { (m, h) -> Barra("${MESES[m.drop(4).toInt() - 1]} ${m.take(4)}", h, CalculoTablero.horas(h), h > CalculoTablero.LIMITE_DPIR / 12) }, tope = CalculoTablero.LIMITE_DPIR / 12)
             barras("Tiempo en devolver el servicio", t.plazos.map { Barra(it.nombre, it.pct, "${pct(it.pct)} · ${cantidad(it.n)}") }, "Porcentaje de las averías resueltas.")
             c.tarjeta("Averías") {

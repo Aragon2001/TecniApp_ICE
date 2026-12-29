@@ -16,10 +16,13 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.SubregionNormalizer
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClienteHallado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.FichaServicio
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Lugar
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Protecciones
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.PueblosAverias
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Red
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ServicioRemoto
@@ -79,7 +82,9 @@ sealed interface Paso {
 class RedALaVista(val version: Int = 0, val primaria: RedPrimaria = RedPrimaria(), val detalle: RedDetalle = RedDetalle(), val medidores: List<PuntoMedidor> = emptyList())
 class AveriaEnMapa(val entidad: AveriaEntity, val estado: Estado, val titulo: String) { val punto = Coordenada(entidad.lat!!, entidad.lng!!) }
 data class VistaMapa(val capas: Map<String, Boolean>, val estados: Set<Estado>)
-data class FichaMapa(val direccion: String = "", val pueblo: String = "", val antes: Poste? = null, val despues: Poste? = null)
+data class FichaMapa(val direccion: String = "", val pueblo: String = "", val antes: Poste? = null, val despues: Poste? = null, val medidor: FichaMedidor = FichaMedidor())
+/** Todo lo del medidor elegido: lo que da el servidor, el poste que lo alimenta y sus averías anteriores. */
+data class FichaMedidor(val servicio: Red? = null, val pidiendo: Boolean = false, val sinServidor: Boolean = false, val alimentacion: List<Pair<String, String>> = emptyList(), val previas: List<AveriaEntity> = emptyList(), val cliente: String? = null)
 sealed interface EnServicio {
     data object Sin : EnServicio
     data object Pidiendo : EnServicio
@@ -129,6 +134,7 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
     var acomodado = false
 
     init {
+        viewModelScope.launch(ErrorReporter.handler) { circuitos = JornadaRepository.getInstance(app).circuitos() }
         viewModelScope.launch(ErrorReporter.handler) {
             combine(repo.observarTodosLosPueblos(), db.localizacionDao().observarTodas()) { p, c -> p to c }.collectLatest { (p, c) ->
                 withContext(Dispatchers.Default) { pueblos = PueblosAverias.nombres(p); calles = c.filter { it.latitud != 0.0 && it.longitud != 0.0 } }
@@ -267,17 +273,27 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
                 else -> ""
             }.ifEmpty { withContext(Dispatchers.Default) { Senas.porLocalizacion(l, calles).ifEmpty { cercanas(e.punto).let { Senas.porPunto(e.punto.lat, e.punto.lng, it) } } } }
             val pueblo = pueblos[if (e is Elegido.DeCalle) e.pueblo else l.take(4)].orEmpty()
-            _ficha.value = FichaMapa(direccion, pueblo)
+            _ficha.update { it.copy(direccion = direccion, pueblo = pueblo) }
             if (e is Elegido.DePoste && l.length >= 10) {
                 val c = PostesRed.delPueblo(getApplication(), l.take(4)).filter { it.codigo.take(3) == l.substring(4, 7) }.sortedBy { it.codigo.padEnd(8, '0') }
                 val i = c.indexOfFirst { it.codigo.padEnd(8, '0') == l.drop(4).padEnd(8, '0') }
-                if (i >= 0) _ficha.value = FichaMapa(direccion, pueblo, c.getOrNull(i - 1), c.getOrNull(i + 1))
+                if (i >= 0) _ficha.update { it.copy(antes = c.getOrNull(i - 1), despues = c.getOrNull(i + 1)) }
             }
         }
-        if (e is Elegido.DeMedidor && e.numero.isEmpty()) medidorJob = viewModelScope.launch(ErrorReporter.handler) {
-            // Sin señal queda la localización, que ya está en pantalla.
-            val r = remoto { ServicioRemoto.en(e.l).servicios.firstOrNull { doce(it.l) == e.l } } ?: return@launch
-            _elegido.update { x -> if (x is Elegido.DeMedidor && x.l == e.l) x.copy(numero = r.m, nise = r.nise, direccion = r.d) else x }
+        if (e is Elegido.DeMedidor) medidorJob = viewModelScope.launch(ErrorReporter.handler) {
+            val ficha = { cambio: (FichaMedidor) -> FichaMedidor -> _ficha.update { it.copy(medidor = cambio(it.medidor)) } }
+            fun previas(nise: String) = todas.filter { Estado.fromLabel(it.estado) == Estado.RESUELTA && ((nise.isNotEmpty() && it.nise == nise) || doce(it.localizacionEfectiva()).take(10) == e.l.take(10)) }.sortedByDescending { it.fechaInicioMillis }
+            ficha { it.copy(pidiendo = true, previas = previas(e.nise)) }
+            val poste = FichaServicio.datosDelPoste(PostesRed.delPueblo(getApplication(), e.l.take(4)), e.l)?.filas.orEmpty()
+            ficha { it.copy(alimentacion = poste) }
+            // Sin señal queda lo del poste y la localización, que ya están en el teléfono.
+            val r = remoto { ServicioRemoto.en(e.l) }
+            val s = r?.servicios?.let { l -> l.firstOrNull { e.nise.isNotEmpty() && it.nise == e.nise } ?: l.firstOrNull { doce(it.l) == e.l } }
+            ficha { it.copy(servicio = s, pidiendo = false, sinServidor = r == null, previas = previas(s?.nise ?: e.nise)) }
+            if (s == null) return@launch
+            _elegido.update { x -> if (x is Elegido.DeMedidor && x.l == e.l) x.copy(numero = s.m.ifEmpty { x.numero }, nise = s.nise.ifEmpty { x.nise }, direccion = s.d.ifEmpty { x.direccion }) else x }
+            val red = listOf("Sector de la red" to s.s, Protecciones.fila(getApplication(), s.c, s.s)).filter { it.second.isNotEmpty() }
+            ficha { it.copy(alimentacion = red + poste) }
         }
     }
 
@@ -297,6 +313,17 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
         val c = if (_red.value.detalle.postes.isEmpty() && zoom >= 13) calleCercana(p)?.takeIf { it.second < 150 }?.first else null
         if (c != null) elegir(Elegido.DePoste(codigo(c), Coordenada(c.latitud, c.longitud))) else if (zoom >= 15) elegir(Elegido.DePunto(p))
     }
+
+    /** El nombre del cliente solo se pide al tocarlo. Devuelve si se pudo consultar. */
+    suspend fun pedirCliente(nise: String): Boolean {
+        val quien = remoto { ServicioRemoto.clienteDe(nise) } ?: return false
+        if ((_elegido.value as? Elegido.DeMedidor)?.nise == nise) _ficha.update { it.copy(medidor = it.medidor.copy(cliente = quien)) }
+        return true
+    }
+
+    /** Cómo se llama cada circuito. */
+    var circuitos: Map<String, String> = emptyMap()
+        private set
 
     fun pedirServicios() {
         val l = (_elegido.value as? Elegido.DePoste)?.l?.takeIf { it.length >= 10 } ?: return

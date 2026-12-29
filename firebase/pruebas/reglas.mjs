@@ -50,6 +50,7 @@ await caso('se da un rol junto con otros datos', false, 'usuarios', 'usuarios/te
 await caso('borra su perfil para rehacerlo', false, 'usuarios', 'usuarios/tec', 'DELETE', undefined, tec)
 await caso('una cuenta nueva llega con rol', false, 'usuarios', 'usuarios/nue', 'PUT', { ...perfil, uid: 'nue', rol: 'admin' }, ficha('nue', { nivel: 0 }))
 await caso('una cuenta nueva sin rol', true, 'usuarios', 'usuarios/nue', 'PUT', { ...perfil, uid: 'nue', rol: '' }, ficha('nue', { nivel: 0 }))
+await Promise.all(['bla', 'ble'].map(u => dueno('usuarios', `usuarios/${u}`, null)))
 await caso('una cuenta sin perfil deja uno en blanco', true, 'usuarios', 'usuarios/bla', 'PUT', { uid: 'bla', nombre: '', cedula: '', telefono: '', region: '', rol: '' }, ficha('bla', { nivel: 0 }))
 await caso('y después lo completa, con DIMEX y teléfono con guion', true, 'usuarios', 'usuarios/bla', 'PUT', { ...perfil, uid: 'bla', cedula: '155812345678', telefono: '8765-1234', rol: '' }, ficha('bla', { nivel: 0 }))
 await caso('ya completo, no cambia de región', false, 'usuarios', 'usuarios/bla', 'PATCH', { region: 'R9' }, ficha('bla', { nivel: 0 }))

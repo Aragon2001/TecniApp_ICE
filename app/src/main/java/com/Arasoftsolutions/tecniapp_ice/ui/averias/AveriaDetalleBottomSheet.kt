@@ -33,6 +33,7 @@ import android.view.KeyEvent
 import android.widget.ArrayAdapter
 import android.widget.Filter
 import android.widget.TextView
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.viewModels
@@ -119,6 +120,8 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
     private val evidencias = mutableListOf<EvidenciaFoto>()
     private lateinit var trabajo: TrabajoAveriaView
     private lateinit var falla: MismaFallaView
+    /** La parte abierta del caso (`btnParte…`). */
+    private var parte = View.NO_ID
     /** Resolver también las averías unidas a esta. */
     private var cerrarUnidas = true
     /** Localización y dirección: las completa la red si la avería llegó sin ellas. */
@@ -330,6 +333,7 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { vm.nombresPueblo.collectLatest { nombresPueblo = it; b.tvLugar.text = Lugar.titulo(item.copy(localizacion = lugar), it) } }
 
         b.btnCerrar.setOnClickListener { dismissAllowingStateLoss() }
+        b.grupoPartes.addOnButtonCheckedListener { _, id, si -> if (si && id != parte) { parte = id; mostrarPartes() } }
         b.btnAgregarEvidencia.setOnClickListener { selectorEvidencias.abrir() }
         renderEvidencias()
         setupResolvedEditChangeListeners()
@@ -561,6 +565,18 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
                 kms[i].helperText = if (finalInputsEnabled && kms[i].editText?.text.isNullOrBlank() && anterior != null) "Va en $anterior" else null
             }
         }
+    }
+
+    /** Antes de atender todo va seguido; después, una parte a la vez. El peligro se ve en todas. */
+    private fun mostrarPartes() {
+        val hay = estadoActual == Estado.EN_ATENCION || estadoActual == Estado.RESUELTA
+        if (!hay) parte = View.NO_ID else if (parte == View.NO_ID) parte = if (estadoActual == Estado.EN_ATENCION) R.id.btnParteAtencion else R.id.btnParteCaso
+        b.grupoPartes.isVisible = hay
+        if (hay) b.grupoPartes.check(parte)
+        mapOf(R.id.btnParteCaso to b.parteCaso, R.id.btnParteAtencion to b.parteAtencion, R.id.btnParteTrabajo to b.parteTrabajo, R.id.btnParteCuadrilla to b.parteCuadrilla)
+            .forEach { (id, caja) -> caja.isVisible = !hay || id == parte }
+        b.avisoGenera.isVisible = hay && item.red.g && parte != R.id.btnParteCaso
+        if (b.avisoGenera.isVisible && b.avisoGenera.childCount == 0) b.avisoGenera.aviso("Este cliente genera su propia electricidad.", "Puede haber tensión aunque la línea esté abierta.", TonoAviso.PELIGRO)
     }
 
     private fun pintarUnidas() {
@@ -1185,19 +1201,21 @@ private fun applyInputStateForRules(
     b.actvVehiculo.isEnabled = puedeSeleccionarVehiculo
 
     // Técnicos y materiales: visible en EN_ATENCION/RESUELTA, pero editables no cuando resuelta sin edición
-    b.tvSeccionTecnicos.isVisible = showCompleto
+    b.tvSeccionTecnicos.isVisible = false
     b.cardTecnicos.isVisible = showCompleto
     b.cardMateriales.isVisible = showCompleto && !esResuelta
     b.cardEvidencias.isVisible = showCompleto
-    b.tvSeccionRegistro.isVisible = showCompleto
+    b.tvSeccionRegistro.isVisible = false
     // Ocultar tipo afectación y medidor cuando está resuelta
     estadoActual = estado
     pintarServicio()
     b.cardCausa.isVisible = showCompleto
     b.cardObservaciones.isVisible = showCompleto && puedeEditarCompleto
     b.tilCausa.isVisible = puedeEditarCompleto
-    b.tvSeccionHorarios.isVisible = showInicio
-    b.tvSeccionHorarios.text = if (showCompleto) "Atención" else "Salida"
+    // Con las partes a la vista, su nombre ya hace de título.
+    b.tvSeccionHorarios.isVisible = showInicio && !showCompleto
+    b.tvSeccionHorarios.text = "Salida"
+    mostrarPartes()
     listOf(b.paso2, b.paso3, b.paso4).forEach { it.isVisible = showCompleto }
     b.hilo1.isInvisible = !showCompleto
     b.btnAhora1.isVisible = puedeEditarInicio
@@ -1367,6 +1385,7 @@ private fun configureButtonsForRules(
             b.btnEditar.setOnClickListener {
                 if (!pertenece) return@setOnClickListener
                 habilitarEdicionResuelta = true
+                parte = R.id.btnParteAtencion
                 snapshotEdicionResuelta = collectFormData(Guardado.NADA)?.normalizedForDiff()
                 tieneCambiosEdicionResuelta = false
                 renderState()
@@ -1515,11 +1534,16 @@ private fun configureButtonsForRules(
     }
 
     private fun scrollToDetalleMedidor() {
-        b.root.post {
-            val b = _b ?: return@post
-            b.root.smoothScrollTo(0, b.tilMedidor.top)
-            b.etMedidor.requestFocus()
+        irAParte(R.id.btnParteAtencion)
+        b.tilMedidor.doOnPreDraw { campo ->
+            campo.requestRectangleOnScreen(android.graphics.Rect(0, 0, campo.width, campo.height))
+            _b?.etMedidor?.requestFocus()
         }
+        b.root.invalidate()
+    }
+
+    private fun irAParte(id: Int) {
+        if (b.grupoPartes.isVisible) b.grupoPartes.check(id)
     }
 
     private fun actualizarMaterial(
@@ -1939,8 +1963,9 @@ private fun configureButtonsForRules(
     /** Lo escrito, o null llevando la vista al primer campo con error: podía quedar fuera de pantalla. */
     private fun datosValidos(contexto: Guardado): AveriaActionData? {
         collectFormData(contexto)?.let { return it }
-        campos().values.firstOrNull { it.error != null }?.let { campo ->
-            campo.post { campo.requestRectangleOnScreen(android.graphics.Rect(0, 0, campo.width, campo.height)) }
+        campos().entries.firstOrNull { it.value.error != null }?.let { (cual, campo) ->
+            irAParte(if (cual == CampoCaso.CAUSA || cual == CampoCaso.OBSERVACIONES) R.id.btnParteTrabajo else R.id.btnParteAtencion)
+            campo.doOnPreDraw { campo.requestRectangleOnScreen(android.graphics.Rect(0, 0, campo.width, campo.height)) }
             Snackbar.make(b.root, campo.error.toString(), Snackbar.LENGTH_LONG).show()
         }
         return null

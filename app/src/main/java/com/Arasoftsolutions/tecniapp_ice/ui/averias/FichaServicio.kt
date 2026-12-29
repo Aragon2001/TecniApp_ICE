@@ -29,8 +29,8 @@ object FichaServicio {
         return Red(t("l"), t("m"), t("c"), t("s"), t("f"), t("v"), t("a"), t("g") == "1", t("p") == "1", t("d"), t("nise"))
     }
 
-    fun datosDeRed(r: Red): List<Pair<String, String>> = listOf(
-        "Circuito" to r.c, "Sector de la red" to r.s, "Fase" to RedMapa.verFases(r.f), "Voltaje" to if (r.v.isEmpty()) "" else "${r.v} V", "Medidor" to r.m, "Actividad" to r.a
+    fun datosDeRed(r: Red, circuitos: Map<String, String> = emptyMap()): List<Pair<String, String>> = listOf(
+        "Circuito" to Protecciones.conNombre(r.c, circuitos), "Sector de la red" to r.s, "Fase" to RedMapa.verFases(r.f), "Voltaje" to if (r.v.isEmpty()) "" else "${r.v} V", "Medidor" to r.m, "Actividad" to r.a
     ).filter { it.second.isNotEmpty() }
 
     /** El poste, lo que tiene montado y el transformador más cercano: así se sabe a dónde ir primero. */
@@ -88,6 +88,10 @@ object ServicioRemoto {
         fun Map<*, *>.t(k: String) = this[k]?.toString().orEmpty()
         ClientesHallados((r["clientes"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.map { ClienteHallado(it.t("nise"), it.t("cliente"), it.t("medidor"), it.t("localizacion")) }, (r["n"] as? Number)?.toInt() ?: 0)
     }
+
+    /** El nombre del cliente de un servicio. Cada consulta queda anotada. */
+    suspend fun clienteDe(nise: String): String =
+        ((llamar("buscarCliente", mapOf("nise" to nise))["clientes"] as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("cliente")?.toString().orEmpty()
 
     suspend fun en(localizacion: String): ServiciosEn = llamar("consultarServicio", mapOf("localizacion" to localizacion)).let { r ->
         ServiciosEn((r["servicios"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.let { s -> FichaServicio.red { k -> s[k] } } }, (r["n"] as? Number)?.toInt() ?: 0)

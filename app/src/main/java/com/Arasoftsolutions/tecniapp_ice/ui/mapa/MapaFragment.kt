@@ -29,12 +29,16 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentMapaBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemSugerenciaMapaBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaDetalleBottomSheet
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.CasoCompartido
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.DatosCompartidos
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Estado
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.FichaServicio
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.Protecciones
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.aUi
+import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.localizacionEfectiva
 import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
@@ -42,6 +46,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.fila
 import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
 import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
+import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.conAnio
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles
 import com.Arasoftsolutions.tecniapp_ice.ui.programacion.NuevaProgramacionFragment
@@ -297,7 +302,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         val ficha: RedMapa.Ficha = when (e) {
             is Elegido.DePoste -> figura?.let { RedMapa.fichaDe(it.datos) }.let { x -> RedMapa.Ficha(if (e.l.isEmpty()) x?.titulo ?: "Poste" else "Poste ${ReglasRotulo.codigo(e.l)}", x?.renglones.orEmpty()) }
             is Elegido.DeRed -> RedMapa.fichaDe(e.datos)
-            is Elegido.DeMedidor -> RedMapa.Ficha(if (e.numero.isEmpty()) "Medidor" else "Medidor ${e.numero}", listOf("Localización" to ReglasRotulo.codigo(e.l), "NISE" to e.nise))
+            is Elegido.DeMedidor -> RedMapa.Ficha(if (e.numero.isEmpty()) "Medidor" else "Medidor ${e.numero}", listOf("Localización" to ReglasRotulo.codigo(e.l), "NISE" to e.nise) + f.medidor.servicio?.let { FichaServicio.datosDeRed(it.copy(m = "", s = ""), vm.circuitos) }.orEmpty())
             is Elegido.DeCalle -> {
                 val n = e.postes.mapNotNull { it.codigo.drop(3).take(3).toIntOrNull() }
                 fun cuenta(x: Int) = if (x == 0) "" else x.toString()
@@ -305,7 +310,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
             }
             is Elegido.DeAveria -> {
                 val a = caso?.entidad ?: return vm.elegir(null)
-                RedMapa.Ficha(caso.titulo, listOf("Avería" to a.numero, "Cliente" to a.cliente.orEmpty(), "Causa" to (a.causa?.ifBlank { null } ?: a.causaClor).orEmpty(), "Circuito" to a.aUi().circuito, "Atiende" to (a.atendidoPorNombre?.ifBlank { null } ?: a.tecnicoAsignadoNombre).orEmpty()))
+                RedMapa.Ficha(caso.titulo, listOf("Avería" to a.numero, "Cliente" to a.cliente.orEmpty(), "Causa" to (a.causa?.ifBlank { null } ?: a.causaClor).orEmpty(), "Circuito" to Protecciones.conNombre(a.aUi().circuito, vm.circuitos), "Atiende" to (a.atendidoPorNombre?.ifBlank { null } ?: a.tecnicoAsignadoNombre).orEmpty()))
             }
             is Elegido.DePunto -> RedMapa.Ficha("Punto del mapa", listOf("Coordenadas" to String.format(java.util.Locale.US, "%.6f, %.6f", e.punto.lat, e.punto.lng)))
         }
@@ -324,8 +329,10 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         if ((e as? Elegido.DePoste)?.exacto == false) c.aviso(getString(R.string.mapa_poste_no_exacto))
         caso?.let { a -> c.addView(chip(a.estado)) }
         val datos = ficha.renglones.filter { it.second.isNotBlank() }
-        c.pares(if (todosLosDatos) datos else datos.take(4))
-        if (datos.size > 4) c.fila(getString(if (todosLosDatos) R.string.mapa_ver_menos else R.string.mapa_ver_todo), "") { todosLosDatos = !todosLosDatos; pintarFicha() }
+        val medidor = e is Elegido.DeMedidor
+        c.pares(if (todosLosDatos || medidor) datos else datos.take(4))
+        if (datos.size > 4 && !medidor) c.fila(getString(if (todosLosDatos) R.string.mapa_ver_menos else R.string.mapa_ver_todo), "") { todosLosDatos = !todosLosDatos; pintarFicha() }
+        if (e is Elegido.DeMedidor) c.pintarMedidor(e, f.medidor)
         figura?.let { RedMapa.enElPoste(it, r.detalle.trafos + r.detalle.lamparas + r.primaria.equipos) }?.takeIf { it.isNotEmpty() }?.let { l ->
             c.texto(getString(R.string.mapa_en_el_poste), R.style.TextAppearance_Tecni_BodySmall, tenue = true)
             l.forEach { c.texto(it, R.style.TextAppearance_Tecni_TitleSmall) }
@@ -360,6 +367,28 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         chipStrokeWidth = 0f
         setTextColor(ContextCompat.getColor(context, e.sobreFondo()))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun ViewGroup.pintarMedidor(e: Elegido.DeMedidor, m: FichaMedidor) {
+        val s = m.servicio
+        if (m.pidiendo) texto("Buscando los demás datos…", tenue = true)
+        if (m.sinServidor) texto("Sin conexión con el servidor: faltan los datos del servicio.", tenue = true)
+        if (s?.g == true) aviso("Este cliente genera su propia electricidad.", "Puede haber tensión aunque la línea esté abierta.", TonoAviso.PELIGRO)
+        if (s?.p == true) aviso("Servicio prioritario.", s.a.ifEmpty { "Alguien ahí depende de la electricidad." })
+        if (e.nise.isNotEmpty()) m.cliente.let { quien ->
+            if (quien != null) pares(listOf("Cliente" to quien.ifEmpty { "El ICE no tiene el nombre" }))
+            else fila("Ver el nombre del cliente", "") {
+                viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { if (!vm.pedirCliente(e.nise)) avisar("No se pudo consultar. Toca para repetir.") }
+            }
+        }
+        if (m.alimentacion.isNotEmpty()) {
+            texto("Poste y red que lo alimenta", R.style.TextAppearance_Tecni_TitleSmall)
+            pares(m.alimentacion)
+        }
+        if (m.previas.isNotEmpty()) {
+            texto("Averías anteriores (${m.previas.size})", R.style.TextAppearance_Tecni_TitleSmall)
+            m.previas.take(6).forEach { a -> fila(a.causa?.ifBlank { null } ?: a.causaClor?.ifBlank { null } ?: "Sin causa", "${a.fechaInicioMillis.diaCr().conAnio()} · ${a.numero}") { abrirAveria(a) } }
+        }
     }
 
     /** Los números los da el servidor, y solo al pedirlos. */

@@ -145,68 +145,139 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
-                    <TextView
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/grupoPartes"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_marginTop="28dp"
-                        android:text="@string/vehiculo_que_sigue" />
+                        android:layout_marginTop="24dp"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnParteSigue"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="@string/vehiculo_que_sigue"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnParteUso"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="@string/vehiculo_parte_uso"
+                            android:textAllCaps="false" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnParteHistorial"
+                            style="@style/Tecni.Button.Segmento"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="@string/vehiculo_historial"
+                            android:textAllCaps="false" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
                     <LinearLayout
-                        android:id="@+id/listaVencimientos"
+                        android:id="@+id/parteSigue"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:id="@+id/tvSinVencimientos"
-                        android:layout_marginTop="6dp"
-                        android:text="@string/vehiculo_sin_vencimientos"
-                        android:visibility="gone" />
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                            android:textColor="?attr/colorOnSurface"
+                            android:layout_marginTop="20dp"
+                            android:text="@string/vehiculo_que_sigue" />
+                        <LinearLayout
+                            android:id="@+id/listaVencimientos"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:id="@+id/tvSinVencimientos"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/vehiculo_sin_vencimientos"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
                     <LinearLayout
-                        android:id="@+id/uso"
+                        android:id="@+id/parteUso"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="28dp"
-                        android:orientation="vertical" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_marginTop="28dp"
-                        android:text="@string/vehiculo_historial" />
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/uso"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="28dp"
+                            android:orientation="vertical" />
+                        <LinearLayout
+                            android:id="@+id/lecturas"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="28dp"
+                            android:orientation="vertical" />
+                        <TextView
+                            android:id="@+id/tvSinLecturas"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="20dp"
+                            android:text="@string/vehiculo_sin_lecturas"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
                     <LinearLayout
-                        android:id="@+id/listaHistorial"
+                        android:id="@+id/parteHistorial"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:id="@+id/tvSinHistorial"
-                        android:layout_marginTop="6dp"
-                        android:text="@string/vehiculo_sin_historial"
-                        android:visibility="gone" />
-                    <com.google.android.material.button.MaterialButton
-                        style="@style/Tecni.Button.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:id="@+id/btnVerHistorial"
-                        android:layout_marginTop="4dp"
-                        android:text="@string/vehiculo_ver_todo"
-                        android:visibility="gone" />
-                    <LinearLayout
-                        android:id="@+id/lecturas"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="28dp"
-                        android:orientation="vertical" />
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.TitleLarge"
+                            android:textColor="?attr/colorOnSurface"
+                            android:layout_marginTop="28dp"
+                            android:text="@string/vehiculo_historial" />
+                        <LinearLayout
+                            android:id="@+id/listaHistorial"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:id="@+id/tvSinHistorial"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/vehiculo_sin_historial"
+                            android:visibility="gone" />
+                        <com.google.android.material.button.MaterialButton
+                            style="@style/Tecni.Button.Text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:id="@+id/btnVerHistorial"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/vehiculo_ver_todo"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
                 </LinearLayout>
                 <LinearLayout
                     android:id="@+id/flota"

@@ -71,6 +71,10 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
         b.btnDano.setOnClickListener { abrir(DanoSheet()) }
         b.btnExportar.setOnClickListener { exportar(it) }
         b.buscarFlota.campo(getString(R.string.vehiculo_buscar), buscado) { buscado = it.trim(); pintarFlota(b, vm.flota.value) }
+        val partes = mapOf(R.id.btnParteSigue to b.parteSigue, R.id.btnParteUso to b.parteUso, R.id.btnParteHistorial to b.parteHistorial)
+        b.grupoPartes.addOnButtonCheckedListener { _, id, si -> partes.getValue(id).isVisible = si }
+        partes.values.forEach { it.isVisible = false }
+        b.grupoPartes.check(R.id.btnParteSigue)
         b.btnVerHistorial.setOnClickListener {
             historialCompleto = true
             vm.ficha?.let { f -> pintarHistorial(b, f) }
@@ -159,6 +163,7 @@ class MiVehiculoFragment : Fragment(R.layout.fragment_mi_vehiculo) {
         b.lecturas.removeAllViews()
         val sueltas = f.lecturas.filter { it.id != null }
         b.lecturas.isVisible = sueltas.isNotEmpty()
+        b.tvSinLecturas.isVisible = sueltas.isEmpty()
         if (sueltas.isEmpty()) return
         b.lecturas.texto(getString(R.string.vehiculo_lecturas), R.style.TextAppearance_Tecni_TitleLarge)
         (if (todasLasLecturas) sueltas else sueltas.take(RECIENTES)).forEach { l ->
