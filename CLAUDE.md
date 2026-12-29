@@ -4,7 +4,7 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-**Cambios 1.4.11 (en preparación):**
+**Cambios 1.4.11 (publicada el 2026-12-28):**
 - **Orden SAP** se busca en su propio campo (`TramoSheet` ↔ `EditarLabor`); la ayuda sale de `ayudaDeOrden`. Al publicar otra lista en `tecniapp-ice-ordenes`, subir `pm_catalogos/version`: los equipos la bajan de nuevo.
 
 **Cambios 1.4.10 (publicada el 2026-12-28):**
