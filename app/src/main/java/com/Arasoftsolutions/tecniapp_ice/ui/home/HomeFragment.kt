@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.home
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.animation.ValueAnimator
 import android.content.Context
@@ -207,6 +209,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
                 launch {
                     vm.usuario.collect { usuario ->
+                        view.findViewById<View>(R.id.aviso_cuenta).isVisible = usuario.esperaAprobacion
+                        listOf(R.id.action_luminarias, R.id.card_luminarias_stat).forEach { view.findViewById<View>(it)?.isVisible = usuario.permisos().luminarias }
                         greetingText.text = getString(
                             R.string.home_greeting_format,
                             formatDisplayName(usuario)

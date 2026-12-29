@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.medidor
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClienteHallado
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ClientesHallados
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.comoMedidor
@@ -109,6 +111,7 @@ class MedidorViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .getOrNull()
                 ensured?.let { user ->
+                    _uiState.update { it.copy(registra = user.permisos().medidores && !user.esperaAprobacion) }
                     val id = user.subregion?.trim()?.takeIf { it.isNotEmpty() }
                     val nombre = user.subregionNombre?.trim()?.takeIf { it.isNotEmpty() }
                     id to nombre
@@ -684,6 +687,8 @@ enum class BuscarPor { MEDIDOR, NISE, CLIENTE }
 private const val SIN_RED = "No se pudo consultar. Revisa la conexión."
 
 data class MedidorUiState(
+    /** Su jefatura le permite registrar medidores. */
+    val registra: Boolean = true,
     val por: BuscarPor = BuscarPor.MEDIDOR,
     val hallados: ClientesHallados? = null,
     /** Lo que pasó con una búsqueda por NISE o por nombre. */

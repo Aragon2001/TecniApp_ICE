@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import kotlinx.coroutines.flow.first
+import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,7 +37,7 @@ object DocumentoAveria {
         val app = context.applicationContext
         try {
             val f = withContext(Dispatchers.IO) {
-                val hoja = HojaDeAveria.armar(a, CatalogoTrabajo.de(app), pueblos, a.restablecido(app, HojaDeAveria::diaYHora), Protecciones.fila(app, a.circuito, a.seccion))
+                val hoja = HojaDeAveria.armar(a, CatalogoTrabajo.de(app), pueblos, a.restablecido(app, HojaDeAveria::diaYHora), Protecciones.fila(app, a.circuito, a.seccion), Jefaturas.deAveria(a, RoomRepository.getInstance(app).observarAgenciasCatalogo().first()))
                 val fotos = a.evidencias.map { it.uri to EvidenciaStore.archivoDe(app, it.uri) }
                 Documentos.crear(app, archivo(a)) { AveriaPdf(app, hoja, fotos).escribir(it) }
             }

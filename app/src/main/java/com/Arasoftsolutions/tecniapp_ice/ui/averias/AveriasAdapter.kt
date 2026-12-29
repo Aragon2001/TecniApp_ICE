@@ -58,6 +58,9 @@ class AveriasAdapter(
     var atiende = true
         set(value) { if (field != value) { field = value; notifyDataSetChanged() } }
     var fueraDeZona: (AveriaUI) -> Boolean = { false }
+    /** Solo consulta: sin botones, salvo el documento de lo suyo ya resuelto. */
+    var soloVe = false
+        set(value) { if (field != value) { field = value; notifyDataSetChanged() } }
 
     var currentUserUid: String? = null
         set(value) {
@@ -317,7 +320,7 @@ class AveriasAdapter(
             }
 
             // ── Bloqueo final ─────────────────────────────────────────────
-            if (regionMismatch || deOtraZona) {
+            if (regionMismatch || deOtraZona || (soloVe && estadoEnum != Estado.RESUELTA)) {
                 btnAsignar.isVisible = false; btnAtender.isVisible = false; btnResolver.isVisible = false
             } else if (bloqueadaPorClor) {
                 btnAsignar.isVisible = false; btnAtender.isVisible = false; btnResolver.isVisible = false

@@ -1,0 +1,64 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": false,
+    "regiones": {
+      ".read": true
+    },
+    "subregiones": {
+      ".read": true
+    },
+    "agencias": {
+      ".read": true,
+      ".indexOn": [
+        "subregion"
+      ]
+    },
+    "vehiculos": {
+      ".read": true,
+      ".indexOn": [
+        "subregion",
+        "updatedAt"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.nivel >= 1 && (!data.exists() || (auth.token.nivel === 3 || (root.child('lugares/placas').child($id).child('a').val() != null && ((auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))) && (!newData.exists() || auth.token.nivel === 3 || newData.child('subregion').val().toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','') === auth.token.subr || (auth.token.nivel === 2 && root.child('lugares/subs').child(newData.child('subregion').val().toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region))",
+        "kmActual": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        },
+        "kilometrajeActual": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        },
+        "orimetroActual": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        },
+        "lecturaEn": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        },
+        "resumen": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        },
+        "updatedAt": {
+          ".write": "auth != null && data.parent().child('placa').exists() && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+        }
+      }
+    },
+    "vehiculo_mantenimiento": {
+      "$id": {
+        "$dia": {
+          "$clave": {
+            ".write": "auth != null && (auth.token.nivel === 3 || $id === auth.token.placa || (root.child('lugares/placas').child($id).child('a').val() != null && (root.child('lugares/placas').child($id).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($id).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($id).child('r').val() === auth.token.region))))"
+          }
+        }
+      }
+    },
+    "vehiculo_registro_diario": {
+      ".indexOn": [
+        "vehiculoId",
+        "fecha"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.region != null"
+      }
+    }
+  }
+}

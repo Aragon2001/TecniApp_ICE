@@ -25,17 +25,31 @@ function alcanza(yo, el) {
 const administra = (yo, el) => alcanza(yo, el) && (rolDe(yo.rol) === "administrador" || nivel(el?.rol) < nivel(yo.rol));
 
 /** Lo que las reglas de las bases comprueban: qué parte del personal puede leer cada jefatura. */
-const alcanceDe = (u) => (!u || u.activo === false || !esJefatura(u) ? null : {
+const alcanceDe = (u) => (!u || u.activo === false || u.porConfirmar || !esJefatura(u) ? null : {
   rol: rolDe(u.rol), region: claveDeRegion(u), ...(rolDe(u.rol) === "supervisor" && { subregion: claveDeSubregion(u) }),
 });
 
 const DATOS = ["email", "nombre", "apellidos", "primer_apellido", "segundo_apellido", "cedula", "telefono", "region", "region_nombre", "subregion", "subregion_nombre", "agencia", "agencia_id", "placaVehiculo"];
-const LABORALES = ["planilla", "puesto", "centro_gestor", "tipo_trabajo", "equipo", "disponibilidad", "supervisor_uid"];
-const LISTAS = { planilla: ["01", "08"], tipo_trabajo: ["averias", "mantenimiento", "alumbrado", "medidores"], equipo: ["camion", "canasta", "pickup", "moto"], disponibilidad: ["vacaciones", "incapacidad", "permiso", "capacitacion"] };
+const LABORALES = ["planilla", "puesto", "centro_gestor", "tipo_trabajo", "equipo", "disponibilidad", "supervisor_uid", "departamento", "permiso_averias", "permiso_guardias", "permiso_luminarias", "permiso_medidores"];
+const LISTAS = { planilla: ["01", "08"], tipo_trabajo: ["averias", "mantenimiento", "alumbrado", "medidores"], equipo: ["camion", "canasta", "pickup", "moto"], disponibilidad: ["vacaciones", "incapacidad", "permiso", "capacitacion"], departamento: ["mantenimiento", "operaciones", "comercial"], permiso_averias: ["atender", "ver", "no"], permiso_guardias: ["si", "no"], permiso_luminarias: ["si", "no"], permiso_medidores: ["si", "no"] };
+
+/**
+ * Lo que puede hacer cada técnico: su departamento da la base y la jefatura lo ajusta por persona. La jefatura puede todo.
+ * Las mismas reglas están en `logica/permisos.ts` y `session/Permisos.kt`.
+ */
+const POR_DEPARTAMENTO = {
+  mantenimiento: { averias: "atender", guardias: "si", luminarias: "si", medidores: "si" },
+  operaciones: { averias: "atender", guardias: "si", luminarias: "no", medidores: "no" },
+  comercial: { averias: "ver", guardias: "no", luminarias: "no", medidores: "si" },
+};
+function permisosDe(u) {
+  const base = POR_DEPARTAMENTO[u?.departamento] || POR_DEPARTAMENTO.mantenimiento;
+  return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, esJefatura(u) ? (k === "averias" ? "atender" : "si") : u?.[`permiso_${k}`] || v]));
+}
 
 /** Copia del perfil para las listas de la jefatura, sin fichas de avisos ni nada interno. */
 function fichaDe(u) {
-  if (!u || !u.nombre) return null;
+  if (!u || !u.nombre || u.porConfirmar) return null;
   const f = { activo: u.activo !== false, rol: rolDe(u.rol) };
   for (const k of [...DATOS, ...LABORALES, "fotoUrl"]) if (u[k]) f[k] = String(u[k]);
   return f;
@@ -59,9 +73,32 @@ function revisarFicha(d) {
 const TITULOS = {
   nombre: "Nombre", primer_apellido: "Primer apellido", segundo_apellido: "Segundo apellido", cedula: "Cédula", telefono: "Teléfono", region: "Región", subregion: "Subregión", agencia: "Agencia",
   placaVehiculo: "Vehículo", rol: "Rol", planilla: "Planilla", puesto: "Puesto", centro_gestor: "Centro gestor", tipo_trabajo: "Trabajo", equipo: "Equipo", disponibilidad: "Disponibilidad", supervisor_uid: "A cargo de",
+  departamento: "Departamento", permiso_averias: "Averías", permiso_guardias: "Guardias", permiso_luminarias: "Luminarias", permiso_medidores: "Medidores",
 };
 /** Qué cambió, para la bitácora. */
 const diferencias = (antes, datos) => Object.keys(TITULOS).filter((k) => datos[k] !== undefined && String(antes?.[k] ?? "") !== String(datos[k] ?? ""))
   .map((k) => ({ campo: TITULOS[k], antes: String(antes?.[k] ?? ""), ahora: String(datos[k] ?? "") }));
 
-module.exports = { rolDe, nivel, esJefatura, alcanza, administra, alcanceDe, claveDeRegion, claveDeSubregion, fichaDe, rutaDeFicha, revisarFicha, diferencias };
+/**
+ * El lugar de la persona, dentro de su sesión: lo pone solo el servidor y las reglas de cada base lo comparan.
+ * Suspendida o por confirmar queda sin lugar: puede leer, no cambiar nada de una agencia.
+ */
+function lugarDeSesion(u) {
+  if (!u || !u.nombre || u.activo === false || u.porConfirmar) return { nivel: 0 };
+  const placa = String(u.placaVehiculo || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return { nivel: nivel(u.rol), region: claveDeRegion(u), subr: claveDeSubregion(u), ...(u.agencia && { agencia: etiqueta(u.agencia) }), ...(placa && { placa }), ...sesionDePermisos(u) };
+}
+/** Solo lo que NO puede, para no alargar la sesión. */
+const sesionDePermisos = (u) => { const p = permisosDe(u); return { ...(p.averias !== "atender" && { sinAverias: true }), ...(p.guardias === "no" && { sinGuardias: true }), ...(p.luminarias === "no" && { sinLuminarias: true }), ...(p.medidores === "no" && { sinMedidores: true }) }; };
+const etiqueta = (v) => String(v ?? "").normalize("NFD").replace(/\p{Mn}+/gu, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+/** Lo que una persona no cambia por su cuenta: su jefatura lo aprueba. */
+const DE_LUGAR = ["region", "region_nombre", "subregion", "subregion_nombre", "agencia", "agencia_id", "placaVehiculo"];
+/** Quién la resuelve: en la misma subregión, supervisión; en otra, coordinación; en otra región, administración. */
+function rutaDeSolicitud(uid, antes, queda, cuentaNueva) {
+  const r = claveDeRegion(antes), s = claveDeSubregion(antes);
+  if (cuentaNueva || (r === claveDeRegion(queda) && s === claveDeSubregion(queda))) return `${r}/${s}/${uid}`;
+  return r === claveDeRegion(queda) ? `${r}/otra/${uid}` : `VARIAS/otra/${uid}`;
+}
+
+module.exports = { permisosDe, lugarDeSesion, etiqueta, DE_LUGAR, rutaDeSolicitud, rolDe, nivel, esJefatura, alcanza, administra, alcanceDe, claveDeRegion, claveDeSubregion, fichaDe, rutaDeFicha, revisarFicha, diferencias };

@@ -46,7 +46,7 @@ class CatalogoTrabajo(json: String) {
     /** El primer campo obligatorio sin llenar. */
     fun faltaEn(d: Dano) = camposDe(d).firstOrNull { it.exige && d.datos[it.id].isNullOrBlank() }
     /** Sin lo que quedó de otra acción ni campos vacíos. */
-    fun limpio(d: Dano) = Dano(d.tipo, camposDe(d).associate { it.id to d.datos[it.id].orEmpty().trim() }.filterValues { it.isNotEmpty() })
+    fun limpio(d: Dano) = Dano(d.tipo, (camposDe(d).map { it.id } + if (d.tipo == "FUSIBLE") listOf("codigo") else emptyList()).associateWith { d.datos[it].orEmpty().trim() }.filterValues { it.isNotEmpty() })
     fun filas(d: Dano) = camposDe(d).filter { !d.datos[it.id].isNullOrBlank() }.map { it.nombre to d.datos.getValue(it.id) }
     fun nombre(d: Dano) = listOf(tipoDe(d)?.nombre ?: d.tipo, d.datos["accion"].orEmpty().lowercase()).filter { it.isNotEmpty() }.joinToString(": ")
     /** «Poste: reemplazo · Concreto, 12 m» */
@@ -58,6 +58,43 @@ class CatalogoTrabajo(json: String) {
     companion object {
         @Volatile private var unico: CatalogoTrabajo? = null
         fun de(c: Context): CatalogoTrabajo = unico ?: CatalogoTrabajo(c.applicationContext.resources.openRawResource(R.raw.trabajo).bufferedReader().use { it.readText() }).also { unico = it }
+
+        // El fusible instalado sale del camión: se anota una vez y queda también en materiales.
+
+        /** Marca de un fusible que no salió del camión. */
+        const val AJENO = "NO"
+        private val ESPACIOS = Regex("\\s+")
+        private val DUAL = Regex("DUAL [O0]?(\\.?\\d+(?:[.,]\\d+)?)")
+        private val AMPERIOS = listOf(Regex("(\\d+(?:[.,]\\d+)?) ?A(?:MP)?\\b"), Regex("^FUSIBLE (\\d+) TIPO"))
+        private val TIPO_KT = Regex("TIPO ([KT])\\b")
+        fun esFusible(descripcion: String) = descripcion.trimStart().startsWith("FUSIBLE", ignoreCase = true)
+        /** «FUSIBLE PARA A.T. TIPO K 15 A» es «15 A tipo K». */
+        fun nombreDeFusible(descripcion: String): String {
+            val t = ESPACIOS.replace(descripcion.uppercase(Locale.ROOT), " ").trim()
+            DUAL.find(t)?.let { m -> return "Dual " + (if (m.groupValues[1].startsWith(".")) "0" else "") + m.groupValues[1] }
+            val a = AMPERIOS.firstNotNullOfOrNull { it.find(t) } ?: return descripcion.trim()
+            return "${a.groupValues[1]} A" + TIPO_KT.find(t)?.let { " tipo ${it.groupValues[1]}" }.orEmpty()
+        }
+        /** Cuántos de cada código piden los daños: uno por fase. */
+        fun fusiblesDe(l: List<Dano>): Map<String, Int> = l.filter { d -> d.tipo == "FUSIBLE" && d.datos["codigo"].orEmpty().let { it.isNotEmpty() && it != AJENO } }
+            .groupBy { it.datos.getValue("codigo") }.mapValues { (_, v) -> v.sumOf { it.datos["fase"].orEmpty().ifEmpty { "R" }.split("-").size } }
+        /** El material sigue a los daños sin repetir lo que ya se había agregado a mano ni quitar lo que se usó de más. */
+        fun materialesConFusibles(materiales: List<MaterialUso>, antes: List<Dano>, ahora: List<Dano>, descripcion: (String) -> String): List<MaterialUso> {
+            val de = fusiblesDe(antes)
+            val a = fusiblesDe(ahora)
+            return (de.keys + a.keys).fold(materiales) { l, c ->
+                val previo = de[c] ?: 0
+                val pide = a[c] ?: 0
+                val hay = l.firstOrNull { it.codigo == c }?.cantidad ?: 0
+                val n = if (hay <= previo) pide else maxOf(hay, pide)
+                when {
+                    previo == pide -> l
+                    n <= 0 -> l.filterNot { it.codigo == c }
+                    l.any { it.codigo == c } -> l.map { if (it.codigo == c) it.copy(cantidad = n) else it }
+                    else -> l + MaterialUso(c, descripcion(c), n)
+                }
+            }
+        }
 
         fun leerDanos(json: String?): List<Dano> = runCatching {
             val a = JSONArray(json!!)

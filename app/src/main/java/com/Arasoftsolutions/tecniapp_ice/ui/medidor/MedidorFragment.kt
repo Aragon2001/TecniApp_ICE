@@ -201,6 +201,7 @@ class MedidorFragment : Fragment() {
                     }
 
                     binding.cardNoEncontrado.isVisible = estado.notFoundNumero != null && !estado.showManualForm
+                    binding.btnMostrarRegistro.isVisible = estado.registra
 
                     actualizarSubregionAdapter(estado.subregionOptions)
                     actualizarPuebloAdapter(estado.puebloOptions)
@@ -242,7 +243,9 @@ class MedidorFragment : Fragment() {
 
                     if (estado.showNotFoundDialog && estado.notFoundNumero != null) {
                         viewModel.onNotFoundDialogMostrado()
-                        if (estado.notFoundOffline) {
+                        if (!estado.registra) {
+                            Unit
+                        } else if (estado.notFoundOffline) {
                             MaterialAlertDialogBuilder(requireContext())
                                 .setTitle(R.string.medidor_dialog_offline_title)
                                 .setMessage(getString(R.string.medidor_dialog_offline_message, estado.notFoundNumero))

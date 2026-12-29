@@ -51,7 +51,19 @@ data class UserEntity(
     var planilla: String? = null,
     var puesto: String? = null,
     @get:PropertyName("centro_gestor") @set:PropertyName("centro_gestor")
-    var centroGestor: String? = null
+    var centroGestor: String? = null,
+    /** Departamento y lo que la jefatura cambió para esta persona; vacío, lo del departamento. Ver `session/Permisos.kt`. */
+    var departamento: String? = null,
+    @get:PropertyName("permiso_averias") @set:PropertyName("permiso_averias")
+    var permisoAverias: String? = null,
+    @get:PropertyName("permiso_guardias") @set:PropertyName("permiso_guardias")
+    var permisoGuardias: String? = null,
+    @get:PropertyName("permiso_luminarias") @set:PropertyName("permiso_luminarias")
+    var permisoLuminarias: String? = null,
+    @get:PropertyName("permiso_medidores") @set:PropertyName("permiso_medidores")
+    var permisoMedidores: String? = null,
+    /** Se registró por su cuenta y su jefatura todavía no la aprueba. */
+    var porConfirmar: Boolean? = null
 ) {
     constructor() : this(
         uid = "",

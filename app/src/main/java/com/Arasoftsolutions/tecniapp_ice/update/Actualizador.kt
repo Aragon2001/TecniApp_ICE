@@ -37,6 +37,16 @@ sealed interface Paso {
     /** El sistema pide que la persona confirme. */
     data class PorConfirmar(val info: UpdateInfo, val pantalla: Intent) : Paso
     data class Fallo(@StringRes val motivo: Int) : Paso
+
+    /**
+     * Ya no se puede seguir en la versión anterior. Sin señal o con una descarga a medias se trabaja mientras tanto, y
+     * también si el teléfono no admite la instalación: eso no lo resuelve la persona y no puede quedarse sin atender.
+     */
+    val obliga: Boolean get() = when (this) {
+        is Lista -> aviso == null || aviso == R.string.update_falla_cancelada || aviso == R.string.update_falla_espacio
+        is FaltaPermiso, is Instalando, is PorConfirmar -> true
+        else -> false
+    }
 }
 
 /** Busca, descarga e instala. La pantalla y el trabajo en segundo plano comparten el mismo avance. */

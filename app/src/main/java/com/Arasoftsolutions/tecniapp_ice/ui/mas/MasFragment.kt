@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mas
 
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import android.os.Bundle
 import android.view.View
@@ -61,7 +62,7 @@ class MasFragment : Fragment(R.layout.fragment_mas) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 RoomRepository.getInstance(app).observarUsuario(uid).collect { usuario ->
                     if (usuario != null) pintarPerfil(b, usuario)
-                    pintarModulos(b, modulos + if (Rol.esJefatura(usuario?.rol)) jefatura + administrar else emptyList())
+                    pintarModulos(b, modulos.filter { it.destino != R.id.nav_luminarias || usuario.permisos().luminarias } + if (Rol.esJefatura(usuario?.rol)) jefatura + administrar else emptyList())
                 }
             }
         }

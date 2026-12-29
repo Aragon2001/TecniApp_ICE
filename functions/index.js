@@ -73,6 +73,7 @@ const dbGenerales = getDatabase(initializeApp({ databaseURL: DB_GENERALES_URL },
 const dbPersonal = getDatabase(personalApp);
 const dbMateriales = getDatabase(materialesApp);
 const dbLuminarias = getDatabase(initializeApp({ databaseURL: "https://tecniapp-ice-luminarias.firebaseio.com" }, "luminarias"));
+const dbProgramacion = getDatabase(initializeApp({ databaseURL: "https://tecniapp-ice-programacion.firebaseio.com" }, "programacion"));
 const dbMedidores = getDatabase(medidoresApp);
 const dbLocalizaciones = getDatabase(localizacionesApp);
 
@@ -466,7 +467,8 @@ const claveRegion = (region, ms) => `${normTag(region)}#${String(ms).padStart(13
 
 /** Lo único del perfil que hace falta para decidir un aviso. */
 function perfilDeAviso(u) {
-  const tokens = u ? extractUserTokens(u) : [];
+  // Quien solo consulta averías, o no las ve, tampoco recibe sus avisos.
+  const tokens = u && !u.porConfirmar && equipo.permisosDe(u).averias === "atender" ? extractUserTokens(u) : [];
   if (!tokens.length) return null;
   return sinNulos({
     fcmTokens: tokens, region: u.region || u.regionId || null, agencia: u.agencia || u.agenciaId || null, placaVehiculo: u.placaVehiculo || null,
@@ -495,7 +497,7 @@ function cambiosDeIndice(uid, antes, ahora) {
 /** Quién va en cada vehículo de una agencia, para que la jefatura asigne sin descargar todos los perfiles. */
 function integranteDe(u) {
   const placa = normalizarPlacaCuadrilla(u?.placaVehiculo), agencia = normTag(u?.agencia || u?.agenciaId);
-  if (!placa || !agencia || u.activo === false) return null;
+  if (!placa || !agencia || u.activo === false || u.porConfirmar) return null;
   return { agencia, datos: { nombre: [u.nombre, u.apellidos].filter(Boolean).join(" ").trim() || "Sin nombre", placa } };
 }
 
@@ -521,9 +523,58 @@ async function personasDePlaca(placa) {
   return (await hayIndice()) ? (await servidor(`placas/${placa}`).get()).val() || {} : todas();
 }
 
+/** Las reglas de las bases leen de aquí a qué agencia y camión pertenece cada quien. */
+async function ponerLugarEnSesion(uid, u) {
+  const lugar = equipo.lugarDeSesion(u);
+  try { await getAuth().setCustomUserClaims(uid, lugar); } catch (e) { if (e?.code !== "auth/user-not-found") throw e; return; }
+  // Con esto la app y la web saben que deben pedir una sesión nueva.
+  if (u) await dbPlanilla.ref(`lugarEn/${uid}`).set(Date.now()).catch((e) => console.error("lugarEn", e?.message));
+}
+
+/**
+ * Quien se registra por su cuenta recibe el lugar que su jefatura le dejó asignado por cédula. Si no hay, queda por
+ * confirmar: entra y consulta, pero no cambia nada hasta que la aprueben.
+ */
+async function recibirCuentaNueva(uid, u) {
+  const cedula = String(u.cedula || "").replace(/\D/g, ""), asignada = cedula && (await dbUsers.ref(`asignaciones/${cedula}`).get()).val();
+  const cuenta = asignada ? await getAuth().getUser(uid).catch(() => null) : null;
+  if (asignada && cuenta?.emailVerified) {
+    const { region, region_nombre, subregion, subregion_nombre, agencia, agencia_id, placa } = asignada, cambios = { [`asignaciones/${cedula}`]: null };
+    for (const [k, v] of Object.entries({ region, region_nombre, subregion, subregion_nombre, agencia, agencia_id, placaVehiculo: placa })) if (v || k === "agencia_id") cambios[`usuarios/${uid}/${k}`] = v || null;
+    await dbAverias.ref(`cuadrillas/${normTag(agencia)}/C${cedula}`).set(null);
+    await dbUsers.ref().update(cambios);
+    await dbPlanilla.ref(`${equipo.rutaDeFicha(`C${cedula}`, asignada)}`).set(null);
+    return;
+  }
+  await dbUsers.ref(`usuarios/${uid}/porConfirmar`).set(true);
+  await guardarSolicitud(uid, u, u, "Cuenta nueva", true);
+}
+
+async function guardarSolicitud(uid, antes, queda, motivo, cuentaNueva = false) {
+  const ver = (x) => ({ region: x.region_nombre || x.region || "", subregion: x.subregion_nombre || x.subregion || "", agencia: x.agencia || "", placa: x.placaVehiculo || "" });
+  const ruta = equipo.rutaDeSolicitud(uid, antes, queda, cuentaNueva), previa = (await dbPlanilla.ref(`misSolicitudes/${uid}`).get()).val();
+  const datos = Object.fromEntries(equipo.DE_LUGAR.map((k) => [k, String(queda[k] ?? "")]));
+  await dbPlanilla.ref().update({
+    ...(previa?.ruta && previa.ruta !== ruta && { [`solicitudes/${previa.ruta}`]: null }),
+    [`solicitudes/${ruta}`]: { uid, nombre: nombreCompleto(antes), cedula: String(antes.cedula || ""), antes: ver(antes), queda: ver(queda), datos, motivo, cuentaNueva, en: Date.now() },
+    [`misSolicitudes/${uid}`]: { estado: "PENDIENTE", ruta, queda: ver(queda), en: Date.now() },
+  });
+  // Solo a quien puede resolverla.
+  const alcances = (await dbPlanilla.ref("alcances").get()).val() || {};
+  const [region, sub] = ruta.split("/"), quienes = Object.keys(alcances).filter((k) => k !== uid && (region === "VARIAS" ? alcances[k].rol === "administrador"
+    : sub === "otra" ? alcances[k].rol === "coordinador" && alcances[k].region === region : alcances[k].rol === "supervisor" && alcances[k].subregion === sub));
+  const personas = await Promise.all(quienes.slice(0, 20).map(async (k) => ({ uid: k, user: (await dbUsers.ref(`usuarios/${k}`).get()).val() || {} })));
+  await avisarPlanilla(personas, `sol_${uid}`, "SOLICITUD", cuentaNueva ? "Una cuenta nueva espera tu aprobación" : "Solicitud de cambio de lugar", `${nombreCompleto(antes)}: ${[ver(queda).agencia, ver(queda).placa && `vehículo ${ver(queda).placa}`].filter(Boolean).join(", ")}`)
+    .catch((e) => console.error("solicitud aviso", e?.message));
+}
+
 exports.indexarPersona = onValueWritten(
   { region: "us-central1", ref: "/usuarios/{uid}", instance: "tecniapp-ice-user" },
   async (event) => {
+    const eran = event.data.before.val(), es = event.data.after.val();
+    // Solo la que hizo la propia persona: a la que creó una jefatura ya le pusieron el lugar.
+    if (es?.nombre && !eran?.nombre && !es.creadaPor && !es.porConfirmar) { await recibirCuentaNueva(event.params.uid, es); if (!(await dbUsers.ref(`usuarios/${event.params.uid}/porConfirmar`).get()).val()) return null; }
+    if (JSON.stringify(equipo.lugarDeSesion(eran)) !== JSON.stringify(equipo.lugarDeSesion(es))) await ponerLugarEnSesion(event.params.uid, es?.nombre && !eran?.nombre && !es.creadaPor ? { ...es, porConfirmar: true } : es);
     const cuadrillas = cambiosDeCuadrilla(event.params.uid, event.data.before.val(), event.data.after.val());
     if (Object.keys(cuadrillas).length) await dbAverias.ref("cuadrillas").update(cuadrillas);
     const uid = event.params.uid, viejo = event.data.before.val(), nuevo = event.data.after.val(), fichas = {};
@@ -783,9 +834,17 @@ function leerNombres() {
 }
 
 const MAX_CLIENTES = 20;
-/** Servicios de quien tenga todas esas palabras en el nombre. Sin teléfonos; cada consulta queda anotada. */
+/** Servicios de quien tenga todas esas palabras en el nombre o, con [nise], de quién es ese servicio. Sin teléfonos; cada consulta queda anotada. */
 exports.buscarCliente = onCall({ region: "us-central1", maxInstances: 3, memory: "512MiB" }, async (request) => {
-  const { uid } = await personaActiva(request);
+  const { uid } = await personaActiva(request), deNise = niseDe(request.data?.nise);
+  const conNombre = async (nise) => {
+    const [c, s] = await Promise.all([servidor(`clientes/${nise}/n`).get(), servidor(`servicios/${nise}`).get()]).then((l) => l.map((x) => x.val()));
+    return { nise, cliente: String(c || ""), medidor: String(s?.m || ""), localizacion: String(s?.l || "") };
+  };
+  if (deNise) {
+    await anotarConsulta(uid, "cliente", `N${deNise}`, 100);
+    return { clientes: [await conNombre(deNise)], n: 1 };
+  }
   const palabras = normTag(request.data?.nombre).split("_").filter(Boolean).slice(0, 6);
   if (palabras.join("").length < 4) throw new HttpsError("invalid-argument", "Escribe al menos cuatro letras del nombre.");
   await anotarConsulta(uid, "cliente", palabras.join(" ").slice(0, 60), 100);
@@ -797,11 +856,7 @@ exports.buscarCliente = onCall({ region: "us-central1", maxInstances: 3, memory:
     if (palabras.every((p) => ` ${nombre}`.includes(` ${p}`))) { n += 1; if (hallados.length < MAX_CLIENTES) hallados.push(nise); }
     i = texto.indexOf(larga, fin);
   }
-  const clientes = await Promise.all(hallados.map(async (nise) => {
-    const [c, s] = await Promise.all([servidor(`clientes/${nise}/n`).get(), servidor(`servicios/${nise}`).get()]).then((l) => l.map((x) => x.val()));
-    return { nise, cliente: String(c || ""), medidor: String(s?.m || ""), localizacion: String(s?.l || "") };
-  }));
-  return { clientes, n };
+  return { clientes: await Promise.all(hallados.map(conNombre)), n };
 });
 
 // ─── HISTORIAL Y RESÚMENES ──
@@ -904,6 +959,7 @@ const ORIGENES = ["https://tecniapp-ice.web.app", "https://tecniapp-ice.firebase
 const DIAS_RESUMEN = 8;
 const lista = (snap) => Object.entries(snap.val() || {}).map(([caseId, a]) => ({ ...a, caseId }));
 
+const fichaDeAsignado = (cedula, x) => sinNulos({ activo: true, rol: "tecnico", sinCuenta: true, cedula, nombre: x.nombre, agencia: x.agencia, agencia_id: x.agencia_id, region: x.region, region_nombre: x.region_nombre, subregion: x.subregion, subregion_nombre: x.subregion_nombre, placaVehiculo: x.placa });
 /** Índices de personas: avisos, cuadrillas, permisos y personal por lugar. */
 async function armarPersonal() {
   const users = await todas(), indice = { regiones: {}, placas: {} }, roles = {}, cuadrillas = {}, personal = {}, alcances = {};
@@ -920,6 +976,20 @@ async function armarPersonal() {
     const f = equipo.fichaDe(u);
     if (f) ((personal[equipo.claveDeRegion(u)] ??= {})[equipo.claveDeSubregion(u)] ??= {})[uid] = f;
   }
+  // Quienes ya tienen camión y todavía no han hecho su cuenta.
+  for (const [cedula, x] of Object.entries((await dbUsers.ref("asignaciones").get()).val() || {})) {
+    const en = integranteDe({ nombre: x.nombre, agencia: x.agencia, placaVehiculo: x.placa });
+    if (en) (cuadrillas[en.agencia] ??= {})[`C${cedula}`] = en.datos;
+    const f = fichaDeAsignado(cedula, x);
+    ((personal[equipo.claveDeRegion(f)] ??= {})[equipo.claveDeSubregion(f)] ??= {})[`C${cedula}`] = f;
+  }
+  await publicarLugares(users);
+  // Una sola vez: las cuentas que ya existían reciben su lugar en la sesión.
+  if (!(await servidor("sesionesConLugar").get()).val()) {
+    const cola = Object.entries(users).filter(([, u]) => u?.nombre);
+    while (cola.length) await Promise.all(cola.splice(0, 20).map(([uid, u]) => ponerLugarEnSesion(uid, u)));
+    await servidor("sesionesConLugar").set(true);
+  }
   await servidor("").update({ ...indice, indiceEn: Date.now() });
   await dbAverias.ref("roles").set(roles);
   await dbAverias.ref("cuadrillas").set(cuadrillas);
@@ -927,6 +997,28 @@ async function armarPersonal() {
   // Las agencias con personal y la región de cada una, para buscar sus luminarias.
   return new Map(Object.values(users).filter((u) => u?.agencia && u.region).map((u) => [claveLuminarias(u.agencia), REGION_DE_PERFIL[normTag(u.region)] || normTag(u.region)]));
 }
+/**
+ * A qué lugar pertenece cada camión, agencia y subregión. Las reglas de una base no leen otra: cada una lleva su copia,
+ * y solo la escribe el servidor.
+ */
+async function publicarLugares(users) {
+  const [vehiculos, agencias, subs] = (await Promise.all(["vehiculos", "agencias", "subregiones"].map((n) => dbGenerales.ref(n).get()))).map((s) => s.val() || {});
+  const l = { placas: {}, agencias: {}, subs: {} }, gente = Object.values(users || (await todas()));
+  for (const x of Object.values(subs)) if (x?.id) l.subs[equipo.claveDeSubregion({ subregion: x.id })] = equipo.claveDeRegion({ region: x.region_id });
+  for (const x of Object.values(agencias)) if (x?.nombre) l.agencias[normTag(x.nombre)] = { r: equipo.claveDeRegion({ region: x.region_id }), ...(x.subregion && { s: equipo.claveDeSubregion({ subregion: x.subregion }) }) };
+  for (const x of [...gente.map((u) => ({ agencia: u?.agencia, subregion: u?.subregion_nombre || u?.subregion })), ...Object.values(vehiculos)]) {
+    const a = l.agencias[normTag(x?.agencia)];
+    if (a && !a.s && x.subregion) a.s = equipo.claveDeSubregion({ subregion: x.subregion });
+  }
+  for (const [k, v] of Object.entries(vehiculos)) {
+    const s = equipo.claveDeSubregion({ subregion: v?.subregion }), lugar = { a: normTag(v?.agencia), s, r: l.subs[s] || l.agencias[normTag(v?.agencia)]?.r || "" };
+    for (const p of new Set([k, String(v?.placa || k)])) if (claveSegura(p)) l.placas[p] = lugar;
+  }
+  await Promise.all([dbInventario, dbGenerales, dbLuminarias, dbPlanilla, dbAverias, dbProgramacion].map((b) => conLimite(b.ref("lugares").set(l)).catch((e) => console.error("lugares", e?.message))));
+}
+// Un camión nuevo o que cambia de agencia debe poder usarse de inmediato.
+exports.copiarLugares = onValueWritten({ region: "us-central1", ref: "/vehiculos/{id}/agencia", instance: "tecniapp-ice-datosgenerales", maxInstances: 2 }, async () => { await publicarLugares(); return null; });
+
 /** Como la app nombra el nodo de cada agencia en `luminarias/`. */
 const claveLuminarias = (agencia) => normTag(agencia).replace(/_/g, "").toLowerCase();
 
@@ -2168,19 +2260,68 @@ async function guardarFicha(yoUid, yo, uid, antes, datos, tipo) {
   return { cambios: dif.length };
 }
 
-// Crear cuentas, corregir fichas y suspender accesos. Necesita permisos de servidor. Necesita permisos de servidor.
-exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
+// Crear cuentas, corregir fichas, suspender accesos y resolver cambios de lugar. Necesita permisos de servidor.
+const administrar = async (request) => {
   const yoUid = request.auth?.uid;
   if (!yoUid) throw new HttpsError("unauthenticated", "Vuelve a iniciar sesión.");
   const yo = (await dbUsers.ref(`usuarios/${yoUid}`).get()).val();
-  if (!rolPlanilla(yo) || yo.activo === false) throw new HttpsError("permission-denied", "Solo la jefatura puede administrar empleados.");
   const { accion, uid, email, nombre } = request.data || {};
+  if (accion === "solicitar" && yo?.nombre && yo.activo !== false) {
+    const { datos: todo, error } = equipo.revisarFicha(request.data.datos);
+    if (error) throw new HttpsError("invalid-argument", error);
+    const datos = Object.fromEntries(equipo.DE_LUGAR.filter((k) => todo[k] !== undefined).map((k) => [k, todo[k]])), queda = { ...yo, ...datos };
+    if (!queda.region || !queda.subregion || !queda.agencia) throw new HttpsError("invalid-argument", "Faltan la región, la subregión o la agencia.");
+    const igual = equipo.DE_LUGAR.every((k) => String(yo[k] ?? "") === String(queda[k] ?? ""));
+    if (igual && !yo.porConfirmar) return { uid: yoUid, estado: "IGUAL" };
+    // La jefatura se mueve sola dentro de lo que tiene a cargo.
+    if (equipo.esJefatura(yo) && !yo.porConfirmar && equipo.alcanza(yo, queda)) { await guardarFicha(yoUid, yo, yoUid, yo, datos, "EMPLEADO"); return { uid: yoUid, estado: "APROBADA" }; }
+    await guardarSolicitud(yoUid, yo.porConfirmar ? queda : yo, queda, String(request.data.motivo || "").trim().slice(0, 200), Boolean(yo.porConfirmar));
+    return { uid: yoUid, estado: "PENDIENTE" };
+  }
+  if (!rolPlanilla(yo) || yo.activo === false || yo.porConfirmar) throw new HttpsError("permission-denied", "Solo la jefatura puede administrar empleados.");
+
+  if (accion === "resolver") {
+    const mia = (await dbPlanilla.ref(`misSolicitudes/${claveSegura(uid) || "0"}`).get()).val(), s = mia?.estado === "PENDIENTE" && (await dbPlanilla.ref(`solicitudes/${mia.ruta}`).get()).val();
+    if (!s) throw new HttpsError("not-found", "Esa solicitud ya se resolvió.");
+    if (uid === yoUid) throw new HttpsError("permission-denied", "Tu propio cambio lo aprueba otra persona.");
+    const otro = (await dbUsers.ref(`usuarios/${uid}`).get()).val(), aprobar = request.data.aprobar === true, nota = String(request.data.nota || "").trim().slice(0, 200);
+    if (!otro) throw new HttpsError("not-found", "Esa persona no tiene perfil.");
+    if (!aprobar && !nota) throw new HttpsError("invalid-argument", "Escribe por qué no se aprueba.");
+    if (!equipo.administra(yo, s.cuentaNueva ? { ...otro, ...s.datos } : otro)) throw new HttpsError("permission-denied", "Esa persona no está a tu cargo.");
+    if (aprobar) {
+      await guardarFicha(yoUid, yo, uid, s.cuentaNueva ? { ...otro, ...s.datos } : otro, s.datos, "LUGAR");
+      if (otro.porConfirmar) await dbUsers.ref(`usuarios/${uid}/porConfirmar`).set(null);
+    }
+    await dbPlanilla.ref().update({ [`solicitudes/${mia.ruta}`]: null, [`misSolicitudes/${uid}`]: { estado: aprobar ? "APROBADA" : "RECHAZADA", queda: s.queda, nota: nota || null, por: nombreCompleto(yo), en: Date.now() } });
+    if (!aprobar) await anotar({ uid: yoUid, yo, lugar: otro, tipo: "LUGAR", sobre: nombreCompleto(otro), texto: `No aprobó el cambio de lugar. ${nota}` });
+    await avisarPlanilla([{ uid, user: otro }], `sol_${uid}`, "RESPUESTA", aprobar ? "Aprobaron tu cambio" : "No aprobaron tu cambio", aprobar ? [s.queda.agencia, s.queda.placa && `vehículo ${s.queda.placa}`].filter(Boolean).join(", ") : nota).catch((e) => console.error("solicitud aviso", e?.message));
+    return { uid };
+  }
+
+  // Camión y agencia de alguien que todavía no tiene cuenta.
+  if (accion === "asignar" || accion === "desasignar") {
+    const { datos, error } = equipo.revisarFicha(request.data.datos), cedula = String(request.data.datos?.cedula || "").replace(/\D/g, "");
+    if (error || cedula.length < 9) throw new HttpsError("invalid-argument", error || "Falta la cédula.");
+    const antes = (await dbUsers.ref(`asignaciones/${cedula}`).get()).val(), queda = accion === "asignar" ? { ...datos, rol: "tecnico" } : { ...antes, rol: "tecnico" };
+    if ((antes && !equipo.administra(yo, antes)) || !equipo.administra(yo, queda)) throw new HttpsError("permission-denied", "Ese lugar no está a tu cargo.");
+    if (accion === "asignar" && (await dbUsers.ref(`idcards/${cedula}`).get()).exists()) throw new HttpsError("already-exists", "Esa persona ya tiene cuenta: cambia su ficha.");
+    if (accion === "asignar" && (!datos.nombre || !datos.agencia)) throw new HttpsError("invalid-argument", "Faltan el nombre o la agencia.");
+    const x = accion === "asignar" ? sinNulos({ nombre: datos.nombre, placa: datos.placaVehiculo || null, agencia: datos.agencia, agencia_id: datos.agencia_id || null, region: datos.region, region_nombre: datos.region_nombre || null, subregion: datos.subregion, subregion_nombre: datos.subregion_nombre || null }) : null;
+    await dbUsers.ref(`asignaciones/${cedula}`).set(x);
+    const a = antes && integranteDe({ ...antes, placaVehiculo: antes.placa }), b = x && integranteDe({ ...x, placaVehiculo: x.placa });
+    await dbAverias.ref("cuadrillas").update({ ...(a && { [`${a.agencia}/C${cedula}`]: null }), ...(b && { [`${b.agencia}/C${cedula}`]: b.datos }) });
+    await dbPlanilla.ref().update({ ...(antes && { [equipo.rutaDeFicha(`C${cedula}`, antes)]: null }), ...(x && { [equipo.rutaDeFicha(`C${cedula}`, x)]: fichaDeAsignado(cedula, x) }) });
+    await anotar({ uid: yoUid, yo, lugar: queda, tipo: "EMPLEADO", sobre: queda.nombre, texto: x ? `Quedó asignado antes de tener cuenta${x.placa ? `, en el vehículo ${x.placa}` : ""}` : "Se quitó su asignación" });
+    return { uid: cedula };
+  }
 
   // Recién desplegado, las listas aún no existen: las arma la primera jefatura que entra.
   if (accion === "preparar") {
     if (!(await dbPlanilla.ref(`alcances/${yoUid}`).get()).exists()) await armarPersonal();
     return { ok: true };
   }
+
+  if (accion === "configurar") return configurar(yoUid, yo, request.data);
 
   if (accion === "editar") {
     const antes = (await dbUsers.ref(`usuarios/${claveSegura(uid) || "0"}`).get()).val();
@@ -2203,7 +2344,7 @@ exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USE
         email: direccion, password: crypto.randomBytes(24).toString("base64"), displayName: String(nombre || "").slice(0, 120),
       });
       // La cuenta ya existe aunque el correo falle: se puede reenviar.
-      await dbUsers.ref(`usuarios/${user.uid}`).update({ uid: user.uid, email: direccion, email_lower: direccion, createdAt: Date.now() });
+      await dbUsers.ref(`usuarios/${user.uid}`).update({ uid: user.uid, email: direccion, email_lower: direccion, creadaPor: yoUid, createdAt: Date.now() });
       await dbUsers.ref(`emails/${emailKey(direccion)}`).set({ uid: user.uid });
       await guardarFicha(yoUid, yo, user.uid, null, { rol: "tecnico", ...datos }, "EMPLEADO_NUEVO");
       return { uid: user.uid, correo: await enviarBienvenida(direccion, nombre) };
@@ -2236,7 +2377,51 @@ exports.administrarEmpleado = onCall({ region: "us-central1", secrets: [MAIL_USE
     return { uid };
   }
   throw new HttpsError("invalid-argument", "Acción desconocida.");
-});
+};
+/** Centro operativo: agencias, subregiones, quién supervisa cada lugar y cuentas de SAP. Solo administración, y todo queda en la bitácora. */
+async function configurar(uid, yo, d) {
+  if (equipo.rolDe(yo.rol) !== "administrador") throw new HttpsError("permission-denied", "Esto lo configura administración.");
+  const dato = (v, n = 80) => String(v ?? "").replace(/[\x00-\x1f]+/g, " ").trim().slice(0, n), malo = (t) => { throw new HttpsError("invalid-argument", t); };
+  const hecho = (lugar, sobre, texto, cambios) => anotar({ uid, yo, lugar: { region: yo.region, subregion: yo.subregion, ...lugar }, tipo: "CONFIGURACION", sobre, texto, cambios });
+  const REGION = /^[A-Z][A-Z_]{2,40}$/;
+
+  if (d.que === "jefatura") {
+    const nivel = ["agencias", "subregiones", "regiones"].includes(d.nivel) ? d.nivel : malo("Elige el lugar."), lugar = claveSegura(d.lugar) || malo("Elige el lugar.");
+    const cedula = dato(d.cedula).replace(/\D/g, ""), nombre = dato(d.nombre, 120), ref = dbGenerales.ref(`jefaturas/${nivel}/${lugar}`), antes = (await ref.get()).val();
+    if (nombre && cedula.length < 9) malo("Elige a la persona de la lista.");
+    await ref.set(nombre ? { cedula, nombre, cargo: nivel === "regiones" ? "coordinador" : "supervisor" } : null);
+    await hecho({}, `Jefatura de ${dato(d.titulo) || lugar}`, nombre ? `Quedó a cargo ${nombre}` : "Quedó sin nadie a cargo", [{ campo: nivel === "regiones" ? "Coordinación" : "Supervisión", antes: antes?.nombre || "", ahora: nombre }]);
+    return { ok: true };
+  }
+  if (d.que === "agencia" || d.que === "subregion") {
+    const nodo = d.que === "agencia" ? "agencias" : "subregiones", nombre = dato(d.nombre) || malo("Falta el nombre."), region_id = dato(d.region, 40).toUpperCase(), todos = (await dbGenerales.ref(nodo).get()).val() || {};
+    if (!REGION.test(region_id)) malo("Elige la región.");
+    const clave = d.clave !== undefined && d.clave !== "" ? claveSegura(d.clave) : String(Math.max(-1, ...Object.keys(todos).map(Number).filter(Number.isInteger)) + 1), antes = todos[clave] || null;
+    if (d.clave && !antes) throw new HttpsError("not-found", "Ese lugar ya no existe.");
+    if (Object.entries(todos).some(([k, x]) => k !== clave && x && normTag(x.nombre) === normTag(nombre) && normTag(x.region_id) === region_id)) throw new HttpsError("already-exists", "Ya hay un lugar con ese nombre en la región.");
+    // El nombre de una agencia une el personal, los camiones y las luminarias: cambiarlo los dejaría sueltos.
+    if (antes && normTag(antes.nombre) !== normTag(nombre)) malo("El nombre no se puede cambiar: el personal y los vehículos están guardados con él. Agrega un lugar nuevo.");
+    const x = d.que === "agencia" ? sinNulos({ ...antes, nombre, region_id, subregion: dato(d.subregion, 60) || null }) : { ...antes, nombre, region_id, id: antes?.id || `S.${normTag(nombre).replace(/^SUBREGION_/, "").replace(/_/g, ".")}` };
+    await dbGenerales.ref(`${nodo}/${clave}`).set(x);
+    await publicarLugares();
+    await hecho({ region: region_id, subregion: x.subregion || x.id || "" }, nombre, antes ? "Cambió los datos del lugar" : `Agregó ${d.que === "agencia" ? "una agencia" : "una subregión"}`);
+    return { ok: true, clave };
+  }
+  if (d.que === "sap") {
+    const sub = equipo.claveDeSubregion({ subregion: d.subregion }), ref = dbGenerales.ref(`cuentasSap/${sub}`), antes = (await ref.get()).val() || {};
+    const x = Object.fromEntries(["centro", "almacen", "centroGestor"].map((k) => [k, dato(d[k], 20).toUpperCase()]));
+    if (Object.values(x).some((v) => v && !/^[A-Z0-9-]+$/.test(v))) malo("Los códigos de SAP llevan solo letras y números.");
+    await ref.set(Object.values(x).some(Boolean) ? x : null);
+    await hecho({ subregion: d.subregion }, `Cuentas de SAP de ${dato(d.subregion)}`, "Cambió las cuentas de SAP", [["centro", "Centro"], ["almacen", "Almacén"], ["centroGestor", "Centro gestor"]].filter(([k]) => (antes[k] || "") !== x[k]).map(([k, campo]) => ({ campo, antes: antes[k] || "", ahora: x[k] })));
+    return { ok: true };
+  }
+  return malo("Acción desconocida.");
+}
+
+const DE_ADMINISTRAR = { region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] };
+exports.administrarPersonal = onCall(DE_ADMINISTRAR, administrar);
+// El nombre anterior: lo usa la 1.4.9.
+exports.administrarEmpleado = onCall(DE_ADMINISTRAR, administrar);
 
 /** Las reglas de una base no pueden leer otra: el rol se copia a la de planillas y a la de averías. */
 const rolPlanilla = (user) => (equipo.esJefatura(user) ? "jefatura" : null);

@@ -5,19 +5,19 @@
     "parametros": {
       "$sub": {
         ".read": "auth != null",
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))"
       }
     },
     "labores": {
       "$sub": {
         ".read": "auth != null",
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))"
       }
     },
     "guardias": {
       "$placa": {
         ".read": "auth != null",
-        ".write": "auth != null",
+        ".write": "auth != null && auth.token.sinGuardias !== true && (auth.token.nivel === 3 || $placa === auth.token.placa || (root.child('lugares/placas').child($placa).child('a').val() != null && (root.child('lugares/placas').child($placa).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($placa).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($placa).child('r').val() === auth.token.region))))",
         ".validate": "newData.hasChildren(['inicio', 'cadaSemanas', 'dias', 'relevo']) && newData.child('cadaSemanas').isNumber() && newData.child('dias').isNumber()"
       }
     },
@@ -72,7 +72,7 @@
           "updatedAt"
         ],
         "$id": {
-          ".write": "auth != null && newData.exists()",
+          ".write": "auth != null && auth.token.region != null && newData.exists() && (data.exists() ? (newData.child('origenUid').val() === auth.uid && data.child('placaOrigen').val() === auth.token.placa && newData.child('placaOrigen').val() === auth.token.placa) || newData.child('origenUid').val() === data.child('origenUid').val() && (data.child('origenUid').val() === auth.uid || (auth.token.nivel === 3 || $placa === auth.token.placa || (root.child('lugares/placas').child($placa).child('a').val() != null && (root.child('lugares/placas').child($placa).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($placa).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($placa).child('r').val() === auth.token.region))))) : newData.child('origenUid').val() === auth.uid)",
           ".validate": "newData.child('placaDestino').val() === $placa && newData.hasChildren(['id', 'estado', 'referencia', 'inicio', 'origenUid', 'updatedAt'])"
         }
       }
@@ -82,9 +82,9 @@
         ".indexOn": [
           "estado"
         ],
-        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        ".read": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))",
         "$caso": {
-          ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'jefatura' || (newData.child('uid').val() === auth.uid && newData.child('estado').val() === 'PENDIENTE'))",
+          ".write": "auth != null && ((auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub)) || (newData.child('uid').val() === auth.uid && newData.child('estado').val() === 'PENDIENTE' && (!data.exists() || data.child('uid').val() === auth.uid)))",
           ".validate": "newData.hasChildren(['tipo', 'detalle', 'caso', 'uid', 'estado', 'en']) && newData.child('detalle').val().length <= 400"
         }
       }
@@ -119,18 +119,18 @@
         "$caso": {
           ".read": "auth != null"
         },
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))"
       }
     },
     "rendimiento": {
       ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'administrador'",
       "$region": {
-        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'"
+        ".read": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel >= 1 && auth.token.region === $region))"
       }
     },
     "planillas": {
       "$sub": {
-        ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        ".read": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))",
         "$dia": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
@@ -139,11 +139,30 @@
               ".validate": "newData.hasChildren(['estado', 'updatedAt'])"
             },
             "revision": {
-              ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+              ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub))",
               ".validate": "newData.child('porUid').val() === auth.uid && (newData.child('estado').val() === 'APROBADA' || newData.child('estado').val() === 'DEVUELTA')"
             }
           }
         }
+      }
+    },
+    "solicitudes": {
+      ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'administrador'",
+      "$region": {
+        ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'coordinador' && root.child('alcances').child(auth.uid).child('region').val() === $region",
+        "$sub": {
+          ".read": "auth != null && root.child('alcances').child(auth.uid).child('rol').val() === 'supervisor' && root.child('alcances').child(auth.uid).child('subregion').val() === $sub"
+        }
+      }
+    },
+    "misSolicitudes": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "lugarEn": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
       }
     }
   }

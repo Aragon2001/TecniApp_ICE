@@ -1,0 +1,14 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": false,
+    "$cedula": {
+      ".read": "$cedula.matches(/^[0-9]{9,12}$/)"
+    },
+    "personal": {
+      "$cedula": {
+        ".read": "$cedula.matches(/^[0-9]{9,12}$/)"
+      }
+    }
+  }
+}

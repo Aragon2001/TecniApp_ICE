@@ -5,6 +5,7 @@
  */
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.InventarioFragment
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.AvisosPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.PlanillaDeepLink
@@ -55,6 +56,15 @@ import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.faltaRegistroEtm
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.showRegistroVehiculoPendienteDialog
 import com.Arasoftsolutions.tecniapp_ice.ui.guia.Recorrido
 import com.Arasoftsolutions.tecniapp_ice.update.ActualizacionSheet
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import com.Arasoftsolutions.tecniapp_ice.update.UpdateWorker
+import com.Arasoftsolutions.tecniapp_ice.update.Paso
+import com.Arasoftsolutions.tecniapp_ice.update.Actualizador
+import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.DialogFragment
 import com.Arasoftsolutions.tecniapp_ice.update.UpdateNotifications
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.FirebaseAuth
@@ -134,6 +144,15 @@ class ActivityMain : AppCompatActivity() {
         }
 
         handleIntentNavigation(intent)
+        currentUser?.uid?.let { uid ->
+            lifecycleScope.launch(ErrorReporter.handler) {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    RoomRepository.getInstance(applicationContext).observarUsuario(uid).collect { u ->
+                        binding.barraNavegacion.menu.findItem(R.id.nav_averias)?.isVisible = u.permisos().veAverias
+                    }
+                }
+            }
+        }
         recorrido = Recorrido(this, binding.barraNavegacion)
         val paso = savedInstanceState?.takeIf { it.containsKey(PASO) }?.getInt(PASO)
         if (currentUser != null) binding.barraNavegacion.doOnLayout { recorrido.ofrecer(paso) }
@@ -275,6 +294,12 @@ class ActivityMain : AppCompatActivity() {
                 if (nav.currentDestination?.id != destino) nav.navigate(destino, null, opcionesDePestana(nav.graph.startDestinationId))
                 return
             }
+            intent.getIntExtra(AvisosPlanilla.EXTRA_DESTINO, 0).takeIf { it != 0 }?.let { destino ->
+                intent.removeExtra(AvisosPlanilla.EXTRA_DESTINO)
+                val nav = findNavController(R.id.nav_host_fragment_content_main)
+                if (nav.currentDestination?.id != destino) nav.navigate(destino, null, opcionesDePestana(nav.graph.startDestinationId))
+                return
+            }
             PlanillaDeepLink.solicitud = intent.getStringExtra(AvisosPlanilla.EXTRA_SOLICITUD)
             PlanillaDeepLink.dia = intent.getStringExtra(AvisosPlanilla.EXTRA_DIA)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val navController = findNavController(R.id.nav_host_fragment_content_main)
@@ -348,19 +373,28 @@ class ActivityMain : AppCompatActivity() {
         }
     }
 
+    /** Todos trabajan con la misma versión: al haber otra se pide instalarla, pero nunca encima de un formulario abierto. */
     private fun checkPendingUpdate() {
         lifecycleScope.launch(ErrorReporter.handler) {
-            val info = dataStore.pendingUpdateInfo.first()
-            if (info == null) return@launch
-            if (!info.isNewerThan(BuildConfig.VERSION_CODE)) {
-                dataStore.setPendingUpdateInfo(null)
-                return@launch
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Actualizador.paso.value.let { if (it is Paso.Inactivo || it is Paso.AlDia || it is Paso.Fallo) UpdateWorker.triggerNow(applicationContext) }
+                combine(dataStore.pendingUpdateInfo, Actualizador.paso) { info, paso -> info to paso.obliga }.distinctUntilChanged().collectLatest { (info, obliga) ->
+                    if (info == null) return@collectLatest
+                    if (!info.isNewerThan(BuildConfig.VERSION_CODE)) {
+                        dataStore.setPendingUpdateInfo(null)
+                        return@collectLatest
+                    }
+                    if (actualizacionMostrada && !obliga) return@collectLatest
+                    while (hayFormulario(supportFragmentManager)) delay(ESPERA_FORMULARIO_MS)
+                    actualizacionMostrada = true
+                    ActualizacionSheet.mostrar(supportFragmentManager)
+                }
             }
-            // Una vez por arranque: girar la pantalla no la vuelve a mostrar.
-            if (actualizacionMostrada) return@launch
-            actualizacionMostrada = true
-            ActualizacionSheet.mostrar(supportFragmentManager)
         }
+    }
+
+    private fun hayFormulario(fm: FragmentManager): Boolean = fm.fragments.any {
+        (it is DialogFragment && it.tag != ActualizacionSheet.TAG && it.dialog?.isShowing == true) || (it.isAdded && hayFormulario(it.childFragmentManager))
     }
 
     private suspend fun loadUserDataFromDatabase() {
@@ -474,6 +508,7 @@ class ActivityMain : AppCompatActivity() {
 
     private companion object {
         private const val PASO = "paso_recorrido"
+        private const val ESPERA_FORMULARIO_MS = 2_000L
         var actualizacionMostrada = false
     }
 }

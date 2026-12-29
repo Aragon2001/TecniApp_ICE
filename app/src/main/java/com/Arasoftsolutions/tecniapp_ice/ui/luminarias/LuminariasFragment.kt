@@ -96,7 +96,7 @@ class LuminariasFragment : Fragment(R.layout.fragment_luminarias) {
             f.camion != null && f.camion == e.yo.vehiculo -> "No hay luminarias pendientes\nMira en «Toda la agencia» si hay otras por atender."
             else -> "No hay luminarias pendientes"
         }
-        b.btnAcciones.isVisible = e.yo.esJefatura || e.yo.vehiculo != null
+        b.btnAcciones.isVisible = e.yo.esJefatura || (e.yo.vehiculo != null && e.yo.puede)
     }
 
     private fun pedirRuta() {

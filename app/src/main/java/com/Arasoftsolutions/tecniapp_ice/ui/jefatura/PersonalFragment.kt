@@ -1,5 +1,12 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.jefatura
 
+import kotlinx.coroutines.CancellationException
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.Arasoftsolutions.tecniapp_ice.ui.common.TipoBoton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
+import com.Arasoftsolutions.tecniapp_ice.ui.common.campoDeDialogo
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -40,6 +47,8 @@ class PersonalFragment : Fragment(R.layout.fragment_lista) {
         val estado = caja()
         val inicial = vm.estado.value
         arriba.campo("Nombre, cédula o vehículo", inicial.busca, InputType.TYPE_CLASS_TEXT, 60) { q -> vm.filtrar { copy(busca = q) } }
+        val solicitudes = caja()
+        arriba.addView(solicitudes, 0)
         arriba.addView(filtros)
         arriba.addView(estado)
         val filas = ListaDePiezas<Fila>(arriba, { it.clave }) { x ->
@@ -58,6 +67,7 @@ class PersonalFragment : Fragment(R.layout.fragment_lista) {
                 vm.estado.collect { e ->
                     b.progreso.isInvisible = !e.cargando
                     b.btnAccion.isVisible = e.yo != null
+                    if (solicitudes.tag != e.solicitudes) { solicitudes.tag = e.solicitudes; pintarSolicitudes(solicitudes, e.solicitudes) }
                     val (activos, suspendidos) = e.cuantos
                     val conMios = e.personas.any { it["supervisor_uid"] == e.yo?.uid }
                     val revisar = e.porRevisar + e.camionesVistos.size
@@ -71,7 +81,7 @@ class PersonalFragment : Fragment(R.layout.fragment_lista) {
                     }
                     val aRevisar = e.ver == EstadoPersonal.REVISAR
                     val visibles = e.visibles.map { p ->
-                        val datos = listOf(p["agencia"], p["placaVehiculo"].ifEmpty { "Sin vehículo" }, p.rol.texto.takeIf { p.rol != NombreRol.TECNICO }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+                        val datos = listOf(p["agencia"], p["placaVehiculo"].ifEmpty { "Sin vehículo" }, if (p.sinCuenta) "Sin cuenta" else p.rol.texto.takeIf { p.rol != NombreRol.TECNICO }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
                         Fila(p.uid, p.nombre, if (aRevisar) "$datos\n${e.motivos[p.uid].orEmpty().joinToString(". ")}" else datos, p.uid)
                     } + if (aRevisar) e.camionesVistos.map { v -> Fila("v${v.placa}", "Vehículo ${v.placa}", listOf(v.agencia, v.motivos.joinToString(". ")).filter { it.isNotEmpty() }.joinToString("\n"), null) } else emptyList()
                     estado.removeAllViews()
@@ -80,6 +90,39 @@ class PersonalFragment : Fragment(R.layout.fragment_lista) {
                     filas.poner(visibles)
                 }
             }
+        }
+    }
+
+    /** Cuentas nuevas y cambios de lugar por resolver. */
+    private fun pintarSolicitudes(caja: LinearLayout, lista: List<Solicitud>) {
+        caja.removeAllViews()
+        if (lista.isEmpty()) return
+        caja.tarjeta("Solicitudes por resolver (${lista.size})") {
+            lista.forEach { s ->
+                texto(s.nombre, R.style.TextAppearance_Tecni_TitleMedium)
+                texto(if (s.cuentaNueva) "Cuenta nueva. Cédula ${s.cedula}." else "Ahora: ${s.antes.texto}.", tenue = true)
+                texto("${if (s.cuentaNueva) "Quedaría en" else "Pasaría a"} ${s.queda.texto}.")
+                if (s.motivo.isNotEmpty() && !s.cuentaNueva) texto("Motivo: ${s.motivo}", tenue = true)
+                boton("Aprobar", tipo = TipoBoton.PRINCIPAL) { resolver(it, s, true) }
+                boton("No aprobar") { b ->
+                    val (vista, campo) = campoDeDialogo("Motivo", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+                    MaterialAlertDialogBuilder(requireContext()).setTitle("No aprobar").setMessage("${s.nombre} recibirá el motivo.").setView(vista)
+                        .setNegativeButton(android.R.string.cancel, null).setPositiveButton("No aprobar") { _, _ -> resolver(b, s, false, campo.text?.toString()?.trim().orEmpty()) }.show()
+                }
+            }
+        }
+    }
+
+    private fun resolver(boton: View, s: Solicitud, aprobar: Boolean, nota: String = "") {
+        boton.isEnabled = false
+        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
+            val mensaje = try {
+                check(aprobar || nota.isNotEmpty()) { "Escribe por qué no se aprueba." }
+                vm.resolver(s, aprobar, nota)
+                if (aprobar) "Cambio aprobado" else "Solicitud respondida"
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { (e as? IllegalStateException)?.message ?: "No se pudo completar. Revisa la conexión." }
+            boton.isEnabled = true
+            view?.let { Snackbar.make(it, mensaje, Snackbar.LENGTH_LONG).show() }
         }
     }
 }

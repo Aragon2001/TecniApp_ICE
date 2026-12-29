@@ -28,6 +28,20 @@ class TrabajoAveriaTest {
         assertEquals(listOf("accion", "numero", "capacidad", "tipo"), c.camposDe(Dano("TRANSFORMADOR", mapOf("accion" to "Reemplazo"))).filter { it.exige }.map { it.id })
     }
 
+    @Test fun elFusibleInstaladoSaleDelCamionSinEscribirloDosVeces() {
+        fun f(codigo: String, fase: String = "") = Dano("FUSIBLE", mapOf("codigo" to codigo, "fase" to fase, "instalado" to "15 A"))
+        assertEquals(listOf("15 A tipo K", "80 A tipo T", "Dual 0.4", "Dual 1.4", "1 A tipo K"), listOf("FUSIBLE PARA A.T. TIPO K 15 A ", "FUSIBLE TIPO T 19 34.5 KV 80 AMP ", "FUSIBLE DUAL O.4 ", "FUSIBLE DUAL 1.4", "FUSIBLE 1 TIPO K").map(CatalogoTrabajo::nombreDeFusible))
+        assertEquals("2001", c.limpio(f("2001").let { it.copy(datos = it.datos + ("lugar" to "De línea")) }).datos["codigo"])
+        fun con(m: List<MaterialUso>, a: List<Dano>, b: List<Dano>) = CatalogoTrabajo.materialesConFusibles(m, a, b) { "Fusible" }.map { it.codigo to it.cantidad }
+        val uno = listOf(MaterialUso("2001", "Fusible", 1))
+        assertEquals(listOf("2001" to 3), con(emptyList(), emptyList(), listOf(f("2001"), f("2001", "R-S"))))
+        assertEquals("ya estaba agregado a mano", listOf("2001" to 1), con(uno, emptyList(), listOf(f("2001"))))
+        assertEquals(emptyList<Pair<String, Int>>(), con(uno, listOf(f("2001")), emptyList()))
+        assertEquals(listOf("2002" to 1), con(uno, listOf(f("2001")), listOf(f("2002"))))
+        assertEquals("lo usado de más se conserva", listOf("2001" to 4), con(listOf(MaterialUso("2001", "Fusible", 4)), listOf(f("2001")), listOf(f("2001", "R-S"))))
+        assertEquals(emptyList<Pair<String, Int>>(), con(emptyList(), emptyList(), listOf(f(CatalogoTrabajo.AJENO))))
+    }
+
     @Test fun leeLoGuardadoYLaCausaDeLosCasosViejos() {
         assertEquals(emptyList<Dano>(), CatalogoTrabajo.leerDanos("mal"))
         val d = listOf(Dano("FUSIBLE", mapOf("instalado" to "15 A")))

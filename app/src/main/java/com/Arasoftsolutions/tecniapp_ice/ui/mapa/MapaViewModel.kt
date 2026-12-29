@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.mapa
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -113,6 +115,7 @@ class MapaViewModel(app: Application) : AndroidViewModel(app) {
     private val _ocupado = MutableStateFlow(false)
     val ocupado: StateFlow<Boolean> = _ocupado
     private val _usuario = MutableStateFlow<UserEntity?>(null)
+    val registraAverias get() = _usuario.value.permisos().atiende && !_usuario.value.esperaAprobacion
     val esJefatura get() = Rol.esJefatura(_usuario.value?.rol)
     private val _pasos = Channel<Paso>(Channel.BUFFERED)
     val pasos = _pasos.receiveAsFlow()

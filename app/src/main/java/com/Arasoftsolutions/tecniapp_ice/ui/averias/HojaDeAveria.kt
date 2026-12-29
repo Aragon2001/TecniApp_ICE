@@ -38,7 +38,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
         }
 
         /** [volvio]: texto cuando no hay hora de restablecido. */
-        fun armar(a: AveriaUI, c: CatalogoTrabajo, pueblos: Map<String, String>, volvio: String, protege: Pair<String, String> = "" to ""): HojaDeAveria {
+        fun armar(a: AveriaUI, c: CatalogoTrabajo, pueblos: Map<String, String>, volvio: String, protege: Pair<String, String> = "" to "", jefes: Pair<Jefe?, Jefe?> = null to null): HojaDeAveria {
             fun entre(x: Long?, y: Long?) = if (x != null && y != null && x > 0 && y > x) duracionTexto(Math.round((y - x) / 60_000.0).toInt()) else ""
             val vuelve = a.restablecidoMillis ?: a.cierreIce
             val km = a.kilometrajeInicio?.let { i -> a.kilometrajeFinal?.takeIf { it >= i }?.let { "${ReglasDeCaso.verKm(Math.round((it - i) * 10) / 10.0)} km" } }.orEmpty()
@@ -67,6 +67,7 @@ class HojaDeAveria(val lugar: String, val caso: String, val estado: String, val 
                 add(Cuadro("Materiales utilizados", listOf(Columna("Código", 18f), Columna("Descripción", 46f), Columna("Detalle", 24f), Columna("Cantidad", 12f, true)),
                     a.materialesDetalle.filter { it.cantidad > 0 }.map { listOf(it.codigo, it.descripcion.ifBlank { it.codigo }, detalle(it), it.cantidad.toString()) }))
                 add(Cuadro("Técnicos que atendieron", listOf(Columna("Cédula", 22f), Columna("Nombre completo", 54f), Columna("Función", 24f)), atendieron(a).map { listOf(it.cedula.ifEmpty { "Sin registrar" }, it.nombre, if (it.aCargo) "Encargado" else "Miembro") }))
+                add(Datos("Jefatura a cargo", listOf("Supervisión" to jefes.first?.nombre.orEmpty(), "Cédula de supervisión" to jefes.first?.cedula.orEmpty(), "Coordinación" to jefes.second?.nombre.orEmpty(), "Cédula de coordinación" to jefes.second?.cedula.orEmpty())))
                 a.reporte?.let { add(Datos("Reportado a la jefatura", listOf("Trabajo" to c.nombreDeTrabajo(it.tipo), "Detalle" to it.detalle))) }
             }
             return HojaDeAveria(Lugar.titulo(a, pueblos), a.numero, if (a.estadoClor.equals("RESUELTA", true)) "Resuelta" else a.estado,

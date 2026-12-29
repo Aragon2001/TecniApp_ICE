@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.luminarias
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
@@ -61,7 +63,7 @@ class LuminariasViewModel(app: Application) : AndroidViewModel(app) {
                 val mio = usuario?.placaVehiculo?.let { p -> vehiculos.firstOrNull { VehiculoPlacaUtils.mismaPlaca(it.placaRaw.ifBlank { it.placa.toString() }, p) } }
                 val yo = QuienLuminaria(
                     listOfNotNull(usuario?.nombre?.trim(), usuario?.apellidosCompletos?.trim()).filter { it.isNotEmpty() }.joinToString(" "),
-                    usuario?.cedula?.trim().orEmpty(), Rol.esJefatura(usuario?.rol), mio?.id
+                    usuario?.cedula?.trim().orEmpty(), Rol.esJefatura(usuario?.rol), mio?.id, usuario.permisos().luminarias && !usuario.esperaAprobacion
                 )
                 // El técnico empieza por su camión y puede ver toda la agencia.
                 if (!camionElegido && usuario != null) {

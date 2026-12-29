@@ -170,6 +170,8 @@ class AveriasFragment : Fragment() {
                     adapter.currentUserRegion = vm.resolveUserRegionLabel(user)
                     adapter.currentUserVehiculo = user?.placaVehiculo
                     adapter.atiende = vm.atiende()
+                    adapter.soloVe = vm.soloVe()
+                    b.fabNueva.isVisible = !vm.soloVe()
                 }
             }
         }

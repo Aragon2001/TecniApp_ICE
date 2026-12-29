@@ -116,6 +116,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <LinearLayout
+                android:id="@+id/cajaLugar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:orientation="vertical" />
+
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -134,7 +141,7 @@
                     <com.google.android.material.textview.MaterialTextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Datos"
+                        android:text="@string/profile_mis_datos"
                         android:textAppearance="@style/TextAppearance.Tecni.TitleMedium"
                         android:textColor="?attr/colorOnSurface" />
 
@@ -144,112 +151,6 @@
                         android:layout_marginTop="12dp"
                         android:layout_marginBottom="16dp"
                         app:dividerColor="?attr/colorOutlineVariant" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilRegion"
-                        style="@style/Tecni.TextInput.Menu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:hint="@string/profile_region_label">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actvRegion"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:dropDownHeight="wrap_content"
-                            android:focusable="false"
-                            android:inputType="none"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            android:importantForAutofill="no"
-                            tools:text="Región Huetar Atlántica" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilSubregion"
-                        style="@style/Tecni.TextInput.Menu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:hint="@string/profile_subregion_label">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actvSubregion"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:dropDownHeight="wrap_content"
-                            android:focusable="false"
-                            android:inputType="none"
-                            android:importantForAutofill="no"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            tools:text="Subregión Guápiles" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilAgency"
-                        style="@style/Tecni.TextInput.Menu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:hint="@string/profile_agency_label">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actvAgency"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:dropDownHeight="wrap_content"
-                            android:focusable="false"
-                            android:inputType="none"
-                            android:importantForAutofill="no"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            tools:text="Agencia Guácimo" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilVehicle"
-                        style="@style/Tecni.TextInput.Menu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:hint="@string/profile_vehicle_label">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actvVehicle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:dropDownHeight="wrap_content"
-                            android:focusable="false"
-                            android:inputType="none"
-                            android:importantForAutofill="no"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            tools:text="8558 • Grua Pequeño" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <!-- SOLO PRUEBAS: selector de rol para cambiar el rol del usuario en caliente -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilRole"
-                        android:visibility="gone"
-                        style="@style/Tecni.TextInput.Menu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:hint="@string/profile_role_label">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actvRole"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:dropDownHeight="wrap_content"
-                            android:focusable="false"
-                            android:inputType="none"
-                            android:importantForAutofill="no"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            tools:text="Técnico" />
-                    </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilPhone"
@@ -327,19 +228,6 @@
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="?attr/colorSurface"
-                app:strokeColor="?attr/colorOutlineVariant"
-                app:strokeWidth="0dp">
-
-
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.progressindicator.LinearProgressIndicator

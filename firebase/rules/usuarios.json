@@ -1,0 +1,146 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "usuarios": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && (data.child('rol').val() === newData.child('rol').val() || ((data.child('rol').val() == null || data.child('rol').val() === '') && (newData.child('rol').val() == null || newData.child('rol').val() === ''))) && data.child('activo').val() === newData.child('activo').val() && data.child('supervisor_uid').val() === newData.child('supervisor_uid').val() && ((!data.child('nombre').exists() && !newData.child('porConfirmar').exists() && !newData.child('creadaPor').exists()) || (data.child('region').val() === newData.child('region').val() && data.child('region_nombre').val() === newData.child('region_nombre').val() && data.child('subregion').val() === newData.child('subregion').val() && data.child('subregion_nombre').val() === newData.child('subregion_nombre').val() && data.child('agencia').val() === newData.child('agencia').val() && (data.child('agencia_id').val() === newData.child('agencia_id').val() || ((data.child('agencia_id').val() == null || data.child('agencia_id').val() === '') && (newData.child('agencia_id').val() == null || newData.child('agencia_id').val() === ''))) && (data.child('placaVehiculo').val() === newData.child('placaVehiculo').val() || ((data.child('placaVehiculo').val() == null || data.child('placaVehiculo').val() === '') && (newData.child('placaVehiculo').val() == null || newData.child('placaVehiculo').val() === ''))) && data.child('cedula').val() === newData.child('cedula').val() && data.child('porConfirmar').val() === newData.child('porConfirmar').val() && data.child('creadaPor').val() === newData.child('creadaPor').val())) && data.child('departamento').val() === newData.child('departamento').val() && data.child('permiso_averias').val() === newData.child('permiso_averias').val() && data.child('permiso_guardias').val() === newData.child('permiso_guardias').val() && data.child('permiso_luminarias').val() === newData.child('permiso_luminarias').val() && data.child('permiso_medidores').val() === newData.child('permiso_medidores').val() && data.child('planilla').val() === newData.child('planilla').val()",
+        ".validate": "newData.hasChild('uid')? newData.child('uid').val() === auth.uid : data.child('uid').val() === auth.uid",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "cedula": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().matches(/^[0-9]{9}$/))"
+        },
+        "email": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().matches(/^.+@.+\\..+$/))"
+        },
+        "email_lower": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "nombre": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().length <= 100)"
+        },
+        "apellidos": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().length <= 240)"
+        },
+        "primer_apellido": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().length <= 120)"
+        },
+        "segundo_apellido": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().length <= 120)"
+        },
+        "telefono": {
+          ".validate": "newData.val() == null || (newData.isString() && newData.val().matches(/^[0-9]{8,}$/))"
+        },
+        "region": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "region_nombre": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "subregion": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "subregion_nombre": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "agencia": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "agencia_id": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "placaVehiculo": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "createdAt": {
+          ".validate": "newData.val() == null || newData.isNumber()"
+        },
+        "fotoUrl": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "rol": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "password": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "fcmToken": {
+          ".validate": "newData.val() == null || newData.isString()"
+        },
+        "fcm": {
+          ".validate": "newData.val() == null || newData.hasChildren()",
+          "currentToken": {
+            ".validate": "newData.val() == null || newData.isString()"
+          },
+          "lastUpdated": {
+            ".validate": "newData.val() == null || newData.isNumber()"
+          },
+          "tokens": {
+            ".validate": "newData.val() == null || newData.hasChildren()",
+            "$tokenKey": {
+              ".validate": "newData.val() == null || newData.isString()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "notificationEnabled": {
+          ".validate": "newData.val() == null || newData.isBoolean()"
+        },
+        "notificationAgencies": {
+          ".validate": "newData.val() == null || newData.hasChildren()",
+          "$index": {
+            ".validate": "newData.isString()"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "emails": {
+      "$emailKey": {
+        ".read": true,
+        ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "phones": {
+      "$phoneKey": {
+        ".read": true,
+        ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "idcards": {
+      "$cedulaKey": {
+        ".read": true,
+        ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
+        "uid": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "verificationCodes": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

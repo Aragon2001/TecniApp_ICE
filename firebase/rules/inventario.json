@@ -1,0 +1,11 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": false,
+    "inventario": {
+      "$vehiculo": {
+        ".write": "auth != null && (auth.token.nivel === 3 || $vehiculo === auth.token.placa || (root.child('lugares/placas').child($vehiculo).child('a').val() != null && (root.child('lugares/placas').child($vehiculo).child('a').val() === auth.token.agencia || (auth.token.nivel === 1 && root.child('lugares/placas').child($vehiculo).child('s').val() === auth.token.subr) || (auth.token.nivel === 2 && root.child('lugares/placas').child($vehiculo).child('r').val() === auth.token.region))))"
+      }
+    }
+  }
+}

@@ -396,7 +396,7 @@
     <string name="update_estado_fallo">No se pudo actualizar</string>
     <string name="update_detalle_descarga">%1$s de %2$s · %3$d %%</string>
     <string name="update_detalle_comprobando">Se verifica que sea el archivo original y esté completo.</string>
-    <string name="update_detalle_lista">La app se cierra unos segundos para instalarse. Guarda antes lo que estés llenando.</string>
+    <string name="update_detalle_lista">Instálala para seguir: todos los equipos usan la misma versión. La app se cierra unos segundos y conserva lo guardado.</string>
     <string name="update_detalle_instalando">La app se va a cerrar. Te avisamos al terminar.</string>
     <string name="update_detalle_confirmar">Toca «Actualizar» para terminar.</string>
     <string name="update_play_protect">TecniApp no se instala desde Play Store, por eso Google puede ofrecer analizarla. Acepta el análisis y continúa.</string>
@@ -408,7 +408,6 @@
     <string name="update_instalar">Instalar ahora</string>
     <string name="update_dar_permiso">Dar permiso</string>
     <string name="update_reintentar">Reintentar</string>
-    <string name="update_mas_tarde">Más tarde</string>
     <string name="update_cerrar">Cerrar</string>
     <string name="update_seguir">Seguir trabajando</string>
     <string name="update_hecha_titulo">TecniApp se actualizó</string>
@@ -430,15 +429,12 @@
     <string name="averia_detalle_cerrar">Cerrar detalle</string>
 
     <!-- Perfil de usuario -->
+    <string name="home_por_confirmar">Tu cuenta espera la aprobación de tu jefatura. Mientras tanto puedes consultar, pero no guardar trabajos.</string>
     <string name="profile_default_name">Técnico ICE</string>
     <string name="profile_summary_placeholder">—</string>
     <string name="profile_user_id_format">Cédula: %1$s</string>
+    <string name="profile_mis_datos">Mis datos</string>
     <string name="profile_change_photo">Cambiar foto</string>
-    <string name="profile_region_label">Región</string>
-    <string name="profile_subregion_label">Subregión</string>
-    <string name="profile_agency_label">Agencia</string>
-    <string name="profile_vehicle_label">Vehículo asignado</string>
-    <string name="profile_role_label">Rol</string>
     <string name="profile_phone_hint">Teléfono</string>
     <string name="profile_password_hint">Nueva contraseña</string>
     <string name="profile_confirm_password_hint">Confirmar contraseña</string>
@@ -457,8 +453,6 @@
     <string name="profile_photo_unreadable">No se pudo abrir esa imagen. Prueba con otra.</string>
     <string name="profile_photo_updated">Foto de perfil actualizada</string>
     <string name="profile_photo_update_error">No se pudo actualizar la foto.%1$s</string>
-    <string name="profile_vehicle_format">%1$s • %2$s</string>
-    <string name="profile_dropdown_agency_format">%1$s • %2$s</string>
     <string name="profile_error_user_not_found">No se encontró la información del usuario.</string>
 
     <!-- Medidores -->

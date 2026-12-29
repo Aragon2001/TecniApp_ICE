@@ -20,6 +20,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 /** La causa, los daños y el reporte a la jefatura dentro del caso. Mismos textos y orden que `Trabajo.tsx` en la web. */
 internal class TrabajoAveriaView(
     private val arribaCausa: LinearLayout, private val abajoCausa: LinearLayout, private val cajaDanos: LinearLayout, private val cajaReporte: LinearLayout,
+    /** Los del camión y cuántos quedan. */
+    private val fusibles: () -> List<MaterialUso>, private val alCambiarFusibles: (antes: List<Dano>, ahora: List<Dano>) -> Unit,
     /** El animal elegido se escribe en el detalle de la causa. */
     private val alEscribirCausa: (String) -> Unit, private val alCambiar: () -> Unit
 ) {
@@ -86,9 +88,16 @@ internal class TrabajoAveriaView(
         }
         var d = inicial ?: Dano("")
         var falta = ""
+        // Lo que piden los demás fusibles del caso ya no está disponible para este.
+        val otros = CatalogoTrabajo.fusiblesDe(danos.filterIndexed { k, _ -> k != i })
+        val camion = fusibles().map { it.copy(cantidad = it.cantidad - (otros[it.codigo] ?: 0)) }
+        fun piden() = CatalogoTrabajo.fusiblesDe(listOf(d)).values.firstOrNull() ?: 0
+        fun elegido() = camion.firstOrNull { it.codigo == d.datos["codigo"] }
         fun guardar(nuevo: Dano?) {
+            val antes = danos
             danos = if (i >= danos.size) danos + listOfNotNull(nuevo) else danos.flatMapIndexed { k, x -> if (k == i) listOfNotNull(nuevo) else listOf(x) }
             hoja.dismiss()
+            alCambiarFusibles(antes, danos)
             cambio(::pintarDanos)
         }
         fun pintar() {
@@ -104,8 +113,17 @@ internal class TrabajoAveriaView(
                 val error = "Este dato hace falta.".takeIf { falta == x.id }
                 fun pon(v: String) { d = d.copy(datos = d.datos + (x.id to v)); if (falta == x.id) falta = "" }
                 when {
+                    // Lo que lleva el camión; sin fusibles en el inventario se elige el amperaje, como siempre.
+                    x.id == "instalado" && d.tipo == "FUSIBLE" && camion.isNotEmpty() && d.datos["codigo"] != CatalogoTrabajo.AJENO -> b.contenido.lista(
+                        x.nombre, camion.filter { it.cantidad > 0 || it.codigo == d.datos["codigo"] }.map { it.codigo to "${CatalogoTrabajo.nombreDeFusible(it.descripcion)} (hay ${it.cantidad})" } + (CatalogoTrabajo.AJENO to "Otro, no salió del camión"), d.datos["codigo"]
+                    ) { v ->
+                        d = d.copy(datos = d.datos + mapOf("codigo" to v, "instalado" to camion.firstOrNull { it.codigo == v }?.let { CatalogoTrabajo.nombreDeFusible(it.descripcion) }.orEmpty())); falta = ""; pintar()
+                    }.apply {
+                        piden().takeIf { it > 0 }?.let { n -> helperText = "Se ${if (n == 1) "descuenta 1" else "descuentan $n"} del camión. No hace falta agregarlo en materiales." }
+                        this.error = if (falta == "codigo") "En el camión solo hay ${elegido()?.cantidad ?: 0}." else error
+                    }
                     x.opciones.isEmpty() -> b.contenido.campo(x.nombre, valor, if (x.numero) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 60, alCambiar = ::pon).error = error
-                    x.opciones.size > EN_BOTONES -> b.contenido.lista(x.nombre, x.opciones.map { it to it }, valor, ::pon).error = error
+                    x.opciones.size > EN_BOTONES -> b.contenido.lista(x.nombre, (if (valor.isEmpty() || valor in x.opciones) x.opciones else listOf(valor) + x.opciones).map { it to it }, valor) { pon(it); if (x.id == "fase" && d.tipo == "FUSIBLE") pintar() }.error = error
                     else -> {
                         b.contenido.texto(x.nombre + if (x.exige) "" else " (opcional)", R.style.TextAppearance_Tecni_TitleSmall)
                         b.contenido.opcionesCortas(x.opciones.map { it to it }, valor) { pon(if (it == valor) "" else it); pintar() }
@@ -117,7 +135,7 @@ internal class TrabajoAveriaView(
         }
         b.btnCerrar.setOnClickListener { hoja.dismiss() }
         b.btnGuardar.setText(R.string.planilla_guardar)
-        b.btnGuardar.setOnClickListener { val f = c.faltaEn(d); if (f == null) guardar(c.limpio(d)) else { falta = f.id; pintar() } }
+        b.btnGuardar.setOnClickListener { val f = c.faltaEn(d); if (elegido()?.let { piden() > it.cantidad } == true) { falta = "codigo"; pintar() } else if (f == null) guardar(c.limpio(d)) else { falta = f.id; pintar() } }
         pintar()
         hoja.show()
     }

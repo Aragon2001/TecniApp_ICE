@@ -32,7 +32,7 @@ val Luminaria.instalada: LamparaInstalada? get() = runCatching { org.json.JSONOb
 /** Una luminaria ubicada en la ruta: su orden y los metros desde la parada anterior. */
 data class Parada(val orden: Int, val metros: Double, val punto: Coordenada)
 
-data class QuienLuminaria(val nombre: String, val cedula: String, val esJefatura: Boolean, val vehiculo: Int?)
+data class QuienLuminaria(val nombre: String, val cedula: String, val esJefatura: Boolean, val vehiculo: Int?, /** Lo que le permite su jefatura. */ val puede: Boolean = true)
 data class PermisosLuminaria(val editaReporte: Boolean, val atiende: Boolean, val corrige: Boolean, val elimina: Boolean)
 enum class CampoLuminaria { LOCALIZACION, EJECUTOR, INICIO, FIN, MOTIVO, CANTIDAD }
 class DatosLuminaria(val localizacion: String, val cantidad: String, val ejecutor: String, val inicio: Int?, val fin: Int?, val motivo: String, val resultado: Resultado)
@@ -54,6 +54,7 @@ object ReglasLuminaria {
 
     /** La jefatura lleva los reportes; el técnico, las reparaciones. Los dos corrigen lo ya reparado: el técnico, solo lo suyo. */
     fun permisos(l: Luminaria, yo: QuienLuminaria): PermisosLuminaria {
+        if (!yo.puede) return PermisosLuminaria(editaReporte = false, atiende = false, corrige = false, elimina = false)
         val suya = TecnicosSerializer.fromJson(l.tecnicosJson).any { t -> if (!t.cedula.isNullOrBlank() && yo.cedula.isNotBlank()) t.cedula == yo.cedula else normalizar(t.nombre) == normalizar(yo.nombre) } ||
             normalizar(l.ejecutorNombre) == normalizar(yo.nombre)
         return PermisosLuminaria(

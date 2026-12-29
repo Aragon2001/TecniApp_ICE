@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.session.LugarEnSesion
 import kotlinx.coroutines.CancellationException
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
@@ -45,6 +46,7 @@ class TecniApp : Application() {
     @Volatile
     private var realtimeActive = false
     private var realtimeStopJob: Job? = null
+    private val lugarEnSesion by lazy { LugarEnSesion(applicationScope, roomRepository) }
 
     override fun onCreate() {
         super.onCreate()
@@ -130,6 +132,7 @@ class TecniApp : Application() {
         if (realtimeActive) return
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         realtimeActive = true
+        lugarEnSesion.iniciar(uid)
         applicationScope.launch(Dispatchers.IO) {
             try {
                 realtimeActive = roomRepository.startRealtimeSyncForScope(roomRepository.buildUserScope(uid))
@@ -150,6 +153,7 @@ class TecniApp : Application() {
         realtimeStopJob = applicationScope.launch {
             delay(espera)
             roomRepository.stopRealtimeSync()
+            lugarEnSesion.detener()
             realtimeActive = false
         }
     }

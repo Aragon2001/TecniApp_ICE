@@ -165,6 +165,34 @@
             </com.google.android.material.card.MaterialCardView>
 
             <LinearLayout
+                android:id="@+id/aviso_cuenta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_aviso_info"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_person"
+                    app:tint="@color/on_state_info" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:text="@string/home_por_confirmar"
+                    android:textAppearance="@style/TextAppearance.Tecni.BodyMedium"
+                    android:textColor="@color/on_state_info" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/aviso_solicitudes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

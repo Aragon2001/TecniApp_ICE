@@ -1417,7 +1417,13 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
             rol = stringValueAnyTrim("rol"),
             planilla = stringValueAnyTrim("planilla"),
             puesto = stringValueAnyTrim("puesto"),
-            centroGestor = stringValueAnyTrim("centro_gestor")
+            centroGestor = stringValueAnyTrim("centro_gestor"),
+            departamento = stringValueAnyTrim("departamento"),
+            permisoAverias = stringValueAnyTrim("permiso_averias"),
+            permisoGuardias = stringValueAnyTrim("permiso_guardias"),
+            permisoLuminarias = stringValueAnyTrim("permiso_luminarias"),
+            permisoMedidores = stringValueAnyTrim("permiso_medidores"),
+            porConfirmar = child("porConfirmar").value == true
         )
     }
 

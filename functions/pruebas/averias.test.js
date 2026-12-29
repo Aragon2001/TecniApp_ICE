@@ -5,7 +5,7 @@ const Module = require("node:module");
 
 process.env.GCLOUD_PROJECT = "demo";
 process.env.PAUSA_ICE_MS = "20";
-const bases = {}, lecturas = [], avisos = [], cuentas = [];
+const bases = {}, lecturas = [], avisos = [], cuentas = [], sesiones = {};
 let colgada = null; // base que no responde nunca, como una desactivada
 const espera = (url) => (url === colgada ? new Promise(() => {}) : null);
 const partes = (r) => String(r || "").split("/").filter(Boolean);
@@ -31,14 +31,14 @@ let feed = [], consultas = 0, alConsultar = () => null;
 const dobles = {
   "firebase-admin/app": { initializeApp: (o) => ({ url: o?.databaseURL || "principal" }) },
   "firebase-admin/database": { getDatabase: (a) => ({ ref: (r) => nodo(a.url, r) }), ServerValue: { TIMESTAMP: 1, increment: (n) => ({ suma: n }) } },
-  "firebase-admin/auth": { getAuth: () => ({ updateUser: async () => {}, revokeRefreshTokens: async () => {}, createUser: async (u) => { cuentas.push(u.email); return { uid: "nueva" }; } }) },
+  "firebase-admin/auth": { getAuth: () => ({ setCustomUserClaims: async (uid, c) => { sesiones[uid] = c; }, getUser: async (uid) => ({ uid, email: `${uid}@ice.go.cr`, emailVerified: uid !== "sincorreo" }), updateUser: async () => {}, revokeRefreshTokens: async () => {}, createUser: async (u) => { cuentas.push(u.email); return { uid: "nueva" }; } }) },
   "firebase-admin/messaging": { getMessaging: () => ({ sendEachForMulticast: async (m) => { avisos.push(m); return { successCount: m.tokens.length, failureCount: 0, responses: m.tokens.map(() => ({ success: true })) }; } }) },
   "firebase-admin/storage": { getStorage: () => ({ bucket: () => ({ setCorsConfiguration: async (c) => { origenes = c; }, file: (ruta) => ({ exists: async () => [ruta in crudos], download: async () => [crudos[ruta]], save: async (d) => { if (sinArchivo) throw new Error("sin almacenamiento"); if (ruta.startsWith("servidor/")) { crudos[ruta] = d; return; } archivos[ruta] = require("node:zlib").gunzipSync(d).toString().split("\n").map(JSON.parse); } }) }) }) },
   axios: { get: async () => { consultas += 1; return { data: { respuesta: alConsultar(consultas) ?? feed } }; } },
 };
 const cargar = Module._load;
 Module._load = function (id, ...x) { return dobles[id] || cargar.call(this, id, ...x); };
-const { syncAveriasYNotificar, administrarEmpleado, registrarCuenta, notifyAveriaManual, enlazarNumeroIce, mantenimientoDiario, limpiarAveriasAntiguas, ordenarPorRegion, indexarPersona, contactoDeAveria, avisarCambioMedidor, consultarServicio, notifyAveriaAsignada, notifyColaboracion, buscarCliente, descargarMaterial, notifyGastoAjeno, entregarMaterial, anotarZona, notifyTrabajoSugerido } = require("../index");
+const { syncAveriasYNotificar, administrarEmpleado, administrarPersonal, registrarCuenta, notifyAveriaManual, enlazarNumeroIce, mantenimientoDiario, limpiarAveriasAntiguas, ordenarPorRegion, indexarPersona, contactoDeAveria, avisarCambioMedidor, consultarServicio, notifyAveriaAsignada, notifyColaboracion, buscarCliente, descargarMaterial, notifyGastoAjeno, entregarMaterial, anotarZona, notifyTrabajoSugerido } = require("../index");
 
 const caso = (n, estado = "Pendiente") => ({ noCaso: `2026-${n}`, estado, agencia: "GUAPILES", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", latitud: 10.2, longitud: -83.7, fechaInicio: "2026-12-24T08:00:00" });
 const ciclo = async (l) => { feed = l; lecturas.length = 0; avisos.length = 0; await syncAveriasYNotificar.run({}); return lecturas.filter((r) => r === "averias_last_snapshot").length; };
@@ -376,8 +376,8 @@ test("solicitud a otra cuadrilla: avisa a sus integrantes y le dice a quien la e
 test("busca servicios por el nombre del cliente, sin acentos ni orden y sin teléfonos", async () => {
   bases[US].v.usuarios.u9 = { uid: "u9", rol: "tecnico" };
   Object.assign(bases[AV].v.servidor, {
-    clientes: { 1: { n: "MORA PEÑA ANA", t: "88887777" }, 2: { n: "Rojas Mora Susana" }, 3: { n: "PÉREZ MORA ANA LUCÍA" } },
-    servicios: { 1: { l: "483081700058", m: "700" }, 3: { l: "310001202500" } },
+    clientes: { 1: { n: "MORA PEÑA ANA", t: "88887777" }, 2: { n: "Rojas Mora Susana" }, 3: { n: "PÉREZ MORA ANA LUCÍA" }, 301: { n: "SOTO LEÓN EVA", t: "88880000" } },
+    servicios: { 1: { l: "483081700058", m: "700" }, 3: { l: "310001202500" }, 301: { l: "483081700100", m: "900" } },
   });
   const buscar = (nombre) => buscarCliente.run({ auth: { uid: "u9" }, data: { nombre } });
   const r = await buscar("ana mora");
@@ -385,6 +385,8 @@ test("busca servicios por el nombre del cliente, sin acentos ni orden y sin tel�
   lecturas.length = 0;
   assert.equal((await buscar("perez lucia")).clientes[0].nise, "3");
   assert.ok(!lecturas.includes("servidor/clientes"), "la lista completa se lee una sola vez");
+  const uno = await buscarCliente.run({ auth: { uid: "u9" }, data: { nise: "301" } });
+  assert.deepEqual(uno, { n: 1, clientes: [{ nise: "301", cliente: "SOTO LEÓN EVA", medidor: "900", localizacion: "483081700100" }] });
   await assert.rejects(buscar("ana"), /cuatro letras/);
   await assert.rejects(buscarCliente.run({ auth: null, data: { nombre: "ana mora" } }), /sesión/);
 });
@@ -493,6 +495,76 @@ test("empleados: cada jefatura administra solo lo suyo, con índices y bitácora
   cuentas.length = 0;
   await assert.rejects(administrarEmpleado.run({ auth: { uid: "sup" }, data: { accion: "crear", email: "n@ice.go.cr", datos: { nombre: "N", cedula: "303330333", rol: "supervisor", ...L } } }), /ese rol/);
   assert.equal(cuentas.length, 0, "no queda una cuenta sin perfil");
+});
+
+test("lugar de cada quien: se solicita, lo aprueba su jefatura y viaja en la sesión", async () => {
+  const PLA = "https://tecniapp-ice-planilla.firebaseio.com", AV = "https://tecniapp-ice-averias.firebaseio.com", L = { region: "HUETAR ATLANTICA", subregion: "S.GUAPILES" }, val = (v) => ({ val: () => v }), pla = bases[PLA].v, us = bases[US].v;
+  const pedir = (quien, d) => administrarPersonal.run({ auth: { uid: quien }, data: d }), indexar = (uid, a, b) => indexarPersona.run({ params: { uid }, data: { before: val(a), after: val(b) } });
+  us.usuarios.t9 = { uid: "t9", nombre: "Eva", cedula: "909090909", agencia: "Guácimo", placaVehiculo: "9559", ...L };
+  assert.equal((await pedir("t9", { accion: "solicitar", datos: { placaVehiculo: "9559" } })).estado, "IGUAL");
+  assert.equal((await pedir("t9", { accion: "solicitar", datos: { placaVehiculo: "7696", rol: "administrador" } })).estado, "PENDIENTE");
+  assert.deepEqual([us.usuarios.t9.placaVehiculo, us.usuarios.t9.rol], ["9559", undefined], "solo es una solicitud");
+  assert.equal(pla.solicitudes.HUETAR_ATLANTICA.sguapiles.t9.queda.placa, "7696");
+  await assert.rejects(pedir("t9", { accion: "resolver", uid: "t9", aprobar: true }), /jefatura/);
+  await assert.rejects(pedir("sup", { accion: "resolver", uid: "t9", aprobar: false }), /por qué/);
+  await pedir("sup", { accion: "resolver", uid: "t9", aprobar: true });
+  assert.deepEqual([us.usuarios.t9.placaVehiculo, us.usuarios.t9.rol, pla.misSolicitudes.t9.estado, pla.solicitudes.HUETAR_ATLANTICA.sguapiles.t9], ["7696", undefined, "APROBADA", undefined]);
+  await assert.rejects(pedir("sup", { accion: "resolver", uid: "t9", aprobar: true }), /ya se resolvió/);
+  // A otra subregión ya no le toca a supervisión.
+  await pedir("t9", { accion: "solicitar", datos: { subregion: "S.SIQUIRRES", subregion_nombre: "Siquirres", agencia: "Siquirres", placaVehiculo: "" } });
+  await assert.rejects(pedir("sup", { accion: "resolver", uid: "t9", aprobar: true }), /revisa el rol/);
+  assert.equal(us.usuarios.t9.agencia, "Guácimo");
+  await pedir("coord", { accion: "resolver", uid: "t9", aprobar: true });
+  assert.equal(us.usuarios.t9.agencia, "Siquirres");
+  // La sesión lleva el lugar; suspendida, ninguno.
+  await indexar("t9", null, { ...us.usuarios.t9, creadaPor: "sup" });
+  assert.deepEqual(sesiones.t9, { nivel: 0, region: "HUETAR_ATLANTICA", subr: "ssiquirres", agencia: "SIQUIRRES" });
+  await indexar("t9", us.usuarios.t9, { ...us.usuarios.t9, activo: false });
+  assert.deepEqual(sesiones.t9, { nivel: 0 });
+  // Quien se registra solo queda por confirmar y no entra a ninguna cuadrilla.
+  const nueva = { uid: "n1", nombre: "Iván", cedula: "808080808", agencia: "Guácimo", placaVehiculo: "9559", ...L };
+  us.usuarios.n1 = { ...nueva };
+  await indexar("n1", null, nueva);
+  assert.deepEqual([us.usuarios.n1.porConfirmar, sesiones.n1, pla.solicitudes.HUETAR_ATLANTICA.sguapiles.n1.cuentaNueva], [true, { nivel: 0 }, true]);
+  await indexar("n1", nueva, us.usuarios.n1);
+  assert.equal(bases[AV].v.cuadrillas?.GUACIMO?.n1, undefined);
+  await pedir("sup", { accion: "resolver", uid: "n1", aprobar: true });
+  assert.equal(us.usuarios.n1.porConfirmar, undefined);
+  await indexar("n1", { ...us.usuarios.n1, porConfirmar: true }, us.usuarios.n1);
+  assert.equal(sesiones.n1.placa, "9559");
+  // Con el camión ya asignado por cédula no espera, si el correo es suyo.
+  await assert.rejects(pedir("sup", { accion: "asignar", datos: { cedula: "707070707", nombre: "Omar", agencia: "Siquirres", region: L.region, subregion: "S.SIQUIRRES" } }), /a tu cargo/);
+  await pedir("sup", { accion: "asignar", datos: { cedula: "707070707", nombre: "Omar", agencia: "Guácimo", placaVehiculo: "9593", ...L } });
+  assert.deepEqual(bases[AV].v.cuadrillas.GUACIMO.C707070707, { nombre: "Omar", placa: "9593" });
+  const omar = { uid: "o1", nombre: "Omar", cedula: "707070707", region: "BRUNCA", subregion: "X", agencia: "Buenos Aires", placaVehiculo: "1" };
+  us.usuarios.o1 = { ...omar };
+  await indexar("o1", null, omar);
+  assert.deepEqual([us.usuarios.o1.placaVehiculo, us.usuarios.o1.agencia, us.usuarios.o1.porConfirmar, us.asignaciones["707070707"], bases[AV].v.cuadrillas.GUACIMO.C707070707], ["9593", "Guácimo", undefined, undefined, undefined]);
+  // Permisos: la base la da el departamento, la jefatura la ajusta y viaja en la sesión.
+  us.usuarios.c1 = { uid: "c1", nombre: "Lía", cedula: "606060606", agencia: "Guácimo", fcmToken: "ficha-comercial", ...L };
+  await pedir("sup", { accion: "editar", uid: "c1", datos: { departamento: "comercial" } });
+  await indexar("c1", { nombre: "Lía", creadaPor: "sup" }, us.usuarios.c1);
+  assert.deepEqual([sesiones.c1.sinAverias, sesiones.c1.sinGuardias, sesiones.c1.sinLuminarias, sesiones.c1.sinMedidores], [true, true, true, undefined]);
+  assert.equal(bases[AV].v.servidor.regiones?.HUETAR_ATLANTICA?.c1, undefined, "sin avisos de averías");
+  await pedir("sup", { accion: "editar", uid: "c1", datos: { permiso_averias: "atender" } });
+  await indexar("c1", { nombre: "Lía", departamento: "comercial" }, us.usuarios.c1);
+  assert.deepEqual([sesiones.c1.sinAverias, bases[AV].v.servidor.regiones.HUETAR_ATLANTICA.c1.fcmTokens], [undefined, ["ficha-comercial"]]);
+  await assert.rejects(pedir("c1", { accion: "editar", uid: "c1", datos: { permiso_guardias: "si" } }), /jefatura/);
+  delete us.usuarios.c1; delete bases[AV].v.servidor.regiones.HUETAR_ATLANTICA.c1;
+  // Centro operativo: solo administración, y queda en la bitácora.
+  const G = (bases["https://tecniapp-ice-datosgenerales.firebaseio.com"] ??= { v: {} }).v, conf = (quien, d) => pedir(quien, { accion: "configurar", ...d });
+  Object.assign(G, { agencias: { 0: { nombre: "Guácimo", region_id: "HUETAR" } }, subregiones: { 0: { id: "S.GUAPILES", nombre: "Guápiles", region_id: "HUETAR" } } });
+  await assert.rejects(conf("coord", { que: "jefatura", nivel: "agencias", lugar: "GUACIMO", nombre: "X", cedula: "101010101" }), /administración/);
+  await conf("admin", { que: "jefatura", nivel: "regiones", lugar: "HUETAR_ATLANTICA", nombre: "Rosa Mora", cedula: "1-0101-0101", titulo: "Huetar Atlántica" });
+  assert.deepEqual(G.jefaturas.regiones.HUETAR_ATLANTICA, { cedula: "101010101", nombre: "Rosa Mora", cargo: "coordinador" });
+  assert.equal((await conf("admin", { que: "agencia", nombre: "Cariari", region: "HUETAR", subregion: "S.GUAPILES" })).clave, "1");
+  await assert.rejects(conf("admin", { que: "agencia", nombre: "Guacimo", region: "HUETAR" }), /Ya hay/);
+  await assert.rejects(conf("admin", { que: "agencia", clave: "0", nombre: "Otro", region: "HUETAR" }), /no se puede cambiar/);
+  assert.deepEqual(bases[PLA].v.lugares.agencias.CARIARI, { r: "HUETAR_ATLANTICA", s: "sguapiles" });
+  await conf("admin", { que: "sap", subregion: "S.GUAPILES", centro: "2510", almacen: "a01" });
+  assert.deepEqual(G.cuentasSap.sguapiles, { centro: "2510", almacen: "A01", centroGestor: "" });
+  assert.ok(JSON.stringify(pla.bitacora).includes("Quedó a cargo Rosa Mora"));
+  for (const k of ["t9", "n1", "o1"]) delete us.usuarios[k];
 });
 
 test("sin localización: el pueblo sale de la calle más cercana, y va en el título del aviso", async () => {

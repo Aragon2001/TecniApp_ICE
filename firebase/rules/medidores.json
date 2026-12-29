@@ -1,0 +1,15 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": false,
+    "Medidores": {
+      ".indexOn": [
+        "subregion",
+        "agencia"
+      ],
+      "$subregion": {
+        ".write": "auth != null && auth.token.sinMedidores !== true && (auth.token.nivel === 3 || auth.token.subr === $subregion.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','') || (auth.token.nivel === 2 && auth.token.region != null))"
+      }
+    }
+  }
+}

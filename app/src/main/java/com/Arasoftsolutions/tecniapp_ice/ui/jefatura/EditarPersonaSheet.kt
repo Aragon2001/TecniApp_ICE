@@ -31,6 +31,7 @@ internal class BorradorPersona : ViewModel() { var datos: Map<String, String>? =
 class EditarPersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
     private val vm: PersonalViewModel by viewModels({ requireParentFragment() })
     private val borrador: BorradorPersona by viewModels()
+    private var cajaPermisos: LinearLayout? = null
     private val campos = mutableMapOf<String, TextInputLayout>()
     private var d: Map<String, String>
         get() = borrador.datos.orEmpty()
@@ -56,16 +57,17 @@ class EditarPersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         })
         b.btnCerrar.setOnClickListener { dismiss() }
         b.tvTitulo.text = if (p != null) "Editar datos" else "Agregar persona"
-        b.btnGuardar.text = if (p != null) "Guardar" else "Crear y enviar invitación"
+        b.btnGuardar.text = if (p != null) "Guardar" else "Agregar"
         pintar(b.contenido, p)
         b.btnGuardar.setOnClickListener { boton ->
-            val fallas = Ficha.revisar(d)
+            val sinCuenta = p?.sinCuenta == true || (p == null && d["email"].isNullOrBlank())
+            val fallas = Ficha.revisar(d, !sinCuenta)
             campos.forEach { (k, c) -> c.error = fallas[k] }
             fallas.keys.firstNotNullOfOrNull { campos[it] }?.let { c -> c.requestChildFocus(c, c); return@setOnClickListener }
             guardarYCerrar(boton) {
-                val r = vm.guardar(uid, d.mapValues { it.value.trim() })
+                val r = vm.guardar(uid, d.mapValues { it.value.trim() }, sinCuenta)
                 val raiz = requireParentFragment().requireView()
-                val mensaje = if (p != null) "Datos guardados" else if (r["correo"] == false) "La cuenta se creó, pero el correo de invitación no salió. Reenvíalo desde su ficha." else "Persona agregada"
+                val mensaje = if (p != null) "Datos guardados" else if (r["correo"] == false) "La cuenta se creó, pero el correo de invitación no salió. Reenvíalo desde su ficha." else if (sinCuenta) "Asignación guardada" else "Persona agregada"
                 com.google.android.material.snackbar.Snackbar.make(raiz, mensaje, com.google.android.material.snackbar.Snackbar.LENGTH_LONG).show()
             }
         }
@@ -81,12 +83,12 @@ class EditarPersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         campos.clear()
         fun escribir(k: String, titulo: String, tipo: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, nota: String? = null) =
             c.campo(titulo, d[k].orEmpty(), tipo, 120, nota) { poner(k to it) }.also { campos[k] = it }
-        if (p == null) c.texto("Recibirá un correo para elegir su contraseña.", tenue = true)
+        if (p == null) c.texto("Con su correo recibe una invitación para elegir su contraseña. Sin correo queda asignada y toma este lugar al registrarse con su cédula.", tenue = true)
         escribir("nombre", "Nombre")
         escribir("primer_apellido", "Primer apellido")
         escribir("segundo_apellido", "Segundo apellido")
         escribir("cedula", "Cédula", InputType.TYPE_CLASS_NUMBER)
-        escribir("email", "Correo", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, if (p != null) "Es el de ingreso; no se puede cambiar." else null).isEnabled = p == null
+        if (p?.sinCuenta != true) escribir("email", if (p == null) "Correo (opcional)" else "Correo", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, if (p != null) "Es el de ingreso; no se puede cambiar." else null).isEnabled = p == null
         escribir("telefono", "Teléfono", InputType.TYPE_CLASS_PHONE)
 
         val cat = e.catalogos
@@ -124,7 +126,7 @@ class EditarPersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         }
         val actual = Rol.de(d["rol"])
         val roles = NombreRol.values().filter { it in Rol.rolesQueDa(yo.rol) || it == actual }
-        val rol = c.lista("Rol", roles.map { it to it.texto }, actual) { r -> poner("rol" to r.clave); campos["rol"]?.helperText = r.detalle }
+        val rol = c.lista("Rol", roles.map { it to it.texto }, actual) { r -> poner("rol" to r.clave); campos["rol"]?.helperText = r.detalle; cajaPermisos?.let(::pintarPermisos) }
         campos["rol"] = rol
         rol.helperText = actual.detalle
         rol.isEnabled = !mio
@@ -140,13 +142,38 @@ class EditarPersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             lista("Disponibilidad", Ficha.DISPONIBILIDAD, d["disponibilidad"].orEmpty()) { poner("disponibilidad" to it) }
             lista("A cargo de", listOf("" to "Toda la jefatura de su subregión") + e.personas.filter { it.rol != NombreRol.TECNICO && it.uid != p?.uid }.map { it.uid to it.nombre }, d["supervisor_uid"].orEmpty()) { poner("supervisor_uid" to it) }
         }
+        val caja = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(caja)
+        cajaPermisos = caja
+        pintarPermisos(caja)
+    }
+
+    /** El departamento trae sus permisos; se guarda solo lo que sea distinto. */
+    private fun pintarPermisos(caja: LinearLayout) {
+        caja.removeAllViews()
+        caja.tarjeta("Departamento y permisos") {
+            if (Rol.esJefatura(d["rol"])) { texto("La jefatura puede usar todas las partes.", tenue = true); return@tarjeta }
+            texto("El departamento trae sus permisos. Cambia solo los que sean distintos para esta persona.", tenue = true)
+            val base = Permisos.base(d["departamento"])
+            lista("Departamento", Permisos.DEPARTAMENTOS, d["departamento"].orEmpty().ifEmpty { "mantenimiento" }) { v ->
+                poner("departamento" to v, "permiso_averias" to "", "permiso_guardias" to "", "permiso_luminarias" to "", "permiso_medidores" to "")
+                caja.post { if (isAdded) pintarPermisos(caja) }
+            }
+            lista("Averías", listOf(Permisos.ATENDER to "Las atiende", Permisos.VER to "Solo las consulta", Permisos.NO to "No las ve"), d["permiso_averias"].orEmpty().ifEmpty { base.averias }) { v -> poner("permiso_averias" to if (v == base.averias) "" else v) }
+                .helperText = "Los avisos llegan solo a quien las atiende."
+            fun siNo(titulo: String, campo: String, de: Boolean) = casilla(titulo, d[campo].orEmpty().let { if (it.isEmpty()) de else it == "si" }) { v -> poner(campo to if (v == de) "" else if (v) "si" else "no") }
+            siNo("Hace guardias", "permiso_guardias", base.guardias)
+            siNo("Repara luminarias", "permiso_luminarias", base.luminarias)
+            siNo("Registra y corrige medidores", "permiso_medidores", base.medidores)
+            texto("Planilla, programación, mapa, vehículo y reportes los usan todos.", tenue = true)
+        }
     }
 
     companion object {
         private const val UID = "uid"
         private val CAMPOS = listOf(
             "email", "nombre", "primer_apellido", "segundo_apellido", "cedula", "telefono", "region", "region_nombre", "subregion", "subregion_nombre", "agencia", "agencia_id", "placaVehiculo", "rol",
-            "planilla", "puesto", "centro_gestor", "tipo_trabajo", "equipo", "disponibilidad", "supervisor_uid"
+            "planilla", "puesto", "centro_gestor", "tipo_trabajo", "equipo", "disponibilidad", "supervisor_uid", "departamento", "permiso_averias", "permiso_guardias", "permiso_luminarias", "permiso_medidores"
         )
         fun de(uid: String) = EditarPersonaSheet().apply { arguments = bundleOf(UID to uid) }
     }

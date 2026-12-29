@@ -23,7 +23,7 @@ class UpdateWorker(
 
     companion object {
         private const val MAX_INTENTOS = 4
-        private const val MIN_INTERVALO_MS = 60 * 60_000L
+        private const val MIN_INTERVALO_MS = 15 * 60_000L
         private const val UNIQUE_WORK = "update_check_daily"
         private const val UNIQUE_WORK_NOW = "update_check_now"
 

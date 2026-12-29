@@ -32,7 +32,8 @@ data class Catalogos(val regiones: List<RegionEntity> = emptyList(), val subregi
 data class EstadoPersonal(
     val cargando: Boolean = true, val error: String? = null, val yo: UserEntity? = null, val personas: List<Persona> = emptyList(), val catalogos: Catalogos = Catalogos(),
     val busca: String = "", val rol: String = "", val ver: String = ACTIVOS, val mios: Boolean = false,
-    val motivos: Map<String, List<String>> = emptyMap(), val camiones: List<Camion> = emptyList()
+    val motivos: Map<String, List<String>> = emptyMap(), val camiones: List<Camion> = emptyList(),
+    val solicitudes: List<Solicitud> = emptyList()
 ) {
     private val filtradas: List<Persona> get() = busca.paraBuscar().split(' ').filter { it.isNotBlank() }.let { palabras ->
         personas.filter { p ->
@@ -71,10 +72,11 @@ class PersonalViewModel(app: Application) : AndroidViewModel(app) {
         _estado.update { it.copy(cargando = true, error = null) }
         try {
             val l = PersonalRemoto.lista(yo)
+            val porResolver = runCatching { PersonalRemoto.solicitudes(yo) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
             val sub = yo.lugar().subregion.orEmpty()
             // Sin la flota se revisa solo a las personas.
             val flota = runCatching { vehiculos(sub).map { Camion(it.first, it.second) } }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
-            _estado.update { it.copy(cargando = false, personas = l, motivos = Asignaciones.personas(l, flota, Rol.claveSubregion(sub)), camiones = if (l.isEmpty()) emptyList() else Asignaciones.camiones(flota, l)) }
+            _estado.update { it.copy(cargando = false, personas = l, solicitudes = porResolver, motivos = Asignaciones.personas(l, flota, Rol.claveSubregion(sub)), camiones = if (l.isEmpty()) emptyList() else Asignaciones.camiones(flota, l)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -109,7 +111,12 @@ class PersonalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun cambiar(accion: String, uid: String) { PersonalRemoto.administrar(mapOf("accion" to accion, "uid" to uid)); cargar() }
-    suspend fun guardar(uid: String?, d: Map<String, String>): Map<*, *> = PersonalRemoto.administrar(
-        if (uid != null) mapOf("accion" to "editar", "uid" to uid, "datos" to d - "email") else mapOf("accion" to "crear", "email" to d["email"].orEmpty().trim(), "nombre" to d["nombre"].orEmpty().trim(), "datos" to d - "email")
+    suspend fun resolver(s: Solicitud, aprobar: Boolean, nota: String = "") { PersonalRemoto.resolver(s.uid, aprobar, nota); cargar() }
+    suspend fun quitarAsignacion(cedula: String) { PersonalRemoto.administrar(mapOf("accion" to "desasignar", "datos" to mapOf("cedula" to cedula))); cargar() }
+
+    /** Sin correo no se crea cuenta: queda su agencia y camión, y los recibe al registrarse con esa cédula. */
+    suspend fun guardar(uid: String?, d: Map<String, String>, sinCuenta: Boolean): Map<*, *> = PersonalRemoto.administrar(
+        if (sinCuenta) mapOf("accion" to "asignar", "datos" to d - "email" + ("nombre" to listOf("nombre", "primer_apellido", "segundo_apellido").map { d[it].orEmpty().trim() }.filter { it.isNotEmpty() }.joinToString(" ")))
+        else if (uid != null) mapOf("accion" to "editar", "uid" to uid, "datos" to d - "email") else mapOf("accion" to "crear", "email" to d["email"].orEmpty().trim(), "nombre" to d["nombre"].orEmpty().trim(), "datos" to d - "email")
     ).also { cargar() }
 }

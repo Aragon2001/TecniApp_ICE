@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.jefatura
 
+import com.Arasoftsolutions.tecniapp_ice.ui.common.TonoAviso
+import com.Arasoftsolutions.tecniapp_ice.session.NombreRol
+import com.Arasoftsolutions.tecniapp_ice.session.Permisos
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -51,10 +54,22 @@ class PersonaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             dismiss()
         }
         val c = b.contenido
+        if (p.sinCuenta) {
+            b.btnGuardar.text = "Cambiar agencia o vehículo"
+            c.aviso("Todavía no ha hecho su cuenta.", "Cuando se registre con esta cédula y su correo institucional, quedará en esta agencia y vehículo sin más trámite.", TonoAviso.INFO)
+            c.pares(listOf("Cédula" to p["cedula"], "Agencia" to p["agencia"], "Vehículo" to p["placaVehiculo"].ifEmpty { "Sin asignar" }, "Subregión" to p.subregion))
+            if (puede) c.boton("Quitar asignación", tipo = TipoBoton.PELIGRO) { boton ->
+                MaterialAlertDialogBuilder(requireContext()).setTitle("Quitar asignación").setMessage("${p.nombre} dejará de aparecer en su cuadrilla.")
+                    .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Quitar") { _, _ -> ejecutar(boton, "Asignación quitada", cerrar = true) { vm.quitarAsignacion(p["cedula"]) } }.show()
+            }
+            return
+        }
         if (!p.activo) c.aviso("Acceso suspendido.", "No puede entrar a TecniApp.")
         c.pares(listOf(
             "Rol" to p.rol.texto, "Vehículo" to p["placaVehiculo"].ifEmpty { "Sin asignar" }, "Agencia" to p["agencia"], "Subregión" to p.subregion, "Cédula" to p["cedula"],
             "Planilla" to (p.contrato?.let { "Planilla ${it.codigo}" } ?: "Sin indicar"), "Puesto" to p["puesto"], "Trabajo" to p["tipo_trabajo"].let { if (it.isEmpty()) "" else Ficha.etiqueta(Ficha.LABORES, it) },
+            "Departamento" to if (p.rol == NombreRol.TECNICO) Ficha.etiqueta(Permisos.DEPARTAMENTOS, p["departamento"].ifEmpty { "mantenimiento" }) else "",
+            "Permisos" to if (p.rol == NombreRol.TECNICO) p.permisos.let { x -> listOf(when (x.averias) { Permisos.ATENDER -> "Atiende averías"; Permisos.VER -> "Consulta averías"; else -> "Sin averías" }, "Guardias".takeIf { x.guardias }, "Luminarias".takeIf { x.luminarias }, "Medidores".takeIf { x.medidores }).filterNotNull().joinToString(", ") } else "",
             "Equipo" to p["equipo"].let { if (it.isEmpty()) "" else Ficha.etiqueta(Ficha.EQUIPOS, it) }, "Disponibilidad" to Ficha.etiqueta(Ficha.DISPONIBILIDAD, p["disponibilidad"]),
             "A cargo de" to e.personas.firstOrNull { it.uid == p["supervisor_uid"] }?.nombre, "Teléfono" to p["telefono"], "Correo" to p["email"]
         ))

@@ -1,5 +1,8 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
+import com.google.firebase.auth.FirebaseAuth
+import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import kotlinx.coroutines.delay
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaWorker
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
@@ -44,7 +47,13 @@ class PlanillasHomeFragment : Fragment(R.layout.fragment_planillas_home) {
         if (childFragmentManager.findFragmentById(R.id.contenedorPlanillas) == null) b.grupoSecciones.check(R.id.btnMiDia)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.trabajador.collect { b.btnEquipo.isVisible = it?.esSupervisor == true }
+                launch { vm.trabajador.collect { b.btnEquipo.isVisible = it?.esSupervisor == true } }
+                FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+                    RoomRepository.getInstance(requireContext().applicationContext).observarUsuario(uid).collect { u ->
+                        b.btnGuardia.isVisible = u.permisos().guardias
+                        if (!u.permisos().guardias && b.grupoSecciones.checkedButtonId == R.id.btnGuardia) b.grupoSecciones.check(R.id.btnMiDia)
+                    }
+                }
             }
         }
     }

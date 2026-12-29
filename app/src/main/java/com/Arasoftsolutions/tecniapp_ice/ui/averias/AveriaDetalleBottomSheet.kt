@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.Permisos
 import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
 import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
@@ -318,12 +320,12 @@ class AveriaDetalleBottomSheet : BottomSheetDialogFragment() {
         evidencias.clear()
         evidencias.addAll(draft?.evidencias ?: item.evidencias)
 
-        trabajo = TrabajoAveriaView(b.contenedorCausa, b.contenedorProteccion, b.contenedorDanos, b.contenedorReporte, { b.etCausa.setText(it) }) { b.tilCausa.error = null; refreshResolvedEditionState() }
+        trabajo = TrabajoAveriaView(b.contenedorCausa, b.contenedorProteccion, b.contenedorDanos, b.contenedorReporte, ::fusiblesDelCamion, ::conFusibles, { b.etCausa.setText(it) }) { b.tilCausa.error = null; refreshResolvedEditionState() }
         trabajo.poner(
             draft?.causaTipo ?: item.causaTipo, draft?.proteccion ?: item.proteccion, if (draft != null) draft.danos else item.danos,
             if (draft != null) draft.reporte else item.reporte, enviado = item.reporte != null
         )
-        falla = MismaFallaView(this, vm, b.contenedorFalla, { vm.isSubregionAllowed(item) && !vm.fueraDeZona(item) }, ::abrirOtra, ::verPoste, ::pintarUnidas)
+        falla = MismaFallaView(this, vm, b.contenedorFalla, { vm.isSubregionAllowed(item) && !vm.fueraDeZona(item) && !vm.soloVe() }, ::abrirOtra, ::verPoste, ::pintarUnidas)
         falla.mostrar(item)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { vm.nombresPueblo.collectLatest { nombresPueblo = it; b.tvLugar.text = Lugar.titulo(item.copy(localizacion = lugar), it) } }
 
@@ -1123,9 +1125,10 @@ private fun renderState() {
     if (estado != Estado.RESUELTA) habilitarEdicionResuelta = false
 
     val ajena = !pertenece && (estado == Estado.PENDIENTE || estado == Estado.ASIGNADA) && vm.fueraDeZona(item)
-    pintarAvisos(clorResuelta, ajena)
+    val soloVe = vm.soloVe()
+    pintarAvisos(clorResuelta, ajena, soloVe && estado != Estado.RESUELTA)
 
-    val puedeEditarInicio = !ajena && !regionMismatch && !clorResuelta && !asignadaAOtro &&
+    val puedeEditarInicio = !soloVe && !ajena && !regionMismatch && !clorResuelta && !asignadaAOtro &&
         (
             estado == Estado.PENDIENTE ||
                 estado == Estado.ASIGNADA ||
@@ -1133,7 +1136,7 @@ private fun renderState() {
                 (estado == Estado.RESUELTA && pertenece && habilitarEdicionResuelta)
             )
 
-    val puedeEditarCompleto = !regionMismatch && !clorResuelta &&
+    val puedeEditarCompleto = !soloVe && !regionMismatch && !clorResuelta &&
         (estado == Estado.EN_ATENCION || (estado == Estado.RESUELTA && habilitarEdicionResuelta)) && pertenece && !asignadaAOtro
 
     applyInputStateForRules(
@@ -1147,14 +1150,16 @@ private fun renderState() {
         pertenece = pertenece,
         asignadaAOtro = asignadaAOtro,
         clorResuelta = clorResuelta,
-        regionMismatch = regionMismatch || ajena
+        regionMismatch = regionMismatch || ajena || (soloVe && estado != Estado.RESUELTA)
     )
+    if (soloVe) listOf(b.btnEditar, b.btnRevertirPendiente, b.btnEliminar).forEach { it.isVisible = false }
 }
 
-private fun pintarAvisos(clor: Boolean, ajena: Boolean) {
+private fun pintarAvisos(clor: Boolean, ajena: Boolean, soloVe: Boolean) {
     b.contenedorAvisos.removeAllViews()
     if (clor) b.contenedorAvisos.aviso("El CLOR ya registró este caso como resuelto; no se puede modificar.", tono = TonoAviso.INFO)
-    if (ajena) b.contenedorAvisos.aviso(ReglasDeCaso.FUERA_DE_ZONA)
+    if (soloVe) b.contenedorAvisos.aviso(if (vm.usuarioActual.value.esperaAprobacion) Permisos.POR_CONFIRMAR else Permisos.SOLO_CONSULTA, tono = TonoAviso.INFO)
+    else if (ajena) b.contenedorAvisos.aviso(ReglasDeCaso.FUERA_DE_ZONA)
     val permiso = item.emergencia.ifEmpty { vm.permisoPara(item) }
     if (permiso.isNotEmpty()) b.contenedorAvisos.aviso("Permiso de emergencia:", permiso, TonoAviso.INFO)
 }
@@ -1423,6 +1428,20 @@ private fun configureButtonsForRules(
         TimePickerDialog(requireContext(), { _, h, m -> onPick(h, m) },
             cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true
         ).show()
+    }
+
+    /** Con lo que este caso ya había descontado de ese camión. */
+    private fun fusiblesDelCamion(): List<MaterialUso> {
+        val ya = if (VehiculoPlacaUtils.mismaPlaca(item.vehiculo, vehiculoSeleccionado)) item.materialesDetalle.groupBy { it.codigo }.mapValues { (_, l) -> l.sumOf { it.cantidad } } else emptyMap()
+        val hay = inventarioPorCodigo.values.map { MaterialUso(it.codigoMaterial, it.descripcionMaterial, it.cantidadDisponible.toInt() + (ya[it.codigoMaterial] ?: 0)) }
+        return (hay + item.materialesDetalle.filter { it.codigo in ya && it.codigo !in inventarioPorCodigo }).filter { CatalogoTrabajo.esFusible(it.descripcion) }.sortedBy { it.descripcion }
+    }
+
+    private fun conFusibles(antes: List<Dano>, ahora: List<Dano>) {
+        val l = CatalogoTrabajo.materialesConFusibles(materialesSeleccionados.values.toList(), antes, ahora) { c -> inventarioPorCodigo[c]?.descripcionMaterial ?: c }
+        materialesSeleccionados.clear()
+        l.forEach { materialesSeleccionados[it.codigo] = it }
+        renderMateriales()
     }
 
     private fun manejarSeleccionMaterial(material: MaterialEntity) {

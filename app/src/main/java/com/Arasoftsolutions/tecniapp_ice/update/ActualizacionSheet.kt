@@ -15,7 +15,7 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetActualizacionBinding
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
 
-/** Muestra en qué va la actualización y qué falta. Cerrarla no la detiene. */
+/** Muestra en qué va la actualización y qué falta. Una vez descargada no se puede cerrar: todos usan la misma versión. */
 class ActualizacionSheet : HojaPlanilla(R.layout.sheet_actualizacion) {
 
     private var vista: SheetActualizacionBinding? = null
@@ -112,9 +112,10 @@ class ActualizacionSheet : HojaPlanilla(R.layout.sheet_actualizacion) {
         }
         v.btnAccion.isVisible = accion != null
         accion?.let { (texto, hacer) -> v.btnAccion.setText(texto); v.btnAccion.setOnClickListener { hacer() } }
+        isCancelable = !p.obliga
+        v.btnCerrar.isVisible = !p.obliga
         v.btnCerrar.setText(
             when (p) {
-                is Paso.Lista, is Paso.FaltaPermiso, is Paso.Fallo -> R.string.update_mas_tarde
                 Paso.AlDia -> R.string.update_cerrar
                 else -> R.string.update_seguir
             }
@@ -130,7 +131,7 @@ class ActualizacionSheet : HojaPlanilla(R.layout.sheet_actualizacion) {
     }
 
     companion object {
-        private const val TAG = "actualizacion"
+        const val TAG = "actualizacion"
 
         fun mostrar(fm: FragmentManager) {
             if (!fm.isStateSaved && fm.findFragmentByTag(TAG) == null) ActualizacionSheet().show(fm, TAG)

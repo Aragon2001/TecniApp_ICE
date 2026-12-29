@@ -4,36 +4,110 @@
     ".write": false,
     "averias": {
       ".read": "auth != null",
-      ".indexOn": ["regLU", "lastUpdated", "region", "agenciaTag", "estado", "fechaInicioMillis"],
+      ".indexOn": [
+        "regLU",
+        "lastUpdated",
+        "region",
+        "agenciaTag",
+        "estado",
+        "fechaInicioMillis"
+      ],
       "$caso": {
-        ".write": "auth != null && newData.exists()",
-        "estado": { ".validate": "newData.isString() && newData.val().length <= 40" },
-        "lastUpdated": { ".validate": "newData.isNumber() && newData.val() <= now + 600000" },
-        "regLU": { ".validate": "newData.val() === data.val()" },
-        "cerca": { ".validate": "data.exists()", "$dato": { ".validate": "newData.val() === data.val()" } },
-        "red": { "$dato": { ".validate": "newData.val() === data.val()" } }
+        ".write": "auth != null && auth.token.sinAverias !== true && newData.exists() && (auth.token.nivel === 3 || (auth.token.region != null && (data.exists() ? (data.child('region').isString() ? (data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region || data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === 'NO_REGISTRA') : data.child('registradaPorUid').val() === auth.uid) : (newData.child('registradaPorUid').val() === auth.uid && newData.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region))) || (auth.token.placa != null && data.child('vehiculoAsignado').val() === auth.token.placa) || (auth.token.agencia != null && root.child('zonas').child(auth.token.agencia).child('emergencia/hasta').val() > now))",
+        "estado": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "lastUpdated": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 600000"
+        },
+        "regLU": {
+          ".validate": "newData.val() === data.val()"
+        },
+        "cerca": {
+          ".validate": "data.exists()",
+          "$dato": {
+            ".validate": "newData.val() === data.val()"
+          }
+        },
+        "red": {
+          "$dato": {
+            ".validate": "newData.val() === data.val()"
+          }
+        },
+        "region": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        },
+        "prueba": {
+          ".validate": "newData.val() === data.val()"
+        }
       }
     },
     "zonas": {
       ".read": "auth != null",
       "$agencia": {
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'",
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region) || (auth.token.nivel === 1 && (root.child('lugares/agencias').child($agencia).child('s').val() === auth.token.subr || (root.child('lugares/agencias').child($agencia).child('s').val() == null && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region))))",
         ".validate": "newData.hasChildren(['nombre', 'diaDesde', 'nocheDesde', 'updatedAt'])",
-        "diaDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
-        "nocheDesde": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440" },
-        "pueblos": { "$pueblo": { ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)" } },
-        "emergencia": { ".validate": "newData.child('hasta').isNumber() && newData.child('hasta').val() <= now + 345600000 && newData.child('motivo').isString() && newData.child('motivo').val().length <= 200" }
+        "diaDesde": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440"
+        },
+        "nocheDesde": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440"
+        },
+        "pueblos": {
+          "$pueblo": {
+            ".validate": "$pueblo.matches(/^[0-9]{4}$/) && newData.isString() && newData.val().matches(/^[DNA]$/)"
+          }
+        },
+        "emergencia": {
+          ".validate": "newData.child('hasta').isNumber() && newData.child('hasta').val() <= now + 345600000 && newData.child('motivo').isString() && newData.child('motivo').val().length <= 200"
+        }
       }
     },
-    "indiceListo": { ".read": "auth != null" },
-    "indiceAgencias": { ".read": "auth != null" },
-    "indice": { "$grupo": { ".read": "auth != null", ".indexOn": ".value" } },
-    "cuadrillas": { "$agencia": { ".read": "auth != null && root.child('roles').child(auth.uid).val() === 'jefatura'" } },
-    "pueblos": { ".read": "auth != null" },
-    "abonados": { ".read": "auth != null" },
-    "red": { "$pueblo": { ".read": "auth != null" } },
-    "puntos": { "$pueblo": { ".read": "auth != null" } },
-    "mapa": { "version": { ".read": "auth != null" }, "$nivel": { "$cuadro": { ".read": "auth != null" } } },
-    "resumenes": { ".read": "auth != null" }
+    "indiceListo": {
+      ".read": "auth != null"
+    },
+    "indiceAgencias": {
+      ".read": "auth != null"
+    },
+    "indice": {
+      "$grupo": {
+        ".read": "auth != null",
+        ".indexOn": ".value"
+      }
+    },
+    "cuadrillas": {
+      "$agencia": {
+        ".read": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region) || (auth.token.nivel === 1 && (root.child('lugares/agencias').child($agencia).child('s').val() === auth.token.subr || (root.child('lugares/agencias').child($agencia).child('s').val() == null && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region))))"
+      }
+    },
+    "pueblos": {
+      ".read": "auth != null"
+    },
+    "abonados": {
+      ".read": "auth != null"
+    },
+    "red": {
+      "$pueblo": {
+        ".read": "auth != null"
+      }
+    },
+    "puntos": {
+      "$pueblo": {
+        ".read": "auth != null"
+      }
+    },
+    "mapa": {
+      "version": {
+        ".read": "auth != null"
+      },
+      "$nivel": {
+        "$cuadro": {
+          ".read": "auth != null"
+        }
+      }
+    },
+    "resumenes": {
+      ".read": "auth != null"
+    }
   }
 }

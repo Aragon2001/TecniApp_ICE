@@ -1,5 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.averias
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
+import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
 import kotlinx.coroutines.CancellationException
@@ -643,6 +645,8 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun atiende(): Boolean = Rol.atiende(_usuario.value?.rol)
+    /** Su jefatura le dio solo consulta, o todavía no aprueba su cuenta. */
+    fun soloVe(): Boolean = _usuario.value.let { it.esperaAprobacion || !it.permisos().atiende }
     fun fueraDeZona(a: AveriaUI): Boolean = _usuario.value.let { it != null && !ReglasDeCaso.esDeSuZona(a, agenciaPropia, isSupervisorRole(it)) }
     fun permisoPara(a: AveriaUI): String = ReglasZona.motivoDeEmergencia(agenciaPropia, a.agencia, a.pueblo, ZonasAtencion.zonas.value, System.currentTimeMillis())
 

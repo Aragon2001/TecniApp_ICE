@@ -347,6 +347,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         b.btnAbrir.isVisible = e is Elegido.DeAveria
         val puedeNueva = e !is Elegido.DeAveria && e !is Elegido.DeCalle
         b.filaNueva.isVisible = puedeNueva
+        b.btnNueva.isVisible = vm.registraAverias
         b.btnProgramar.isVisible = puedeNueva && vm.esJefatura
     }
 

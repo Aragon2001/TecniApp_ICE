@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": false,
+    "pueblos": {
+      ".indexOn": [
+        "subregion",
+        "subregion_id_normalizado"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.nivel === 3"
+      }
+    },
+    "Pueblos": {
+      ".indexOn": [
+        "subregion",
+        "subregion_id_normalizado"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.nivel === 3"
+      }
+    },
+    "Localizaciones": {
+      ".indexOn": [
+        "puebloId",
+        "subregion",
+        "agencia"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.nivel >= 1"
+      }
+    },
+    "localizaciones": {
+      ".indexOn": [
+        "puebloId",
+        "subregion",
+        "agencia"
+      ],
+      "$id": {
+        ".write": "auth != null && auth.token.nivel >= 1"
+      }
+    }
+  }
+}
