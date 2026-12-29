@@ -289,6 +289,13 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         else -> "Punto del mapa"
     }
 
+    /** Con qué nombre sale la marca al abrirlo en Google Maps. Igual que `marca` en la web. */
+    private fun marca(e: Elegido): String = when {
+        e is Elegido.DeAveria -> "Avería #${averia(e)?.entidad?.numero.orEmpty()}"
+        e is Elegido.DeMedidor && e.numero.isNotEmpty() -> "Medidor ${e.numero}"
+        else -> nombre(e)
+    }
+
     private fun pintarFicha() {
         val e = vm.elegido.value
         alVolver.isEnabled = e != null || b.etBuscar.hasFocus()
@@ -408,7 +415,7 @@ class MapaFragment : Fragment(R.layout.fragment_mapa), EventosMapa {
         fun con(hacer: (Elegido) -> Unit) = View.OnClickListener { vm.elegido.value?.let(hacer) }
         b.btnAbrir.setOnClickListener(con { averia(it)?.let { a -> abrirAveria(a.entidad) } })
         b.btnVerCalle.setOnClickListener(con(::verCalle))
-        b.btnIr.setOnClickListener(con { AveriaMapLauncher.show(requireContext(), it.punto.lat, it.punto.lng, nombre(it), conStreetView = false) })
+        b.btnIr.setOnClickListener(con { AveriaMapLauncher.show(requireContext(), it.punto.lat, it.punto.lng, marca(it), conStreetView = false) })
         b.btnCopiar.setOnClickListener(con {
             (requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(nombre(it), vm.mensaje(it, nombre(it))))
             avisar(getString(R.string.mapa_copiado))
