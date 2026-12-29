@@ -9,9 +9,13 @@
     { "titulo": "Registra cualquier trabajo", "texto": "Busca la labor o la orden SAP, o elígela por tipo. Pide solo los datos de ese trabajo, con materiales y fotos. Reemplaza la encuesta de Survey.", "ir": "planilla" },
     { "titulo": "La orden SAP se pone sola", "texto": "Escribe la localización o usa tu ubicación: con el circuito y el trabajo, TecniApp encuentra la orden.", "ir": "planilla" },
     { "titulo": "El material de una labor también se descarga", "texto": "Lo que usas en una labor sale de tu camión y aparece en Por descargar, con su orden.", "ir": "inventario" },
-    { "titulo": "El mapa encuentra medidores", "texto": "Escribe la localización completa y llega al medidor, no solo al poste. Al borrar la búsqueda, el mapa queda limpio.", "ir": "mapa" },
+    { "titulo": "El mapa encuentra medidores", "texto": "Escribe la localización completa y llega al medidor, con su circuito, su poste y sus averías anteriores.", "ir": "mapa" },
+    { "titulo": "Un caso, cuatro partes", "texto": "Caso, Atención, Trabajo y Cuadrilla: cada cosa en su lugar. El fusible instalado se descuenta del camión sin anotarlo dos veces.", "ir": "averias" },
+    { "titulo": "Unir averías con su motivo", "texto": "Si varias son la misma falla, únelas. Queda escrito quién lo hizo, cuándo y por qué.", "ir": "averias" },
+    { "titulo": "Días sin actividad", "texto": "Si un día laboral quedó vacío, TecniApp te pregunta por qué: vacaciones, incapacidad u otro motivo.", "ir": "planilla" },
     { "titulo": "Pueblos en un solo renglón", "texto": "Los filtros ocupan menos. Toca Pueblos para ver la lista completa y elegir los que quieras.", "ir": "averias" },
-    { "titulo": "Las labores, con todos sus datos", "texto": "Al revisar una planilla ves qué se hizo, el circuito y la orden. Los informes suman también el material.", "ir": "reportes", "rol": "jefatura" }
+    { "titulo": "Las labores, con todos sus datos", "texto": "Al revisar una planilla ves qué se hizo, el circuito y la orden. Los informes suman también el material.", "ir": "reportes", "rol": "jefatura" },
+    { "titulo": "Permisos por persona", "texto": "Elige el departamento de cada quien y ajusta qué puede hacer. Las cuentas nuevas y los cambios de lugar esperan tu aprobación.", "ir": "empleados", "rol": "jefatura" }
   ],
   "temas": [
     { "titulo": "Averías", "ir": "averias", "puntos": [
@@ -20,6 +24,7 @@
       ["Anotar lo que se dañó", "Elige el equipo (poste, transformador, fusible, línea) y completa sus datos. Salen en la hoja que se envía al operador."],
       ["Sumar miembros de la cuadrilla", "Agrega a quienes trabajaron contigo. En la hoja sale la cédula de cada uno."],
       ["Pedir ayuda a otra cuadrilla", "Envía la solicitud desde el caso. La otra cuadrilla llena sus propias horas, kilometraje y materiales."],
+      ["Unir la misma falla", "En Caso ves las que comparten transformador, sector o circuito. Únelas y resuélvelas juntas; si el parecido es poco, se pide el motivo."],
       ["Registrar una avería nueva", "Úsalo si el caso todavía no llegó del ICE. Al llegar el número oficial, se unen solos."],
       ["Traer un caso de Aranda", "En el correo o en Aranda toca Compartir y elige TecniApp: el formulario se abre lleno."],
       ["Reportar a la jefatura", "Si hace falta podar o cambiar un poste, envía el reporte al cerrar. La jefatura lo convierte en una orden."],
@@ -51,6 +56,7 @@
     ] },
     { "titulo": "Planilla", "ir": "planilla", "puntos": [
       ["Revisar el día", "La planilla se arma con tus averías, luminarias y órdenes. Corrige lo que haga falta."],
+      ["Días sin actividad", "De lunes a viernes, si no registraste nada, indica el motivo. Queda en la planilla."],
       ["Códigos 01 y 08", "La 01 paga al menos dos horas por salida fuera de jornada. La 08 suma el tiempo de trabajo y el traslado."],
       ["Firmar y enviar", "Firma con el dedo. Si la corriges después, hay que firmarla otra vez."],
       ["Guardias", "Mira cuándo te toca y saca el reporte de guardia junto con las horas extras."]
@@ -66,6 +72,8 @@
     ] },
     { "titulo": "Supervisión", "ir": "tablero", "rol": "jefatura", "puntos": [
       ["Asignar una avería", "Desde el caso eliges la cuadrilla. Le llega el aviso de inmediato."],
+      ["Dar permisos", "En la ficha de la persona eliges su departamento y qué puede hacer: averías, guardias, luminarias y medidores."],
+      ["Aprobar solicitudes", "Quien crea su cuenta o cambia de agencia o vehículo espera tu aprobación."],
       ["Revisar planillas", "Aprueba o devuelve cada planilla con un comentario."],
       ["Zonas de atención", "Elige los pueblos de cada agencia, de día y de noche, y guarda."],
       ["Descuaje", "El tablero ordena las líneas por fallas de vegetación y propone dónde podar primero."],

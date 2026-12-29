@@ -43,4 +43,12 @@ class HojaDeAveriaTest {
         assertTrue(con.any { it.startsWith("Equipo: ") })
         assertEquals("4830-817-000-25 · Pueblo de Prueba", armar(caso).lugar)
     }
+
+    @Test fun mandaLaJefaturaDelLugarMasCercano() {
+        fun jefe(n: String, cargo: String) = Jefe("1", n, cargo)
+        val j = Jefaturas(mapOf("GUACIMO" to jefe("Ana", "supervisor")), mapOf("S_GUAPILES" to jefe("Luis", "supervisor")), mapOf("HUETAR_ATLANTICA" to jefe("Rosa", "coordinador")))
+        assertEquals("Ana" to "Rosa", j.de("Guácimo", "S.GUAPILES", "Huetar Atlántica").let { (s, c) -> s?.nombre to c?.nombre })
+        assertEquals("Luis", j.de("Guápiles", "S.GUAPILES", "HUETAR ATLANTICA").first?.nombre)
+        assertEquals(null to null, Jefaturas().de("Guácimo", "", "Brunca"))
+    }
 }

@@ -4,6 +4,18 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.10 (en preparación, rama `pruebas/1.4.10`):**
+- **Room v36.** Labores con tipo, orden SAP, circuito, materiales y fotos; permisos de la persona; `unionJson` en averías. El esquema `app/schemas/…/36.json` se toma del resultado `esquema` de GitHub.
+- **Seguridad por lugar:** la sesión lleva `{nivel, region, subr, agencia, placa, sin…}` y las reglas de las 12 bases (`firebase/rules/`) la comprueban. Casos en `firebase/pruebas/reglas.mjs`. **Para publicar: funciones, después las sesiones (`armarPersonal`), esperar una hora y al final las reglas**; al revés, la 1.4.9 recibe rechazos.
+- **Rechazos:** toda subida que pueda chocar con una regla pasa por `session/Rechazos.kt`: renueva la sesión, repite una vez y avisa.
+- **Personal:** la agencia, el vehículo y las cuentas nuevas los aprueba la jefatura (`solicitudes`). Departamento y permisos: `session/Permisos.kt` ↔ `logica/permisos.ts` ↔ `functions/equipo.js`.
+- **Centro operativo** (solo administración): `ui/jefatura/CentroFragment` ↔ `supervision/Centro.tsx`; escribe con `administrarPersonal`, acción `configurar`. Quién supervisa cada lugar: `jefaturas` en `tecniapp-ice-datosgenerales` (`Jefaturas.kt` ↔ `jefaturas.ts`); sale en la hoja de avería.
+- **Unión de averías:** transformador y sector se unen de un toque; lo demás pide motivo. `unionJson` guarda quién, cuándo y por qué (`Fallas.kt` ↔ `fallas.ts`).
+- **Averías y vehículo por partes** (`grupoPartes` en la app, `Segmentos` en la web) y menú Más por grupos (`MasFragment` ↔ `Armazon.tsx`).
+- **Días sin actividad:** `jornada/Ausencias.kt` ↔ `logica/ausencias.ts`.
+- **Fusible instalado:** se descuenta solo (`materialesConFusibles`); no se escribe otra vez en materiales.
+- **Actualización obligatoria** desde esta versión: no interrumpe un formulario abierto ni deja sin trabajar a quien no tiene señal.
+
 **Cambios 1.4.9 (publicada el 2026-12-28):** detalle en `PLAN-1.5.md`; el pedido literal, en `PLAN-mensajes.md` (no va al repositorio).
 - **Room v35.** La avería guarda causa, protección, daños, restablecido, reporte a la jefatura y a cuál está unida.
 - **Trabajo de una avería:** catálogo en `res/raw/trabajo.json` ↔ `recursos/trabajo.json`; reglas en `ui/averias/Danos.kt` ↔ `logica/danos.ts`. La hoja al operador sale de `HojaDeAveria`/`DocumentoAveria` ↔ `hojaAveria.ts`/`pdf.ts` (`PdfGenerator` ya no existe).
@@ -134,7 +146,7 @@
 - Toda corrutina de UI lleva `ErrorReporter.handler`.
 - Cloud Functions **desplegadas el 2026-12-23** (9 funciones) con topes: 256 MiB, concurrencia 1, `minInstances: 0`, `maxInstances: 3` (1 en las programadas, sin reintentos). No subir esos valores sin revisar el consumo.
 
-Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 35`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
+Última sincronización de este documento con el código: 2026-07-16. Room `AppDatabase` en `SCHEMA_VERSION = 36`. Trabajo activo actual: eficiencia de sync y consumo de Firebase (ver `AUDITORIA.md` §A9/A12/A13/A16/**A17**) — decisión tomada de quedarse en el plan **Blaze** manteniendo el consumo dentro de las cuotas gratuitas, no migrar a Spark (bloqueado estructuralmente por las 12 instancias RTDB y las Cloud Functions). Último fix de consumo (A17, 2026-07-16, ✅ desplegado): `averias_last_snapshot` crecía sin fin y se leía entero cada 2 min (~36 GB/mes) → se poda al set del poll actual (~1.1 GB/mes); + retención de `/averias`, notificaciones de resueltas silenciosas, fix del label "Resuelta (CLOR)" y rediseño empresarial de notificaciones.
 
 ---
 
@@ -188,7 +200,7 @@ Es "offline-first" **en la lectura** (Room siempre es la fuente de UI) pero la e
 
 ### 3.2 Base de datos Room
 
-- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 35`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→35; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
+- **`AppDatabase`** (`Database/room/AppDatabase.kt`) — `SCHEMA_VERSION = 36`. Contiene: usuarios, regiones, agencias, subregiones, localizaciones, medidores, pueblos, vehículos + bitácora (`vehiculo_log`), materiales, técnicos, averías, inventario, luminarias, programaciones (+ fotos), reportes generados. Además `jornada_*` (tramos, planillas, colaboraciones, labores, configuración). Migraciones explícitas 24→36; `fallbackToDestructiveMigrationFrom(true, 23)` para instalaciones muy antiguas. Singleton vía `getInstance(context)`.
 
 ### 3.3 Topología multi-base de datos de Firebase (CRÍTICO para el proyecto web)
 
@@ -380,7 +392,7 @@ La app (`RoomRepository`/`DataStoreManager`) tiene la "compuerta" que lee estos 
 
 - **Gradle:** Version Catalog (`libs.versions.toml`) + Kotlin DSL. `viewBinding`, `dataBinding` y `buildConfig` habilitados. `buildConfigField` expone `UPDATE_JSON_URL` (hardcodeado en `build.gradle.kts`, no en `local.properties`).
 - **Setup local no versionado:** `local.properties` (con `sdk.dir` y `MAPS_API_KEY`), `app/google-services.json` (Firebase) — **este último SÍ está commiteado en git** (`git ls-files` lo confirma), ver `AUDITORIA.md`.
-- **Room:** migraciones explícitas 24→35 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
+- **Room:** migraciones explícitas 24→36 en `AppDatabase`; `exportSchema = true` (los JSON de esquema viven en `app/schemas/`).
 - **Navegación:** Jetpack Navigation, grafo principal `res/navigation/mobile_navigation.xml`.
 - **Layouts:** `layout/` (default) + `layout-sw600dp/` (tablets); `values`, `values-land`, `values-night`, `values-w600dp`, `values-w1240dp` para variantes de tamaño/tema.
 - **ViewBinding:** patrón `_binding` nullable + limpieza en `onDestroyView` (estándar en todos los Fragments).

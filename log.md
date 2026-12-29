@@ -1354,3 +1354,12 @@ end-to-end (requiere publicar `update.json` con `versionCode` mayor + APK real e
 - Corregido al revisar capturas: pestañas cortadas en Planillas, farol sobre el nombre del ICE en el ingreso, «0 lámparas».
 - Pruebas: 39 de las funciones, 173 de la web, 18 guiones en navegador y los 4 emuladores.
 - Orden para publicar: reglas, funciones, `mapa/` en `tecniapp-ice-averias` (líneas, detalle, transformadores, protecciones y versión), web y app.
+
+## 1.4.10, en preparación
+
+- Seguridad por lugar en las 12 bases, solicitudes de cuenta y de cambio de lugar, departamentos y permisos por persona.
+- Centro operativo en la web y la app: territorio, jefaturas y cuentas de SAP.
+- Labores con orden SAP, circuito y material; días sin actividad con su motivo.
+- Averías y vehículo por partes, menú Más por grupos, unión de averías con motivo, fusible sin doble registro.
+- Mapa: búsqueda de medidores y ficha completa; nombre del circuito en el tablero y las fichas.
+- Actualización obligatoria.
