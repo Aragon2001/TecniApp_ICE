@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.formatos
 
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.detalleCompleto
+import com.Arasoftsolutions.tecniapp_ice.ui.averias.ReglasZona
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
 import com.Arasoftsolutions.tecniapp_ice.jornada.Extra
@@ -42,10 +43,13 @@ class FilaGuardia(val datos: PersonaDeHoras, val encargado: Boolean, val tramos:
 
 object Formatos {
     private val FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-    private val ARANDA = Regex("^IM-\\d+-(\\d{1,2})-(\\d{5,7})$", RegexOption.IGNORE_CASE)
+    private val ARANDA = Regex("^IM-\\d+-\\d{1,2}-(\\d{5,7})$", RegexOption.IGNORE_CASE)
+    /** Cómo termina en SAP el número de cada agencia. No es la cifra del medio de Aranda, que siempre es 3. */
+    private val EN_SAP = mapOf("LIMON" to "01", "SIQUIRRES" to "02", "GUAPILES" to "03", "TURRIALBA" to "04", "VALLE_LA_ESTRELLA" to "43", "BIBRI" to "45", "BATAN" to "46", "GUACIMO" to "48", "RIO_FRIO" to "49", "CARIARI" to "51", "JUAN_VINAS" to "52", "TICABAN" to "54", "TORTUGUERO" to "56")
 
-    /** Número con que se nombra el caso en SAP: `IM-1501483-3-453822` es `453822-03`. */
-    fun arandaCorto(n: String): String = ARANDA.find(n.trim())?.destructured?.let { (parte, caso) -> "$caso-${parte.padStart(2, '0')}" } ?: n.trim()
+    /** Número con que se nombra el caso en SAP: `IM-1501483-3-453822` de Guácimo es `453822-48`; sin saber la agencia, `453822`. */
+    fun arandaCorto(n: String, agencia: String? = null): String =
+        ARANDA.find(n.trim())?.let { m -> m.groupValues[1] + EN_SAP[ReglasZona.etiqueta(agencia)]?.let { "-$it" }.orEmpty() } ?: n.trim()
 
     fun fecha(d: LocalDate): String = d.format(FECHA)
     private fun horas(minutos: Int) = Math.round(minutos / 0.6) / 100.0

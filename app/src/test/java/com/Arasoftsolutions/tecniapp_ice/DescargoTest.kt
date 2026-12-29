@@ -49,7 +49,10 @@ class DescargoTest {
 
     @Test
     fun elNumeroCortoDelCasoEsElDeSap() {
-        assertEquals("453822-03", ReglasDescargo.casoSap(g("AV_1", 1.0)))
+        assertEquals("453822", ReglasDescargo.casoSap(g("AV_1", 1.0)))
+        assertEquals("453822", ReglasDescargo.casoSap(g("AV_1", 1.0).copy(referencia = "453822-48")))
+        assertEquals("453822", ReglasDescargo.casoSap(g("CO_1", 1.0).copy(tipo = TipoTramo.COLABORACION, referencia = "Avería IM-1501483-3-453822")))
+        assertNull(ReglasDescargo.casoSap(g("LU_1", 1.0).copy(tipo = TipoTramo.LUMINARIA, referencia = "453822")))
         assertNull(ReglasDescargo.casoSap(g("AV_1", 1.0).copy(referencia = "TA-0112-AB12")))
     }
 

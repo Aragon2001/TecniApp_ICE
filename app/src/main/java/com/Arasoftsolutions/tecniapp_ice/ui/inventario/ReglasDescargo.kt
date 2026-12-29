@@ -39,7 +39,7 @@ data class DatosBoleta(val placa: String, val subregion: String, val encargado: 
 /** Material gastado que falta descargar en SAP. Mismas reglas que `logica/descargo.ts` en la web: cambiar los dos. */
 object ReglasDescargo {
     private const val COLUMNAS = 12
-    private val CASO = Regex("^\\d{5,7}-\\d{2}$")
+    private val CASO = Regex("IM-\\d+-\\d{1,2}-(\\d{5,7})(?!\\d)|^\\s*(\\d{5,7})(?:-\\d{1,2})?\\s*$", RegexOption.IGNORE_CASE)
     private val numero = DecimalFormat("0.##", DecimalFormatSymbols(Locale.ROOT))
     private fun dos(n: Double) = Math.round(n * 100) / 100.0
 
@@ -64,8 +64,9 @@ object ReglasDescargo {
         f.labor?.takeIf { f.materiales.isNotEmpty() && it.cuando >= desde }?.let { GastoDeTrabajo(f.trabajo, TipoTramo.LABOR, f.referencia, it.lugar, it.cuando, f.materiales, it.orden) }
     }
 
-    /** El número con que SAP nombra la avería; nulo si no la registró el ICE. */
-    fun casoSap(g: GastoDeTrabajo): String? = Formatos.arandaCorto(g.referencia).takeIf { g.tipo == TipoTramo.AVERIA && CASO.matches(it) }
+    /** El consecutivo de Aranda, que es lo que une la avería con su orden; nulo si no la registró el ICE. También el de una colaboración en esa avería. */
+    fun casoSap(g: GastoDeTrabajo): String? = if (g.tipo != TipoTramo.AVERIA && g.tipo != TipoTramo.COLABORACION) null
+        else CASO.find(g.referencia)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
 
     /**
      * Qué hay que pedirle al otro camión al guardar un caso, por cuadrilla. Vacío si el camión es el propio.

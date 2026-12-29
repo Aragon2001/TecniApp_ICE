@@ -1,6 +1,7 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.inventario
 
 import android.content.Context
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
@@ -80,7 +81,7 @@ object Descargos {
                 if (m.isNotEmpty() && cuando != null) add(GastoDeTrabajo(trabajo, tipo, referencia, lugar.orEmpty(), cuando, m))
             }
             dao.averiasConMaterial(desde, hasta).filter { it.estado.equals("Resuelta", true) && suya(it.vehiculoAsignado) }
-                .forEach { agregar(JornadaRepository.idTramo("AV", it.caseId), TipoTramo.AVERIA, it.atencionHoraInicioMillis, it.numeroIce?.ifBlank { null } ?: it.caseId, it.localizacion ?: it.direccion, it.materialesDetalleJson) }
+                .forEach { agregar(JornadaRepository.idTramo("AV", it.caseId), TipoTramo.AVERIA, it.atencionHoraInicioMillis, Formatos.arandaCorto(it.numeroIce?.ifBlank { null } ?: it.caseId, it.nombreAgencia ?: it.agencia), it.localizacion ?: it.direccion, it.materialesDetalleJson) }
             dao.luminariasConMaterial(desde, hasta).filter { it.vehiculoId == v.id }
                 .forEach { agregar("LU_${it.id}", TipoTramo.LUMINARIA, it.horaInicio ?: it.fechaReparacion, it.localizacion, it.localizacion, it.materialesJson) }
             dao.programacionesConMaterial(desde, hasta).filter { suya(it.placa) }
@@ -148,7 +149,7 @@ object Descargos {
     suspend fun descargar(placa: String, id: String, reserva: String, migo: String) = llamar(placa, "accion" to "DESCARGAR", "id" to id, "reserva" to reserva, "migo" to migo)
     suspend fun anular(placa: String, id: String, nota: String) = llamar(placa, "accion" to "ANULAR", "id" to id, "nota" to nota)
 
-    /** La orden SAP de cada avería, por el número corto del caso. */
+    /** La orden SAP de cada avería, por su consecutivo de Aranda. */
     suspend fun ordenes(subregion: String, l: List<GastoDeTrabajo>): Map<String, String> = coroutineScope {
         if (subregion.isBlank()) return@coroutineScope emptyMap()
         val nodo = base.getReference("ordenesAveria").child(subregion)

@@ -81,11 +81,11 @@ class PlanillasIceTest {
         WorkbookFactory.create(bytes.inputStream()).use { libro ->
             assertEquals(listOf("Guardia", "Horas extras"), libro.map { it.sheetName })
             val texto = libro.getSheet("Horas extras").flatMap { f -> f.map { it.toString() } }.joinToString("|")
-            listOf("Caso 453822-03", "Ana <Prueba> & Cía", "garantía por salida", "Planilla 01").forEach { assertTrue(it, it in texto) }
+            listOf("Caso 453822", "Ana <Prueba> & Cía", "garantía por salida", "Planilla 01").forEach { assertTrue(it, it in texto) }
             assertEquals(2.0, libro.getSheet("Horas extras").first { it.getCell(0)?.toString() == "TOTALES" }.getCell(6).numericCellValue, 0.0)
             assertEquals("Encargado", libro.getSheet("Guardia").getRow(5).getCell(4).stringCellValue)
         }
-        assertEquals(listOf("453822-03", "453822-48", "TA-1228-AB12"), listOf("IM-1501483-3-453822", "IM-1501483-48-453822", "TA-1228-AB12").map(Formatos::arandaCorto))
+        assertEquals(listOf("453822-03", "453822-48", "453822-49", "453822-52", "453822"), listOf("Guápiles", "Guácimo", "Río Frío", "Juan Viñas", null).map { Formatos.arandaCorto("IM-1501483-3-453822", it) })
     }
 
     @Test fun lasQuincenas() {

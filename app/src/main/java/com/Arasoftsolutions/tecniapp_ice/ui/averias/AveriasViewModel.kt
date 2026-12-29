@@ -4,6 +4,7 @@ import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.Descargos
+import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import com.Arasoftsolutions.tecniapp_ice.vehiculo.VehiculoRepository
@@ -929,7 +930,7 @@ class AveriasViewModel(app: Application) : AndroidViewModel(app) {
             val resolved = resolveData(ui, data, user)
             repo.cerrar(ui.id, resolved)
             JornadaRepository.getInstance(getApplication()).trabajador()?.let { yo ->
-                Descargos.avisarGasto(getApplication(), yo, JornadaRepository.idTramo("AV", ui.id), ui.numero, ui.vehiculo to ui.materialesDetalle.map(::gastado), resolved.vehiculo to resolved.materiales.map(::gastado))
+                Descargos.avisarGasto(getApplication(), yo, JornadaRepository.idTramo("AV", ui.id), Formatos.arandaCorto(ui.numero, ui.agencia), ui.vehiculo to ui.materialesDetalle.map(::gastado), resolved.vehiculo to resolved.materiales.map(::gastado))
             }
             if (unidas.isNotEmpty()) repo.cerrarUnidas(unidas, ui.id)
             vehiculos.lecturaDeCaso(resolved.vehiculo, resolved.kilometrajeFinal)

@@ -31,7 +31,7 @@ import java.io.OutputStream
 /** El PDF de una avería. Se abre dentro de la app, con las opciones de descargar y compartir. */
 object DocumentoAveria {
     /** Sin las letras IM, que ya vienen en el número. */
-    fun archivo(a: AveriaUI) = Documentos.nombre("Avería", Formatos.arandaCorto(a.numero), ReglasRotulo.codigo(a.localizacion).ifEmpty { a.localizacion }) + ".pdf"
+    fun archivo(a: AveriaUI) = Documentos.nombre("Avería", Formatos.arandaCorto(a.numero, a.agencia), ReglasRotulo.codigo(a.localizacion).ifEmpty { a.localizacion }) + ".pdf"
 
     suspend fun ver(context: Context, a: AveriaUI, pueblos: Map<String, String>) {
         val app = context.applicationContext
