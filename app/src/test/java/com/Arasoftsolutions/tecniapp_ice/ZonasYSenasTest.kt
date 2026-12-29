@@ -17,6 +17,17 @@ class ZonasYSenasTest {
         assertEquals("", ReglasZona.puebloDe("310003"))
     }
 
+    @Test fun enInicioElTecnicoVeSoloSuZona() {
+        val zonas = mapOf("GUACIMO" to Zona("Guácimo", pueblos = mapOf("4810" to "A", "0334" to "D")))
+        fun ve(pueblo: String, hora: Int, z: Map<String, Zona> = zonas, propia: String = "Guácimo") = ReglasZona.deSuZona(propia, "GUACIMO", pueblo, z, a(hora))
+        assertEquals(true, ve("4810", 20))
+        assertEquals(true, ve("0334", 12))
+        assertEquals(false, ve("0334", 20))
+        assertEquals(false, ve("0340", 12))
+        assertEquals(false, ve("", 12))
+        assertEquals(null, ve("5140", 12, propia = "Cariari"))
+    }
+
     @Test fun cadaAgenciaVeSusPueblosSegunElTurno() {
         val zonas = mapOf("GUACIMO" to Zona("Guácimo", pueblos = mapOf("0310" to "N", "0483" to "A")))
         fun ven(agencia: String, pueblo: String, hora: Int) = ReglasZona.agenciasQueAtienden(agencia, pueblo, zonas, a(hora))

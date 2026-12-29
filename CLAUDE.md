@@ -9,6 +9,7 @@
 - **Avería ↔ orden SAP:** las une solo el consecutivo de Aranda (`casoSap`), en `ordenesAveria/{sub}/{consecutivo}`. La terminación en SAP es la agencia (`arandaCorto` con agencia: Guápiles 03, Guácimo 48…), no el 3 de `IM-…-3-…`. La orden se muestra en el caso, la hoja, los informes y las planillas (`OrdenesSap.kt` ↔ `datos/ordenes.ts`), sin escribirla en ellos. La lista sale de la hoja «Cuentas averías» y se actualiza en Reglas de jornada.
 - **Excel de órdenes conectado (solo web):** `datos/excelOrdenes.ts` y `ui/VigilaOrdenes.tsx`. La jefatura escoge el archivo una vez en Reglas de jornada (Chrome o Edge); se revisa una vez al entrar y sube solo lo nuevo a las subregiones de su región. Prueba: `pruebas/excel.mjs`.
 - **Firmas de la hoja de horas extras:** antes de generarla se elige quién revisa (supervisión) y quién aprueba (coordinación): `ui/Firmas.tsx` ↔ `FirmasDeHoja.kt`. Salen de `jefaturas`. En las horas propias nadie se elige a sí mismo.
+- **Inicio por pueblos:** el técnico ve solo lo suyo y los pueblos de su zona en ese turno (`deSuZona`: `ReglasZona` ↔ `logica/zonas.ts`; `enInicio` en `HomeViewModel` ↔ `logica/filtros.ts`). Las de pueblos sin zona o sin localización las ve supervisión. Prueba: `pruebas/pueblos.mjs`.
 - **Borrador de una avería:** solo sirve en el estado en que se escribió (`AveriaDraft.estado`).
 - **Siempre 24 horas:** en la app, patrón `HH:mm` y nunca `DateFormat` del teléfono; en la web, `Entrada type="time"` usa un campo propio (`CajaHora`) y las fechas, `hourCycle: 'h23'`.
 

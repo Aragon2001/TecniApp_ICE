@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.home
 
+import com.Arasoftsolutions.tecniapp_ice.session.NombreRol
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import android.app.Application
@@ -122,9 +123,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Los cinco pueblos que ve con más averías abiertas. */
     val averiasPorPueblo: StateFlow<List<PuebloAverias>> =
         combine(averias, usuario, repo.observarTodosLosPueblos(), ZonasAtencion.zonas) { lista, user, catalogo, _ ->
-            val suya = agenciaQueVe(user)
-            PueblosAverias.porPueblo(lista.filter { shouldNotifyForAgency(it, suya) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }, emptyList(), PueblosAverias.nombres(catalogo)).take(5)
+            PueblosAverias.porPueblo(lista.filter { enInicio(it, user) }.map { PueblosAverias.codigoDe(it) to it.estadoEnMapa() }, emptyList(), PueblosAverias.nombres(catalogo)).take(5)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, sharing, emptyList())
+
+    /**
+     * Lo que ve en Inicio: lo asignado a esa persona o a su camión y, si es técnico, solo los pueblos de su zona en ese turno.
+     * Supervisión ve además las que no son de ninguna zona, para asignarlas. Igual que `enInicio` en la web.
+     */
+    private fun enInicio(a: AveriaEntity, user: UserEntity?): Boolean {
+        if (user != null && a.pendientePara(user)) return true
+        val suya = agenciaQueVe(user)
+        if (Rol.de(user?.rol) != NombreRol.TECNICO) return shouldNotifyForAgency(a, suya)
+        return ZonasAtencion.deSuZona(a, user?.agencia?.ifBlank { null } ?: user?.agenciaId) ?: shouldNotifyForAgency(a, suya)
+    }
 
     private val _sinActividad = MutableStateFlow<java.time.LocalDate?>(null)
     /** El último día de trabajo, si no quedó nada registrado. */

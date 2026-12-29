@@ -60,6 +60,18 @@ object ReglasZona {
         return (deSiempre(agencia, pueblo, zonas, ms) + ayudan).distinct()
     }
 
+    /**
+     * Si un técnico de esa agencia la ve en Inicio: solo los pueblos de su zona en ese turno o los de su permiso de emergencia.
+     * Nulo si su agencia no tiene pueblos configurados: entonces manda la agencia que puso el ICE. Igual que `deSuZona` en la web.
+     */
+    fun deSuZona(propia: String?, agencia: String?, pueblo: String, zonas: Map<String, Zona>, ms: Long): Boolean? {
+        val z = zonas[etiqueta(propia)]?.takeIf { it.pueblos.isNotEmpty() } ?: return null
+        val t = if (pueblo.isEmpty()) null else z.pueblos[pueblo]
+        if (t == "A" || t == turnoDe(z, ms)) return true
+        val e = enEmergencia(z, ms) ?: return false
+        return etiqueta(agencia) in e.agencias || (pueblo.isNotEmpty() && pueblo in e.pueblos)
+    }
+
     /** El motivo si esa agencia la atiende solo por el permiso de emergencia. */
     fun motivoDeEmergencia(propia: String, agencia: String, pueblo: String, zonas: Map<String, Zona>, ms: Long): String {
         val yo = etiqueta(propia)
@@ -115,6 +127,10 @@ object ZonasAtencion {
     private fun agenciaDe(a: AveriaEntity) = a.nombreAgencia?.ifBlank { null } ?: a.agencia?.ifBlank { null } ?: a.agenciaTag
 
     /** Agencias que ven la avería. Una cerrada es de quien la veía cuando empezó. */
+    /** [ReglasZona.deSuZona] con los datos de la avería. */
+    fun deSuZona(a: AveriaEntity, propia: String?, ahora: Long = System.currentTimeMillis()): Boolean? =
+        ReglasZona.deSuZona(propia, agenciaDe(a), a.puebloEfectivo(), estado.value, ahora)
+
     fun atienden(a: AveriaEntity, ahora: Long = System.currentTimeMillis()): List<String> {
         val cerrada = Estado.fromLabel(a.estado).let { it == Estado.RESUELTA || it == Estado.ANULADA }
         return ReglasZona.agenciasQueAtienden(agenciaDe(a), a.puebloEfectivo(), estado.value, if (cerrada) a.fechaInicioMillis else ahora)
