@@ -4,6 +4,10 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.15 (sin publicar):**
+- **Letra de las hojas del ICE:** `tecni_corsiva.ttf` (app `res/font`, web `recursos`) en lugar de Monotype Corsiva; mide lo mismo. Es TeX Gyre Chorus modificada; licencia en `licencias/`.
+- **Boleta de materiales:** lleva los nombres de quienes elaboraron y aprobaron el formato, como la oficial.
+
 **Cambios 1.4.14 (publicada el 2026-12-30):**
 - **Medidores en el mapa:** buscan pueblos `MARGEN_DE_MEDIDORES` fuera de lo que se ve (no desaparecen entre dos postes) y los que comparten punto se reparten alrededor (`repartirMedidores` ↔ `RedMapa.repartirMedidores`, propiedad `p`). Sus capas van encima de los nombres de postes y calles. El tríplex (`t = T`) tiene su propia capa `triplex`, punteada y del color de los medidores. Las capas salen de `herramientas/capas.mjs`.
 - **Lo protege:** la ficha de una línea o un poste dice qué equipo la protege (`conProteccion` ↔ `Protecciones.conProteccion`).

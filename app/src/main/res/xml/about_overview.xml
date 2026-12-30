@@ -116,6 +116,13 @@
         </paragraph>
     </section>
 
+    <section title="Letras">
+        <paragraph>
+            Los títulos de las hojas del ICE usan Tecni Corsiva, una versión modificada de TeX Gyre
+            Chorus (ctan.org/pkg/tex-gyre-chorus), con la licencia GUST Font License.
+        </paragraph>
+    </section>
+
     <section title="Soporte y Contacto">
         <paragraph>
             Para consultas, reportes de errores o asistencia técnica comunícate con nosotros a
