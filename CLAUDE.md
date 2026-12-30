@@ -4,7 +4,7 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
-**Cambios 1.4.15 (sin publicar):**
+**Cambios 1.4.15 (publicada el 2026-12-30):**
 - **Letra de las hojas del ICE:** `tecni_corsiva.ttf` (app `res/font`, web `recursos`) en lugar de Monotype Corsiva; mide lo mismo. Es TeX Gyre Chorus modificada; licencia en `licencias/`.
 - **Boleta de materiales:** lleva los nombres de quienes elaboraron y aprobaron el formato, como la oficial.
 
