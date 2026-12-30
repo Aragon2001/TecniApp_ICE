@@ -14,8 +14,9 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentEquipoBinding
 import com.Arasoftsolutions.tecniapp_ice.databinding.ItemEquipoBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia
-import com.Arasoftsolutions.tecniapp_ice.formatos.Formato
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
+import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
+import com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
 import com.Arasoftsolutions.tecniapp_ice.formatos.PersonaDeHoras
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
@@ -24,6 +25,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
+import com.google.firebase.auth.FirebaseAuth
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -68,7 +70,7 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
         b.tvFechaEquipo.text = if (e.dia == hoy) getString(R.string.planilla_hoy, e.dia.corta()) else e.dia.larga()
         b.btnSiguienteEquipo.isEnabled = e.dia < hoy
         val horas = e.planillas.associateWith { q -> CalculoJornada.clasificar(q.tramos.map { it.intervalo(ahora, q.contrato) }, p) }
-        val enviadas = e.planillas.filter { it.estado == EstadoPlanilla.ENVIADA }
+        val enviadas = e.planillas.filter { it.estado == EstadoPlanilla.ENVIADA && it.uid != FirebaseAuth.getInstance().currentUser?.uid }
         b.tvPersonas.text = e.planillas.size.toString()
         b.tvPorRevisar.text = enviadas.size.toString()
         b.tvExtrasEquipo.text = duracionTexto(horas.values.sumOf { it.fueraDeJornada })
@@ -157,15 +159,19 @@ class EquipoFragment : Fragment(R.layout.fragment_equipo) {
             }.show()
     }
 
-    private suspend fun formatos(guardia: Boolean, desde: LocalDate, hasta: LocalDate): List<Formato> {
+    private suspend fun formatos(guardia: Boolean, desde: LocalDate, hasta: LocalDate): Hojas {
         val firmas = pedirFirmas(vm.repo, delEquipo = true)
         val p = vm.repo.parametros()
         val hoy = JornadaRepository.hoy()
         val personas = porPersona(desde, hasta).map { dias -> dias.last().let { PersonaDeHoras(it.nombre, it.cedula, it.puesto, it.centroGestor, it.agencia, it.contrato) } to dias }
-        if (!guardia) return personas.map { (q, dias) -> Formatos.horasExtras(q, desde, hasta, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }), p, hoy, firmas).conNombre(q.nombre) }
+        if (!guardia) {
+            val l = personas.map { (q, dias) -> q to OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }) }
+            return Hojas({ l.map { (q, t) -> Oficiales.horasExtras(q, desde, hasta, t, p, hoy, firmas).conNombre(q.nombre) } }, { l.map { (q, t) -> Formatos.horasExtras(q, desde, hasta, t, p, hoy, firmas).conNombre(q.nombre) } })
+        }
         val encargados = vm.repo.encargados(personas.map { it.second.last().placa }.distinct())
         val subregion = vm.repo.trabajador()?.nombreSubregion.orEmpty()
-        return Formatos.deGuardia(subregion, desde, hasta, personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }.filter { it.esAtencion })) }, p, hoy, firmas)
+        val filas = personas.map { (q, dias) -> FilaGuardia(q, encargados[dias.last().placa] == dias.last().uid, OrdenesSap.enTramos(requireContext(), dias.flatMap { it.tramos }.filter { it.esAtencion })) }
+        return Hojas({ Oficiales.deGuardia(subregion, desde, hasta, filas, p, hoy, firmas) }, { Formatos.deGuardia(subregion, desde, hasta, filas, p, hoy, firmas) })
     }
 
     private companion object {

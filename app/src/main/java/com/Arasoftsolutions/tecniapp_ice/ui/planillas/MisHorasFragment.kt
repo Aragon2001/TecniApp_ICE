@@ -15,6 +15,8 @@ import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
+import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
+import com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
@@ -75,7 +77,9 @@ class MisHorasFragment : Fragment() {
                 fun hoja(excel: Boolean) = { v: View ->
                     descargarFormatos(v, Documentos.nombre("Horas extras", yo.nombre, periodo), excel) {
                         val firmas = pedirFirmas(vm.repo, delEquipo = false)
-                        listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, OrdenesSap.enTramos(requireContext(), e.tramos), e.parametros, JornadaRepository.hoy(), firmas))
+                        val tramos = OrdenesSap.enTramos(requireContext(), e.tramos)
+                        val hoy = JornadaRepository.hoy()
+                        Hojas({ listOf(Oficiales.horasExtras(yo.persona(), e.desde, e.hasta, tramos, e.parametros, hoy, firmas)) }, { listOf(Formatos.horasExtras(yo.persona(), e.desde, e.hasta, tramos, e.parametros, hoy, firmas)) })
                     }
                 }
                 boton("Ver en PDF", R.drawable.ic_pdf, TipoBoton.PRINCIPAL, hoja(false))

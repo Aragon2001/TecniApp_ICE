@@ -22,6 +22,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentCentroBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.session.NombreRol
 import com.Arasoftsolutions.tecniapp_ice.session.Rol
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.ReglasZona
@@ -36,6 +37,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
 import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.fechaHora
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.buscarEn
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -59,7 +61,8 @@ data class EstadoCentro(
     val regiones: List<LugarCentro> = emptyList(), val subregiones: List<LugarCentro> = emptyList(), val agencias: List<LugarCentro> = emptyList(),
     /** `nivel/lugar` y el nombre de quien está a cargo. */ val jefes: Map<String, String> = emptyMap(),
     /** Centro, almacén y centro gestor de cada subregión. */ val sap: Map<String, Map<String, String>> = emptyMap(),
-    val personas: Int = 0, val solicitudes: Int = 0
+    val personas: Int = 0, val solicitudes: Int = 0,
+    /** Desde cuándo no responde el servicio de averías del ICE. */ val iceCaidoDesde: Long? = null
 ) {
     fun subregionesDe(r: LugarCentro) = subregiones.filter { it.region.isEmpty() || mismo(it.region, r.id) || mismo(it.region, r.nombre) }
     fun agenciasDe(r: LugarCentro) = agencias.filter { it.region.isEmpty() || mismo(it.region, r.id) || ReglasZona.region(it.region) == ReglasZona.region(r.nombre) }
@@ -94,6 +97,9 @@ class CentroViewModel(app: Application) : AndroidViewModel(app) {
             val sap = leer("cuentasSap").children.associate { s -> s.key.orEmpty() to CUENTAS.associate { (k, _) -> k to s.t(k) } }
             _estado.update { it.copy(cargando = false, regiones = regiones, subregiones = subregiones, agencias = agencias, jefes = jefes, sap = sap) }
             // El resumen se completa después: no detiene lo demás.
+            runCatching { FirebaseDatabase.getInstance(JornadaRepository.URL_PLANILLAS).getReference("fuenteIce").get().awaitRtdb(10_000L) }
+                .onFailure { if (it is CancellationException) throw it }
+                .onSuccess { s -> _estado.update { it.copy(iceCaidoDesde = (s.child("desde").value as? Number)?.toLong()?.takeIf { s.child("ok").value == false }) } }
             if (yo != null) runCatching { PersonalRemoto.lista(yo).size to PersonalRemoto.solicitudes(yo).size }
                 .onFailure { if (it is CancellationException) throw it }
                 .onSuccess { (p, s) -> _estado.update { it.copy(personas = p, solicitudes = s) } }
@@ -144,6 +150,7 @@ class CentroFragment : Fragment(R.layout.fragment_centro) {
     private fun resumen(c: LinearLayout, e: EstadoCentro) {
         fun LinearLayout.ir(titulo: String, nota: String, destino: Int) = fila(titulo, nota) { (activity as? ActivityMain)?.abrirSeccion(destino) }
         val porResolver = when (e.solicitudes) { 0 -> ""; 1 -> "\n1 solicitud por resolver"; else -> "\n${e.solicitudes} solicitudes por resolver" }
+        e.iceCaidoDesde?.let { c.aviso("El servicio de averías del ICE no responde.", "Desde el ${fechaHora(it)}. Las averías nuevas no están entrando.", TonoAviso.PELIGRO) }
         c.tarjeta("Personal") {
             ir("Empleados", (if (e.personas > 0) "${e.personas} personas" else "Cuentas, roles y permisos") + porResolver, R.id.nav_personal)
             ir("Planillas y guardias", "Revisar, aprobar, turnos y reglas de jornada", R.id.nav_planillas)

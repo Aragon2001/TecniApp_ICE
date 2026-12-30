@@ -61,24 +61,41 @@ object Formatos {
     private fun terminados(l: List<TramoEntity>) = l.filter { it.fin != null }
     private fun extras(l: List<TramoEntity>, contrato: Contrato?, r: ParametrosJornada) = CalculoJornada.extrasDe(l.map { it.intervalo(0, contrato) }, r)
 
-    /** Reporte individual quincenal de tiempo extraordinario. */
-    fun horasExtras(p: PersonaDeHoras, desde: LocalDate, hasta: LocalDate, tramos: List<TramoEntity>, r: ParametrosJornada, hoy: LocalDate, firmas: Firmas = Firmas()): Formato {
+    class FilaDeHoras(val fecha: String, val desde: String, val hasta: String, val tipo: TipoJornada, val horas: Double, val detalle: String, val caso: String)
+
+    /** Lo que va en la hoja de horas extras, sin importar el diseño, y el total. */
+    fun datosDeHoras(tramos: List<TramoEntity>, contrato: Contrato?, r: ParametrosJornada): Pair<List<FilaDeHoras>, Double> {
         val l = terminados(tramos)
-        val extras = extras(l, p.contrato, r)
-        val filas = extras.map { x ->
+        val extras = extras(l, contrato, r)
+        return extras.map { x ->
             val t = l[x.indice]
-            val tipo = CalculoJornada.tipoDeJornada(x.inicio, x.fin)
-            fun marca(n: TipoJornada) = if (tipo == n) "X" else ""
             val detalle = frases(t.labor, t.detalleCompleto, t.lugar)
             val extra = porque(x)
             val caso = listOfNotNull(
                 t.referencia?.takeIf { t.tipo != TipoTramo.LABOR.name && it.isNotBlank() && it != t.lugar }?.let { "Caso ${arandaCorto(it)}" },
                 t.ordenSap?.takeIf { it.isNotBlank() }?.let { "Orden $it" }
             ).joinToString(" ")
+            FilaDeHoras(fecha(x.inicio.diaCr()), horaTexto(x.inicio.minutoDelDia()), horaTexto(x.fin.minutoDelDia()), CalculoJornada.tipoDeJornada(x.inicio, x.fin), horas(x.minutos), if (extra.isEmpty()) detalle else "$detalle ($extra)", caso)
+        } to horas(extras.sumOf { it.minutos })
+    }
+
+    class DatosGuardia(val cedula: String, val nombre: String, val encargado: Boolean, val diurnas: Double, val nocturnas: Double)
+
+    /** Horas extras diurnas y nocturnas de cada quien en la guardia. */
+    fun datosDeGuardia(personas: List<FilaGuardia>, r: ParametrosJornada): List<DatosGuardia> = personas.map { p ->
+        val (diurnas, otras) = extras(terminados(p.tramos), p.datos.contrato, r).partition { CalculoJornada.tipoDeJornada(it.inicio, it.fin) == TipoJornada.DIURNA }
+        DatosGuardia(p.datos.cedula, p.datos.nombre, p.encargado, horas(diurnas.sumOf { it.minutos }), horas(otras.sumOf { it.minutos }))
+    }
+
+    /** Reporte individual quincenal de tiempo extraordinario. */
+    fun horasExtras(p: PersonaDeHoras, desde: LocalDate, hasta: LocalDate, tramos: List<TramoEntity>, r: ParametrosJornada, hoy: LocalDate, firmas: Firmas = Firmas()): Formato {
+        val (datos, total) = datosDeHoras(tramos, p.contrato, r)
+        val filas = datos.map { x ->
+            fun marca(n: TipoJornada) = if (x.tipo == n) "X" else ""
             listOf(
-                Celda(0, fecha(x.inicio.diaCr()), Estilo.CENTRO), Celda(1, horaTexto(x.inicio.minutoDelDia()), Estilo.CENTRO), Celda(2, horaTexto(x.fin.minutoDelDia()), Estilo.CENTRO),
+                Celda(0, x.fecha, Estilo.CENTRO), Celda(1, x.desde, Estilo.CENTRO), Celda(2, x.hasta, Estilo.CENTRO),
                 Celda(3, marca(TipoJornada.DIURNA), Estilo.CENTRO), Celda(4, marca(TipoJornada.MIXTA), Estilo.CENTRO), Celda(5, marca(TipoJornada.NOCTURNA), Estilo.CENTRO),
-                Celda(6, horas(x.minutos), Estilo.NUMERO), Celda(7, if (extra.isEmpty()) detalle else "$detalle ($extra)", Estilo.CELDA, n = 2), Celda(9, caso, Estilo.CELDA)
+                Celda(6, x.horas, Estilo.NUMERO), Celda(7, x.detalle, Estilo.CELDA, n = 2), Celda(9, x.caso, Estilo.CELDA)
             )
         }.toMutableList()
         while (filas.size < 8) filas += (0..6).map { Celda(it, "", Estilo.CENTRO) } + Celda(7, "", Estilo.CELDA, n = 2) + Celda(9, "", Estilo.CELDA)
@@ -107,7 +124,7 @@ object Formatos {
                     Celda(7, "DESCRIPCIÓN DE LAS LABORES REALIZADAS", Estilo.CABEZA, n = 2, f = 2), Celda(9, "ENTREGABLE", Estilo.CABEZA, f = 2)
                 ),
                 listOf("DESDE", "HASTA", "Diurna", "Mixta", "Nocturna").mapIndexed { i, v -> Celda(i + 1, v, Estilo.CABEZA) }
-            ) + filas + listOf(listOf(Celda(0, "TOTALES", Estilo.TOTAL, n = 6), Celda(6, horas(extras.sumOf { it.minutos }), Estilo.TOTAL), Celda(7, "", Estilo.TOTAL, n = 3))) +
+            ) + filas + listOf(listOf(Celda(0, "TOTALES", Estilo.TOTAL, n = 6), Celda(6, total, Estilo.TOTAL), Celda(7, "", Estilo.TOTAL, n = 3))) +
                 firma("Realizado por", p.nombre) + firma("Revisado por: jefatura inmediata", firmas.supervisor) +
                 firma("Aprobado por jefatura: por el nivel 1 o por el responsable inmediato debajo de esta jefatura", firmas.coordinador) +
                 listOf(
@@ -120,11 +137,10 @@ object Formatos {
 
     /** Reporte semanal de guardias. La cuenta bancaria no se guarda en TecniApp: se llena a mano. */
     fun reporteGuardia(subregion: String, desde: LocalDate, hasta: LocalDate, personas: List<FilaGuardia>, r: ParametrosJornada): Formato {
-        val filas = personas.map { p ->
-            val (diurnas, otras) = extras(terminados(p.tramos), p.datos.contrato, r).partition { CalculoJornada.tipoDeJornada(it.inicio, it.fin) == TipoJornada.DIURNA }
+        val filas = datosDeGuardia(personas, r).map { p ->
             listOf(
-                Celda(0, p.datos.cedula, Estilo.CENTRO), Celda(1, p.datos.nombre, Estilo.CELDA), Celda(2, "", Estilo.CENTRO), Celda(3, "${fecha(desde)} al ${fecha(hasta)}", Estilo.CENTRO),
-                Celda(4, if (p.encargado) "Encargado" else "Miembro", Estilo.CENTRO), Celda(5, horas(diurnas.sumOf { it.minutos }), Estilo.NUMERO), Celda(6, horas(otras.sumOf { it.minutos }), Estilo.NUMERO)
+                Celda(0, p.cedula, Estilo.CENTRO), Celda(1, p.nombre, Estilo.CELDA), Celda(2, "", Estilo.CENTRO), Celda(3, "${fecha(desde)} al ${fecha(hasta)}", Estilo.CENTRO),
+                Celda(4, if (p.encargado) "Encargado" else "Miembro", Estilo.CENTRO), Celda(5, p.diurnas, Estilo.NUMERO), Celda(6, p.nocturnas, Estilo.NUMERO)
             )
         }
         fun ancha(v: String, e: Estilo) = listOf(Celda(0, v, e, n = 7))

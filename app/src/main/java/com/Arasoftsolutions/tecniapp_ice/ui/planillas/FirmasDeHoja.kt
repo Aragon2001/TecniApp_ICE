@@ -1,15 +1,19 @@
 package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
 import android.content.Context
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
+import com.Arasoftsolutions.tecniapp_ice.formatos.Diseno
 import com.Arasoftsolutions.tecniapp_ice.formatos.Firmas
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.Jefaturas
 import com.Arasoftsolutions.tecniapp_ice.ui.common.buscador
 import com.Arasoftsolutions.tecniapp_ice.ui.common.lista
+import com.Arasoftsolutions.tecniapp_ice.ui.common.opcionesCortas
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
@@ -47,6 +51,7 @@ internal suspend fun Fragment.pedirFirmas(repo: JornadaRepository, delEquipo: Bo
         fun listo() { dialogo?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = buscando.isEmpty() && elegidas.values.none { it.isEmpty() } }
         fun pintar() {
             caja.removeAllViews()
+            caja.elegirDiseno()
             listOf("supervisor" to "Supervisión que revisa", "coordinador" to "Coordinación que aprueba").forEach { (cargo, titulo) ->
                 val elegida = elegidas.getValue(cargo)
                 val nombres = (jefaturas.conCargo(cargo).filter { ajeno(it.cedula) }.map { it.nombre } + elegida).filter { it.isNotEmpty() && it != EN_BLANCO }.distinct()
@@ -75,4 +80,16 @@ internal suspend fun Fragment.pedirFirmas(repo: JornadaRepository, delEquipo: Bo
         listo()
         espera.invokeOnCancellation { caja.post { dialogo?.dismiss() } }
     }
+}
+
+/** La hoja del ICE tal cual, o la de TecniApp con los mismos datos. Se recuerda en este teléfono. */
+internal fun ViewGroup.elegirDiseno() {
+    texto("Diseño del documento", tenue = true)
+    val sitio = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    addView(sitio, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    fun pintar() {
+        sitio.removeAllViews()
+        sitio.opcionesCortas(Diseno.entries.map { it to it.titulo }, Diseno.de(context)) { Diseno.elegir(context, it); pintar() }
+    }
+    pintar()
 }

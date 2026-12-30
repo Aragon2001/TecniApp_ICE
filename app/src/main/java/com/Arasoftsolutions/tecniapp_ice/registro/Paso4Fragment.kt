@@ -502,11 +502,9 @@ class Paso4Fragment : BaseRegistroFragment() {
                 val cedKey = cedulaKey(cedula)
 
                 // Sin esto, la cuenta nueva tomaría la cédula o el teléfono de otra persona.
-                for ((ruta, que) in listOf("idcards/$cedKey" to "Esa cédula", "phones/$pKey" to "Ese teléfono")) {
-                    if (ruta.endsWith("/")) continue
-                    val duenio = dbUsers.child(ruta).child("uid").get().awaitRtdb().value?.toString()
-                    if (duenio != null && duenio != uid) throw DatoRepetido("$que ya está registrado con otra cuenta.")
-                }
+                val datos = consultarRegistro(email, viewModel.codigo, cedKey, pKey)
+                if (datos.cedulaOcupada) throw DatoRepetido("Esa cédula ya está registrada con otra cuenta.")
+                if (datos.telefonoOcupado) throw DatoRepetido("Ese teléfono ya está registrado con otra cuenta.")
 
                 val updates = hashMapOf<String, Any?>(
                     "/usuarios/$uid" to userData,

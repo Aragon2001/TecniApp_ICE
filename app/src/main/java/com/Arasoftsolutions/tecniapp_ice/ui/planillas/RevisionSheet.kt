@@ -13,6 +13,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.PlanillaEquipo
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.google.firebase.auth.FirebaseAuth
 
 class RevisionSheet : HojaPlanilla(R.layout.sheet_revision) {
 
@@ -28,8 +29,10 @@ class RevisionSheet : HojaPlanilla(R.layout.sheet_revision) {
         b.firma.firma = q.firma
         b.firma.isVisible = q.firma != null
         b.etComentario.setText(q.comentario)
-        b.btnAprobar.isVisible = q.estado == EstadoPlanilla.ENVIADA || q.estado == EstadoPlanilla.DEVUELTA
-        b.btnDevolver.isVisible = q.estado == EstadoPlanilla.ENVIADA || q.estado == EstadoPlanilla.APROBADA
+        // Nadie aprueba ni devuelve la suya; el servidor tampoco lo permite.
+        val ajena = q.uid != FirebaseAuth.getInstance().currentUser?.uid
+        b.btnAprobar.isVisible = ajena && (q.estado == EstadoPlanilla.ENVIADA || q.estado == EstadoPlanilla.DEVUELTA)
+        b.btnDevolver.isVisible = ajena && (q.estado == EstadoPlanilla.ENVIADA || q.estado == EstadoPlanilla.APROBADA)
         b.tilComentario.isVisible = b.btnDevolver.isVisible
         lanzar {
             val p = repo.parametros()

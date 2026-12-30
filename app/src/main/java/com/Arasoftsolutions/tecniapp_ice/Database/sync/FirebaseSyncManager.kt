@@ -8,6 +8,8 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
@@ -716,6 +718,20 @@ class FirebaseSyncManager(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "cantidadDisponible" to ServerValue.increment(delta)
             )
         ).encolar()
+    }
+
+    /** El material sale del camión solo si el servidor confirma que no queda. */
+    suspend fun quitarSiSeAgoto(vehiculoKey: String, codigo: String) {
+        inventarioRoot().child(vehiculoKey).child(codigo).runTransaction(object : Transaction.Handler {
+            override fun doTransaction(datos: MutableData): Transaction.Result {
+                val queda = (datos.child("cantidadDisponible").value as? Number)?.toDouble() ?: return Transaction.success(datos)
+                if (queda <= 0) datos.value = null
+                return Transaction.success(datos)
+            }
+            override fun onComplete(error: DatabaseError?, confirmado: Boolean, datos: DataSnapshot?) {
+                if (error != null) android.util.Log.w(TAG, "No se quitó el material agotado: ${error.message}")
+            }
+        }, false)
     }
 
     suspend fun eliminarInventarioItem(vehiculoKey: String, codigoMaterial: String) {

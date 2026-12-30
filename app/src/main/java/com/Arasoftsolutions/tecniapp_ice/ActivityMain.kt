@@ -5,6 +5,8 @@
  */
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.registro.EsperaActivity
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import com.Arasoftsolutions.tecniapp_ice.session.permisos
 import com.Arasoftsolutions.tecniapp_ice.ui.inventario.InventarioFragment
@@ -406,13 +408,10 @@ class ActivityMain : AppCompatActivity() {
             null
         }
 
-        user?.let {
-            val nombreLog = listOfNotNull(it.nombre, it.apellidosCompletos)
-                .joinToString(" ")
-                .ifBlank { it.email ?: it.uid }
-            Log.d("ActivityMain", "Usuario local: $nombreLog - ${it.email}")
-        } ?: run {
-            Log.e("ActivityMain", "No se encontró usuario en la base local.")
+        if (user == null) Log.e("ActivityMain", "No se encontró usuario en la base local.")
+        if (user.esperaAprobacion && !isFinishing) {
+            startActivity(Intent(this, EsperaActivity::class.java))
+            finish()
         }
     }
 

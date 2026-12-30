@@ -34,7 +34,8 @@ data class PorDescargar(val gasto: GastoDeTrabajo, val firma: FirmaDeGasto?) {
     val listo: Boolean get() = firma == null || firma.estado == EstadoGasto.APROBADO || firma.estado == EstadoGasto.RETIRADO
 }
 
-data class DatosBoleta(val placa: String, val subregion: String, val encargado: String, val cuadrilla: List<String>, val reserva: String, val migo: String, val rebajado: LocalDate?)
+data class DatosBoleta(val placa: String, val subregion: String, val encargado: String, val cuadrilla: List<String>, val reserva: String, val migo: String, val rebajado: LocalDate?,
+    /** Día de la solicitud. */ val fecha: LocalDate? = null, /** Circuito de cada orden SAP. */ val circuitos: Map<String, String> = emptyMap())
 
 /** Material gastado que falta descargar en SAP. Mismas reglas que `logica/descargo.ts` en la web: cambiar los dos. */
 object ReglasDescargo {
@@ -82,18 +83,23 @@ object ReglasDescargo {
         }
     }
 
-    private class Columna(val orden: String) { val nombres = linkedSetOf<String>(); val gastos = mutableListOf<GastoDeTrabajo>() }
+    class Columna(val orden: String) { val nombres = linkedSetOf<String>(); val gastos = mutableListOf<GastoDeTrabajo>() }
 
-    /** Boleta de gasto y solicitud de materiales (DC-03-FO-19-002). Una columna por orden; con más de doce sigue en otra hoja. */
-    fun boleta(d: DatosBoleta, gastos: List<GastoDeTrabajo>): List<Formato> {
+    /** Una columna por orden; lo que no tiene orden, por trabajo. */
+    fun columnasDe(gastos: List<GastoDeTrabajo>): List<Columna> {
         val columnas = linkedMapOf<String, Columna>()
         gastos.sortedBy { it.cuando }.forEach { g ->
             val c = columnas.getOrPut(g.orden.ifEmpty { g.trabajo }) { Columna(g.orden) }
             c.nombres += if (g.tipo == TipoTramo.AVERIA || g.tipo == TipoTramo.LUMINARIA) g.titulo else g.referencia
             c.gastos += g
         }
+        return columnas.values.toList()
+    }
+
+    /** Boleta de gasto y solicitud de materiales (DC-03-FO-19-002). Una columna por orden; con más de doce sigue en otra hoja. */
+    fun boleta(d: DatosBoleta, gastos: List<GastoDeTrabajo>): List<Formato> {
         val semana = if (gastos.isEmpty()) "" else "${Formatos.fecha(gastos.minOf { it.cuando }.diaCr())} al ${Formatos.fecha(gastos.maxOf { it.cuando }.diaCr())}"
-        val hojas = columnas.values.chunked(COLUMNAS)
+        val hojas = columnasDe(gastos).chunked(COLUMNAS)
         return hojas.mapIndexed { h, cs -> hoja(d, cs, semana, h, hojas.size) }
     }
 

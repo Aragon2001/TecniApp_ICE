@@ -8,9 +8,13 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
-import com.Arasoftsolutions.tecniapp_ice.formatos.Formato
+import com.Arasoftsolutions.tecniapp_ice.formatos.Diseno
 import com.Arasoftsolutions.tecniapp_ice.formatos.FormatoExcel
 import com.Arasoftsolutions.tecniapp_ice.formatos.FormatoPdf
+import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
+import com.Arasoftsolutions.tecniapp_ice.formatos.OficialExcel
+import com.Arasoftsolutions.tecniapp_ice.formatos.OficialPdf
+import com.Arasoftsolutions.tecniapp_ice.formatos.Plantillas
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
@@ -28,13 +32,15 @@ internal fun descargaDePlanillas(app: Context, lista: List<DocumentoPlanilla>, e
     else Descarga("$base.pdf", DescargaPlanilla.PDF) { PlanillaPdf.escribir(app, lista, it) }
 }
 
-/** Los formatos oficiales del ICE, en PDF o en Excel. */
-internal fun Fragment.descargarFormatos(boton: View, nombre: String, excel: Boolean, formatos: suspend () -> List<Formato>) {
+/** Los formatos oficiales, en PDF o en Excel, con el diseño que eligió la persona: la hoja del ICE tal cual o la de TecniApp. */
+internal fun Fragment.descargarFormatos(boton: View, nombre: String, excel: Boolean, formatos: suspend () -> Hojas) {
     val app = requireContext().applicationContext
     descargar(boton) {
-        formatos().takeIf { it.isNotEmpty() }?.let { l ->
-            if (excel) Descarga("$nombre.xlsx", DescargaPlanilla.EXCEL) { FormatoExcel.escribir(l, it) } else Descarga("$nombre.pdf", DescargaPlanilla.PDF) { FormatoPdf(app).escribir(l, it) }
-        }
+        val h = formatos()
+        val oficial = Diseno.de(app) == Diseno.ICE
+        if (h.vacia) null
+        else if (excel) Descarga("$nombre.xlsx", DescargaPlanilla.EXCEL) { if (oficial) OficialExcel.escribir(Plantillas.leer(app), h.ice(), it) else FormatoExcel.escribir(h.tecniapp(), it) }
+        else Descarga("$nombre.pdf", DescargaPlanilla.PDF) { if (oficial) OficialPdf(app).escribir(h.ice(), it) else FormatoPdf(app).escribir(h.tecniapp(), it) }
     }
 }
 

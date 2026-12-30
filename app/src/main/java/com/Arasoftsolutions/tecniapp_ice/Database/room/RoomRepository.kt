@@ -407,20 +407,17 @@ class   RoomRepository(context: Context) {
         inventarioMutex.withLock {
             val existente = inventarioDao.obtenerItem(vehiculoId, codigoLimpio)
             val nuevaCantidad = (existente?.cantidadDisponible ?: 0.0) + delta
-            if (nuevaCantidad <= 0) {
-                existente?.let { inventarioDao.eliminarPorId(it.id) }
-                firebase.eliminarInventarioItem(vehiculoKey, codigoLimpio)
-            } else {
-                val item = InventarioItemEntity(
-                    id = existente?.id ?: 0L,
-                    vehiculoId = vehiculoId,
-                    codigoMaterial = codigoLimpio,
-                    descripcionMaterial = descripcion.ifBlank { existente?.descripcionMaterial ?: codigoLimpio },
-                    cantidadDisponible = nuevaCantidad
-                )
-                inventarioDao.upsert(item)
-                firebase.sumarInventario(vehiculoKey, item, delta)
-            }
+            val item = InventarioItemEntity(
+                id = existente?.id ?: 0L,
+                vehiculoId = vehiculoId,
+                codigoMaterial = codigoLimpio,
+                descripcionMaterial = descripcion.ifBlank { existente?.descripcionMaterial ?: codigoLimpio },
+                cantidadDisponible = nuevaCantidad
+            )
+            if (nuevaCantidad > 0) inventarioDao.upsert(item) else existente?.let { inventarioDao.eliminarPorId(it.id) }
+            // Que aquí se agote no dice que el camión lo tenga en cero: otro teléfono pudo cargarlo. Siempre se resta.
+            firebase.sumarInventario(vehiculoKey, item, delta)
+            if (nuevaCantidad <= 0) firebase.quitarSiSeAgoto(vehiculoKey, codigoLimpio)
         }
     }
 
@@ -428,7 +425,8 @@ class   RoomRepository(context: Context) {
      * Deja el inventario local de un vehículo igual al remoto. El `id` remoto es el autoincremental
      * de otro teléfono: insertarlo tal cual reemplazaba en Room un material distinto.
      */
-    private suspend fun aplicarInventarioRemoto(vehiculoId: Int, remotos: List<InventarioItemEntity>) {
+    private suspend fun aplicarInventarioRemoto(vehiculoId: Int, delServidor: List<InventarioItemEntity>) {
+        val remotos = delServidor.filter { it.cantidadDisponible > 0 }
         inventarioMutex.withLock {
             db.withTransaction {
                 val locales = inventarioDao.obtenerPorVehiculo(vehiculoId).associateBy { it.codigoMaterial }

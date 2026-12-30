@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import kotlinx.coroutines.CancellationException
 import com.google.firebase.database.ServerValue
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
@@ -695,7 +696,7 @@ class AveriasRepository(private val db: AppDatabase) {
         dao.pendingSync().forEach { entity ->
             try {
                 pushToFirebase(entity)
-                dao.marcarSincronizado(entity.caseId, entity.lastUpdated)
+                subida(entity)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -737,12 +738,14 @@ class AveriasRepository(private val db: AppDatabase) {
 
     suspend fun cambiarNumeroIce(caseId: String, numero: String) = withContext(Dispatchers.IO) {
         check(numero.isEmpty() || dao.registradasConNumero(numero, caseId) == 0) { "Ese número ya lo tiene otra avería." }
+        recordar(caseId)
         dao.actualizarNumeroIce(caseId, numero, System.currentTimeMillis())
     }
 
     suspend fun asignar(caseId: String, uid: String, nombre: String?, vehiculo: String?) {
         withContext(Dispatchers.IO) {
             val now = System.currentTimeMillis()
+            recordar(caseId)
             dao.marcarAsignada(caseId, uid, nombre, vehiculo, now, now)
             syncSingle(caseId)
         }
@@ -751,6 +754,7 @@ class AveriasRepository(private val db: AppDatabase) {
     suspend fun revertirAPendiente(caseId: String) = withContext(Dispatchers.IO) {
         guardadoMutex.withLock {
             val base = dao.getByCaseId(caseId)
+            recordar(caseId)
             dao.revertirAPendiente(caseId, System.currentTimeMillis())
             aplicarConsumo(
                 caseId = caseId,
@@ -766,6 +770,7 @@ class AveriasRepository(private val db: AppDatabase) {
 
     suspend fun anular(caseId: String) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        recordar(caseId)
         dao.marcarAnulada(caseId, lastUpdated = now)
         syncSingle(caseId)
     }
@@ -855,6 +860,7 @@ class AveriasRepository(private val db: AppDatabase) {
         nuevoEstado: String
     ) {
         val now = System.currentTimeMillis()
+        recordar(caseId)
         val base = dao.getByCaseId(caseId)
         actualizarCambioMedidorSiAplica(caseId, data.medidorAnterior ?: base?.numeroMedidor, base?.cambioMedidorJson, data)
         val horaInicio = data.horaInicioMillis
@@ -933,6 +939,7 @@ class AveriasRepository(private val db: AppDatabase) {
     /** Guarda cada unión en el teléfono y la sube. */
     suspend fun unir(cambios: Map<String, String?>, union: String) = withContext(Dispatchers.IO) {
         val ahora = System.currentTimeMillis()
+        recordar(*cambios.keys.toTypedArray())
         db.withTransaction { cambios.forEach { (id, principal) -> dao.vincular(id, principal, union, ahora) } }
         cambios.keys.forEach { syncSingle(it) }
     }
@@ -941,6 +948,7 @@ class AveriasRepository(private val db: AppDatabase) {
     suspend fun cerrarUnidas(ids: List<String>, principal: String) = withContext(Dispatchers.IO) {
         val p = dao.getByCaseId(principal) ?: return@withContext
         val ahora = System.currentTimeMillis()
+        recordar(*ids.toTypedArray())
         db.withTransaction {
             dao.upsertAll(dao.getByCaseIds(ids).filter { it.estadoEnMapa() != Estado.RESUELTA }.map {
                 it.copy(
@@ -1060,11 +1068,22 @@ class AveriasRepository(private val db: AppDatabase) {
         (RtdbNodeResolver.subregionMedidores(medidoresRef, listOf(subregion))
             as? RtdbNodeResolver.Subregion.Encontrada)?.ref
 
+    /** Antes de editar: si lo que hay es lo mismo que en el servidor, se guarda para comparar al subir. */
+    private suspend fun recordar(vararg casos: String) = casos.forEach { id ->
+        dao.getByCaseId(id)?.takeIf { it.isSynced && !it.porCrear }?.let { BaseDeAveria.recordar(id, it.toFirebaseAppPayload()) }
+    }
+
+    private suspend fun subida(entity: AveriaEntity) {
+        dao.marcarSincronizado(entity.caseId, entity.lastUpdated)
+        // Si se editó mientras subía, la copia sigue haciendo falta.
+        if (dao.getByCaseId(entity.caseId)?.isSynced == true) BaseDeAveria.olvidar(entity.caseId)
+    }
+
     private suspend fun syncSingle(caseId: String) {
         val entity = dao.getByCaseId(caseId) ?: return
         try {
             pushToFirebase(entity)
-            dao.marcarSincronizado(caseId, entity.lastUpdated)
+            subida(entity)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -1081,7 +1100,8 @@ class AveriasRepository(private val db: AppDatabase) {
         // sin señal y subido más tarde quedaba "en el pasado" y los demás teléfonos nunca lo veían.
         val pendiente = entity.takeIf { CatalogoTrabajo.porEnviar(it.reporteSupervisorJson) }
         val limpio = CatalogoTrabajo.escribirReporte(CatalogoTrabajo.leerReporte(entity.reporteSupervisorJson))
-        val payload = entity.toFirebaseAppPayload() + mapOf("lastUpdated" to ServerValue.TIMESTAMP, "reporteSupervisorJson" to limpio)
+        val propios = entity.toFirebaseAppPayload() + ("reporteSupervisorJson" to limpio)
+        val payload = (if (entity.porCrear) propios else BaseDeAveria.soloCambios(propios, BaseDeAveria.de(entity.caseId), SIEMPRE)) + ("lastUpdated" to ServerValue.TIMESTAMP)
         Rechazos.subir("avería ${entity.numero}, ${entity.lastUpdated}") { firebaseRef.child(entity.caseId).updateChildren(payload).awaitRtdb(PUSH_TIMEOUT_MS) }
         if (pendiente != null) {
             enviarReporte(pendiente)
@@ -1184,6 +1204,7 @@ class AveriasRepository(private val db: AppDatabase) {
     /** Agrega al caso los técnicos de la cuadrilla que colaboró. */
     suspend fun sumarTecnicos(caseId: String, tecnicos: List<TecnicoAtencion>) = withContext(Dispatchers.IO) {
         guardadoMutex.withLock {
+            recordar(caseId)
             val base = dao.getByCaseId(caseId) ?: return@withContext
             val previos = TecnicosSerializer.fromJson(base.tecnicosAtendieronJson)
             val todos = mergeTecnicosAtendieron(previos, tecnicos)
@@ -1338,6 +1359,7 @@ class AveriasRepository(private val db: AppDatabase) {
 
     suspend fun pullFromFirebaseOnce(): PullResult = withContext(Dispatchers.IO) {
         val hadLocalData = dao.contar() > 0
+        if (FirebaseAuth.getInstance().currentUser?.uid?.let { db.usuarioDao().getByUid(it) }.esperaAprobacion) return@withContext PullResult(emptyList(), hadLocalData)
         var regionSync: String? = null
         var marcaAnterior = 0L
         var marcasRecibidas: List<Long> = emptyList()
@@ -1649,6 +1671,16 @@ class AveriasRepository(private val db: AppDatabase) {
                             isSynced = true
                         )
                     }
+
+                    // Con algo sin subir, lo escrito aquí se conserva; lo del ICE no lo edita nadie y sí se recibe.
+                    !existing.isSynced -> updated += existing.copy(
+                        estadoIce = remote.estadoIce ?: existing.estadoIce,
+                        salidaIceMillis = remote.salidaIceMillis ?: existing.salidaIceMillis,
+                        cierreIceMillis = remote.cierreIceMillis ?: existing.cierreIceMillis,
+                        clientesAfectados = remote.clientesAfectados ?: existing.clientesAfectados,
+                        redJson = remote.redJson ?: existing.redJson,
+                        cercaJson = remote.cercaJson ?: existing.cercaJson
+                    )
                 }
         }
         // Reescribir filas idénticas despertaba a todas las pantallas que observan averías.
@@ -1666,6 +1698,7 @@ class AveriasRepository(private val db: AppDatabase) {
 
         /** Compartido entre instancias: un doble toque no debe descontar materiales dos veces. */
         private val guardadoMutex = Mutex()
+        private val SIEMPRE = setOf("caseId", "estado", "isSynced")
         private val DIACRITICS_REGEX = "\\p{InCombiningDiacriticalMarks}+".toRegex()
         private val NON_ALNUM_SPACE_REGEX = "[^a-z0-9 ]".toRegex()
         private val MULTI_SPACE_REGEX = "\\s+".toRegex()

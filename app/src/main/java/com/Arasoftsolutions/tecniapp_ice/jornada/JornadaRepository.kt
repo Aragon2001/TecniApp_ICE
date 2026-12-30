@@ -553,6 +553,9 @@ class JornadaRepository private constructor(private val app: Context) {
         return dao.labores()
     }
 
+    /** El circuito de cada orden SAP que tiene uno solo. */
+    suspend fun circuitoDeOrdenes(): Map<String, String> = dao.labores().mapNotNull { l -> l.circuito?.takeIf { ',' !in it }?.let { c -> l.ordenSap?.let { it to c } } }.toMap()
+
     /** Cómo se llama cada circuito, para elegirlo. */
     suspend fun circuitos(): Map<String, String> = dao.labores().filter { it.id.startsWith(CIRCUITO) }.associate { it.id.removePrefix(CIRCUITO) to it.nombre }
 

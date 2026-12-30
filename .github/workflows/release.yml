@@ -49,6 +49,10 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "Tag=$GITHUB_REF_NAME  versionName=$TAG  versionCode=$VERSION_CODE"
 
+      # Sin esto se podría publicar una versión que no pasa sus propias pruebas.
+      - name: Pruebas
+        run: chmod +x ./gradlew && ./gradlew testDebugUnitTest --no-daemon -q
+
       - name: Decodificar keystore de release
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -89,12 +93,22 @@ jobs:
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
           echo "SHA-256: $SHA"
 
-      - name: Verificar firma del APK (informativo)
+      # Con otra firma, los teléfonos rechazan la actualización y no se puede corregir sin desinstalar.
+      - name: Comprobar que la firma es la misma de la versión anterior
+        env:
+          NUEVO: ${{ steps.apk.outputs.path }}
         run: |
-          "$JAVA_HOME/bin/keytool" -printcert -jarfile "${{ steps.apk.outputs.path }}" || true
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)apksigner
+          firma() { "$SIGNER" verify --print-certs "$1" | grep -m1 'certificate SHA-256' | awk '{print $NF}'; }
+          DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+          ANTERIOR=$(git show "origin/$DEFAULT_BRANCH:updates/update.json" | jq -r .apkUrl)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/anterior.apk" "$ANTERIOR"
+          A=$(firma "$RUNNER_TEMP/anterior.apk"); N=$(firma "$NUEVO")
+          if [ -z "$N" ] || [ "$A" != "$N" ]; then echo "La firma no coincide con la de la versión publicada."; exit 1; fi
+          echo "Firma correcta."
 
       - name: Crear GitHub Release y subir el APK
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ github.ref_name }}
           name: TecniApp ICE ${{ steps.version.outputs.version_name }}

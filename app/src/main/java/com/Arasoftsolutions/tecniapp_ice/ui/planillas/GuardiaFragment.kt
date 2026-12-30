@@ -14,6 +14,8 @@ import com.Arasoftsolutions.tecniapp_ice.databinding.FragmentGuardiaBinding
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
 import com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia
 import com.Arasoftsolutions.tecniapp_ice.formatos.Formatos
+import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
+import com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
@@ -97,7 +99,8 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         descargarFormatos(boton, Documentos.nombre("Guardia", yo.nombre, periodo.texto()), excel) {
             val firmas = pedirFirmas(vm.repo, delEquipo = false)
             val persona = FilaGuardia(yo.persona(), e.guardia?.encargado == yo.uid, OrdenesSap.enTramos(requireContext(), e.tramos))
-            Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, JornadaRepository.hoy(), firmas)
+            val hoy = JornadaRepository.hoy()
+            Hojas({ Oficiales.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, hoy, firmas) }, { Formatos.deGuardia(yo.nombreSubregion, desde, hasta, listOf(persona), e.parametros, hoy, firmas) })
         }
     }
 }

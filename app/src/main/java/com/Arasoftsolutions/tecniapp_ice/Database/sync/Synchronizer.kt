@@ -2,6 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.Database.sync
 
 import com.Arasoftsolutions.tecniapp_ice.Database.room.RoomRepository
 import com.Arasoftsolutions.tecniapp_ice.diagnostics.ErrorReporter
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 
@@ -18,6 +19,8 @@ class Synchronizer(private val repository: RoomRepository) {
         onSyncError: (Throwable) -> Unit
     ) {
         var total = Bajada.NADA
+        // Sin aprobar, el servidor no entrega datos: no hay nada que bajar.
+        if (FirebaseAuth.getInstance().currentUser?.uid?.let { repository.obtenerUsuario(it) }.esperaAprobacion) return onSyncSuccess(total)
         try {
             AppSyncCoordinator.runExclusive {
                 val scope = FirebaseAuth.getInstance().currentUser?.uid?.let { repository.buildUserScope(it) }

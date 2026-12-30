@@ -147,5 +147,7 @@ class RedMapaTest {
         assertEquals("Esta avería y otra son del mismo sector: posiblemente la falla está en ese sector. Lo protege Recloser Centro.", sector.texto)
         assertEquals("Esta avería y otra dependen del mismo equipo. Revísalo primero.", p.pista(caso("S1", 0), listOf(caso("S2", Protecciones.EQUIPO_MS / 60_000 + 1)))?.texto)
         assertNull(p.pista(caso("S9", 0), listOf(caso("S8", 1))))
+        // Una vieja del mismo equipo no oculta las que acaban de entrar.
+        assertEquals("3 averías de 2 sectores en 12 minutos: posiblemente abrió este equipo. Revísalo primero.", p.pista(caso("S1", 200), listOf(caso("S2", 0), caso("S2", 205), caso("S2", 212)))?.texto)
     }
 }

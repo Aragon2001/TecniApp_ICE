@@ -353,7 +353,12 @@ class PlanillasTest {
         val formatos = com.Arasoftsolutions.tecniapp_ice.formatos.Formatos.deGuardia("Guápiles", dia, dia.plusDays(6), listOf(com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia(horas, true, base)), p, dia)
         val averia = File(carpeta, "averia.pdf").also { f -> f.outputStream().use { com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaPdf(app, hoja, listOf("content://otra" to null)).escribir(it) } }
         val oficial = File(carpeta, "formatos.pdf").also { f -> f.outputStream().use { com.Arasoftsolutions.tecniapp_ice.formatos.FormatoPdf(app).escribir(formatos, it) } }
-        for (f in listOf(averia, oficial)) PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->
+        val deFormatos = com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
+        val gasto = com.Arasoftsolutions.tecniapp_ice.ui.inventario.GastoDeTrabajo("a", com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo.AVERIA, "453822-03", "", t0, List(5) { com.Arasoftsolutions.tecniapp_ice.ui.inventario.MaterialEntrega("40$it", "CONECTOR DE PRUEBA $it", 2.0) }, "10100447634")
+        val hojas = deFormatos.deGuardia("Guápiles", dia, dia.plusDays(6), listOf(com.Arasoftsolutions.tecniapp_ice.formatos.FilaGuardia(horas, true, base)), p, dia) +
+            deFormatos.boleta(com.Arasoftsolutions.tecniapp_ice.ui.inventario.DatosBoleta("103-9559", "S.GUAPILES", "Ana Mora Prueba", listOf("Ana Mora Prueba"), "12", "34", null, dia), listOf(gasto))
+        val ice = File(carpeta, "ice.pdf").also { f -> f.outputStream().use { com.Arasoftsolutions.tecniapp_ice.formatos.OficialPdf(app).escribir(hojas, it) } }
+        for (f in listOf(averia, oficial, ice)) PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->
             for (n in 0 until r.pageCount) r.openPage(n).use { h ->
                 val imagen = Bitmap.createBitmap(h.width * 2, h.height * 2, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
                 h.render(imagen, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)

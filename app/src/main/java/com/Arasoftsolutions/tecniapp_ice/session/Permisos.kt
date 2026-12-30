@@ -17,7 +17,7 @@ data class Permisos(val averias: String, val guardias: Boolean, val luminarias: 
         val TODO = Permisos(ATENDER, guardias = true, luminarias = true, medidores = true)
         val DEPARTAMENTOS = listOf("mantenimiento" to "Mantenimiento", "operaciones" to "Operaciones", "comercial" to "Comercial")
         const val SOLO_CONSULTA = "Puedes consultar averías, pero no atenderlas. Si lo necesitas, pídelo a tu jefatura."
-        const val POR_CONFIRMAR = "Tu cuenta espera la aprobación de tu jefatura. Mientras tanto puedes consultar, pero no guardar trabajos."
+        const val POR_CONFIRMAR = "Tu cuenta espera la aprobación de tu jefatura."
 
         fun base(departamento: String?): Permisos = when (departamento) {
             "operaciones" -> Permisos(ATENDER, guardias = true, luminarias = false, medidores = false)

@@ -115,6 +115,19 @@ class Paso2Fragment : BaseRegistroFragment() {
                 functions.getHttpsCallable("registrarCuenta")
                     .call(mapOf("email" to email, "codigo" to emailCode, "comprobar" to true)).await()
                 if (!isFragmentAlive()) return@launch
+                // Con el correo ya comprobado se sabe si sus datos son de otra cuenta.
+                val datos = consultarRegistro(email, emailCode, telefono = viewModel.getTelefono().orEmpty())
+                if (!isFragmentAlive()) return@launch
+                val repetido = when {
+                    datos.correoOcupado -> "Ese correo ya tiene cuenta. Inicia sesión o recupera tu contraseña."
+                    datos.telefonoOcupado -> "Ese teléfono ya está registrado con otra cuenta. Vuelve y corrígelo."
+                    else -> null
+                }
+                if (repetido != null) {
+                    tvVerificationError.text = repetido
+                    tvVerificationError.visibility = View.VISIBLE
+                    return@launch
+                }
                 viewModel.codigo = emailCode
                 tvVerificationError.visibility = View.GONE
                 (activity as? RegistroActivity)?.goToNextStep(2)

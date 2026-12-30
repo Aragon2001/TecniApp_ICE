@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import kotlinx.coroutines.CancellationException
 import com.google.firebase.database.DatabaseReference
+import com.Arasoftsolutions.tecniapp_ice.session.Rechazos
 import com.Arasoftsolutions.tecniapp_ice.Database.sync.awaitRtdb
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.ProgramacionFotoEntity
@@ -114,14 +115,15 @@ class ProgramacionRepository(private val db: AppDatabase) {
 
     /** Sin señal queda en espera; un rechazo del servidor no se arregla esperando y hay que decirlo. */
     private suspend fun subir(orden: ProgramacionEntity): Subida = try {
-        ordenRef(orden).updateChildren(orden.camposParaSubir()).awaitRtdb(8_000L)
+        // Con los permisos de antes el servidor la rechaza: se renueva la sesión y, si sigue igual, se avisa.
+        Rechazos.subir("orden ${orden.programacionId}, ${orden.updatedAt}") { ordenRef(orden).updateChildren(orden.camposParaSubir()).awaitRtdb(8_000L) }
         dao.marcarSubida(orden.programacionId, orden.updatedAt)
         Subida.HECHA
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "Orden ${orden.programacionId} pendiente de subir: ${e.message}")
-        if (e.message.orEmpty().contains("permission denied", ignoreCase = true)) Subida.RECHAZADA else Subida.EN_ESPERA
+        if (Rechazos.es(e)) Subida.RECHAZADA else Subida.EN_ESPERA
     }
 
     /** Sube los cambios hechos sin conexión. Una orden rechazada no detiene a las demás. */

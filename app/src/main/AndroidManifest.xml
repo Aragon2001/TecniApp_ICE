@@ -103,6 +103,11 @@
 
         <!-- Permissions Onboarding Activity -->
         <activity
+            android:name=".registro.EsperaActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TecniAppICE" />
+
+        <activity
             android:name=".permissions.PermissionsActivity"
             android:exported="false"
             android:theme="@style/Theme.TecniAppICE" />

@@ -41,16 +41,20 @@ class Protecciones(val equipos: List<Proteccion>, val secciones: Map<String, Int
 
     /** Qué revisar primero: varias de sectores distintos del mismo equipo en poco tiempo, el equipo; si comparten sector, ese sector. ↔ `pistaDeFalla`. */
     fun pista(a: CasoDeRed, otras: List<CasoDeRed>): Pista? {
-        val c = comun(a, otras)
-        if (c != null) {
-            val grupo = listOf(a) + otras.filter { a.circuito.isNotEmpty() && it.circuito == a.circuito && c.equipo in cadena(it.seccion) }
-            val sectores = grupo.map { it.seccion.trim() }.filter { it.isNotEmpty() }.toSet().size
-            val lapso = grupo.maxOf { it.inicio } - grupo.minOf { it.inicio }
-            if (sectores >= 2 && lapso <= EQUIPO_MS) {
-                val m = maxOf(1L, Math.round(lapso / 60_000.0))
-                return Pista("equipo", c.equipo.titulo, "${grupo.size} averías de $sectores sectores en ${if (m == 1L) "1 minuto" else "$m minutos"}: posiblemente abrió este equipo. Revísalo primero.", c.equipo)
-            }
+        // Solo cuentan las que entraron casi juntas: una de hace horas no debe ocultar lo que acaba de pasar.
+        val cerca = otras.filter { a.circuito.isNotEmpty() && it.circuito == a.circuito && kotlin.math.abs(it.inicio - a.inicio) <= EQUIPO_MS }
+        val juntas = (cerca.map { it.inicio } + a.inicio).filter { it <= a.inicio }.distinct().sorted().mapNotNull { desde ->
+            val enEsas = cerca.filter { it.inicio >= desde && it.inicio <= desde + EQUIPO_MS }
+            val eq = comun(a, enEsas)?.equipo ?: return@mapNotNull null
+            val grupo = listOf(a) + enEsas.filter { eq in cadena(it.seccion) }
+            (eq to grupo).takeIf { grupo.map { it.seccion.trim() }.filter { it.isNotEmpty() }.toSet().size >= 2 }
+        }.maxByOrNull { it.second.size }
+        if (juntas != null) {
+            val (eq, grupo) = juntas
+            val m = maxOf(1L, Math.round((grupo.maxOf { it.inicio } - grupo.minOf { it.inicio }) / 60_000.0))
+            return Pista("equipo", eq.titulo, "${grupo.size} averías de ${grupo.map { it.seccion.trim() }.filter { it.isNotEmpty() }.toSet().size} sectores en ${if (m == 1L) "1 minuto" else "$m minutos"}: posiblemente abrió este equipo. Revísalo primero.", eq)
         }
+        val c = comun(a, otras)
         val sector = a.seccion.trim()
         val delSector = if (sector.isEmpty()) 0 else otras.count { it.seccion.trim() == sector && (a.circuito.isEmpty() || it.circuito.isEmpty() || it.circuito == a.circuito) }
         if (delSector > 0) return Pista("sector", "Sector de la red $sector", "${if (delSector == 1) "Esta avería y otra son" else "Esta avería y otras $delSector son"} del mismo sector: posiblemente la falla está en ese sector.${c?.let { " Lo protege ${it.equipo.titulo}." }.orEmpty()}", c?.equipo)

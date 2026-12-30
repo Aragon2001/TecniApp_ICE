@@ -21,7 +21,11 @@ import com.Arasoftsolutions.tecniapp_ice.ui.common.pares
 import com.Arasoftsolutions.tecniapp_ice.ui.common.tarjeta
 import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
+import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
+import com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.descargarFormatos
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirDiseno
 import com.Arasoftsolutions.tecniapp_ice.ui.vehiculo.VehiculoPlacaUtils
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import kotlinx.coroutines.flow.first
@@ -108,6 +112,7 @@ class DescargoSheet : HojaPlanilla(R.layout.sheet_entrega) {
                     materiales(g.materiales)
                 }
             }
+            c.elegirDiseno()
             c.boton("Boleta en PDF", R.drawable.ic_pdf) { sacar(it, d, false) }
             c.boton("Boleta en Excel", R.drawable.ic_excel) { sacar(it, d, true) }
             if (d.estado != EstadoDescargo.SOLICITADO) return@lanzar
@@ -137,9 +142,10 @@ class DescargoSheet : HojaPlanilla(R.layout.sheet_entrega) {
         val yo = vm.yo()
         val v = vm.uiState.value.vehiculos.firstOrNull { VehiculoPlacaUtils.mismaPlaca(it.placaRaw?.ifBlank { null } ?: it.placa.toString(), d.placa) }
         val cuadrilla = CuadrillasAverias.integrantes(listOf(v?.agencia ?: yo?.agencia.orEmpty())).filter { VehiculoPlacaUtils.mismaPlaca(it.placa, d.placa) }.map { it.nombre }.sorted()
-        ReglasDescargo.boleta(
-            DatosBoleta(d.placa, yo?.nombreSubregion.orEmpty(), d.nombre, cuadrilla, d.reserva, d.migo, if (d.estado == EstadoDescargo.DESCARGADO) d.updatedAt.diaCr() else null), d.gastos
-        )
+        val circuitos = JornadaRepository.getInstance(requireContext()).circuitoDeOrdenes()
+        val datos = DatosBoleta(d.placa, yo?.nombreSubregion.orEmpty(), d.nombre, cuadrilla, d.reserva, d.migo, if (d.estado == EstadoDescargo.DESCARGADO) d.updatedAt.diaCr() else null, d.creada.diaCr(), circuitos)
+        // Es solo el papel: lo gastado y lo descargado viven en los registros. Cuando SAP lo reciba directo, se quita esto y nada más.
+        Hojas({ Oficiales.boleta(datos, d.gastos) }, { ReglasDescargo.boleta(datos, d.gastos) })
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

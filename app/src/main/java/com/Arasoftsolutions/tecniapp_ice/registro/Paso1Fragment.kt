@@ -22,8 +22,6 @@ import com.google.android.material.textview.MaterialTextView
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.RegistroActivity
 import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.firebase.database.DatabaseReference
-import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
@@ -64,15 +62,7 @@ class Paso1Fragment : BaseRegistroFragment() {
     private val checkBoxShowPassword get() = requireNotNull(_checkBoxShowPassword)
     private val btnContinue get() = requireNotNull(_btnContinue)
 
-    private fun emailKey(email: String) = email.trim().lowercase(Locale.ROOT)
-        .replace(".", ",").replace("#", "_").replace("$", "_")
-        .replace("[", "_").replace("]", "_")
-
     private fun phoneKey(phone: String) = phone.filter(Char::isDigit)
-
-    private val usersDb: DatabaseReference by lazy {
-        FirebaseDatabase.getInstance("https://tecniapp-ice-user.firebaseio.com/").reference
-    }
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -210,32 +200,10 @@ class Paso1Fragment : BaseRegistroFragment() {
                     return@launch
                 }
 
-
-                val eKey = emailKey(normalizedEmail)
-                val pKey = phoneKey(phoneRaw)
-
-                val emailTaken = usersDb.child("emails").child(eKey).get().await().exists()
-                if (emailTaken) {
-                    if (!isFragmentAlive()) return@launch
-                    tvEmailError.text = "El correo ya está registrado."
-                    tvEmailError.visibility = View.VISIBLE
-                    return@launch
-                }
-
-                val phoneTaken = usersDb.child("phones").child(pKey).get().await().exists()
-                if (phoneTaken) {
-                    if (!isFragmentAlive()) return@launch
-                    tvPhoneError.text = "El número de teléfono ya está registrado."
-                    tvPhoneError.visibility = View.VISIBLE
-                    return@launch
-                }
-
                 viewModel.setTelefono(phoneRaw)
                 viewModel.setEmail(normalizedEmail)
                 viewModel.setPassword(password)
                 prefs.edit().putString("registro_email", normalizedEmail).apply()
-
-                Log.d("Paso1Fragment", "Solicitando código para: '$normalizedEmail'")
 
                 // Se espera la Cloud Function dentro de la corrutina: con los
                 // listeners de la Task, el finally apagaba el indicador antes de

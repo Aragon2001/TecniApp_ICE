@@ -19,10 +19,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.textfield.TextInputEditText
-import com.google.firebase.database.DatabaseReference
-import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 // hereda de BaseRegistroFragment
 class Paso3Fragment : BaseRegistroFragment() {
@@ -61,14 +58,6 @@ class Paso3Fragment : BaseRegistroFragment() {
     private fun isCedulaSelected(): Boolean = _chipCedula?.isChecked == true
 
     private data class PersonalData(val nombre: String, val primerApellido: String, val segundoApellido: String)
-
-    private val usersDb: DatabaseReference by lazy {
-        FirebaseDatabase.getInstance("https://tecniapp-ice-user.firebaseio.com").reference
-    }
-
-    private val personalDb: DatabaseReference by lazy {
-        FirebaseDatabase.getInstance("https://tecniapp-ice-personal.firebaseio.com").reference
-    }
 
     private fun cedulaKey(raw: String): String = raw.filter { it.isDigit() }
 
@@ -189,31 +178,8 @@ class Paso3Fragment : BaseRegistroFragment() {
             return
         }
 
-        setLoading(true)
-        viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
-            try {
-                val exists = usersDb.child("idcards").child(cedKey).get().await().exists()
-                if (!isFragmentAlive()) return@launch
-                if (exists) {
-                    showFieldError(tvIDError, "Esta cédula ya está registrada.")
-                    return@launch
-                }
-
-                val data = personalData
-                if (data == null) {
-                    showFieldError(tvIDError, "No se encontraron datos del personal para esa cédula.")
-                    return@launch
-                }
-                viewModel.setDatosTecnico(data.nombre, data.primerApellido, data.segundoApellido, cedKey)
-                (activity as? RegistroActivity)?.goToNextStep(3)
-
-            } catch (_: Throwable) {
-                if (!isFragmentAlive()) return@launch
-                Toast.makeText(requireContext(), "No se pudo validar la cédula. Intenta de nuevo.", Toast.LENGTH_SHORT).show()
-            } finally {
-                if (isFragmentAlive()) setLoading(false)
-            }
-        }
+        personalData?.let { viewModel.setDatosTecnico(it.nombre, it.primerApellido, it.segundoApellido, cedKey) }
+        (activity as? RegistroActivity)?.goToNextStep(3)
     }
 
     private fun setLoading(b: Boolean) {
@@ -261,23 +227,20 @@ class Paso3Fragment : BaseRegistroFragment() {
         setLoading(true)
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             try {
-                // Solo la ficha de esa cédula: antes se bajaba la lista completa del personal.
-                val person = personalDb.child(cedula).get().await().takeIf { it.exists() }
-                    ?: personalDb.child("personal").child(cedula).get().await()
+                val datos = consultarRegistro(viewModel.getEmail().orEmpty(), viewModel.codigo, cedula)
                 if (!isFragmentAlive()) return@launch
-                if (!person.exists()) {
-                    personalData = null
-                    clearNameFields()
-                    showFieldError(tvIDError, "La cédula no existe en el personal.")
-                    return@launch
-                }
-
-                val parsed = parsePersonalData(person)
-                if (!isFragmentAlive()) return@launch
+                val parsed = datos.ficha?.let(::parsePersonalData)
                 if (parsed == null) {
                     personalData = null
                     clearNameFields()
-                    showFieldError(tvIDError, "No se encontraron nombre y apellidos en el personal.")
+                    showFieldError(
+                        tvIDError,
+                        when {
+                            datos.cedulaOcupada -> "Esta cédula ya está registrada."
+                            datos.ficha == null -> "La cédula no existe en el personal."
+                            else -> "No se encontraron nombre y apellidos en el personal."
+                        }
+                    )
                     return@launch
                 }
 
@@ -286,21 +249,22 @@ class Paso3Fragment : BaseRegistroFragment() {
                 etLastName.setText(parsed.primerApellido)
                 etLastName2.setText(parsed.segundoApellido)
                 clearErrors()
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
                 if (!isFragmentAlive()) return@launch
                 personalData = null
+                lastLookupCedula = null
                 clearNameFields()
-                showFieldError(tvIDError, "No se pudo validar la cédula. Intenta de nuevo.")
+                showFieldError(tvIDError, mensajeDeRegistro(e, "No se pudo validar la cédula. Intenta de nuevo."))
             } finally {
                 if (isFragmentAlive()) setLoading(false)
             }
         }
     }
 
-    private fun parsePersonalData(snapshot: com.google.firebase.database.DataSnapshot): PersonalData? {
+    private fun parsePersonalData(ficha: Map<String, String>): PersonalData? {
         fun childValue(vararg keys: String): String? {
             keys.forEach { key ->
-                val value = snapshot.child(key).getValue(String::class.java)?.trim()
+                val value = ficha[key]?.trim()
                 if (!value.isNullOrBlank()) return value
             }
             return null

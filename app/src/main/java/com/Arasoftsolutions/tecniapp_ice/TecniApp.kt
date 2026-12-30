@@ -1,5 +1,6 @@
 package com.Arasoftsolutions.tecniapp_ice
 
+import com.Arasoftsolutions.tecniapp_ice.session.esperaAprobacion
 import com.Arasoftsolutions.tecniapp_ice.session.LugarEnSesion
 import kotlinx.coroutines.CancellationException
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriasSyncState
@@ -137,7 +138,7 @@ class TecniApp : Application() {
         lugarEnSesion.iniciar(uid)
         applicationScope.launch(Dispatchers.IO) {
             try {
-                realtimeActive = roomRepository.startRealtimeSyncForScope(roomRepository.buildUserScope(uid))
+                realtimeActive = !roomRepository.obtenerUsuario(uid).esperaAprobacion && roomRepository.startRealtimeSyncForScope(roomRepository.buildUserScope(uid))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

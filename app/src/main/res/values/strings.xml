@@ -434,7 +434,11 @@
     <string name="averia_detalle_cerrar">Cerrar detalle</string>
 
     <!-- Perfil de usuario -->
-    <string name="home_por_confirmar">Tu cuenta espera la aprobación de tu jefatura. Mientras tanto puedes consultar, pero no guardar trabajos.</string>
+    <string name="home_por_confirmar">Tu cuenta espera la aprobación de tu jefatura.</string>
+    <string name="espera_titulo">Cuenta en revisión</string>
+    <string name="espera_texto">Tu cuenta espera la aprobación de tu jefatura. Cuando la apruebe, esta pantalla se abre sola.</string>
+    <string name="espera_revisar">Revisar otra vez</string>
+    <string name="espera_todavia">Tu jefatura todavía no la aprueba.</string>
     <string name="profile_default_name">Técnico ICE</string>
     <string name="profile_summary_placeholder">—</string>
     <string name="profile_user_id_format">Cédula: %1$s</string>
