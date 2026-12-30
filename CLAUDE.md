@@ -10,6 +10,13 @@
 - **Buscar reconectadores** por nombre, circuito o con la palabra «reconectador», «recerrador» o «recloser» (`reconectadores`; tipo de sugerencia `equipo`).
 - **Reportar lámpara:** en una lámpara del mapa, en lugar de «Programar». La cuenta SAP es la orden de alumbrado correctivo del circuito del poste (`cuentaDeAlumbrado` ↔ `CatalogoLabores.cuentaDeAlumbrado`); se muestra en la tarjeta del poste, no se guarda.
 - **Misma falla, qué revisar:** sectores distintos bajo el mismo equipo en menos de `EQUIPO_MS` → el equipo; mismo sector → el sector (`pistaDeFalla` ↔ `Protecciones.pista`).
+- **Hojas del ICE:** guardia, horas extras y boleta de materiales salen iguales a los archivos oficiales. La plantilla es `res/raw/oficiales.json` ↔ `recursos/oficiales.json` (mismo archivo); qué va en cada celda, `formatos/Oficiales.kt` ↔ `logica/oficiales.ts` y `plantilla.ts`; quien las dibuja, `EscritorOficiales.kt` ↔ `libroOficial.ts` y `dibujarOficiales` en `pdf.ts`. El diseño de TecniApp se conserva (`Formatos.kt` ↔ `formato.ts`) y se elige antes de generar (`Diseno` ↔ `ui/Diseno.tsx`). Los dos usan los mismos datos (`datosDeHoras`, `datosDeGuardia`, `columnasDe`). La cuenta bancaria y la jornada semanal se llenan a mano. La boleta es solo papel: cuando SAP reciba el material, se quita sin tocar los registros.
+- **Cuenta sin aprobar:** ve una pantalla de espera (`registro/EsperaActivity` ↔ `Entrada.tsx`) y no baja datos hasta que la sesión lleve su región. El registro consulta la cédula con la función `datosDeRegistro`.
+- **Editar entre dos personas:** se sube solo lo que cambió y se une campo por campo (`ui/averias/BaseDeAveria.kt` ↔ `logica/union.ts`). Al agregar un campo a una avería, incluirlo ahí.
+- **Inventario:** nunca se borra ni se escribe el total desde el teléfono; se suma o resta.
+- **Fuente del ICE:** si deja de responder, se avisa a administración y se ve en Centro operativo (`fuenteIce` en `tecniapp-ice-planilla`).
+- **Publicar la app** exige que pasen las pruebas y que la firma sea la de la versión anterior (`release.yml`).
+- `AUDITORIA.md` y `log.md` ya no van al repositorio; quedan en esta computadora.
 
 **Cambios 1.4.13 (publicada el 2026-12-29):**
 - **Horas de un caso:** `ReglasDeCaso.horas` ↔ `horasDe`; el texto de cada rechazo sale de `HorasDeCaso.motivo` y el día de una hora que no es de hoy, de `nota` (↔ `horasDeCaso`). Al iniciar solo cuenta la salida. «Ahora» en la salida la pasa a hoy (`diaSalida`).

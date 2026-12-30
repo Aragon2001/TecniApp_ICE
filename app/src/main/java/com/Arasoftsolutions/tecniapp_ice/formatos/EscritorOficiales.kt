@@ -36,7 +36,7 @@ internal class OficialPdf(context: Context) {
     /** La cursiva del ICE es de Microsoft y no se puede incluir en la app: se usa la más parecida del teléfono. */
     private val corsiva = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
     private val pincel = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val letra = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val letra = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG)
 
     fun escribir(l: List<Oficial>, salida: OutputStream) {
         val pdf = PdfDocument()
@@ -112,6 +112,8 @@ internal class OficialPdf(context: Context) {
         val cabe = ancho - m * 2
         val t = c.texto.replace('\u00a0', ' ').trimEnd('\n')
         letra.typeface = if (c.e.letra == "Monotype Corsiva") corsiva else if (c.e.negrita) negrita else normal
+        // La del teléfono es más ancha que la del ICE.
+        letra.textScaleX = if (letra.typeface === corsiva) 0.8f else 1f
         letra.color = Color.parseColor("#${c.e.color ?: "000000"}")
         letra.textSize = c.e.tam * z
         fun partir() = if (c.e.ajusta) t.split('\n').flatMap { parrafo(it, cabe) } else t.split('\n')

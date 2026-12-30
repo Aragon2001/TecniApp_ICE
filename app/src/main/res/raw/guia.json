@@ -1,11 +1,15 @@
 {
-  "version": "1.4.13",
+  "version": "1.4.14",
   "portada": {
     "adios": ["La libreta", "La bitácora", "El cuaderno"],
     "titulo": "El futuro es hoy",
     "texto": "No más papel. El ICE se transforma: cada avería, cada hora y cada material, ahora en digital."
   },
   "novedades": [
+    {"titulo": "Las hojas del ICE, tal cual", "texto": "La guardia, las horas extras y la boleta de materiales salen en la hoja oficial. Si prefieres la de TecniApp, elígela antes de generarla.", "ir": "planilla"},
+    {"titulo": "El mapa dice qué protege cada línea", "texto": "Toca una línea o un poste y ves su equipo de protección. También puedes buscar reconectadores.", "ir": "mapa"},
+    {"titulo": "Reporta una lámpara desde el mapa", "texto": "Toca la lámpara y elige Reportar lámpara. La orden de alumbrado sale según el lugar.", "ir": "mapa"},
+    {"titulo": "Tu supervisión aprueba las cuentas nuevas", "texto": "Hasta que la aprueben, la cuenta queda en revisión. Se abre sola cuando esté lista.", "ir": "empleados", "rol": "jefatura"},
     { "titulo": "Horas claras, en 24 horas", "texto": "Todas las horas van de 00:00 a 23:59. Si una no cuadra, TecniApp dice por qué, y si es de otro día muestra la fecha.", "ir": "averias" },
     { "titulo": "Quién firma las horas extras", "texto": "Antes de generar la hoja eliges quién revisa y quién aprueba. TecniApp propone a tu jefatura y recuerda la última.", "ir": "planilla" },
     { "titulo": "Inicio con tus pueblos", "texto": "En Inicio ves lo que tienes asignado y las averías de los pueblos de tu zona en este turno.", "ir": "averias" },
@@ -52,7 +56,7 @@
     { "titulo": "Materiales", "ir": "inventario", "puntos": [
       ["Lo que hay en el camión", "Se descuenta solo al cerrar un trabajo. Si usaste material de otro camión, su encargado lo aprueba."],
       ["Entregar material", "Elige el camión y la cantidad. El otro técnico confirma que lo recibió y queda en la bitácora."],
-      ["Descargar en SAP", "En Por descargar eliges los trabajos y sale la boleta de solicitud con sus órdenes."]
+      ["Descargar en SAP", "En Por descargar eliges los trabajos y sale la boleta de solicitud con sus órdenes, en la hoja del ICE o en la de TecniApp."]
     ] },
     { "titulo": "Vehículo", "ir": "vehiculo", "puntos": [
       ["Anotar la lectura", "Con ella se calcula cuándo toca el próximo mantenimiento."],
