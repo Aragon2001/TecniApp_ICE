@@ -1,6 +1,6 @@
 {
   "rules": {
-    ".read": "auth != null",
+    ".read": "auth != null && auth.token.region != null",
     ".write": false,
     "Medidores": {
       ".indexOn": [
@@ -8,7 +8,9 @@
         "agencia"
       ],
       "$subregion": {
-        ".write": "auth != null && auth.token.sinMedidores !== true && (auth.token.nivel === 3 || auth.token.subr === $subregion.toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','') || (auth.token.nivel === 2 && auth.token.region != null))"
+        "$medidor": {
+          ".write": "auth != null && auth.token.sinMedidores !== true && (auth.token.nivel === 3 || auth.token.subr === $subregion.toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','') || (auth.token.nivel === 2 && root.child('lugares/subs').child($subregion.toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region))"
+        }
       }
     }
   }

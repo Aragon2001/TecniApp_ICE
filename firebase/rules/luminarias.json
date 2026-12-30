@@ -4,7 +4,7 @@
     ".write": false,
     "lamparas": {
       "$pueblo": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.token.region != null",
         "$poste": {
           ".write": "auth != null && auth.token.region != null && newData.exists()",
           ".validate": "$pueblo.matches(/^[0-9]{4}$/) && $poste.matches(/^[0-9]{6,8}$/) && newData.hasChildren(['id', 'u', 'en'])",
@@ -33,7 +33,7 @@
       }
     },
     "luminarias": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.region != null",
       "$agencia": {
         "pendientes": {
           "$id": {

@@ -27,7 +27,7 @@
         "agencia"
       ],
       "$id": {
-        ".write": "auth != null && auth.token.nivel >= 1"
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel >= 1 && auth.token.region != null && (!data.exists() || !data.child('subregion').isString() || root.child('lugares/subs').child(data.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() == null || root.child('lugares/subs').child(data.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region) && (!newData.exists() || !newData.child('subregion').isString() || root.child('lugares/subs').child(newData.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() == null || root.child('lugares/subs').child(newData.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region)))"
       }
     },
     "localizaciones": {
@@ -37,7 +37,7 @@
         "agencia"
       ],
       "$id": {
-        ".write": "auth != null && auth.token.nivel >= 1"
+        ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel >= 1 && auth.token.region != null && (!data.exists() || !data.child('subregion').isString() || root.child('lugares/subs').child(data.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() == null || root.child('lugares/subs').child(data.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region) && (!newData.exists() || !newData.child('subregion').isString() || root.child('lugares/subs').child(newData.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() == null || root.child('lugares/subs').child(newData.child('subregion').val().toLowerCase().replace('subregion','s').replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region)))"
       }
     }
   }

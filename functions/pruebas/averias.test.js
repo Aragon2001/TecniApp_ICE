@@ -31,14 +31,14 @@ let feed = [], consultas = 0, alConsultar = () => null;
 const dobles = {
   "firebase-admin/app": { initializeApp: (o) => ({ url: o?.databaseURL || "principal" }) },
   "firebase-admin/database": { getDatabase: (a) => ({ ref: (r) => nodo(a.url, r) }), ServerValue: { TIMESTAMP: 1, increment: (n) => ({ suma: n }) } },
-  "firebase-admin/auth": { getAuth: () => ({ setCustomUserClaims: async (uid, c) => { sesiones[uid] = c; }, getUser: async (uid) => ({ uid, email: `${uid}@ice.go.cr`, emailVerified: uid !== "sincorreo" }), updateUser: async () => {}, revokeRefreshTokens: async () => {}, createUser: async (u) => { cuentas.push(u.email); return { uid: "nueva" }; } }) },
+  "firebase-admin/auth": { getAuth: () => ({ setCustomUserClaims: async (uid, c) => { sesiones[uid] = c; }, getUser: async (uid) => ({ uid, email: `${uid}@ice.go.cr`, emailVerified: uid !== "sincorreo", customClaims: sesiones[uid] ?? { region: "HUETAR_ATLANTICA" } }), deleteUser: async (uid) => { cuentas.push(`-${uid}`); }, updateUser: async () => {}, revokeRefreshTokens: async () => {}, createUser: async (u) => { cuentas.push(u.email); return { uid: "nueva" }; } }) },
   "firebase-admin/messaging": { getMessaging: () => ({ sendEachForMulticast: async (m) => { avisos.push(m); return { successCount: m.tokens.length, failureCount: 0, responses: m.tokens.map(() => ({ success: true })) }; } }) },
   "firebase-admin/storage": { getStorage: () => ({ bucket: () => ({ setCorsConfiguration: async (c) => { origenes = c; }, file: (ruta) => ({ exists: async () => [ruta in crudos], download: async () => [crudos[ruta]], save: async (d) => { if (sinArchivo) throw new Error("sin almacenamiento"); if (ruta.startsWith("servidor/")) { crudos[ruta] = d; return; } archivos[ruta] = require("node:zlib").gunzipSync(d).toString().split("\n").map(JSON.parse); } }) }) }) },
   axios: { get: async () => { consultas += 1; return { data: { respuesta: alConsultar(consultas) ?? feed } }; } },
 };
 const cargar = Module._load;
 Module._load = function (id, ...x) { return dobles[id] || cargar.call(this, id, ...x); };
-const { syncAveriasYNotificar, administrarEmpleado, administrarPersonal, registrarCuenta, notifyAveriaManual, enlazarNumeroIce, mantenimientoDiario, limpiarAveriasAntiguas, ordenarPorRegion, indexarPersona, contactoDeAveria, avisarCambioMedidor, consultarServicio, notifyAveriaAsignada, notifyColaboracion, buscarCliente, descargarMaterial, notifyGastoAjeno, entregarMaterial, anotarZona, notifyTrabajoSugerido } = require("../index");
+const { syncAveriasYNotificar, administrarEmpleado, administrarPersonal, registrarCuenta, notifyAveriaManual, enlazarNumeroIce, datosDeRegistro, sendVerificationCode, sendReport, notifyPlanillaRevisada, mantenimientoDiario, limpiarAveriasAntiguas, ordenarPorRegion, indexarPersona, contactoDeAveria, avisarCambioMedidor, consultarServicio, notifyAveriaAsignada, notifyColaboracion, buscarCliente, descargarMaterial, notifyGastoAjeno, entregarMaterial, anotarZona, notifyTrabajoSugerido } = require("../index");
 
 const caso = (n, estado = "Pendiente") => ({ noCaso: `2026-${n}`, estado, agencia: "GUAPILES", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", latitud: 10.2, longitud: -83.7, fechaInicio: "2026-12-24T08:00:00" });
 const ciclo = async (l) => { feed = l; lecturas.length = 0; avisos.length = 0; await syncAveriasYNotificar.run({}); return lecturas.filter((r) => r === "averias_last_snapshot").length; };
@@ -107,7 +107,7 @@ test("avería registrada a mano: avisa a los demás y se une con la del ICE sin 
   const averias = "https://tecniapp-ice-averias.firebaseio.com", usuarios = "https://tecniapp-ice-user.firebaseio.com";
   const autor = { ...bases[usuarios].v.usuarios.u1, uid: "u9", fcmToken: "ficha-autor" };
   bases[usuarios].v.usuarios.u9 = autor;
-  const manual = { caseId: "TA-1", estado: "Pendiente", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", observacionesClor: "Poste caído", nise: "77", lat: 10, lng: -83, numeroIce: "2026-8", registradaPorUid: "u9", registradaPor: "Ana", creadaEn: Date.now() };
+  const manual = { caseId: "TA-1", estado: "Pendiente", nombreAgencia: "GUAPILES", region: "HUETAR ATLANTICA", observacionesClor: "Poste caído", nise: "77", lat: 10.21, lng: -83.71, numeroIce: "2026-8", registradaPorUid: "u9", registradaPor: "Ana", creadaEn: Date.now() };
   bases[averias].v.averias["TA-1"] = manual;
   avisos.length = 0;
   await notifyAveriaManual.run({ params: { caseId: "TA-1" }, data: { val: () => "u9" } });
@@ -120,7 +120,7 @@ test("avería registrada a mano: avisa a los demás y se une con la del ICE sin 
   assert.equal(avisos.length, 0, "no se avisa dos veces");
   assert.equal(bases[averias].v.averias["2026-8"], undefined, "no se duplica");
   const a = bases[averias].v.averias["TA-1"];
-  assert.deepEqual([a.estadoClor, a.observacionesClor, a.nise, a.lat, a.estado], ["PENDIENTE", "Poste caído", "77", 10, "Pendiente"]);
+  assert.deepEqual([a.estadoClor, a.observacionesClor, a.nise, a.lat, a.estado], ["PENDIENTE", "Poste caído", "77", 10.21, "Pendiente"]);
   await ciclo([...lista, caso(8, "Resuelta")]);
   assert.equal(bases[averias].v.averias["TA-1"].estado, "Resuelta");
   assert.deepEqual([...new Set(avisos.map((m) => m.data.caseId))], ["TA-1"]);
@@ -201,7 +201,7 @@ const persona = (region, x = {}) => ({ uid: "x", rol: "tecnico", region, fcmToke
 
 test("avisos por agencia, y por región a quien no tiene, sin leer los perfiles de todo el país", async () => {
   bases[US].v.usuarios = {
-    a: persona("Huetar Atlántica", { agencia: "Guápiles", placaVehiculo: "7-696", nombre: "Ana", apellidos: "Mora" }), b: persona("BRUNCA"),
+    a: persona("Huetar Atlántica", { agencia: "Guápiles", placaVehiculo: "7-696", nombre: "Ana", apellidos: "Mora" }), b: persona("BRUNCA", { nombre: "Beto" }),
     c: persona("HUETAR", { agencia: "Limón", fcmToken: "ficha-otra" }), d: persona("HUETAR", { fcmToken: "ficha-corta" }),
   };
   await mantenimientoDiario.run({});
@@ -275,7 +275,7 @@ test("el medidor instalado reemplaza al retirado, y una corrección no toca la r
 test("lo que se borra queda archivado, y sin copia no se borra", async () => {
   const v = bases[AV].v;
   v.averias = { vieja: { estado: "Pendiente", lastUpdated: 1 }, hecha: { estado: "Resuelta", lastUpdated: 1 } };
-  v.averias_last_snapshot = {};
+  v.averias_last_snapshot = {}; v.averias_last_feed = { hash: "vacío" };
   sinArchivo = true;
   await limpiarAveriasAntiguas.run({});
   assert.ok(v.averias.vieja, "sin copia sigue ahí");
@@ -374,7 +374,7 @@ test("solicitud a otra cuadrilla: avisa a sus integrantes y le dice a quien la e
 });
 
 test("busca servicios por el nombre del cliente, sin acentos ni orden y sin teléfonos", async () => {
-  bases[US].v.usuarios.u9 = { uid: "u9", rol: "tecnico" };
+  bases[US].v.usuarios.u9 = { uid: "u9", nombre: "Beto", rol: "tecnico" };
   Object.assign(bases[AV].v.servidor, {
     clientes: { 1: { n: "MORA PEÑA ANA", t: "88887777" }, 2: { n: "Rojas Mora Susana" }, 3: { n: "PÉREZ MORA ANA LUCÍA" }, 301: { n: "SOTO LEÓN EVA", t: "88880000" } },
     servicios: { 1: { l: "483081700058", m: "700" }, 3: { l: "310001202500" }, 301: { l: "483081700100", m: "900" } },
@@ -396,7 +396,7 @@ test("material a otro camión: solo cambia de inventario cuando el otro lo aprue
   bases[GE] = { v: { vehiculos: { 9559: { placa: "9559" }, 7696: { placa: "7696" } } } };
   bases[IN] = { v: { inventario: { 9559: { F1: { codigoMaterial: "F1", descripcionMaterial: "Fusible", cantidadDisponible: 10 }, C2: { codigoMaterial: "C2", descripcionMaterial: "Cable", cantidadDisponible: 4 } }, 7696: { F1: { codigoMaterial: "F1", descripcionMaterial: "Fusible", cantidadDisponible: 1 } } } } };
   Object.assign(bases[US].v.usuarios, {
-    da: { uid: "da", nombre: "Ana", rol: "tecnico", placaVehiculo: "9559", fcmToken: "ficha-de-ana-12345" }, recibe: { uid: "recibe", nombre: "Luis", rol: "tecnico", placaVehiculo: "7696", fcmToken: "ficha-de-luis-1234" }, otro: { uid: "otro", rol: "tecnico", placaVehiculo: "1111" },
+    da: { uid: "da", nombre: "Ana", rol: "tecnico", placaVehiculo: "9559", fcmToken: "ficha-de-ana-12345" }, recibe: { uid: "recibe", nombre: "Luis", rol: "tecnico", placaVehiculo: "7696", fcmToken: "ficha-de-luis-1234" }, otro: { uid: "otro", nombre: "Eva", rol: "tecnico", placaVehiculo: "1111" },
   });
   if (bases[AV].v.servidor?.placas) Object.assign(bases[AV].v.servidor.placas, { 7696: { recibe: bases[US].v.usuarios.recibe } });
   const pedir = (uid, data) => entregarMaterial.run({ auth: { uid }, data }), inv = () => bases[IN].v.inventario;
@@ -440,6 +440,8 @@ test("descargo: el otro camión aprueba, no se pide dos veces y la jefatura lo c
   const pla = bases[PLA].v, materiales = [{ codigo: "F1", descripcion: "Fusible", cantidad: 2 }];
   (pla.guardias ??= {})["7696"] = { encargado: "jefe7" };
   pla.gastos = { 7696: { AV_1: { uid: "gasto", nombre: "Ana", referencia: "453822-03", estado: "POR_APROBAR", en: 5, materiales } } };
+  bases[AV].v.averias["1"] = { caseId: "1", vehiculoAsignado: "7696", materialesDetalleJson: JSON.stringify([{ codigo: "F1", cantidad: 2 }]) };
+  pla.lugares = { placas: { 7696: { r: "HUETAR_ATLANTICA", s: "sguapiles" } } };
   const pedir = (uid, data) => descargarMaterial.run({ auth: { uid }, data: { cuadrilla: "7696", placa: "7696", ...data } });
   avisos.length = 0;
   await notifyGastoAjeno.run({ params: { cuadrilla: "7696", trabajo: "AV_1" }, data: { after: { val: () => 5 }, before: { val: () => null } } });
@@ -532,13 +534,15 @@ test("lugar de cada quien: se solicita, lo aprueba su jefatura y viaja en la ses
   assert.equal(us.usuarios.n1.porConfirmar, undefined);
   await indexar("n1", { ...us.usuarios.n1, porConfirmar: true }, us.usuarios.n1);
   assert.equal(sesiones.n1.placa, "9559");
-  // Con el camión ya asignado por cédula no espera, si el correo es suyo.
+  // La cédula la escribe cualquiera: lo asignado se propone, pero la cuenta espera a la jefatura.
   await assert.rejects(pedir("sup", { accion: "asignar", datos: { cedula: "707070707", nombre: "Omar", agencia: "Siquirres", region: L.region, subregion: "S.SIQUIRRES" } }), /a tu cargo/);
   await pedir("sup", { accion: "asignar", datos: { cedula: "707070707", nombre: "Omar", agencia: "Guácimo", placaVehiculo: "9593", ...L } });
   assert.deepEqual(bases[AV].v.cuadrillas.GUACIMO.C707070707, { nombre: "Omar", placa: "9593" });
   const omar = { uid: "o1", nombre: "Omar", cedula: "707070707", region: "BRUNCA", subregion: "X", agencia: "Buenos Aires", placaVehiculo: "1" };
   us.usuarios.o1 = { ...omar };
   await indexar("o1", null, omar);
+  assert.deepEqual([us.usuarios.o1.placaVehiculo, us.usuarios.o1.agencia, us.usuarios.o1.porConfirmar, pla.solicitudes.HUETAR_ATLANTICA.sguapiles.o1.queda.placa], ["1", "Buenos Aires", true, "9593"]);
+  await pedir("sup", { accion: "resolver", uid: "o1", aprobar: true });
   assert.deepEqual([us.usuarios.o1.placaVehiculo, us.usuarios.o1.agencia, us.usuarios.o1.porConfirmar, us.asignaciones["707070707"], bases[AV].v.cuadrillas.GUACIMO.C707070707], ["9593", "Guácimo", undefined, undefined, undefined]);
   // Permisos: la base la da el departamento, la jefatura la ajusta y viaja en la sesión.
   us.usuarios.c1 = { uid: "c1", nombre: "Lía", cedula: "606060606", agencia: "Guácimo", fcmToken: "ficha-comercial", ...L };
@@ -615,4 +619,124 @@ test("trabajo pedido por un técnico: avisa solo a la jefatura de esa subregión
   await notifyTrabajoSugerido.run({ params: { sub: "sguapiles", caso: "2026-70" }, data: { before: { val: () => null }, after: { val: () => 1 } } });
   assert.deepEqual(avisos.map((m) => [m.tokens, m.data.clase]), [[["ficha-jefa"], "TRABAJO"]]);
   assert.match(avisos[0].data.texto, /Ramas/);
+});
+
+// ─── Controles ──────────────────────────────────────────────────────────────
+const PLA = "https://tecniapp-ice-planilla.firebaseio.com", LUGAR = { region: "HUETAR ATLANTICA", subregion: "S.GUAPILES", agencia: "Guácimo" }, vale = (v) => ({ val: () => v });
+
+test("una cuenta sin aprobar o sin ficha no consulta, no mueve material ni envía correos", async () => {
+  Object.assign(bases[US].v.usuarios, { espera: { uid: "espera", nombre: "Sin aprobar", porConfirmar: true, ...LUGAR }, vacia: { uid: "vacia", ...LUGAR }, sinLugar: { uid: "sinLugar", nombre: "Ana", ...LUGAR } });
+  sesiones.sinLugar = { nivel: 0 };
+  for (const uid of ["espera", "vacia", "sinLugar"]) {
+    const auth = { uid, token: { email: `${uid}@ice.go.cr` } };
+    for (const f of [() => contactoDeAveria.run({ auth, data: { caseId: "2026-1" } }), () => buscarCliente.run({ auth, data: { nombre: "ana mora" } }), () => entregarMaterial.run({ auth, data: { accion: "ENVIAR", id: "entrega-9", de: "9559", a: "7696" } }), () => sendReport.run({ auth, data: { filename: "a.pdf", base64: "QQ==" } })]) await assert.rejects(f, /espera la aprobación/, uid);
+  }
+});
+
+test("la jefatura de otra región no toca los camiones que no son suyos", async () => {
+  const pla = bases[PLA].v;
+  bases["https://tecniapp-ice-datosgenerales.firebaseio.com"].v.vehiculos = { 9559: { placa: "9559" }, 7696: { placa: "7696" } };
+  bases["https://tecniapp-ice-inventario.firebaseio.com"] = { v: { inventario: { 9559: { F1: { descripcionMaterial: "Fusible", cantidadDisponible: 10 } } } } };
+  pla.lugares = { placas: { 9559: { r: "HUETAR_ATLANTICA", s: "sguapiles" }, 7696: { r: "HUETAR_ATLANTICA", s: "sguapiles" } } };
+  Object.assign(bases[US].v.usuarios, {
+    supLejos: { uid: "supLejos", nombre: "Sup", rol: "supervisor", region: "BRUNCA", subregion: "S.X" }, coLejos: { uid: "coLejos", nombre: "Co", rol: "coordinador", region: "BRUNCA" },
+    supCerca: { uid: "supCerca", nombre: "Sup", rol: "supervisor", ...LUGAR }, coCerca: { uid: "coCerca", nombre: "Co", rol: "coordinador", region: "Región Huetar Atlántica" },
+  });
+  const pedir = (uid, d) => entregarMaterial.run({ auth: { uid }, data: d }), enviar = (uid, id) => pedir(uid, { accion: "ENVIAR", id, de: "9559", a: "7696", materiales: [{ codigo: "F1", cantidad: 1 }] });
+  for (const uid of ["supLejos", "coLejos"]) await assert.rejects(enviar(uid, "entrega-31"), /tu camión/);
+  await enviar("supCerca", "entrega-31"); await enviar("coCerca", "entrega-32");
+  for (const uid of ["supLejos", "coLejos"]) {
+    await assert.rejects(pedir(uid, { accion: "APROBAR", id: "entrega-31", cuadrilla: "7696" }), /recibe/);
+    await assert.rejects(descargarMaterial.run({ auth: { uid }, data: { accion: "SOLICITAR", id: "descargo-31", cuadrilla: "7696", gastos: [] } }), /camión|jefatura/);
+  }
+  assert.equal(bases["https://tecniapp-ice-inventario.firebaseio.com"].v.inventario["9559"].F1.cantidadDisponible, 10);
+});
+
+test("una entrega que se cortó a medias termina al repetirla, una sola vez", async () => {
+  const inv = bases["https://tecniapp-ice-inventario.firebaseio.com"].v.inventario, e = bases[PLA].v.entregas["7696"]["entrega-31"], pedir = () => entregarMaterial.run({ auth: { uid: "coCerca" }, data: { accion: "APROBAR", id: "entrega-31", cuadrilla: "7696" } });
+  e.estado = "APROBADA";
+  bases[AV].v.servidor.cerrojos = { "entrega_entrega-31": Date.now() };
+  await assert.rejects(pedir(), /en este momento/);
+  bases[AV].v.servidor.cerrojos["entrega_entrega-31"] = Date.now() - 91000;
+  await pedir(); await pedir();
+  assert.deepEqual([inv["9559"].F1.cantidadDisponible, inv["7696"].F1.cantidadDisponible], [9, 1]);
+  assert.ok(bases[PLA].v.entregas["7696"]["entrega-31"].respondioUid);
+});
+
+test("descargo: ni dos veces lo mismo ni más de lo que se gastó", async () => {
+  bases[AV].v.averias["50"] = { caseId: "50", vehiculoAsignado: "7696", materialesDetalleJson: JSON.stringify([{ codigo: "F1", cantidad: 3 }]) };
+  const pedir = (id, cantidad, codigo = "F1") => descargarMaterial.run({ auth: { uid: "supCerca" }, data: { accion: "SOLICITAR", id, cuadrilla: "7696", placa: "7696", gastos: [{ trabajo: "AV_50", referencia: "50", materiales: [{ codigo, descripcion: "Fusible", cantidad }] }] } });
+  await assert.rejects(pedir("descargo-51", 500), /no consta/);
+  await assert.rejects(pedir("descargo-51", 1, "Z9"), /no consta/);
+  await pedir("descargo-51", 3);
+  await assert.rejects(pedir("descargo-52", 1), /otra solicitud/);
+  bases[PLA].v.descargos["7696"]["descargo-51"].estado = "ANULADO";
+  await pedir("descargo-52", 3);
+  // Si después se corrige el trabajo, se puede pedir la diferencia.
+  bases[AV].v.averias["50"].materialesDetalleJson = JSON.stringify([{ codigo: "F1", cantidad: 5 }]);
+  await pedir("descargo-53", 2);
+});
+
+test("un número de Aranda equivocado no anula la avería de otro lugar, y corregirlo la devuelve", async () => {
+  const v = bases[AV].v, poner = (a, b) => enlazarNumeroIce.run({ params: { caseId: "TA-50" }, data: { before: vale(a), after: vale(b) } });
+  bases[US].v.usuarios.g50 = { uid: "g50", nombre: "Gil", ...LUGAR, fcmToken: "ficha-de-gil-1234" };
+  v.averias["TA-50"] = { caseId: "TA-50", estado: "Asignada", region: "HUETAR ATLANTICA", lat: 10.2, lng: -83.7, registradaPorUid: "g50" };
+  v.averias["2026-501"] = { caseId: "2026-501", estado: "Pendiente", region: "BRUNCA", nombreAgencia: "BUENOS AIRES" };
+  v.averias["2026-502"] = { caseId: "2026-502", estado: "Pendiente", region: "HUETAR ATLANTICA", lat: 9.9, lng: -83.1 };
+  v.averias["2026-503"] = { caseId: "2026-503", estado: "Pendiente", region: "HUETAR ATLANTICA", lat: 10.21, lng: -83.71 };
+  v.averias["2026-504"] = { caseId: "2026-504", estado: "Resuelta", estadoClor: "RESUELTA", region: "HUETAR ATLANTICA", lat: 10.2, lng: -83.7, cierreIceMillis: 77, causaClor: "Rama" };
+  for (const n of ["2026-501", "2026-502"]) {
+    avisos.length = 0; await poner(null, n);
+    assert.equal(v.averias[n].estado, "Pendiente"); assert.equal(v.averias_numeros?.[n], undefined);
+    assert.match(avisos[0].data.texto, /otro lugar/);
+  }
+  await poner("2026-502", "2026-503");
+  assert.equal(v.averias["2026-503"].estado, "Anulada");
+  await poner("2026-503", "2026-504");
+  assert.equal(v.averias["2026-503"].estado, "Pendiente", "al corregir el número vuelve");
+  assert.deepEqual([v.averias["TA-50"].estado, v.averias["TA-50"].cierreIceMillis, v.averias["TA-50"].causaClor], ["Resuelta", 77, "Rama"]);
+});
+
+test("si el ICE manda la lista incompleta, lo que vuelve no se avisa otra vez", async () => {
+  bases[US].v.usuarios.u1 = { uid: "u1", nombre: "T", rol: "tecnico", agencia: "GUAPILES", region: "HUETAR ATLANTICA", fcmToken: "ficha-de-prueba-1" };
+  const todos = [61, 62, 63, 64].map((n) => caso(`6${n}`));
+  await ciclo(todos); assert.equal(avisos.length, 4);
+  await ciclo(todos.slice(0, 1)); await ciclo(todos);
+  assert.equal(avisos.length, 0);
+});
+
+test("si el ICE deja de responder se avisa a administración una vez, y otra cuando vuelve", async () => {
+  const v = bases[PLA].v, cae = async () => { avisos.length = 0; alConsultar = () => []; await syncAveriasYNotificar.run({}); };
+  bases[US].v.usuarios.adm9 = { uid: "adm9", nombre: "Adm", rol: "administrador", fcmToken: "ficha-de-adm-1234" }; v.alcances = { adm9: { rol: "administrador" }, s1: { rol: "supervisor" } };
+  await cae(); assert.equal(v.fuenteIce.ok, false); assert.equal(avisos.length, 0);
+  const reloj = Date.now; Date.now = () => reloj() + 11 * 60000;
+  try { await cae(); assert.match(avisos[0].data.titulo, /no responde/); await cae(); assert.equal(avisos.length, 0, "una sola vez"); } finally { Date.now = reloj; }
+  alConsultar = () => null; avisos.length = 0; await syncAveriasYNotificar.run({});
+  assert.ok(avisos.some((m) => /volvió/.test(m.data.titulo || ""))); assert.equal(v.fuenteIce.ok, true);
+});
+
+test("registro: solo correos del ICE, y los datos se piden con el código o con la cuenta", async () => {
+  const u = bases[US].v;
+  await assert.rejects(sendVerificationCode.run({ data: "alguien@otro.com" }), /institucional/);
+  await assert.rejects(datosDeRegistro.run({ data: { email: "n@ice.go.cr", codigo: "000000", cedula: "101110111" } }), /código/);
+  u.idcards = { 101110111: { uid: "otra" } }; u.phones = { 88880000: { uid: "otra" } };
+  bases["https://tecniapp-ice-personal.firebaseio.com"] = { v: { 202220333: { nombre: "Eva", primer_apellido: "Soto", telefono: "88889999" } } };
+  const auth = { uid: "n7", token: { email: "n@ice.go.cr" } };
+  assert.deepEqual(await datosDeRegistro.run({ auth, data: { cedula: "101110111", telefono: "88880000" } }), { cedulaOcupada: true, telefonoOcupado: true, correoOcupado: false, ficha: null });
+  const r = await datosDeRegistro.run({ auth, data: { cedula: "202220333" } });
+  assert.deepEqual(r.ficha, { nombre: "Eva", primer_apellido: "Soto" }, "solo el nombre");
+  for (let i = 0; i < 28; i++) await datosDeRegistro.run({ auth, data: { cedula: "202220333" } });
+  await assert.rejects(datosDeRegistro.run({ auth, data: { cedula: "202220333" } }), /límite/);
+});
+
+test("crear una persona con la cédula de otra no deja una cuenta a medias", async () => {
+  bases[US].v.usuarios.adm = { uid: "adm", nombre: "Adm", rol: "administrador", ...LUGAR };
+  const van = cuentas.length;
+  await assert.rejects(administrarPersonal.run({ auth: { uid: "adm" }, data: { accion: "crear", email: "otra@ice.go.cr", datos: { nombre: "Otra", cedula: "101110111", ...LUGAR } } }), /esa cédula/);
+  assert.equal(cuentas.length, van); assert.equal(bases[US].v.usuarios.nueva?.nombre === "Otra", false);
+});
+
+test("aprobar o devolver una planilla queda en la bitácora", async () => {
+  await notifyPlanillaRevisada.run({ params: { sub: "sguapiles", dia: "2026-12-28", uid: "g50" }, data: { before: vale(null), after: vale({ estado: "APROBADA", porUid: "supCerca", por: "Sup", en: 5, version: 1 }) } });
+  assert.match(JSON.stringify(bases[PLA].v.bitacora), /Aprobó la planilla del 28\/12\/2026/);
 });

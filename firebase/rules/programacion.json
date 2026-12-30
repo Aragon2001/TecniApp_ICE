@@ -4,7 +4,7 @@
     ".write": false,
     "programaciones": {
       "$sub": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.token.region != null",
         "$vehiculo": {
           "$id": {
             ".write": "auth != null && newData.exists() && (data.exists() ? newData.child('supervisorId').val() === data.child('supervisorId').val() && (auth.token.subr === $sub.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','') || (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','')))) : newData.child('supervisorId').val() === auth.uid && auth.token.nivel >= 1 && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/subs').child($sub.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-','')).val() === auth.token.region) || (auth.token.nivel === 1 && auth.token.subr === $sub.toLowerCase().replace('.','').replace('_','').replace(' ','').replace('-',''))))",

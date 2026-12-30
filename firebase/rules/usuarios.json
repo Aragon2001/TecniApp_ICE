@@ -104,7 +104,7 @@
     },
     "emails": {
       "$emailKey": {
-        ".read": true,
+        ".read": "auth != null && data.child('uid').val() === auth.uid",
         ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
         "uid": {
           ".validate": "newData.isString() && newData.val() === auth.uid"
@@ -116,7 +116,7 @@
     },
     "phones": {
       "$phoneKey": {
-        ".read": true,
+        ".read": "auth != null && data.child('uid').val() === auth.uid",
         ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
         "uid": {
           ".validate": "newData.isString() && newData.val() === auth.uid"
@@ -128,7 +128,7 @@
     },
     "idcards": {
       "$cedulaKey": {
-        ".read": true,
+        ".read": "auth != null && data.child('uid').val() === auth.uid",
         ".write": "auth != null && !data.exists() && newData.child('uid').isString() && newData.child('uid').val() === auth.uid",
         "uid": {
           ".validate": "newData.isString() && newData.val() === auth.uid"

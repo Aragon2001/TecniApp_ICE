@@ -532,22 +532,24 @@ async function ponerLugarEnSesion(uid, u) {
 }
 
 /**
- * Quien se registra por su cuenta recibe el lugar que su jefatura le dejó asignado por cédula. Si no hay, queda por
- * confirmar: entra y consulta, pero no cambia nada hasta que la aprueben.
+ * Quien se registra por su cuenta queda por confirmar hasta que la jefatura la apruebe. Si ya le habían asignado un
+ * lugar por su cédula, la solicitud lo trae puesto.
  */
 async function recibirCuentaNueva(uid, u) {
   const cedula = String(u.cedula || "").replace(/\D/g, ""), asignada = cedula && (await dbUsers.ref(`asignaciones/${cedula}`).get()).val();
-  const cuenta = asignada ? await getAuth().getUser(uid).catch(() => null) : null;
-  if (asignada && cuenta?.emailVerified) {
-    const { region, region_nombre, subregion, subregion_nombre, agencia, agencia_id, placa } = asignada, cambios = { [`asignaciones/${cedula}`]: null };
-    for (const [k, v] of Object.entries({ region, region_nombre, subregion, subregion_nombre, agencia, agencia_id, placaVehiculo: placa })) if (v || k === "agencia_id") cambios[`usuarios/${uid}/${k}`] = v || null;
-    await dbAverias.ref(`cuadrillas/${normTag(agencia)}/C${cedula}`).set(null);
-    await dbUsers.ref().update(cambios);
-    await dbPlanilla.ref(`${equipo.rutaDeFicha(`C${cedula}`, asignada)}`).set(null);
-    return;
-  }
+  // La cédula la escribe la propia persona: el lugar asignado se propone, pero siempre lo confirma la jefatura.
+  const queda = asignada ? { ...u, ...Object.fromEntries(equipo.DE_LUGAR.map((k) => [k, (k === "placaVehiculo" ? asignada.placa : asignada[k]) || ""])) } : u;
   await dbUsers.ref(`usuarios/${uid}/porConfirmar`).set(true);
-  await guardarSolicitud(uid, u, u, "Cuenta nueva", true);
+  await guardarSolicitud(uid, queda, queda, asignada ? "Cuenta nueva. Su cédula ya tenía este lugar asignado." : "Cuenta nueva", true);
+}
+
+/** Lo que se le había dejado puesto a quien aún no tenía cuenta. */
+async function quitarAsignacion(cedula) {
+  const x = cedula && (await dbUsers.ref(`asignaciones/${cedula}`).get()).val();
+  if (!x) return;
+  await dbUsers.ref(`asignaciones/${cedula}`).set(null);
+  await dbAverias.ref(`cuadrillas/${normTag(x.agencia)}/C${cedula}`).set(null);
+  await dbPlanilla.ref(equipo.rutaDeFicha(`C${cedula}`, x)).set(null);
 }
 
 async function guardarSolicitud(uid, antes, queda, motivo, cuentaNueva = false) {
@@ -755,7 +757,27 @@ async function personaActiva(request) {
   const uid = request.auth?.uid;
   const yo = uid ? (await dbUsers.ref(`usuarios/${uid}`).get()).val() : null;
   if (!yo || yo.activo === false) throw new HttpsError("permission-denied", "Inicia sesión otra vez.");
+  // El lugar en la sesión lo pone el servidor al aprobar la cuenta. Si la sesión es anterior, se mira el actual.
+  const lugar = request.auth.token?.region ?? (await getAuth().getUser(uid)).customClaims?.region;
+  if (!yo.nombre || yo.porConfirmar || !lugar) throw new HttpsError("permission-denied", "Tu cuenta espera la aprobación de tu jefatura.");
   return { uid, yo };
+}
+
+/** Una operación a la vez por clave. Si la función se cortó, el cerrojo vence solo: ninguna dura más de 60 segundos. */
+const CERROJO_MS = 90000;
+async function conCerrojo(clave, tarea) {
+  const ref = servidor(`cerrojos/${clave}`), en = Date.now();
+  const { committed } = await ref.transaction((v) => (v && en - v < CERROJO_MS ? undefined : en));
+  if (!committed) throw new HttpsError("aborted", "Otra persona lo está haciendo en este momento. Inténtalo de nuevo en un minuto.");
+  try { return await tarea(); } finally { await ref.set(null).catch(() => {}); }
+}
+
+/** Si un camión está a cargo de la jefatura `yo`. Con el lugar que publica el servidor, no con lo que diga la llamada. */
+async function mandaEnCamion(yo, placa) {
+  if (!rolPlanilla(yo)) return false;
+  if (equipo.rolDe(yo.rol) === "administrador") return true;
+  const l = (await dbPlanilla.ref(`lugares/placas/${claveSegura(placa) || "0"}`).get()).val();
+  return Boolean(l) && (equipo.rolDe(yo.rol) === "coordinador" ? Boolean(l.r) && l.r === equipo.claveDeRegion(yo) : Boolean(l.s) && l.s === equipo.claveDeSubregion(yo));
 }
 
 /** Cada consulta queda anotada y tiene tope diario: son datos de clientes. */
@@ -1003,18 +1025,18 @@ async function armarPersonal() {
  */
 async function publicarLugares(users) {
   const [vehiculos, agencias, subs] = (await Promise.all(["vehiculos", "agencias", "subregiones"].map((n) => dbGenerales.ref(n).get()))).map((s) => s.val() || {});
-  const l = { placas: {}, agencias: {}, subs: {} }, gente = Object.values(users || (await todas()));
+  const l = { placas: {}, agencias: {}, subs: {} };
   for (const x of Object.values(subs)) if (x?.id) l.subs[equipo.claveDeSubregion({ subregion: x.id })] = equipo.claveDeRegion({ region: x.region_id });
   for (const x of Object.values(agencias)) if (x?.nombre) l.agencias[normTag(x.nombre)] = { r: equipo.claveDeRegion({ region: x.region_id }), ...(x.subregion && { s: equipo.claveDeSubregion({ subregion: x.subregion }) }) };
-  for (const x of [...gente.map((u) => ({ agencia: u?.agencia, subregion: u?.subregion_nombre || u?.subregion })), ...Object.values(vehiculos)]) {
-    const a = l.agencias[normTag(x?.agencia)];
-    if (a && !a.s && x.subregion) a.s = equipo.claveDeSubregion({ subregion: x.subregion });
-  }
+  const completar = (filas) => { for (const x of filas) { const a = l.agencias[normTag(x?.agencia)]; if (a && !a.s && x.subregion) a.s = equipo.claveDeSubregion({ subregion: x.subregion }); } };
+  completar(Object.values(vehiculos));
+  // Los perfiles solo hacen falta si alguna agencia sigue sin subregión: son miles.
+  if (Object.values(l.agencias).some((a) => !a.s)) completar(Object.values(users || (await todas())).map((u) => ({ agencia: u?.agencia, subregion: u?.subregion_nombre || u?.subregion })));
   for (const [k, v] of Object.entries(vehiculos)) {
     const s = equipo.claveDeSubregion({ subregion: v?.subregion }), lugar = { a: normTag(v?.agencia), s, r: l.subs[s] || l.agencias[normTag(v?.agencia)]?.r || "" };
-    for (const p of new Set([k, String(v?.placa || k)])) if (claveSegura(p)) l.placas[p] = lugar;
+    for (const p of new Set([k, String(v?.placa || k), normalizarPlacaCuadrilla(v?.placa || k)])) if (claveSegura(p)) l.placas[p] = lugar;
   }
-  await Promise.all([dbInventario, dbGenerales, dbLuminarias, dbPlanilla, dbAverias, dbProgramacion].map((b) => conLimite(b.ref("lugares").set(l)).catch((e) => console.error("lugares", e?.message))));
+  await Promise.all([dbInventario, dbGenerales, dbLuminarias, dbPlanilla, dbAverias, dbProgramacion, dbMedidores, dbLocalizaciones].map((b) => conLimite(b.ref("lugares").set(l)).catch((e) => console.error("lugares", e?.message))));
 }
 // Un camión nuevo o que cambia de agencia debe poder usarse de inmediato.
 exports.copiarLugares = onValueWritten({ region: "us-central1", ref: "/vehiculos/{id}/agencia", instance: "tecniapp-ice-datosgenerales", maxInstances: 2 }, async () => { await publicarLugares(); return null; });
@@ -1100,8 +1122,19 @@ exports.mantenimientoDiario = onSchedule(
    ========================================================= */
 
 /** Lo que el ICE puede agregar a una avería registrada a mano. */
+/** Un número mal escrito no debe unir dos averías distintas: han de ser de la misma región y estar cerca. */
+const MISMA_AVERIA_KM = 10;
+const regionDeAveria = (r) => { const t = normTag(r); return REGION_DE_PERFIL[t] || t; };
+function puedenSerLaMisma(a, b) {
+  const ra = regionDeAveria(a.region), rb = regionDeAveria(b.region);
+  if (conDato(ra) && conDato(rb) && ra !== rb) return false;
+  const p = [a.lat, a.lng, b.lat, b.lng].map(Number);
+  if (p.some((x) => !Number.isFinite(x) || !x)) return true;
+  return Math.hypot((p[1] - p[3]) * 111.32 * Math.cos((p[0] * Math.PI) / 180), (p[0] - p[2]) * 111.32) <= MISMA_AVERIA_KM;
+}
 const DEL_ICE = ["regLU", "estadoIce", "salidaIceMillis", "cierreIceMillis", "estado", "estadoClor", "observacionesClor", "causaClor", "lastUpdated"];
 const conDato = (v) => { const t = normTag(v); return Boolean(t) && t !== "NO_REGISTRA" && t !== "PENDIENTE_DE_VERIFICAR"; };
+const AUSENTE_MS = 3 * 60 * 60 * 1000;
 const PAUSA_ICE_MS = Number(process.env.PAUSA_ICE_MS) || 8000;
 const ICE_URL = "https://agenciaelectricidad.cn.ice.go.cr/api/AveriasAranda/";
 
@@ -1132,6 +1165,29 @@ async function resueltasPorTecnico(dbA, averias, last, now, destino) {
   return hallados;
 }
 
+/**
+ * Si el ICE deja de responder, administración recibe un aviso a los 10 minutos y otro cuando vuelve. `fuenteIce` lo
+ * muestra el Centro operativo. Solo se escribe al cambiar: con todo bien no gasta nada.
+ */
+const AVISO_CAIDA_MS = 10 * 60 * 1000;
+let fuenteEnMemoria = null;
+async function anotarFuente(ok, ahora = Date.now()) {
+  try {
+    const ref = dbPlanilla.ref("fuenteIce");
+    fuenteEnMemoria ??= (await conLimite(ref.get(), 3000)).val() || { ok: true, desde: ahora };
+    const antes = fuenteEnMemoria, queda = ok === antes.ok ? { ...antes } : { ok, desde: ahora };
+    const avisar = !ok && !antes.ok && !antes.avisado && ahora - antes.desde >= AVISO_CAIDA_MS, volvio = ok && !antes.ok && antes.avisado;
+    if (avisar) queda.avisado = true;
+    if (JSON.stringify(queda) === JSON.stringify(antes)) return;
+    await conLimite(ref.set(queda), 3000);
+    fuenteEnMemoria = queda;
+    if (!avisar && !volvio) return;
+    const alcances = (await conLimite(dbPlanilla.ref("alcances").get(), 3000)).val() || {};
+    const quienes = await Promise.all(Object.keys(alcances).filter((k) => alcances[k]?.rol === "administrador").slice(0, 20).map(async (uid) => ({ uid, user: (await dbUsers.ref(`usuarios/${uid}`).get()).val() || {} })));
+    await avisarPlanilla(quienes, "fuente_ice", "SOLICITUD", volvio ? "El servicio de averías del ICE volvió" : "El servicio de averías del ICE no responde", volvio ? "Las averías nuevas entran otra vez." : "Lleva 10 minutos sin responder. Las averías nuevas no están entrando.");
+  } catch (e) { fuenteEnMemoria = null; console.error("fuenteIce", e?.message); }
+}
+
 exports.syncAveriasYNotificar = onSchedule(
   {
     // la ingesta de averías es un POLL a una API REST externa del ICE
@@ -1154,7 +1210,7 @@ exports.syncAveriasYNotificar = onSchedule(
       const dbA = dbAverias;
       const dbU = dbUsers;
 
-      let averias = envelopePayload((await axios.get(ICE_URL, { timeout: 20000 })).data);
+      let averias = envelopePayload((await axios.get(ICE_URL, { timeout: 20000 }).catch(async (e) => { await anotarFuente(false); throw e; })).data);
       console.log("Averías recibidas:", averias.length);
 
       // averias_last_snapshot ahora guarda, por caseId, todos los campos que
@@ -1167,8 +1223,10 @@ exports.syncAveriasYNotificar = onSchedule(
       // datos, todas las averías se verían nuevas y se notificarían de golpe.
       if (!Array.isArray(averias) || !averias.length) {
         console.warn("El origen no devolvió averías; se conserva el snapshot.");
+        await anotarFuente(false);
         return;
       }
+      await anotarFuente(true);
 
       // La mayoría de los ciclos traen lo mismo: comparar ~40 bytes evita leer y reescribir el
       // snapshot completo 720 veces al día. Vencida la hora se procesa igual, como reparación.
@@ -1208,6 +1266,7 @@ exports.syncAveriasYNotificar = onSchedule(
       const now = Date.now();
       // Casos del ICE que un técnico ya había registrado a mano: se actualiza el del técnico.
       const enlazadas = (await dbA.ref("averias_numeros").get()).val() || {};
+      for (const a of averias) { const id = String(a.noCaso || "").trim(), e = enlazadas[id]; if (e && !puedenSerLaMisma(e, { region: a.region, lat: toNumberOrNull(a.latitud), lng: toNumberOrNull(a.longitud) })) delete enlazadas[id]; }
       const destino = (id) => enlazadas[id]?.caso || id;
       const previoDe = (a) => last[String(a.noCaso || "").trim()] || {}, puntoDe = (a) => `${toNumberOrNull(a.latitud)},${toNumberOrNull(a.longitud)}`;
       const [resueltasEnApp, redDe, cercaDeCaso] = await Promise.all([
@@ -1368,6 +1427,9 @@ exports.syncAveriasYNotificar = onSchedule(
         Object.assign(data, await lugarDeAviso(pueblo, cerca, data.direccion));
         toNotify.push({ caseId, agenciaTag, regionTag, pueblo, data });
       }
+
+      // El ICE a veces devuelve la lista incompleta: un caso ausente se recuerda unas horas para no avisarlo otra vez.
+      for (const [id, x] of Object.entries(last)) if (!next[id] && now - (x?.ts || 0) < AUSENTE_MS) next[id] = x;
 
       // Averías y snapshot en una sola escritura: si falla, no queda uno sin el otro.
       // La copia en memoria deja de valer hasta confirmar el ciclo completo.
@@ -1564,11 +1626,13 @@ exports.limpiarAveriasAntiguas = onSchedule(
 
 const MINUTOS_CODIGO = 10;
 const CODIGOS_POR_HORA = 6;
+/** Entre todas las personas. El correo admite unos 500 envíos al día. */
+const CODIGOS_POR_DIA = 400;
 
 // Es pública (aún no hay cuenta): los límites por dirección evitan que se use para enviar en masa.
 exports.sendVerificationCode = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
   const email = String(extractEmail(request.data)).trim().toLowerCase();
-  if (!correo.correoValido(email)) throw new HttpsError("invalid-argument", "El correo no es válido.");
+  if (!correo.correoValido(email) || !email.endsWith("@ice.go.cr")) throw new HttpsError("invalid-argument", "Usa tu correo institucional @ice.go.cr.");
   const ref = dbUsers.ref("verificationCodes").child(emailKey(email));
   const ahora = Date.now();
   const previo = (await ref.get()).val();
@@ -1578,6 +1642,10 @@ exports.sendVerificationCode = onCall({ region: "us-central1", secrets: [MAIL_US
   const mismaHora = previo?.desde && ahora - previo.desde < 3600 * 1000;
   const envios = mismaHora ? previo.envios || 0 : 0;
   if (envios >= CODIGOS_POR_HORA) throw new HttpsError("resource-exhausted", "Pediste muchos códigos. Inténtalo de nuevo en una hora.");
+
+  let hoy = 0;
+  await servidor(`codigos/${new Date(ahora - 6 * 3600000).toISOString().slice(0, 10)}`).transaction((n) => { hoy = (Number(n) || 0) + 1; return hoy; });
+  if (hoy > CODIGOS_POR_DIA) throw new HttpsError("resource-exhausted", "Hoy se enviaron muchos códigos. Inténtalo mañana.");
 
   // Al reenviar se repite el código vigente: si el primer correo llega tarde, también sirve.
   const code = vigente ? previo.code : generateCode();
@@ -1597,16 +1665,7 @@ const INTENTOS_CODIGO = 5;
 
 const PLAZO_REGISTRO_MS = 60 * 60 * 1000;
 
-/**
- * Cuenta nueva, desde la app o la web: solo con el código que llegó al correo. Queda sin rol; el perfil
- * lo completa la propia persona y los permisos los da la jefatura. Con `comprobar` solo revisa el código
- * y amplía su plazo, para que la app siga pidiendo datos antes de crear la cuenta.
- */
-exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
-  const { email, clave, codigo, comprobar } = request.data || {};
-  const direccion = String(email || "").trim().toLowerCase();
-  if (!correo.correoValido(direccion) || !direccion.endsWith("@ice.go.cr")) throw new HttpsError("invalid-argument", "Usa tu correo institucional @ice.go.cr.");
-  if (!comprobar && (typeof clave !== "string" || clave.length < 8 || clave.length > 200)) throw new HttpsError("invalid-argument", "La contraseña debe tener al menos 8 caracteres.");
+async function codigoValido(direccion, codigo, comprobar) {
   const ref = dbUsers.ref("verificationCodes").child(emailKey(direccion));
   let bien = false;
   // En una transacción: probar muchos códigos a la vez no debe saltarse el límite.
@@ -1619,11 +1678,45 @@ exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
     if (!bien) return { ...v, intentos: (v.intentos || 0) + 1 };
     return comprobar ? { ...v, expiresAt: Math.max(v.expiresAt, Date.now() + PLAZO_REGISTRO_MS) } : v;
   });
+  return bien;
+}
+
+/**
+ * Lo que necesita quien se registra: si su cédula, teléfono o correo ya tienen cuenta, y su nombre según el personal.
+ * Con el código de su correo o ya con la cuenta creada; con tope diario, para que no sirva para recorrer cédulas.
+ */
+exports.datosDeRegistro = onCall({ region: "us-central1" }, async (request) => {
+  const d = request.data || {}, uid = request.auth?.uid, email = String(d.email || request.auth?.token?.email || "").trim().toLowerCase();
+  if (!uid && !(correo.correoValido(email) && await codigoValido(email, d.codigo, true))) throw new HttpsError("permission-denied", "El código no coincide o ya venció. Revisa el último correo o pide otro.");
+  const cedula = String(d.cedula || "").replace(/\D/g, ""), telefono = String(d.telefono || "").replace(/\D/g, "");
+  if (cedula && !/^\d{9,12}$/.test(cedula)) throw new HttpsError("invalid-argument", "Revisa la cédula.");
+  await anotarConsulta(uid || `R_${emailKey(email)}`, "registro", cedula.slice(-4) || "-", 30);
+  const ocupado = async (ruta) => { const x = (await dbUsers.ref(ruta).get()).val(); return Boolean(x) && x.uid !== uid; };
+  const [cedulaOcupada, telefonoOcupado, correoOcupado] = await Promise.all([cedula && ocupado(`idcards/${cedula}`), telefono && ocupado(`phones/${telefono}`), email && ocupado(`emails/${emailKey(email)}`)].map(async (x) => Boolean(await x)));
+  let ficha = null;
+  if (cedula && !cedulaOcupada) {
+    const n = (await dbPersonal.ref(cedula).get()).val() || (await dbPersonal.ref(`personal/${cedula}`).get()).val();
+    if (n) ficha = Object.fromEntries(Object.entries(n).filter(([k, v]) => /nombre|apellido/i.test(k) && typeof v === "string").map(([k, v]) => [k, v.trim().slice(0, 120)]));
+  }
+  return { cedulaOcupada, telefonoOcupado, correoOcupado, ficha };
+});
+
+/**
+ * Cuenta nueva, desde la app o la web: solo con el código que llegó al correo. Queda sin rol; el perfil
+ * lo completa la propia persona y los permisos los da la jefatura. Con `comprobar` solo revisa el código
+ * y amplía su plazo, para que la app siga pidiendo datos antes de crear la cuenta.
+ */
+exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
+  const { email, clave, codigo, comprobar } = request.data || {};
+  const direccion = String(email || "").trim().toLowerCase();
+  if (!correo.correoValido(direccion) || !direccion.endsWith("@ice.go.cr")) throw new HttpsError("invalid-argument", "Usa tu correo institucional @ice.go.cr.");
+  if (!comprobar && (typeof clave !== "string" || clave.length < 8 || clave.length > 200)) throw new HttpsError("invalid-argument", "La contraseña debe tener al menos 8 caracteres.");
+  const bien = await codigoValido(direccion, codigo, comprobar);
   if (!bien) throw new HttpsError("permission-denied", "El código no coincide o ya venció. Revisa el último correo o pide otro.");
   if (comprobar) return { ok: true };
   try {
     const user = await getAuth().createUser({ email: direccion, password: clave, emailVerified: true });
-    await ref.remove().catch(() => {});
+    await dbUsers.ref("verificationCodes").child(emailKey(direccion)).remove().catch(() => {});
     return { uid: user.uid };
   } catch (e) {
     if (e?.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Ese correo ya tiene cuenta. Inicia sesión o recupera tu contraseña.");
@@ -1637,12 +1730,14 @@ exports.registrarCuenta = onCall({ region: "us-central1" }, async (request) => {
 exports.sendReport = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_PASS] }, async (request) => {
   const to = request.auth?.token?.email;
   if (!to) throw new HttpsError("unauthenticated", "Vuelve a iniciar sesión.");
+  const { uid } = await personaActiva(request);
   const { reportName, subtitle, fileBase64, fileName } = request.data || {};
   const archivo = Buffer.from(String(fileBase64 || ""), "base64");
   if (!archivo.length) throw new HttpsError("invalid-argument", "Falta el archivo.");
   const filename = String(fileName || "").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 120);
   if (!/\.(pdf|xlsx|csv)$/i.test(filename)) throw new HttpsError("invalid-argument", "Ese tipo de archivo no se puede enviar.");
   const nombre = String(reportName || filename).replace(/[\r\n]+/g, " ").slice(0, 120);
+  await anotarConsulta(uid, "correo", filename.slice(0, 60), 30);
   try {
     await enviarCorreo({ to, ...correo.correoReporte(nombre, String(subtitle || "").slice(0, 300), filename), attachments: [{ filename, content: archivo }] });
   } catch (e) {
@@ -1651,6 +1746,14 @@ exports.sendReport = onCall({ region: "us-central1", secrets: [MAIL_USER, MAIL_P
   }
   return { success: true };
 });
+
+/** Los perfiles de supervisión y administración, y el de esa persona: no hace falta bajar los de todo el país. */
+async function jefaturasY(uid) {
+  const alcances = (await dbPlanilla.ref("alcances").get()).val();
+  if (!alcances) return todas();
+  const uids = new Set([...Object.keys(alcances).filter((k) => ["supervisor", "administrador"].includes(alcances[k]?.rol)), ...(claveSegura(uid) ? [claveSegura(uid)] : [])]);
+  return Object.fromEntries(await Promise.all([...uids].map(async (k) => [k, (await dbUsers.ref(`usuarios/${k}`).get()).val()])));
+}
 
 /**
  * Avisa a la jefatura una sola vez por medidor instalado. La marca vive fuera de la avería para que
@@ -1665,10 +1768,9 @@ async function avisarCambioMedidor(caseId, cambio) {
     v?.medidor === medidor && (v.estado === "enviado" || (v.estado === "enviando" && ahora - v.en < 2 * 60 * 1000)) ? undefined : { medidor, estado: "enviando", en: ahora });
   if (!committed) return "ya_enviado";
   try {
-    const [caso, usuarios] = await Promise.all([dbAverias.ref("averias").child(caseId).get(), dbUsers.ref("usuarios").get()]);
-    const a = caso.val() || {};
+    const a = (await dbAverias.ref("averias").child(caseId).get()).val() || {};
     const agencia = a.nombreAgencia || a.agencia || "";
-    const to = correo.destinatariosDeJefatura(usuarios.val(), agencia, cambio.tecnicoUid || "", normalizarClave);
+    const to = correo.destinatariosDeJefatura(await jefaturasY(cambio.tecnicoUid), agencia, cambio.tecnicoUid || "", normalizarClave);
     if (to.length) await enviarCorreo({ to, ...correo.correoCambioMedidor({ ...cambio, numeroCaso: caseId, agencia, cliente: a.cliente, localizacion: a.localizacion }) });
     else console.warn(`cambio de medidor sin jefatura a quien avisar, caso=${caseId}`);
     await marca.update({ estado: to.length ? "enviado" : "sin_destinatario" });
@@ -1878,20 +1980,32 @@ exports.enlazarNumeroIce = onValueWritten(
     const { caseId } = event.params, antes = valido(event.data.before.val()), numero = valido(event.data.after.val());
     if (antes === numero || numero === caseId) return null;
     try {
-      const numeros = dbAverias.ref("averias_numeros");
-      if (antes && (await numeros.child(antes).get()).val()?.caso === caseId) await numeros.child(antes).remove();
+      const numeros = dbAverias.ref("averias_numeros"), now = Date.now();
+      const previo = antes ? (await numeros.child(antes).get()).val() : null;
+      if (previo?.caso === caseId) {
+        await numeros.child(antes).remove();
+        // La que se había anulado por ese número vuelve a estar pendiente.
+        if (previo.anulo && normTag((await dbAverias.ref(`averias/${antes}/estado`).get()).val()) === "ANULADA") await dbAverias.ref("averias").update({ [`${antes}/estado`]: "Pendiente", [`${antes}/lastUpdated`]: now });
+      }
       if (!numero) return null;
       const otro = (await numeros.child(numero).get()).val();
       if (otro?.caso && otro.caso !== caseId) return null; // ya lo tiene otra avería registrada a mano
-      await numeros.child(numero).set({ caso: caseId, ts: Date.now() });
+      const [mia, delIce] = await Promise.all([caseId, numero].map((id) => dbAverias.ref(`averias/${id}`).get().then((x) => x.val())));
+      if (delIce && !puedenSerLaMisma(mia || {}, delIce)) {
+        const autor = String(mia?.atendidoPorUid || mia?.registradaPorUid || ""), user = autor ? (await dbUsers.ref(`usuarios/${autor}`).get()).val() : null;
+        if (user) await avisarPlanilla([{ uid: autor, user }], `num_${caseId}`, "TRABAJO", "Revisa el número de Aranda", `El caso ${numero} es de otro lugar${delIce.nombreAgencia ? ` (${delIce.nombreAgencia})` : ""}. No se unió con tu avería.`, "", caseId);
+        return null;
+      }
+      const pendiente = delIce && normalizeEstado(delIce.estado || delIce.estadoClor) === "PENDIENTE" && !norm(delIce.estado).includes("ANUL");
+      await numeros.child(numero).set(sinNulos({ caso: caseId, ts: now, region: mia?.region, lat: mia?.lat, lng: mia?.lng, anulo: pendiente || null }));
 
       // El ICE ya lo había publicado: se pasa lo suyo y, si nadie lo tomó, deja de estar pendiente.
-      const delIce = (await dbAverias.ref(`averias/${numero}`).get()).val();
       if (!delIce) return null;
-      const cambios = {}, now = Date.now();
-      for (const campo of ["estadoClor", "observacionesClor", "causaClor"]) if (conDato(delIce[campo])) cambios[`${caseId}/${campo}`] = delIce[campo];
+      const cambios = {};
+      for (const campo of DEL_ICE) if (!["regLU", "lastUpdated", "estado"].includes(campo) && conDato(delIce[campo])) cambios[`${caseId}/${campo}`] = delIce[campo];
+      if (normalizeEstado(delIce.estadoClor) === "RESUELTA" && normalizeEstado(mia?.estado) !== "RESUELTA") cambios[`${caseId}/estado`] = "Resuelta";
       if (Object.keys(cambios).length) cambios[`${caseId}/lastUpdated`] = now;
-      if (normalizeEstado(delIce.estado || delIce.estadoClor) === "PENDIENTE") Object.assign(cambios, { [`${numero}/estado`]: "Anulada", [`${numero}/lastUpdated`]: now });
+      if (pendiente) Object.assign(cambios, { [`${numero}/estado`]: "Anulada", [`${numero}/lastUpdated`]: now });
       if (Object.keys(cambios).length) await dbAverias.ref("averias").update(cambios);
     } catch (e) {
       console.error("enlazarNumeroIce error", e);
@@ -2017,12 +2131,12 @@ async function camion(clave) {
   const k = claveSegura(clave), v = k ? (await dbGenerales.ref(`vehiculos/${k}`).get()).val() : null;
   if (!v) throw new HttpsError("not-found", "No se encontró ese camión.");
   const placa = String(v.placa || k);
-  return { clave: k, placa, cuadrilla: normalizarPlacaCuadrilla(placa) };
+  return { clave: k, placa, cuadrilla: normalizarPlacaCuadrilla(placa), agencia: String(v.agencia || ""), subregion: String(v.subregion || "") };
 }
 
 /** Lo que sale de un camión y entra en otro, en una sola escritura. Repetirlo no lo mueve dos veces. */
 async function moverMaterial(e) {
-  if ((await dbInventario.ref(`entregas/${e.id}`).get()).exists()) return;
+  if ((await dbInventario.ref(`entregas/${e.id}`).get()).exists()) return false;
   const [desde, hacia] = (await Promise.all([dbInventario.ref(`inventario/${e.de}`).get(), dbInventario.ref(`inventario/${e.a}`).get()])).map((s) => s.val() || {});
   const cambios = { [`entregas/${e.id}`]: ServerValue.TIMESTAMP };
   for (const m of e.materiales) {
@@ -2035,6 +2149,7 @@ async function moverMaterial(e) {
     if (!hacia[m.codigo]) Object.assign(cambios, { [`${destino}/vehiculoId`]: numeroDeVehiculo(e.placaA), [`${destino}/codigoMaterial`]: m.codigo, [`${destino}/descripcionMaterial`]: m.descripcion });
   }
   await dbInventario.ref().update(cambios);
+  return true;
 }
 
 /**
@@ -2043,7 +2158,7 @@ async function moverMaterial(e) {
  */
 exports.entregarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, async (request) => {
   const { uid, yo: persona } = await personaActiva(request), d = request.data || {}, accion = String(d.accion || "");
-  const jefatura = !!rolPlanilla(persona), mia = normalizarPlacaCuadrilla(persona.placaVehiculo);
+  const mia = normalizarPlacaCuadrilla(persona.placaVehiculo);
   const nombre = `${persona.nombre || ""} ${persona.apellidos || ""}`.trim() || "Sin nombre";
   const id = claveSegura(d.id);
   if (id.length < 8) throw new HttpsError("invalid-argument", "Falta el número de la entrega.");
@@ -2051,7 +2166,7 @@ exports.entregarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, as
   if (accion === "ENVIAR") {
     const [de, a] = await Promise.all([camion(d.de), camion(d.a)]);
     if (de.clave === a.clave) throw new HttpsError("invalid-argument", "Elige otro camión.");
-    if (!jefatura && mia !== de.cuadrilla) throw new HttpsError("permission-denied", "Solo puedes entregar material de tu camión.");
+    if (mia !== de.cuadrilla && !(await mandaEnCamion(persona, de.cuadrilla))) throw new HttpsError("permission-denied", "Solo puedes entregar material de tu camión.");
     // Reintentar con la misma clave no crea otra.
     if ((await dbPlanilla.ref(`entregas/${a.cuadrilla}/${id}`).get()).exists()) return { ok: true, avisados: null };
     const pedidos = Array.isArray(d.materiales) ? d.materiales.slice(0, MAX_MATERIALES_ENTREGA) : [], hay = (await dbInventario.ref(`inventario/${de.clave}`).get()).val() || {};
@@ -2083,26 +2198,31 @@ exports.entregarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, as
   const ruta = `entregas/${normalizarPlacaCuadrilla(d.cuadrilla) || "0"}/${id}`, e = (await dbPlanilla.ref(ruta).get()).val();
   if (!e) throw new HttpsError("not-found", "Esa entrega ya no existe.");
   const lado = accion === "CANCELAR" ? e.cuadrillaDe : e.cuadrillaA;
-  if (!jefatura && mia !== lado) throw new HttpsError("permission-denied", accion === "CANCELAR" ? "Solo puede cancelarla el camión que entrega." : "Solo puede responder el camión que recibe.");
+  if (mia !== lado && !(await mandaEnCamion(persona, lado))) throw new HttpsError("permission-denied", accion === "CANCELAR" ? "Solo puede cancelarla el camión que entrega." : "Solo puede responder el camión que recibe.");
   if (accion === "APROBAR" && e.origenUid === uid) throw new HttpsError("permission-denied", "La aprueba otra persona del camión que recibe.");
   // Dos personas pueden responder a la vez: manda la primera.
   const estado = dbPlanilla.ref(`entregas/${e.cuadrillaA}/${id}/estado`);
   let previo = null;
   await estado.transaction((v) => { previo = v; return v === null ? v : v === "PENDIENTE" ? nuevo : undefined; });
-  if (previo !== "PENDIENTE") {
+  // Si se cortó después de aprobarla, falta mover el material: repetirlo no lo mueve dos veces.
+  const retoma = accion === "APROBAR" && previo === "APROBADA";
+  if (previo !== "PENDIENTE" && !retoma) {
     if (previo === nuevo) return { ok: true };
     throw new HttpsError("failed-precondition", previo === "APROBADA" ? "Ya estaba aprobada." : previo === "CANCELADA" ? "El otro camión la canceló." : "Ya estaba rechazada.");
   }
   if (accion === "APROBAR") {
+    let movio;
     try {
-      await moverMaterial(e);
+      movio = await conCerrojo(`entrega_${id}`, () => moverMaterial(e));
     } catch (x) {
-      await estado.set("PENDIENTE");
+      if (x?.code !== "aborted") await estado.set("PENDIENTE");
       throw x;
     }
+    if (retoma && !movio && e.respondioUid) return { ok: true };
   }
   const cierre = { estado: nuevo, respondioUid: uid, respondioNombre: nombre, updatedAt: Date.now() };
   await dbPlanilla.ref().update(Object.fromEntries([e.cuadrillaA, e.cuadrillaDe].flatMap((c) => Object.entries(cierre).map(([k, v]) => [`entregas/${c}/${id}/${k}`, v]))));
+  await anotar({ uid, yo: persona, lugar: persona, tipo: "MATERIAL", sobre: `Entrega del camión ${e.placaDe} al ${e.placaA}`, texto: `${{ APROBAR: "Aprobó", RECHAZAR: "Rechazó", CANCELAR: "Canceló" }[accion]}: ${resumenEntrega(e)}` });
   if (accion !== "CANCELAR" && e.origenUid !== uid) {
     const user = (await dbUsers.ref(`usuarios/${e.origenUid}`).get()).val() || {};
     await avisarPlanilla([{ uid: e.origenUid, user }], id, "ENTREGA", `El camión ${e.placaA} ${accion === "APROBAR" ? "aprobó" : "rechazó"} la entrega`, resumenEntrega(e)).catch((x) => console.error("entrega aviso", x));
@@ -2139,11 +2259,45 @@ exports.notifyGastoAjeno = onValueWritten(
   }
 );
 
+const usados = (json) => { const m = new Map(); for (const x of listaDe(typeof json === "string" ? json : JSON.stringify(Object.values(json || {})))) { const c = String(x?.codigo ?? "").trim(), n = Number(x?.cantidad) || 0; if (c && n > 0) m.set(c, (m.get(c) || 0) + n); } return m; };
+/** Lo que ese trabajo gastó del camión, según el propio trabajo. Nulo si aquí no se puede saber. */
+async function gastadoEn(clave, cuadrilla, firmas, camionDe) {
+  const [tipo, id] = [clave.slice(0, 2), clave.slice(3)], cifras = (x) => String(x || "").replace(/\D/g, "").replace(/^0+/, ""), suya = (placa) => normalizarPlacaCuadrilla(placa) === cuadrilla || (cifras(cuadrilla) !== "" && cifras(placa) === cifras(cuadrilla));
+  if (tipo === "AV") { const a = (await dbAverias.ref(`averias/${id}`).get()).val(); return usados(a && suya(a.vehiculoAsignado) ? a.materialesDetalleJson : "[]"); }
+  if (tipo === "CO") { const c = (await dbPlanilla.ref(`colaboraciones/${cuadrilla}/${id}`).get()).val(); return usados(c?.respMaterialesJson); }
+  if (tipo === "LA") return usados(firmas[clave]?.materiales);
+  const v = await camionDe();
+  if (!v) return null;
+  if (tipo === "LU") { const l = (await dbLuminarias.ref(`luminarias/${claveLuminarias(v.agencia)}/reparadas/${id}`).get()).val(); return l ? usados(Number(l.vehiculoId) === numeroDeVehiculo(v.placa) ? l.materialesJson : "[]") : null; }
+  if (tipo === "PR") {
+    for (const sub of new Set([v.subregion, v.subregion.replace(/[.#$[\]/\s]+/g, "_")])) for (const k of new Set([v.clave, v.placa])) {
+      const o = claveSegura(sub) && (await dbProgramacion.ref(`programaciones/${sub}/${k}/${id}`).get()).val();
+      if (o) return usados(o.materialesJson);
+    }
+  }
+  return null;
+}
+/** Nadie descarga más de lo que se gastó, ni dos veces lo mismo. */
+async function revisarGastos(cuadrilla, placa, gastos, firmas) {
+  const pedido = new Map(), previos = (await dbPlanilla.ref(`descargos/${cuadrilla}`).get()).val() || {};
+  for (const d of Object.values(previos)) if (d?.estado !== "ANULADO") for (const [k, g] of Object.entries(d?.gastos || {})) for (const [c, n] of usados(g.materiales)) pedido.set(`${k}|${c}`, (pedido.get(`${k}|${c}`) || 0) + n);
+  let camionLeido;
+  const camionDe = () => (camionLeido ??= camion(placa).then((v) => (v.cuadrilla === cuadrilla ? v : null)).catch(() => null));
+  await Promise.all(Object.entries(gastos).map(async ([clave, g]) => {
+    const gastado = await gastadoEn(clave, cuadrilla, firmas, camionDe);
+    for (const [codigo, n] of usados(g.materiales)) {
+      const ya = pedido.get(`${clave}|${codigo}`) || 0, que = g.materiales.find((m) => m.codigo === codigo)?.descripcion || codigo;
+      if (gastado ? ya + n > (gastado.get(codigo) || 0) + 0.005 : ya > 0) throw new HttpsError("failed-precondition", ya > 0 ? `${que} de ${g.referencia || clave} ya está en otra solicitud de descargo.` : `En ${g.referencia || clave} no consta ese gasto de ${que}. Sincroniza el trabajo e inténtalo de nuevo.`);
+    }
+  }));
+}
+
 const MAX_GASTOS = 200;
 exports.descargarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, async (request) => {
   const { uid, yo } = await personaActiva(request), d = request.data || {}, accion = String(d.accion || "");
-  const cuadrilla = normalizarPlacaCuadrilla(d.cuadrilla), jefatura = !!rolPlanilla(yo), nombre = nombreCompleto(yo) || "Sin nombre", ahora = Date.now();
+  const cuadrilla = normalizarPlacaCuadrilla(d.cuadrilla), nombre = nombreCompleto(yo) || "Sin nombre", ahora = Date.now();
   if (!cuadrilla) throw new HttpsError("invalid-argument", "Falta el camión.");
+  const jefatura = await mandaEnCamion(yo, cuadrilla);
   if (!jefatura && normalizarPlacaCuadrilla(yo.placaVehiculo) !== cuadrilla) throw new HttpsError("permission-denied", "Solo puedes hacerlo con el material de tu camión.");
   const nota = String(d.nota || "").trim().slice(0, 300), bitacora = (texto) => anotar({ uid, yo, lugar: yo, tipo: "MATERIAL", sobre: `Camión ${d.placa ? String(d.placa).slice(0, 20) : cuadrilla}`, texto });
 
@@ -2177,7 +2331,13 @@ exports.descargarMaterial = onCall({ region: "us-central1", maxInstances: 5 }, a
       gastos[clave] = { tipo: String(g.tipo || "").slice(0, 20), referencia: String(g.referencia || "").slice(0, 80), lugar: String(g.lugar || "").slice(0, 120), cuando: Number(g.cuando) || ahora, orden: String(g.orden || "").replace(/\D/g, "").slice(0, 14), materiales };
     }
     if (!Object.keys(gastos).length) throw new HttpsError("invalid-argument", "Elige al menos un trabajo.");
-    await ref.set({ id, placa: String(d.placa || cuadrilla).slice(0, 20), estado: "SOLICITADO", gastos, uid, nombre, creada: ahora, updatedAt: ahora });
+    const hecha = await conCerrojo(`descargo_${cuadrilla}`, async () => {
+      if ((await ref.get()).exists()) return false;
+      await revisarGastos(cuadrilla, String(d.placa || cuadrilla), gastos, firmas);
+      await ref.set({ id, placa: String(d.placa || cuadrilla).slice(0, 20), estado: "SOLICITADO", gastos, uid, nombre, creada: ahora, updatedAt: ahora });
+      return true;
+    });
+    if (!hecha) return { ok: true };
     await bitacora(`Solicitó el descargo del material de ${Object.keys(gastos).length} trabajos`);
     return { ok: true };
   }
@@ -2208,6 +2368,8 @@ exports.notifyPlanillaRevisada = onValueWritten(
       const { uid, dia } = event.params;
       const user = (await dbUsers.ref(`usuarios/${uid}`).get()).val();
       const fecha = dia.split("-").reverse().join("/");
+      const quien = claveSegura(r.porUid) && (await dbUsers.ref(`usuarios/${claveSegura(r.porUid)}`).get()).val();
+      if (quien) await anotar({ uid: r.porUid, yo: quien, lugar: user || quien, tipo: "PLANILLA", sobre: nombreCompleto(user), texto: `${r.estado === "APROBADA" ? "Aprobó" : "Devolvió"} la planilla del ${fecha}${r.comentario ? `. ${r.comentario}` : ""}` });
       await avisarPlanilla(
         [{ uid, user: user || {} }], `rev_${dia}`, r.estado === "APROBADA" ? "PLANILLA_APROBADA" : "PLANILLA_DEVUELTA",
         r.estado === "APROBADA" ? `Planilla del ${fecha} aprobada` : `Planilla del ${fecha} devuelta`,
@@ -2290,7 +2452,7 @@ const administrar = async (request) => {
     if (!equipo.administra(yo, s.cuentaNueva ? { ...otro, ...s.datos } : otro)) throw new HttpsError("permission-denied", "Esa persona no está a tu cargo.");
     if (aprobar) {
       await guardarFicha(yoUid, yo, uid, s.cuentaNueva ? { ...otro, ...s.datos } : otro, s.datos, "LUGAR");
-      if (otro.porConfirmar) await dbUsers.ref(`usuarios/${uid}/porConfirmar`).set(null);
+      if (otro.porConfirmar) { await quitarAsignacion(String(otro.cedula || "").replace(/\D/g, "")); await dbUsers.ref(`usuarios/${uid}/porConfirmar`).set(null); }
     }
     await dbPlanilla.ref().update({ [`solicitudes/${mia.ruta}`]: null, [`misSolicitudes/${uid}`]: { estado: aprobar ? "APROBADA" : "RECHAZADA", queda: s.queda, nota: nota || null, por: nombreCompleto(yo), en: Date.now() } });
     if (!aprobar) await anotar({ uid: yoUid, yo, lugar: otro, tipo: "LUGAR", sobre: nombreCompleto(otro), texto: `No aprobó el cambio de lugar. ${nota}` });
@@ -2338,19 +2500,30 @@ const administrar = async (request) => {
     const { datos, error } = equipo.revisarFicha(request.data.datos);
     if (error || !datos.nombre) throw new HttpsError("invalid-argument", error || "Faltan los datos de la persona.");
     if (!equipo.administra(yo, { ...datos, rol: datos.rol || "tecnico" })) throw new HttpsError("permission-denied", "No puedes agregar a alguien con ese rol o en ese lugar.");
+    const cedula = String(datos.cedula || "").replace(/\D/g, "");
+    if (cedula && (await dbUsers.ref(`idcards/${cedula}`).get()).exists()) throw new HttpsError("already-exists", "Ya hay una persona con esa cédula.");
+    let creada = null;
     try {
       // Contraseña al azar que nadie conoce: la persona define la suya con el correo de acceso.
       const user = await getAuth().createUser({
         email: direccion, password: crypto.randomBytes(24).toString("base64"), displayName: String(nombre || "").slice(0, 120),
       });
+      creada = user.uid;
       // La cuenta ya existe aunque el correo falle: se puede reenviar.
       await dbUsers.ref(`usuarios/${user.uid}`).update({ uid: user.uid, email: direccion, email_lower: direccion, creadaPor: yoUid, createdAt: Date.now() });
       await dbUsers.ref(`emails/${emailKey(direccion)}`).set({ uid: user.uid });
       await guardarFicha(yoUid, yo, user.uid, null, { rol: "tecnico", ...datos }, "EMPLEADO_NUEVO");
+      creada = null;
       return { uid: user.uid, correo: await enviarBienvenida(direccion, nombre) };
     } catch (e) {
       if (e?.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Ya hay una cuenta con ese correo.");
       console.error("administrarEmpleado crear", e?.code || e);
+      // Sin ficha no sirve y dejaría ocupado el correo: se quita para poder repetirlo.
+      if (creada) {
+        await dbUsers.ref().update({ [`usuarios/${creada}`]: null, [`emails/${emailKey(direccion)}`]: null }).catch(() => {});
+        await getAuth().deleteUser(creada).catch((x) => console.error("cuenta sin ficha", x?.code));
+      }
+      if (e instanceof HttpsError) throw e;
       throw new HttpsError("internal", "No se pudo crear la cuenta.");
     }
   }

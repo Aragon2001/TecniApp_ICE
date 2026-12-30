@@ -3,7 +3,7 @@
     ".read": false,
     ".write": false,
     "averias": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.region != null",
       ".indexOn": [
         "regLU",
         "lastUpdated",
@@ -13,9 +13,9 @@
         "fechaInicioMillis"
       ],
       "$caso": {
-        ".write": "auth != null && auth.token.sinAverias !== true && newData.exists() && (auth.token.nivel === 3 || (auth.token.region != null && (data.exists() ? (data.child('region').isString() ? (data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region || data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === 'NO_REGISTRA') : data.child('registradaPorUid').val() === auth.uid) : (newData.child('registradaPorUid').val() === auth.uid && newData.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region))) || (auth.token.placa != null && data.child('vehiculoAsignado').val() === auth.token.placa) || (auth.token.agencia != null && root.child('zonas').child(auth.token.agencia).child('emergencia/hasta').val() > now))",
+        ".write": "auth != null && auth.token.sinAverias !== true && newData.exists() && (auth.token.nivel === 3 || (auth.token.region != null && (data.exists() ? (data.child('region').isString() ? (data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region || data.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === 'NO_REGISTRA') : data.child('registradaPorUid').val() === auth.uid) : (newData.child('registradaPorUid').val() === auth.uid && newData.child('region').val().toUpperCase().replace('Á','A').replace('É','E').replace('Í','I').replace('Ó','O').replace('Ú','U').replace(' ','_') === auth.token.region))) || (auth.token.placa != null && data.child('vehiculoAsignado').val() === auth.token.placa) || (auth.token.agencia != null && root.child('zonas').child(auth.token.agencia).child('emergencia/hasta').val() > now && root.child('indice').child(auth.token.agencia).child($caso).exists()))",
         "estado": {
-          ".validate": "newData.isString() && newData.val().length <= 40"
+          ".validate": "newData.val() === data.val() || newData.val() === 'Pendiente' || newData.val() === 'Asignada' || newData.val() === 'En atención' || newData.val() === 'Resuelta' || newData.val() === 'Anulada'"
         },
         "lastUpdated": {
           ".validate": "newData.isNumber() && newData.val() <= now + 600000"
@@ -45,14 +45,17 @@
         },
         "prueba": {
           ".validate": "newData.val() === data.val()"
+        },
+        "atendidoPorUid": {
+          ".validate": "newData.val() === data.val() || newData.val() === '' || newData.val() === auth.uid || auth.token.nivel >= 1 || (newData.parent().child('vinculadaA').isString() && newData.parent().child('vinculadaA').val() !== '' && newData.val() === newData.parent().parent().child(newData.parent().child('vinculadaA').val()).child('atendidoPorUid').val())"
         }
       }
     },
     "zonas": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.region != null",
       "$agencia": {
         ".write": "auth != null && (auth.token.nivel === 3 || (auth.token.nivel === 2 && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region) || (auth.token.nivel === 1 && (root.child('lugares/agencias').child($agencia).child('s').val() === auth.token.subr || (root.child('lugares/agencias').child($agencia).child('s').val() == null && root.child('lugares/agencias').child($agencia).child('r').val() === auth.token.region))))",
-        ".validate": "newData.hasChildren(['nombre', 'diaDesde', 'nocheDesde', 'updatedAt'])",
+        ".validate": "newData.hasChildren(['nombre', 'diaDesde', 'nocheDesde', 'updatedAt']) && newData.child('actualizadaPor').val() === auth.uid",
         "diaDesde": {
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1440"
         },
@@ -70,14 +73,14 @@
       }
     },
     "indiceListo": {
-      ".read": "auth != null"
+      ".read": "auth != null && auth.token.region != null"
     },
     "indiceAgencias": {
-      ".read": "auth != null"
+      ".read": "auth != null && auth.token.region != null"
     },
     "indice": {
       "$grupo": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.token.region != null",
         ".indexOn": ".value"
       }
     },
@@ -87,33 +90,33 @@
       }
     },
     "pueblos": {
-      ".read": "auth != null"
+      ".read": "auth != null && auth.token.region != null"
     },
     "abonados": {
-      ".read": "auth != null"
+      ".read": "auth != null && auth.token.region != null"
     },
     "red": {
       "$pueblo": {
-        ".read": "auth != null"
+        ".read": "auth != null && auth.token.region != null"
       }
     },
     "puntos": {
       "$pueblo": {
-        ".read": "auth != null"
+        ".read": "auth != null && auth.token.region != null"
       }
     },
     "mapa": {
       "version": {
-        ".read": "auth != null"
+        ".read": "auth != null && auth.token.region != null"
       },
       "$nivel": {
         "$cuadro": {
-          ".read": "auth != null"
+          ".read": "auth != null && auth.token.region != null"
         }
       }
     },
     "resumenes": {
-      ".read": "auth != null"
+      ".read": "auth != null && auth.token.region != null"
     }
   }
 }
