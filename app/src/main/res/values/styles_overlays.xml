@@ -142,7 +142,7 @@
 
     <!-- Acción principal. Una sola por pantalla. -->
     <style name="Tecni.Button.Primary" parent="Tecni.Button.Base">
-        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="backgroundTint">@color/boton_principal</item>
         <item name="android:textColor">?attr/colorOnPrimary</item>
         <item name="iconTint">?attr/colorOnPrimary</item>
         <item name="rippleColor">?attr/colorOnPrimary</item>
