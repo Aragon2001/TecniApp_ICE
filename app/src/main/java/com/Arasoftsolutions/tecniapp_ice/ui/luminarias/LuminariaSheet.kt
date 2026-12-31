@@ -16,7 +16,10 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModel
 import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetFormularioBinding
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
+import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaMapLauncher
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicoAtencion
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.TecnicosSerializer
@@ -44,13 +47,16 @@ import com.Arasoftsolutions.tecniapp_ice.ui.planillas.HojaPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.OrdenSap
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.SelectorTecnicos
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.buscarEn
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirFecha
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.elegirHora
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.larga
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.fichaQuitable
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputLayout
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -64,6 +70,7 @@ internal class BorradorLuminaria : ViewModel() {
     lateinit var l: Luminaria
     var localizacion = ""; var cantidad = "1"; var falla: String? = null; var cliente = ""; var contacto = ""; var observaciones = ""
     var vehiculo = 0; var resultado = Resultado.REPARADA; var motivo = ""; var ejecutor = ""; var inicio: Int? = null; var fin: Int? = null
+    var dia: LocalDate = JornadaRepository.hoy()
     var materiales = emptyList<LuminariaMaterialUso>(); var companeros = emptyList<TecnicoAtencion>()
     var cambio = false; var tipo = ""; var potencia = ""; var numero = ""; var quitada = ""; var cuantas = "1"; var habia = emptyList<String>()
 
@@ -75,6 +82,7 @@ internal class BorradorLuminaria : ViewModel() {
         // Al crear, el técnico elige; la jefatura solo reporta.
         resultado = if (de.funcionaba) Resultado.FUNCIONABA else if (que == AccionLuminaria.CREAR && yo.esJefatura) Resultado.PENDIENTE else Resultado.REPARADA
         motivo = ""; ejecutor = if (que == AccionLuminaria.CORREGIR) de.ejecutorNombre else yo.nombre
+        dia = (de.horaInicio ?: de.fechaReparacion)?.takeIf { que == AccionLuminaria.CORREGIR }?.diaCr() ?: JornadaRepository.hoy()
         inicio = de.horaInicio?.let(::minuto); fin = minuto(de.fechaReparacion ?: System.currentTimeMillis())
         cambio = de.instalada != null; tipo = de.instalada?.codigo?.take(1).orEmpty(); potencia = de.instalada?.codigo?.drop(1).orEmpty(); numero = de.instalada?.numero.orEmpty(); quitada = ""; cuantas = "1"; habia = emptyList()
         companeros = TecnicosSerializer.fromJson(de.tecnicosJson).filter { if (!it.cedula.isNullOrBlank()) it.cedula != de.ejecutorCedula else it.nombre != de.ejecutorNombre }
@@ -97,6 +105,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
     private var busqueda: Job? = null
     private lateinit var b: SheetFormularioBinding
     private lateinit var cajaPoste: LinearLayout
+    private var tvOrden: TextView? = null
     private lateinit var cajaOtra: LinearLayout
     private lateinit var cajaVisita: LinearLayout
     private var cajaLampara: LinearLayout? = null
@@ -134,6 +143,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         selector?.let { d.companeros = it.lista }
         selector = null
         campos.clear()
+        tvOrden = null
         super.onDestroyView()
     }
 
@@ -185,6 +195,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
             if (l.reparada) { add("Atendida" to TextoLuminaria.fechaHora(l.fechaReparacion)); add("Atendió" to l.ejecutorNombre) }
             add("Luminaria instalada" to l.instalada?.let(ReglasLuminaria::verInstalada)); add("Corregida por" to l.corregidoPor); add("Observaciones" to l.observaciones)
         })
+        tvOrden = texto(getString(R.string.planilla_buscando_orden))
         l.motivo?.takeIf { it.isNotBlank() }?.let { aviso("$it.", listOf(l.motivoPor.orEmpty(), TextoLuminaria.fechaHora(l.motivoEn)).filter { x -> x.isNotEmpty() }.joinToString(", ")) }
         val numeros = ReglasLuminaria.contactos(l.contacto)
         fun llamar(n: String) = startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$n")))
@@ -267,6 +278,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         fun hora(campo: CampoLuminaria, titulo: String, valor: () -> Int?, poner: (Int) -> Unit) {
             campos[campo] = campoElegir(titulo, valor()?.let(::horaTexto).orEmpty()) { et -> elegirHora(valor() ?: d.fin ?: 0, titulo) { poner(it); et.setText(horaTexto(it)) } }
         }
+        campos[CampoLuminaria.DIA] = campoElegir("Día en que se hizo", d.dia.larga()) { et -> elegirFecha(d.dia, "Día en que se hizo") { d.dia = it; et.setText(it.larga()); campos[CampoLuminaria.DIA]?.error = null } }
         hora(CampoLuminaria.INICIO, "Hora de inicio", { d.inicio }) { d.inicio = it }
         hora(CampoLuminaria.FIN, "Hora final", { d.fin }) { d.fin = it }
         val (_, companero) = buscador("Quién más participó", "")
@@ -342,19 +354,19 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         if (l.filter(Char::isDigit).length < 10) return null
         val ct = runCatching { CuadrosRed.circuitoDe(c, l)?.circuito }.getOrNull().orEmpty()
         if (ct.isEmpty()) return null
-        val ordenes = JornadaRepository.getInstance(c).labores().mapNotNull { x -> x.ordenSap?.ifBlank { null }?.let { OrdenSap(it, x.nombre, x.circuito.orEmpty().split(",").filter(String::isNotEmpty)) } }
-        return CatalogoLabores.de(c).cuentaDeAlumbrado(ct, ordenes)
+        return CatalogoLabores.de(c).cuentaDeAlumbrado(ct, OrdenesSap.lista(c))
     }
 
     private fun pintarPoste(h: PosteHallado?, cuenta: OrdenSap? = null) {
         cajaPoste.removeAllViews()
+        tvOrden?.text = cuenta?.let { "Orden SAP: ${it.orden} · ${it.nombre}" } ?: CatalogoLabores.sinOrden(TipoTramo.LUMINARIA.name)
         val lamparas = h?.takeIf { it.exacto }?.poste?.lamparas.orEmpty()
         if (d.habia != lamparas) { d.habia = lamparas; pintarLampara() }
         if (h == null) return
         cajaPoste.tarjeta(if (h.exacto) "En este poste" else "Cerca, en el poste ${h.poste.codigo.substring(3, 6)}") {
             texto(PostesRed.verLamparas(h.poste.lamparas).ifEmpty { "El mapa del ICE no registra lámparas aquí." } + if (h.numero.isEmpty()) "" else ", n.° ${h.numero}")
             if (h.poste.equipos.isNotEmpty()) texto(h.poste.equipos.joinToString(" · ", transform = PostesRed::verEquipo), tenue = true)
-            if (cuenta != null) texto("Cuenta SAP: ${cuenta.orden} · ${cuenta.nombre}", tenue = true)
+            if (creando && cuenta != null) texto("Orden SAP: ${cuenta.orden} · ${cuenta.nombre}", tenue = true)
             boton("Cómo llegar", R.drawable.ic_navegar_maps) { AveriaMapLauncher.show(context, h.poste.lat, h.poste.lng, "Poste ${ReglasLuminaria.verPoste(d.localizacion)}") }.iconTint = null
         }
     }
@@ -395,7 +407,7 @@ class LuminariaSheet : HojaPlanilla(R.layout.sheet_formulario) {
         val ahora = System.currentTimeMillis()
         val yo = e.yo
         val l = d.l
-        val v = ReglasLuminaria.validar(DatosLuminaria(d.localizacion, d.cantidad, d.ejecutor, d.inicio, d.fin, d.motivo, d.resultado), visita && !(creando && d.resultado == Resultado.PENDIENTE), l, ahora, BorradorLuminaria.ZONA)
+        val v = ReglasLuminaria.validar(DatosLuminaria(d.localizacion, d.cantidad, d.ejecutor, d.inicio, d.fin, d.motivo, d.resultado, d.dia), visita && !(creando && d.resultado == Resultado.PENDIENTE), ahora, BorradorLuminaria.ZONA)
         campos.forEach { (campo, til) -> til.error = v.errores[campo] }
         if (v.errores.isNotEmpty()) {
             v.errores.keys.firstNotNullOfOrNull { campos[it] }?.let { til -> til.post { til.requestRectangleOnScreen(android.graphics.Rect(0, 0, til.width, til.height), false) } }

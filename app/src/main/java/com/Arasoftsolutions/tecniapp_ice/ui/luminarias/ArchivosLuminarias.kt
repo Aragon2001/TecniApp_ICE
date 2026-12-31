@@ -8,6 +8,7 @@ import com.Arasoftsolutions.tecniapp_ice.reportes.Informe
 import com.Arasoftsolutions.tecniapp_ice.reportes.InformeExcel
 import com.Arasoftsolutions.tecniapp_ice.reportes.InformePdf
 import com.Arasoftsolutions.tecniapp_ice.reportes.Tabla
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.Descarga
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.DescargaPlanilla
 import com.Arasoftsolutions.tecniapp_ice.ui.planillas.LaboresImportadas
@@ -55,22 +56,23 @@ internal object ArchivosLuminarias {
         return filas.drop(i + 1).map { (n, f) -> FilaMachote(hoja, n, titulos.mapIndexed { k, t -> t to f.getOrElse(k) { "" } }.filter { it.first.isNotBlank() }.toMap()) }
     }
 
-    fun reporte(c: Context, e: EstadoLuminarias, excel: Boolean): Descarga? {
+    suspend fun reporte(c: Context, e: EstadoLuminarias, excel: Boolean): Descarga? {
         if (e.lista.isEmpty()) return null
         val (hechas, pendientes) = e.lista.partition { it.reparada }
         val promedio = if (hechas.isEmpty()) 0 else Math.round(hechas.map { ReglasLuminaria.dias(it.fechaRegistro, it.fechaReparacion ?: it.fechaRegistro) }.average())
+        val ordenes = OrdenesSap.deLamparas(c, e.lista.map { it.localizacion })
         val i = Informe(
             "Reporte general de luminarias", TextoLuminaria.fecha(System.currentTimeMillis()), listOf("Agencia" to e.agencia, "Preparó" to e.yo.nombre),
             listOf("Reportes" to "${e.lista.size}", "Pendientes" to "${pendientes.size}", "Reparadas" to "${hechas.size}", "Días promedio" to "$promedio"),
             listOf(Tabla(
                 "Luminarias",
                 listOf(
-                    Columna("Estado", 58f), Columna("Localización", 92f), Columna("Lámparas", 50f, true), Columna("Falla", 70f), Columna("Cliente", 100f), Columna("Contacto", 0f), Columna("Observaciones", 130f), Columna("Reportó", 0f),
+                    Columna("Estado", 58f), Columna("Localización", 92f), Columna("Orden SAP", 60f), Columna("Lámparas", 50f, true), Columna("Falla", 66f), Columna("Cliente", 84f), Columna("Contacto", 0f), Columna("Observaciones", 94f), Columna("Reportó", 0f),
                     Columna("Ejecutor", 100f), Columna("Vehículo", 55f), Columna("Fecha registro", 65f), Columna("Fecha reparación", 65f), Columna("Días", 0f, true), Columna("Luminaria instalada", 0f), Columna("Materiales", 0f), Columna("Por qué sigue pendiente", 0f)
                 ),
                 e.lista.sortedByDescending { it.fechaRegistro }.map { l ->
                     listOf(
-                        TextoLuminaria.estado(l), ReglasLuminaria.verPoste(l.localizacion), l.cantidad, ReglasLuminaria.nombreFalla(l.falla), l.cliente, l.contacto, l.observaciones, l.creadoPor,
+                        TextoLuminaria.estado(l), ReglasLuminaria.verPoste(l.localizacion), ordenes[l.localizacion], l.cantidad, ReglasLuminaria.nombreFalla(l.falla), l.cliente, l.contacto, l.observaciones, l.creadoPor,
                         l.ejecutorNombre, e.placa(l.vehiculoId), TextoLuminaria.fechaHora(l.fechaRegistro), TextoLuminaria.fechaHora(l.fechaReparacion), ReglasLuminaria.dias(l.fechaRegistro, l.fechaReparacion ?: System.currentTimeMillis()), l.instalada?.let(ReglasLuminaria::verInstalada), TextoLuminaria.materiales(l), l.motivo
                     )
                 }

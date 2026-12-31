@@ -8,6 +8,9 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.reportes.Trabajo
+import com.Arasoftsolutions.tecniapp_ice.ui.mapa.CuadrosRed
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.CatalogoLabores
+import com.Arasoftsolutions.tecniapp_ice.ui.planillas.OrdenSap
 import com.google.firebase.database.FirebaseDatabase
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -16,7 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 
-/** La orden SAP de una avería, por su consecutivo de Aranda. Se consulta una vez por ingreso a la app: la de un caso nuevo sale al volver a entrar, después de que la jefatura carga la lista. Igual que `datos/ordenes.ts` en la web. */
+/** La orden SAP de cada trabajo. La de una avería va por su consecutivo de Aranda y se consulta una vez por ingreso a la app: la de un caso nuevo sale al volver a entrar, después de que la jefatura carga la lista. Igual que `datos/ordenes.ts` en la web. */
 object OrdenesSap {
     const val SIN_ORDEN = "Aún sin orden"
     private const val ESPERA_MS = 5_000L
@@ -43,16 +46,56 @@ object OrdenesSap {
         halladas.mapNotNull { (r, caso, orden) -> (orden ?: vistas.getString(caso, null))?.let { r to it } }.toMap()
     }
 
-    private fun falta(tipo: String, referencia: String?, orden: String?) = (tipo == TipoTramo.AVERIA.name || tipo == TipoTramo.COLABORACION.name) && !referencia.isNullOrBlank() && orden.isNullOrBlank()
+    /** Las órdenes de la lista de SAP que están en el teléfono. */
+    suspend fun lista(context: Context): List<OrdenSap> = JornadaRepository.getInstance(context).labores()
+        .mapNotNull { x -> x.ordenSap?.ifBlank { null }?.let { OrdenSap(it, x.nombre, x.circuito.orEmpty().split(",").filter(String::isNotEmpty)) } }
 
-    /** Completa la orden de las averías que no la traen. No cambia lo guardado. */
+    private data class Pedida(val tipo: String, val referencia: String?, val lugar: String?, val labor: String, val trabajo: String?)
+    private fun de(t: TramoEntity) = Pedida(t.tipo, t.referencia, t.lugar, t.labor, t.trabajoJson)
+
+    private suspend fun circuito(app: Context, lugar: String?): String {
+        if (lugar.orEmpty().count(Char::isDigit) < 10) return ""
+        return try { CuadrosRed.circuitoDe(app, lugar.orEmpty())?.circuito.orEmpty() } catch (e: CancellationException) { throw e } catch (_: Exception) { "" }
+    }
+
+    /**
+     * La orden de cualquier trabajo. Avería: por su consecutivo de Aranda. Lámpara: la de alumbrado del circuito de su
+     * poste. Lo demás: la única de la lista para ese trabajo. No sale si no hay o no se pudo saber.
+     */
+    private suspend fun buscar(context: Context, l: Collection<Pedida>): Map<Pedida, String> = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val (casos, otros) = l.distinct().filter { CatalogoLabores.pideOrden(it.tipo, it.trabajo) }.partition { it.tipo == TipoTramo.AVERIA.name || it.tipo == TipoTramo.COLABORACION.name }
+        val deCasos = if (casos.isEmpty()) emptyMap() else de(app, casos.mapNotNull { it.referencia?.ifBlank { null } })
+        val ordenes = if (otros.isEmpty()) emptyList() else lista(app)
+        val catalogo = CatalogoLabores.de(app)
+        val circuitos = HashMap<String, String>()
+        buildMap {
+            casos.forEach { p -> deCasos[p.referencia]?.ifEmpty { null }?.let { put(p, it) } }
+            if (ordenes.isNotEmpty()) otros.forEach { p ->
+                val x = CatalogoLabores.leerTrabajo(p.trabajo)
+                val ct = x?.ct ?: circuitos.getOrPut(p.lugar.orEmpty()) { circuito(app, p.lugar) }
+                when {
+                    p.tipo == TipoTramo.LUMINARIA.name -> catalogo.cuentaDeAlumbrado(ct, ordenes)?.orden.orEmpty()
+                    x != null -> catalogo.ordenQueQueda("", catalogo.ordenesPara(x.a, x.s, ct, ordenes))
+                    else -> catalogo.ordenDeNombre(p.labor, ct, ordenes)
+                }.ifEmpty { null }?.let { put(p, it) }
+            }
+        }
+    }
+
+    /** Completa la orden de los trabajos que no la traen. No cambia lo guardado. */
     suspend fun enTramos(context: Context, l: List<TramoEntity>): List<TramoEntity> {
-        val o = de(context, l.filter { falta(it.tipo, it.referencia, it.ordenSap) }.mapNotNull { it.referencia })
-        return l.map { t -> if (falta(t.tipo, t.referencia, t.ordenSap)) t.copy(ordenSap = o[t.referencia]?.ifEmpty { null }) else t }
+        val o = buscar(context, l.filter { it.ordenSap.isNullOrBlank() }.map(::de))
+        return l.map { t -> if (t.ordenSap.isNullOrBlank()) t.copy(ordenSap = o[de(t)]) else t }
     }
 
     suspend fun enTrabajos(context: Context, l: List<Trabajo>): List<Trabajo> {
-        val o = de(context, l.filter { falta(it.tipo.name, it.referencia, it.ordenSap) }.mapNotNull { it.referencia })
-        return l.map { t -> if (falta(t.tipo.name, t.referencia, t.ordenSap)) t.copy(ordenSap = o[t.referencia]?.ifEmpty { null }) else t }
+        fun de(t: Trabajo) = Pedida(t.tipo.name, t.referencia, t.lugar, t.titulo, null)
+        val o = buscar(context, l.filter { it.ordenSap.isNullOrBlank() }.map(::de))
+        return l.map { t -> if (t.ordenSap.isNullOrBlank()) t.copy(ordenSap = o[de(t)]) else t }
     }
+
+    /** Por localización, la de cada lámpara. */
+    suspend fun deLamparas(context: Context, lugares: Collection<String>): Map<String, String> =
+        buscar(context, lugares.map { Pedida(TipoTramo.LUMINARIA.name, null, it, "", null) }).entries.associate { (p, orden) -> p.lugar.orEmpty() to orden }
 }

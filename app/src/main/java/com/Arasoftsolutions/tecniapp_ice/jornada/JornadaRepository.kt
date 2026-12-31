@@ -247,6 +247,16 @@ class JornadaRepository private constructor(private val app: Context) {
         JornadaWorker.ahora(app)
     }
 
+    /** La misma labor en cada rato vacío de la jornada; el material y las fotos van una sola vez. */
+    suspend fun completarJornada(primero: TramoEntity, ratos: List<Intervalo>) {
+        guardarTramo(primero)
+        val solo = CatalogoLabores.leerTrabajo(primero.trabajoJson)?.copy(m = emptyList(), f = emptyList())?.let(CatalogoLabores::escribir)
+        val desde = System.currentTimeMillis()
+        ratos.drop(1).forEachIndexed { i, r ->
+            guardarTramo(primero.copy(id = "${primero.id.substringBeforeLast('_')}_${desde + i + 1}", inicio = r.inicio, fin = r.fin, trabajoJson = solo))
+        }
+    }
+
     /** Descuenta del camión el material de una labor propia y lo deja listo para el descargo. Los compañeros solo la ven. */
     private suspend fun guardarMateriales(yo: Trabajador, previo: TramoEntity?, tramo: TramoEntity) {
         val antes = previo?.takeIf { !it.eliminado }?.let { CatalogoLabores.leerTrabajo(it.trabajoJson)?.m }.orEmpty()
@@ -266,6 +276,9 @@ class JornadaRepository private constructor(private val app: Context) {
             check(dao.tramos(yo.uid, dia.toString(), dia.toString()).none { it.fin == null }) {
                 "Hay una actividad en curso. Finalízala antes de enviar."
             }
+            val ahora = System.currentTimeMillis()
+            val falta = CalculoJornada.porRegistrar(dia, dao.tramos(yo.uid, dia.toString(), dia.toString()).map { it.intervalo(ahora, yo.contrato) }, parametros())
+            check(falta == 0) { "Faltan ${duracionTexto(falta)} para completar la jornada." }
             dao.guardarPlanilla(
                 (dao.planilla(yo.uid, dia.toString()) ?: PlanillaDiaEntity(yo.uid, dia.toString())).copy(
                     estado = EstadoPlanilla.ENVIADA.name, firma = firma, comentario = null,
@@ -297,15 +310,17 @@ class JornadaRepository private constructor(private val app: Context) {
             if (dao.planilla(yo.uid, dia.toString())?.estado == EstadoPlanilla.APROBADA.name) return@withLock
             val derivados = derivar(yo, dia, dia)
             val previos = dao.tramosDelDia(yo.uid, dia.toString()).associateBy { it.id }
-            val cambiados = derivados.mapNotNull { nuevo ->
+            val otrosDias = mutableSetOf<String>()
+            val cambiados = derivados.mapNotNull { derivado ->
                 // Buscar por id y no por día: si se corrigió la hora puede estar en otra fecha.
-                val previo = previos[nuevo.id] ?: dao.tramo(yo.uid, nuevo.id)
+                val previo = previos[derivado.id] ?: dao.tramo(yo.uid, derivado.id)
+                val nuevo = conLoPropio(derivado, previo)
                 when {
                     previo == null -> nuevo
                     // Lo que quitó la persona lleva `editado`; lo retirado solo puede volver.
                     previo.editado -> null
                     previo == nuevo.copy(updatedAt = previo.updatedAt) -> null
-                    else -> nuevo
+                    else -> nuevo.also { if (!previo.eliminado && previo.dia != nuevo.dia) otrosDias += previo.dia }
                 }
             }
             // Lo que ya no existe en su módulo (caso revertido, técnico quitado) sale de la planilla.
@@ -317,9 +332,16 @@ class JornadaRepository private constructor(private val app: Context) {
             db.withTransaction {
                 dao.guardarTramos(cambiados + sobrantes)
                 marcarCambio(yo.uid, dia.toString())
+                // Salió de la planilla de otro día: también hay que subir aquella.
+                otrosDias.filter { dao.planilla(yo.uid, it)?.estado != EstadoPlanilla.APROBADA.name }.forEach { marcarCambio(yo.uid, it) }
             }
         }
     }
+
+    /** La orden y el traslado se ponen en la planilla: no vienen del caso y no se pierden al actualizarlo. */
+    private fun conLoPropio(nuevo: TramoEntity, previo: TramoEntity?) = if (previo == null) nuevo else nuevo.copy(
+        ordenSap = previo.ordenSap?.ifBlank { null } ?: nuevo.ordenSap, trasladoAntes = previo.trasladoAntes, trasladoDespues = previo.trasladoDespues
+    )
 
     /** El trabajo ya registrado en los demás módulos, como tramos. No guarda nada. */
     private suspend fun derivar(yo: Trabajador, primero: LocalDate, ultimo: LocalDate): List<TramoEntity> {
@@ -366,7 +388,7 @@ class JornadaRepository private constructor(private val app: Context) {
                     TramoEntity(
                         id = idTramo("PR", o.programacionId), uid = yo.uid, dia = "",
                         inicio = o.fechaInicioAtencion ?: return@forEach, fin = o.fechaFinalizacion,
-                        tipo = TipoTramo.PROGRAMACION.name, labor = o.actividad, referencia = o.programacionId,
+                        tipo = TipoTramo.PROGRAMACION.name, labor = o.actividad, ordenSap = CatalogoLabores.ordenDeCuenta(o.cuenta), referencia = o.programacionId,
                         detalle = o.descripcionAtencion, lugar = o.localizacion, placa = normalizarPlaca(o.placa),
                         participantesJson = o.tecnicosAtendieronJson
                     )
@@ -398,7 +420,7 @@ class JornadaRepository private constructor(private val app: Context) {
         val derivados = derivar(yo, primero, ultimo).associateBy { it.id }
         val vigentes = guardados.values.filter {
             !it.eliminado && (it.editado || it.dia in aprobadas || it.tipo == TipoTramo.LABOR.name || it.id in derivados)
-        }.map { if (it.editado || it.dia in aprobadas) it else derivados[it.id] ?: it }
+        }.map { if (it.editado || it.dia in aprobadas) it else derivados[it.id]?.let { d -> conLoPropio(d, it) } ?: it }
         val nuevos = derivados.values.filter { d ->
             val previo = guardados[d.id] ?: dao.tramo(yo.uid, d.id)
             d.dia !in aprobadas && (previo == null || (!previo.editado && (previo.eliminado || previo.id !in guardados)))

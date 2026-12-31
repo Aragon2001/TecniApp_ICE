@@ -58,6 +58,7 @@
     <string name="planilla_parametros_nota">Se aplican a toda la subregión. Lo trabajado fuera de este horario cuenta como extra.</string>
     <string name="planilla_entrada">Entrada</string>
     <string name="planilla_salida">Salida</string>
+    <string name="planilla_salida_viernes">Salida los viernes</string>
     <string name="planilla_almuerzo">Almuerzo</string>
     <string name="planilla_almuerzo_min">Minutos</string>
     <string name="planilla_dias_laborales">Días laborales</string>
@@ -119,7 +120,17 @@
     <string name="planilla_conservar">Conservar</string>
     <string name="planilla_quitar_si">Quitar</string>
     <string name="planilla_sin_dictado">Este teléfono no tiene dictado por voz.</string>
-    <string name="planilla_quedan_huecos">Quedan %1$s de la jornada sin registrar.</string>
+    <string name="planilla_jornada_falta">Faltan %1$s para completar la jornada.</string>
+    <string name="planilla_jornada_dia">%1$s, de %2$s a %3$s: %4$s, con el almuerzo. Se envía con la jornada completa.</string>
+    <string name="planilla_jornada_completa">Jornada completa: %1$s, con el almuerzo.</string>
+    <string name="planilla_completar_jornada">Completar jornada</string>
+    <string name="planilla_revision_falta">Faltan %1$s de la jornada por registrar.</string>
+    <string name="planilla_buscando_orden">Buscando la orden SAP…</string>
+    <string name="planilla_orden_buscala">%1$s. Búscala o escribe el número.</string>
+    <plurals name="planilla_firmar_sin_orden">
+        <item quantity="one">Un trabajo no tiene orden SAP. Tócalo en la lista para ponerla.</item>
+        <item quantity="other">%1$d trabajos no tienen orden SAP. Toca cada uno en la lista para ponerla.</item>
+    </plurals>
     <string name="planilla_colab_origen">Vehículo %1$s, %2$s\n%3$s, de %4$s a %5$s</string>
     <string name="planilla_sin_inventario">El vehículo no tiene materiales disponibles</string>
     <string name="planilla_colab_rechazar_mensaje">La cuadrilla %1$s verá que no participaron.</string>

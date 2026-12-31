@@ -129,4 +129,15 @@ class LaboresTest {
         assertEquals(null, c.cuentaDeAlumbrado("707-1", o))
         assertEquals(null, c.cuentaDeAlumbrado("", o))
     }
+
+    @Test fun unTrabajoProgramadoTomaSuOrdenPorElNombreYUnaAusenciaNoLleva() {
+        assertEquals("102", c.ordenDeNombre("Mantenimiento de aisladores", "707-3", ordenes))
+        assertEquals("", c.ordenDeNombre("Mantenimiento de aisladores", "", ordenes))
+        assertEquals("", c.ordenDeNombre("Algo sin nombre conocido", "707-3", ordenes))
+        assertTrue(CatalogoLabores.pideOrden(TipoTramo.LUMINARIA.name, null))
+        assertFalse(CatalogoLabores.pideOrden(TipoTramo.LABOR.name, CatalogoLabores.escribir(TrabajoLabor("Tiempo_No_Laborado", "Vacaciones"))))
+        assertTrue(CatalogoLabores.pideOrden(TipoTramo.LABOR.name, CatalogoLabores.escribir(TrabajoLabor("Suspension"))))
+        assertEquals("10300000777", CatalogoLabores.ordenDeCuenta(" 10300000777 "))
+        assertEquals(null, CatalogoLabores.ordenDeCuenta("Poda"))
+    }
 }

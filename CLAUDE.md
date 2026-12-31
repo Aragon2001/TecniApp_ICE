@@ -4,6 +4,11 @@
 
 > Documento "segundo cerebro" para este repositorio. Objetivo: que cualquier persona (o Claude) pueda entender el 100% del proyecto — qué hace cada capa, cada módulo y cada archivo relevante — sin tener que leer el código fuente completo. Para hallazgos de calidad, bugs y mejoras ver `AUDITORIA.md`. Para navegación rápida ver `INDEX.md`.
 
+**Cambios 1.4.16 (sin publicar):**
+- **Jornada:** de lunes a jueves 10 horas y el viernes 8, de 07:00 a 15:00 (`salidaViernes`, en Reglas de jornada). La salida de un día sale siempre de `salidaDe`, nunca de `salida`. `porRegistrar` dice lo que falta: con algo pendiente la planilla no se envía. «Completar jornada» pone una misma labor en cada rato vacío (`TramoSheet.completar` ↔ `ratos` en `EditarLabor.tsx`).
+- **Orden SAP de todo trabajo:** `OrdenesSap.enTramos` ↔ `conOrdenes`/`useConOrdenes` en `datos/ordenes.ts`. Avería, por su consecutivo; lámpara, por el circuito del poste; programación, por su cuenta o su nombre; labor, por su trabajo. Se calcula al mostrar y no se guarda; solo se guarda la que pone una persona, y eso no desconecta el trabajo de su caso. Si falta se dice (`sinOrden`), pero no impide enviar.
+- **Día de una lámpara:** se elige (`dia`); una hora que no ha llegado se rechaza en vez de pasarla al día anterior. Al cambiar de día sale de la planilla anterior (`armarDia` ↔ `quitarDelDia`). Prueba: `pruebas/jornada.mjs`.
+
 **Cambios 1.4.15 (publicada el 2026-12-30):**
 - **Letra de las hojas del ICE:** `tecni_corsiva.ttf` (app `res/font`, web `recursos`) en lugar de Monotype Corsiva; mide lo mismo. Es TeX Gyre Chorus modificada; licencia en `licencias/`.
 - **Boleta de materiales:** lleva los nombres de quienes elaboraron y aprobaron el formato, como la oficial.

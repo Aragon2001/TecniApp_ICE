@@ -31,6 +31,7 @@ fun duracionTexto(minutos: Int): String = when {
 data class ParametrosJornada(
     val entrada: Int = 7 * 60,
     val salida: Int = 17 * 60,
+    val salidaViernes: Int = 15 * 60,
     val almuerzoInicio: Int = 12 * 60,
     val almuerzoMinutos: Int = 60,
     val diasLaborales: Set<DayOfWeek> = DayOfWeek.values().filter { it <= DayOfWeek.FRIDAY }.toSet(),
@@ -52,12 +53,14 @@ data class ParametrosJornada(
     fun esFeriado(dia: LocalDate): Boolean =
         dia in feriadosPropios || (feriadosNacionales && Feriados.esNacional(dia))
 
-    /** Minutos ordinarios que se esperan ese día. */
-    fun jornada(dia: LocalDate): Int {
-        if (!esLaboral(dia)) return 0
-        val almuerzo = (minOf(almuerzoFin, salida) - maxOf(almuerzoInicio, entrada)).coerceAtLeast(0)
-        return (salida - entrada - almuerzo).coerceAtLeast(0)
-    }
+    /** Los viernes se sale antes: lo que sigue ya es fuera de la jornada. */
+    fun salidaDe(dia: LocalDate): Int = if (dia.dayOfWeek == DayOfWeek.FRIDAY) salidaViernes else salida
+
+    /** De la entrada a la salida, con el almuerzo: 10 horas, y 8 los viernes. Cero si no se trabaja. */
+    fun jornada(dia: LocalDate): Int = if (esLaboral(dia)) (salidaDe(dia) - entrada).coerceAtLeast(0) else 0
+
+    fun texto(): String = "Jornada de ${horaTexto(entrada)} a ${horaTexto(salida)}" +
+        (if (salidaViernes != salida && DayOfWeek.FRIDAY in diasLaborales) " (viernes, a ${horaTexto(salidaViernes)})" else "") + ", almuerzo de $almuerzoMinutos min."
 }
 
 /** Feriados del artículo 148 del Código de Trabajo de Costa Rica. */
@@ -154,7 +157,7 @@ object CalculoJornada {
      * trabajando desde antes de la salida cobra el tiempo efectivo.
      */
     fun reconocidos(l: List<Intervalo>, p: ParametrosJornada): List<Reconocido> =
-        unir(l).filterNot { (a, b) -> dias(a, b + 1).any { d -> p.esLaboral(d) && a <= d.aMillis(p.salida) && b >= d.aMillis(p.entrada) } }.flatMap { (a, b) ->
+        unir(l).filterNot { (a, b) -> dias(a, b + 1).any { d -> p.esLaboral(d) && a <= d.aMillis(p.salidaDe(d)) && b >= d.aMillis(p.entrada) } }.flatMap { (a, b) ->
             val suyos = l.filter { it.fin > it.inicio && it.inicio >= a && it.inicio < b }
             val falta = p.garantiaSalida - ((b - a) / MINUTO).toInt()
             val garantia = if (falta > 0 && suyos.any { it.esAveria && it.contrato == Contrato.P01 }) listOf(Reconocido(a, falta, Reconocido.Motivo.GARANTIA)) else emptyList()
@@ -172,10 +175,11 @@ object CalculoJornada {
         return l.withIndex().filter { it.value.fin > it.value.inicio }.sortedBy { it.value.inicio }.flatMap { (indice, i) ->
             val yo = unir(listOf(i)).firstOrNull() ?: return@flatMap emptyList()
             val jornada = dias(yo.first, yo.second).filter { p.esLaboral(it) }.flatMap { d ->
-                val a = p.almuerzoInicio.coerceIn(p.entrada, p.salida)
-                val b = (p.almuerzoInicio + p.almuerzoMinutos).coerceIn(p.entrada, p.salida)
-                if (i.esAveria && p.almuerzoEnAveriaEsExtra) listOf(d.aMillis(p.entrada) to d.aMillis(a), d.aMillis(b) to d.aMillis(p.salida))
-                else listOf(d.aMillis(p.entrada) to d.aMillis(p.salida))
+                val salida = maxOf(p.salidaDe(d), p.entrada)
+                val a = p.almuerzoInicio.coerceIn(p.entrada, salida)
+                val b = (p.almuerzoInicio + p.almuerzoMinutos).coerceIn(p.entrada, salida)
+                if (i.esAveria && p.almuerzoEnAveriaEsExtra) listOf(d.aMillis(p.entrada) to d.aMillis(a), d.aMillis(b) to d.aMillis(salida))
+                else listOf(d.aMillis(p.entrada) to d.aMillis(salida))
             }.toList()
             val partes = restar(restar(listOf(yo), jornada), contado)
             contado += yo
@@ -204,8 +208,9 @@ object CalculoJornada {
         val total = hasta - desde
         if (!p.esLaboral(dia)) return Horas(feriado = total)
         fun comun(a: Int, b: Int) = (minOf(hasta, b) - maxOf(desde, a)).coerceAtLeast(0)
-        val enJornada = comun(p.entrada, p.salida)
-        val enAlmuerzo = comun(maxOf(p.almuerzoInicio, p.entrada), minOf(p.almuerzoFin, p.salida))
+        val salida = p.salidaDe(dia)
+        val enJornada = comun(p.entrada, salida)
+        val enAlmuerzo = comun(maxOf(p.almuerzoInicio, p.entrada), minOf(p.almuerzoFin, salida))
         val almuerzoTrabajado = if (esAveria && p.almuerzoEnAveriaEsExtra) enAlmuerzo else 0
         return Horas(ordinarias = enJornada - enAlmuerzo, extras = total - enJornada + almuerzoTrabajado)
     }
@@ -213,15 +218,20 @@ object CalculoJornada {
     /** Ratos de la jornada sin nada registrado, para que la planilla no quede con vacíos. */
     fun huecos(dia: LocalDate, intervalos: List<Intervalo>, p: ParametrosJornada, ahora: Long): List<Intervalo> {
         if (!p.esLaboral(dia)) return emptyList()
-        val limite = minOf(ahora, dia.aMillis(p.salida))
+        val salida = p.salidaDe(dia)
+        val limite = minOf(ahora, dia.aMillis(salida))
         val partes = listOf(
-            Intervalo(dia.aMillis(p.entrada), dia.aMillis(maxOf(p.entrada, minOf(p.almuerzoInicio, p.salida)))),
-            Intervalo(dia.aMillis(minOf(p.salida, maxOf(p.almuerzoFin, p.entrada))), dia.aMillis(p.salida))
+            Intervalo(dia.aMillis(p.entrada), dia.aMillis(maxOf(p.entrada, minOf(p.almuerzoInicio, salida)))),
+            Intervalo(dia.aMillis(minOf(salida, maxOf(p.almuerzoFin, p.entrada))), dia.aMillis(salida))
         ).map { it.copy(fin = minOf(it.fin, limite)) }.filter { it.fin > it.inicio }
         return restar(partes.map { it.inicio to it.fin }, unir(intervalos))
             .filter { it.second - it.first >= HUECO_MINIMO * MINUTO }
             .map { Intervalo(it.first, it.second) }
     }
+
+    /** Minutos que faltan para completar la jornada de ese día, haya terminado o no. Con algo pendiente la planilla no se envía. */
+    fun porRegistrar(dia: LocalDate, intervalos: List<Intervalo>, p: ParametrosJornada): Int =
+        huecos(dia, intervalos, p, Long.MAX_VALUE).sumOf { ((it.fin - it.inicio) / MINUTO).toInt() }
 
     private fun unir(lista: List<Intervalo>): List<Pair<Long, Long>> {
         val salida = mutableListOf<Pair<Long, Long>>()

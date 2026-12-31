@@ -19,10 +19,14 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto
 import com.Arasoftsolutions.tecniapp_ice.ui.common.aviso
 import com.Arasoftsolutions.tecniapp_ice.ui.common.boton
+import com.Arasoftsolutions.tecniapp_ice.ui.common.texto
 import com.Arasoftsolutions.tecniapp_ice.ui.common.vibrarAlGuardar
 import java.time.LocalDate
+import java.time.format.TextStyle
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
@@ -42,7 +46,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         if (savedInstanceState == null) vm.refrescar()
         viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { vm.miDia.collect { pintar(b, it) } }
+                launch { combine(vm.miDia, vm.ordenes, ::Pair).collect { (e, ordenes) -> pintar(b, e, ordenes) } }
                 launch { vm.sinActividad.collect { pintarSinActividad(b, it) } }
                 launch { vm.sincronizando.collect { if (!it) b.refrescarDia.isRefreshing = false } }
             }
@@ -62,7 +66,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         }
     }
 
-    private fun pintar(b: FragmentMiDiaBinding, e: EstadoMiDia) {
+    private fun pintar(b: FragmentMiDiaBinding, e: EstadoMiDia, ordenes: Map<String, String>) {
         val hoy = JornadaRepository.hoy()
         b.tvFechaDia.text = if (e.dia == hoy) getString(R.string.planilla_hoy, e.dia.corta()) else e.dia.larga()
         b.btnSiguienteDia.isEnabled = e.dia < hoy
@@ -95,6 +99,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
             f.btnCompletar.setOnClickListener { ColaboracionSheet.nueva(s.id).show(childFragmentManager, "colaboracion") }
         }
 
+        pintarJornada(b, e, editable)
         b.listaTramos.removeAllViews()
         // Los huecos van intercalados en su lugar para que se vea qué falta por registrar.
         val filas: List<Pair<Long, Any>> =
@@ -102,7 +107,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
         filas.forEach { (_, fila) ->
             when (fila) {
                 is TramoEntity -> filaTramo(
-                    b.listaTramos, fila, e.parametros, e.ahora, contrato = e.yo?.contrato,
+                    b.listaTramos, if (fila.ordenSap.isNullOrBlank()) fila.copy(ordenSap = ordenes[fila.id]?.ifEmpty { null }) else fila, e.parametros, e.ahora, contrato = e.yo?.contrato, sinOrden = fila.id in ordenes,
                     aviso = getString(R.string.planilla_se_cruza).takeIf { e.seCruza(fila) },
                     alTocar = if (editable) ({ abrirTramo(fila.id) }) else null
                 )
@@ -113,7 +118,7 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
 
         val enCurso = e.laborEnCurso
         b.barraDia.isVisible = editable
-        b.btnAccionDia.isEnabled = enCurso != null || (e.tramos.isNotEmpty() && e.estado != EstadoPlanilla.ENVIADA)
+        b.btnAccionDia.isEnabled = enCurso != null || (e.tramos.isNotEmpty() && e.falta == 0 && e.estado != EstadoPlanilla.ENVIADA)
         b.btnAccionDia.setText(
             when {
                 enCurso != null -> R.string.planilla_finalizar_labor
@@ -134,6 +139,25 @@ class MiDiaFragment : Fragment(R.layout.fragment_mi_dia) {
                     v.vibrarAlGuardar()
                 }
             }
+        }
+    }
+
+    /** Cuánto falta para las horas de ese día y cómo llenarlas de una vez. */
+    private fun pintarJornada(b: FragmentMiDiaBinding, e: EstadoMiDia, editable: Boolean) {
+        val caja = b.cajaJornada
+        caja.removeAllViews()
+        val jornada = e.parametros.jornada(e.dia)
+        if (!editable || jornada == 0) return
+        if (e.falta == 0) {
+            if (e.estado != EstadoPlanilla.ENVIADA) caja.texto(getString(R.string.planilla_jornada_completa, duracionTexto(jornada)), tenue = true)
+            return
+        }
+        caja.aviso(
+            getString(R.string.planilla_jornada_falta, duracionTexto(e.falta)),
+            getString(R.string.planilla_jornada_dia, e.dia.dayOfWeek.getDisplayName(TextStyle.FULL, ES_CR).replaceFirstChar { it.titlecase(ES_CR) }, horaTexto(e.parametros.entrada), horaTexto(e.parametros.salidaDe(e.dia)), duracionTexto(jornada))
+        )
+        if (e.huecos.isNotEmpty() && e.laborEnCurso == null) caja.boton(getString(R.string.planilla_completar_jornada)) {
+            if (childFragmentManager.findFragmentByTag("tramo") == null) TramoSheet.completar(e.dia, e.huecos).show(childFragmentManager, "tramo")
         }
     }
 

@@ -2,6 +2,7 @@ package com.Arasoftsolutions.tecniapp_ice.ui.planillas
 
 import android.content.Context
 import com.Arasoftsolutions.tecniapp_ice.R
+import com.Arasoftsolutions.tecniapp_ice.jornada.TipoTramo
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialUso
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.MaterialesSerializer
@@ -27,6 +28,7 @@ data class FaltaLabor(val campo: String, val mensaje: String)
 data class LaborHallada(val a: String, val s: String?, val texto: String, val nota: String)
 
 /** Lo escrito a mano más los datos de la labor, para listas y documentos. */
+val TramoEntity.faltaOrden: Boolean get() = ordenSap.isNullOrBlank() && CatalogoLabores.pideOrden(tipo, trabajoJson)
 val TramoEntity.detalleCompleto: String? get() = if (trabajoJson.isNullOrBlank()) detalle else CatalogoLabores.actual()?.detalleCompleto(this)?.ifBlank { null } ?: detalle
 
 /**
@@ -113,6 +115,13 @@ class CatalogoLabores(json: String) {
         if (ct.isNullOrBlank()) return suyas
         return suyas.filter { ct in it.circuitos }.ifEmpty { suyas.filter { it.circuitos.isEmpty() } }
     }
+    /** La orden de un trabajo del que solo se sabe el nombre, cuando hay una sola posible. */
+    fun ordenDeNombre(nombre: String, ct: String, ordenes: List<OrdenSap>): String {
+        val n = plano(nombre).ifEmpty { return "" }
+        fun Actividad.sub() = subs.firstOrNull { plano(it.nombre) == n || plano(nombreDe(id, it.id)) == n }
+        val a = actividades.firstOrNull { plano(it.nombre) == n || it.sub() != null } ?: return ""
+        return ordenQueQueda("", ordenesPara(a.id, a.sub()?.id, ct, ordenes))
+    }
     /** La cuenta de una lámpara: la orden de «Correctivo de alumbrado público» de su circuito. Entre varias, la que
      *  dice «de alumbrado» (no las de cabezote o estructura) y, entre esas, la de menor número. ↔ `cuentaDeAlumbrado`. */
     fun cuentaDeAlumbrado(ct: String, ordenes: List<OrdenSap>): OrdenSap? {
@@ -159,6 +168,13 @@ class CatalogoLabores(json: String) {
         private val ESPACIOS = Regex("\\s+")
         private val TILDES = Regex("\\p{Mn}+")
         fun plano(t: String): String = ESPACIOS.replace(TILDES.replace(Normalizer.normalize(t, Normalizer.Form.NFD), "").uppercase(Locale.ROOT), " ").trim()
+
+        /** Una ausencia no lleva orden; todo lo demás, sí. */
+        fun pideOrden(tipo: String, trabajoJson: String?): Boolean = tipo != TipoTramo.LABOR.name || leerTrabajo(trabajoJson)?.a != "Tiempo_No_Laborado"
+        /** Lo que se muestra en lugar de la orden cuando no hay. La de una avería la carga la jefatura. */
+        fun sinOrden(tipo: String): String = if (tipo == TipoTramo.AVERIA.name || tipo == TipoTramo.COLABORACION.name) "Aún sin orden SAP" else "Falta la orden SAP"
+        /** La cuenta de una orden programada es su orden SAP cuando trae el número. */
+        fun ordenDeCuenta(cuenta: String): String? = cuenta.trim().takeIf { it.length >= 6 && it.all { c -> c in '0'..'9' } }
 
         fun leerTrabajo(json: String?): TrabajoLabor? = try {
             val o = JSONObject(json.orEmpty().ifBlank { "{}" })

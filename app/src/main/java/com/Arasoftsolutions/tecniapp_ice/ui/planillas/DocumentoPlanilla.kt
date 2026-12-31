@@ -98,7 +98,7 @@ data class DocumentoPlanilla(
             TecnicosSerializer.fromJson(t.participantesJson).joinToString("\n") { it.nombre }
 
         fun referencia(t: TramoEntity): String = listOfNotNull(
-            t.referencia?.takeIf { t.esAtencion }?.let { "Caso ${Formatos.arandaCorto(it)}" }, t.ordenSap?.let { "SAP $it" }
+            t.referencia?.takeIf { t.esAtencion }?.let { "Caso ${Formatos.arandaCorto(it)}" }, t.ordenSap?.let { "SAP $it" } ?: CatalogoLabores.sinOrden(t.tipo).takeIf { t.faltaOrden }
         ).joinToString("\n")
     }
 }
@@ -261,8 +261,7 @@ internal object PlanillaPdf {
             y += 42f
             val p = d.parametros
             lienzo.drawText(
-                "Jornada de ${com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto(p.entrada)} a ${com.Arasoftsolutions.tecniapp_ice.jornada.horaTexto(p.salida)}, " +
-                    "almuerzo de ${p.almuerzoMinutos} min. El tiempo de trabajos que se cruzan se cuenta una sola vez.",
+                "${p.texto()} El tiempo de trabajos que se cruzan se cuenta una sola vez.",
                 MARGEN, y + 6f, pEtiqueta
             )
             y += 12f

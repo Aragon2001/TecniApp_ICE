@@ -91,7 +91,7 @@ private fun TextView.tinte(@ColorRes color: Int) {
 /** Fila de la línea de tiempo; la usan la planilla propia, la guardia y la revisión. */
 internal fun filaTramo(
     padre: ViewGroup, t: TramoEntity, p: ParametrosJornada, ahora: Long,
-    mostrarDia: Boolean = false, aviso: String? = null, contrato: Contrato? = null, alTocar: (() -> Unit)? = null
+    mostrarDia: Boolean = false, aviso: String? = null, contrato: Contrato? = null, sinOrden: Boolean = false, alTocar: (() -> Unit)? = null
 ) {
     val b = ItemTramoBinding.inflate(LayoutInflater.from(padre.context), padre, true)
     val intervalo = t.intervalo(ahora, contrato)
@@ -102,14 +102,14 @@ internal fun filaTramo(
     b.tvDetalle.text = listOfNotNull(
         t.dia.takeIf { mostrarDia }?.let { LocalDate.parse(it).corta() },
         t.referencia?.takeIf { t.esAtencion }?.let { "Caso $it" },
-        t.ordenSap?.let { "Orden $it" },
+        t.ordenSap?.let { "Orden SAP $it" },
         t.lugar,
         t.detalleCompleto
     ).filter { it.isNotBlank() }.joinToString(" · ")
     b.tvDetalle.isVisible = b.tvDetalle.text.isNotBlank()
     val minutos = ((intervalo.fin - intervalo.inicio) / CalculoJornada.MINUTO).toInt()
     b.tvDuracion.text = duracionTexto(minutos)
-    val avisos = listOfNotNull(aviso, padre.context.getString(R.string.planilla_falta_hora).takeIf { minutos == 0 && t.fin != null })
+    val avisos = listOfNotNull(aviso, padre.context.getString(R.string.planilla_falta_hora).takeIf { minutos == 0 && t.fin != null }, CatalogoLabores.sinOrden(t.tipo).takeIf { sinOrden && t.faltaOrden })
     b.tvAviso.isVisible = avisos.isNotEmpty()
     b.tvAviso.text = avisos.joinToString("\n")
     val h = CalculoJornada.clasificar(listOf(intervalo), p)

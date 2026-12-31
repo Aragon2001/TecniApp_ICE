@@ -1,12 +1,15 @@
 package com.Arasoftsolutions.tecniapp_ice
 
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
+import com.Arasoftsolutions.tecniapp_ice.jornada.Contrato
+import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaMapeo
 import com.Arasoftsolutions.tecniapp_ice.jornada.Feriados
 import com.Arasoftsolutions.tecniapp_ice.jornada.Guardia
 import com.Arasoftsolutions.tecniapp_ice.jornada.Horas
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.ParametrosJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.aMillis
+import com.Arasoftsolutions.tecniapp_ice.jornada.minutoDelDia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,7 +29,7 @@ class CalculoJornadaTest {
 
     @Test fun jornadaCompletaDescuentaAlmuerzo() {
         assertEquals(Horas(ordinarias = 540), horas(t(lunes, 7.0, 17.0)))
-        assertEquals(540, p.jornada(lunes))
+        assertEquals(600, p.jornada(lunes))
     }
 
     @Test fun antesYDespuesDeLaJornadaEsExtra() =
@@ -107,6 +110,31 @@ class CalculoJornadaTest {
         assertNull(h.posterior(13 * 60, lunes.aMillis(14 * 60), lunes.aMillis(16 * 60), z))
         assertNull(h.posterior(13 * 60, lunes.aMillis(14 * 60), lunes.plusDays(9).aMillis(), z))
         assertEquals(lunes.aMillis(480), h.inicio(480, lunes.aMillis(500), lunes.plusDays(3).aMillis(900), z))
+    }
+
+    @Test fun losViernesSeTrabajaHastaLasTres() {
+        val viernes = lunes.plusDays(4)
+        assertEquals(Horas(ordinarias = 420, extras = 120), horas(t(viernes, 7.0, 17.0)))
+        assertEquals(listOf(420 to 720, 780 to 900), CalculoJornada.huecos(viernes, emptyList(), p, Long.MAX_VALUE).map { it.inicio.minutoDelDia() to it.fin.minutoDelDia() })
+        assertEquals(listOf(600, 480, 0), listOf(lunes, viernes, lunes.plusDays(5)).map(p::jornada))
+        // Una avería de 15:30 a 16:00 ya es fuera de la jornada: en planilla 01 se paga el mínimo por salida.
+        assertEquals(1, CalculoJornada.reconocidos(listOf(t(viernes, 15.5, 16.0, averia = true).copy(contrato = Contrato.P01)), p).size)
+        assertEquals(0, CalculoJornada.reconocidos(listOf(t(lunes, 15.5, 16.0, averia = true).copy(contrato = Contrato.P01)), p).size)
+        assertEquals(listOf(900), CalculoJornada.extrasDe(listOf(t(viernes, 14.0, 16.0, averia = true)), p).map { it.inicio.minutoDelDia() })
+        assertEquals("Jornada de 07:00 a 17:00 (viernes, a 15:00), almuerzo de 60 min.", p.texto())
+    }
+
+    @Test fun reglasGuardadasSinHorarioDeViernes() {
+        assertEquals(900, JornadaMapeo.parametros("{\"entrada\":420,\"salida\":1020}").salidaViernes)
+        assertEquals(840, JornadaMapeo.parametros("{\"entrada\":420,\"salida\":840}").salidaViernes)
+        assertEquals(1020, JornadaMapeo.parametros("{\"entrada\":420,\"salida\":1020,\"salidaViernes\":300}").salidaViernes)
+        assertEquals(960, JornadaMapeo.parametros(JornadaMapeo.json(p.copy(salidaViernes = 960))).salidaViernes)
+    }
+
+    @Test fun diceCuantoFaltaParaCompletarLaJornada() {
+        assertEquals(360, CalculoJornada.porRegistrar(lunes, listOf(t(lunes, 7.0, 10.0)), p))
+        assertEquals(0, CalculoJornada.porRegistrar(lunes, listOf(t(lunes, 7.0, 12.0), t(lunes, 13.0, 17.0)), p))
+        assertEquals(0, CalculoJornada.porRegistrar(lunes.plusDays(5), emptyList(), p))
     }
 
     @Test fun guardiaPermanente() {

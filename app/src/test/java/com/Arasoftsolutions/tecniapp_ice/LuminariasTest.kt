@@ -19,6 +19,7 @@ import com.Arasoftsolutions.tecniapp_ice.ui.tablero.Grupo
 import com.Arasoftsolutions.tecniapp_ice.ui.tablero.Indice
 import com.Arasoftsolutions.tecniapp_ice.ui.tablero.ResumenDia
 import com.Arasoftsolutions.tecniapp_ice.ui.tablero.Tiempo
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -33,6 +34,7 @@ class LuminariasTest {
     private fun aMs(minuto: Int) = ZonedDateTime.of(2026, 12, 24, minuto / 60, minuto % 60, 0, 0, zona).toInstant().toEpochMilli()
     private val ahora = aMs(15 * 60)
     private val dia = 86_400_000L
+    private val hoy = LocalDate.of(2026, 12, 24)
     private val base = Luminaria(id = 1, vehiculoId = 1, localizacion = "0102030044", estado = "PENDIENTE", fechaRegistro = ahora, cantidad = 1)
     private val tecnico = QuienLuminaria("Luis", "1", false, 1)
     private val jefe = QuienLuminaria("Ana", "2", true, null)
@@ -47,13 +49,22 @@ class LuminariasTest {
     }
 
     @Test fun pideLoQueFaltaSegunElResultado() {
-        val d = DatosLuminaria("0102-030-044-00", "1", "Luis", 780, 840, "", Resultado.REPARADA)
-        fun errores(x: DatosLuminaria, visita: Boolean = true) = ReglasLuminaria.validar(x, visita, null, ahora, zona).errores.keys
-        ReglasLuminaria.validar(d, true, null, ahora, zona).let { assertTrue(it.errores.isEmpty()); assertEquals(aMs(780), it.inicio); assertEquals(aMs(840), it.fin) }
-        assertEquals(setOf(CampoLuminaria.INICIO), errores(DatosLuminaria("0102030044", "1", "Luis", null, 840, "", Resultado.REPARADA)))
-        assertEquals(setOf(CampoLuminaria.FIN), errores(DatosLuminaria("0102030044", "1", "Luis", 780, 780, "", Resultado.REPARADA)))
-        assertEquals(setOf(CampoLuminaria.LOCALIZACION, CampoLuminaria.CANTIDAD), errores(DatosLuminaria("123", "0", "", null, null, "", Resultado.REPARADA), false))
-        assertEquals(setOf(CampoLuminaria.MOTIVO), errores(DatosLuminaria("0102030044", "1", "Luis", null, 840, "", Resultado.PENDIENTE)))
+        val d = DatosLuminaria("0102-030-044-00", "1", "Luis", 780, 840, "", Resultado.REPARADA, hoy)
+        fun errores(x: DatosLuminaria, visita: Boolean = true) = ReglasLuminaria.validar(x, visita, ahora, zona).errores.keys
+        ReglasLuminaria.validar(d, true, ahora, zona).let { assertTrue(it.errores.isEmpty()); assertEquals(aMs(780), it.inicio); assertEquals(aMs(840), it.fin) }
+        assertEquals(setOf(CampoLuminaria.INICIO), errores(DatosLuminaria("0102030044", "1", "Luis", null, 840, "", Resultado.REPARADA, hoy)))
+        assertEquals(setOf(CampoLuminaria.FIN), errores(DatosLuminaria("0102030044", "1", "Luis", 780, 780, "", Resultado.REPARADA, hoy)))
+        assertEquals(setOf(CampoLuminaria.LOCALIZACION, CampoLuminaria.CANTIDAD), errores(DatosLuminaria("123", "0", "", null, null, "", Resultado.REPARADA, hoy), false))
+        assertEquals(setOf(CampoLuminaria.MOTIVO), errores(DatosLuminaria("0102030044", "1", "Luis", null, 840, "", Resultado.PENDIENTE, hoy)))
+    }
+
+    /** Una hora que aún no llega no se pasa sola al día anterior: se dice, y se elige el día. */
+    @Test fun laReparacionQuedaEnElDiaQueSeIndica() {
+        fun de(inicio: Int, fin: Int, d: LocalDate) = ReglasLuminaria.validar(DatosLuminaria("0102030044", "1", "Luis", inicio, fin, "", Resultado.REPARADA, d), true, ahora, zona)
+        de(960, 1020, hoy).let { assertEquals(mapOf(CampoLuminaria.INICIO to "Esa hora aún no ha llegado. Revisa el día."), it.errores); assertNull(it.inicio) }
+        de(960, 1020, hoy.minusDays(2)).let { assertTrue(it.errores.isEmpty()); assertEquals(aMs(960) - 2 * dia, it.inicio); assertEquals(aMs(1020) - 2 * dia, it.fin) }
+        assertEquals(aMs(20) - dia, de(1410, 20, hoy.minusDays(2)).fin)
+        assertEquals(mapOf(CampoLuminaria.DIA to "Ese día aún no ha llegado."), de(780, 840, hoy.plusDays(1)).errores)
     }
 
     @Test fun leeLaCantidadYLaFallaDeLoEscrito() {

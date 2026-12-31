@@ -7,7 +7,7 @@ import com.Arasoftsolutions.tecniapp_ice.R
 import com.Arasoftsolutions.tecniapp_ice.databinding.SheetFirmaBinding
 import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
-import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import java.time.LocalDate
 
 class FirmaSheet : HojaPlanilla(R.layout.sheet_firma) {
@@ -29,12 +29,12 @@ class FirmaSheet : HojaPlanilla(R.layout.sheet_firma) {
             val yo = repo.trabajador() ?: return@lanzar
             val p = repo.parametros()
             val ahora = System.currentTimeMillis()
-            val intervalos = repo.tramos(yo.uid, dia, dia).map { it.intervalo(ahora, yo.contrato) }
-            val sinRegistrar = CalculoJornada.huecos(dia, intervalos, p, ahora).sumOf { (it.fin - it.inicio) / CalculoJornada.MINUTO }
-            b.tvResumen.text = listOfNotNull(
-                "${dia.larga()}: ${CalculoJornada.clasificar(intervalos, p).resumen()}.",
-                sinRegistrar.takeIf { it > 0 }?.let { getString(R.string.planilla_quedan_huecos, duracionTexto(it.toInt())) }
-            ).joinToString(" ")
+            val tramos = repo.tramos(yo.uid, dia, dia)
+            val intervalos = tramos.map { it.intervalo(ahora, yo.contrato) }
+            val horas = "${dia.larga()}: ${CalculoJornada.clasificar(intervalos, p).resumen()}."
+            b.tvResumen.text = horas
+            val sinOrden = OrdenesSap.enTramos(requireContext(), tramos).count { it.faltaOrden }
+            if (sinOrden > 0) b.tvResumen.text = "$horas ${resources.getQuantityString(R.plurals.planilla_firmar_sin_orden, sinOrden, sinOrden)}"
         }
     }
 

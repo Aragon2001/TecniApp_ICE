@@ -13,7 +13,7 @@ internal object JornadaMapeo {
     fun clave(valor: String): String = valor.trim().replace(Regex("[.#$\\[\\]/]"), "_")
 
     fun json(p: ParametrosJornada): String = JSONObject()
-        .put("entrada", p.entrada).put("salida", p.salida)
+        .put("entrada", p.entrada).put("salida", p.salida).put("salidaViernes", p.salidaViernes)
         .put("almuerzoInicio", p.almuerzoInicio).put("almuerzoMinutos", p.almuerzoMinutos)
         .put("diasLaborales", p.diasLaborales.sorted().joinToString(",") { it.value.toString() })
         .put("almuerzoEnAveriaEsExtra", p.almuerzoEnAveriaEsExtra)
@@ -27,10 +27,12 @@ internal object JornadaMapeo {
         val base = ParametrosJornada()
         val o = objeto(json) ?: return base
         val entrada = o.optInt("entrada", base.entrada).coerceIn(0, 1439)
-        val salida = o.optInt("salida", base.salida).coerceIn(0, 1440)
+        val salida = o.optInt("salida", base.salida).coerceIn(0, 1440).let { if (it > entrada) it else maxOf(base.salida, entrada) }
+        val viernes = o.optInt("salidaViernes", minOf(base.salidaViernes, salida)).coerceIn(0, 1440)
         return ParametrosJornada(
             entrada = entrada,
-            salida = if (salida > entrada) salida else maxOf(base.salida, entrada),
+            salida = salida,
+            salidaViernes = if (viernes > entrada) viernes else salida,
             almuerzoInicio = o.optInt("almuerzoInicio", base.almuerzoInicio).coerceIn(0, 1439),
             almuerzoMinutos = o.optInt("almuerzoMinutos", base.almuerzoMinutos).coerceIn(0, 240),
             diasLaborales = if (!o.has("diasLaborales")) base.diasLaborales else

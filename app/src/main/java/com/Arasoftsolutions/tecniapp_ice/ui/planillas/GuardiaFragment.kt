@@ -18,10 +18,12 @@ import com.Arasoftsolutions.tecniapp_ice.formatos.Hojas
 import com.Arasoftsolutions.tecniapp_ice.formatos.Oficiales
 import com.Arasoftsolutions.tecniapp_ice.jornada.Intervalo
 import com.Arasoftsolutions.tecniapp_ice.jornada.JornadaRepository
+import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.ui.visor.Documentos
 import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
 import com.Arasoftsolutions.tecniapp_ice.jornada.duracionTexto
 import com.Arasoftsolutions.tecniapp_ice.ui.averias.AveriaNotificationPreferences
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -30,6 +32,8 @@ import kotlinx.coroutines.launch
 /** Disponibilidad: cuándo toca, qué se atendió y el formato con las horas. */
 class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
 
+    /** Las órdenes SAP de lo que se ve. */
+    private var buscando: Job? = null
     private val vm: PlanillasViewModel by viewModels({ requireParentFragment() })
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -83,8 +87,13 @@ class GuardiaFragment : Fragment(R.layout.fragment_guardia) {
         b.tvGOrdinarias.text = duracionTexto(e.horas.ordinarias)
         b.tvGExtras.text = duracionTexto(e.horas.extras)
         b.tvGFeriado.text = duracionTexto(e.horas.feriado)
-        b.listaGuardia.removeAllViews()
-        e.tramos.forEach { filaTramo(b.listaGuardia, it, e.parametros, ahora, mostrarDia = true, contrato = e.yo?.contrato) }
+        fun lista(l: List<TramoEntity>, listo: Boolean) {
+            b.listaGuardia.removeAllViews()
+            l.forEach { filaTramo(b.listaGuardia, it, e.parametros, ahora, mostrarDia = true, contrato = e.yo?.contrato, sinOrden = listo) }
+        }
+        lista(e.tramos, false)
+        buscando?.cancel()
+        buscando = viewLifecycleOwner.lifecycleScope.launch(ErrorReporter.handler) { lista(OrdenesSap.enTramos(requireContext(), e.tramos), true) }
         b.tvGuardiaVacia.isVisible = e.tramos.isEmpty()
         b.filaDescarga.isVisible = e.tramos.isNotEmpty()
     }

@@ -20,6 +20,7 @@ import com.Arasoftsolutions.tecniapp_ice.Database.entities.TecnicoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.UserEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.entities.VehiculoEntity
 import com.Arasoftsolutions.tecniapp_ice.Database.room.AppDatabase
+import com.Arasoftsolutions.tecniapp_ice.jornada.CalculoJornada
 import com.Arasoftsolutions.tecniapp_ice.jornada.ColaboracionEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.EstadoPlanilla
 import com.Arasoftsolutions.tecniapp_ice.jornada.Firma
@@ -268,6 +269,12 @@ class PlanillasTest {
         repo.armarDia(dia)
         assertEquals(3, repo.tramos(UID, dia, dia).size)
 
+        // Con la jornada incompleta no se envía; completarla llena los ratos vacíos.
+        val ratos = CalculoJornada.huecos(dia, repo.tramos(UID, dia, dia).map { it.intervalo(System.currentTimeMillis()) }, repo.parametros(), Long.MAX_VALUE)
+        if (ratos.isNotEmpty()) {
+            assertTrue(runCatching { repo.enviarPlanilla(dia, FIRMA) }.isFailure)
+            repo.completarJornada(labor(7 * 60, 8 * 60).copy(inicio = ratos[0].inicio, fin = ratos[0].fin), ratos)
+        }
         repo.enviarPlanilla(dia, FIRMA)
         assertEquals(EstadoPlanilla.ENVIADA.name, repo.planillas(UID, dia, dia).single().estado)
         repo.guardarTramo(labor(15 * 60, 16 * 60))

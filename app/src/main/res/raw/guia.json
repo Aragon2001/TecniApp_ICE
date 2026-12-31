@@ -1,11 +1,14 @@
 {
-  "version": "1.4.14",
+  "version": "1.4.16",
   "portada": {
     "adios": ["La libreta", "La bitácora", "El cuaderno"],
     "titulo": "El futuro es hoy",
     "texto": "No más papel. El ICE se transforma: cada avería, cada hora y cada material, ahora en digital."
   },
   "novedades": [
+    { "titulo": "Completa tu jornada de un toque", "texto": "La planilla dice cuánto falta: 10 horas, y 8 los viernes, que terminan a las 15:00. Con Completar jornada llenas lo vacío. Se envía cuando está completa.", "ir": "planilla" },
+    { "titulo": "Cada trabajo con su orden SAP", "texto": "Averías, lámparas y labores muestran su orden en la planilla, los PDF y los informes. Si falta, TecniApp lo dice y la pones ahí mismo.", "ir": "planilla" },
+    { "titulo": "La lámpara, en el día que la reparaste", "texto": "Al atender o corregir una lámpara eliges el día. Una hora que aún no llega ya no se pasa a otra fecha.", "ir": "luminarias" },
     {"titulo": "Las hojas del ICE, tal cual", "texto": "La guardia, las horas extras y la boleta de materiales salen en la hoja oficial. Si prefieres la de TecniApp, elígela antes de generarla.", "ir": "planilla"},
     {"titulo": "El mapa dice qué protege cada línea", "texto": "Toca una línea o un poste y ves su equipo de protección. También puedes buscar reconectadores.", "ir": "mapa"},
     {"titulo": "Reporta una lámpara desde el mapa", "texto": "Toca la lámpara y elige Reportar lámpara. La orden de alumbrado sale según el lugar.", "ir": "mapa"},
@@ -65,6 +68,7 @@
     ] },
     { "titulo": "Planilla", "ir": "planilla", "puntos": [
       ["Revisar el día", "La planilla se arma con tus averías, luminarias y órdenes. Corrige lo que haga falta."],
+      ["Completar jornada", "Pone una misma labor en los ratos vacíos del día. Sin la jornada completa no se envía."],
       ["Días sin actividad", "De lunes a viernes, si no registraste nada, indica el motivo. Queda en la planilla."],
       ["Códigos 01 y 08", "La 01 paga al menos dos horas por salida fuera de jornada. La 08 suma el tiempo de trabajo y el traslado."],
       ["Firmar y enviar", "Firma con el dedo. Si la corriges después, hay que firmarla otra vez."],

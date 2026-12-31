@@ -8,6 +8,8 @@ import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.Coordenada
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.PostesRed
 import com.Arasoftsolutions.tecniapp_ice.ui.localizacion.RedDeCalles.metros
 import java.text.Normalizer
+import java.time.LocalDate
+import java.time.Instant
 import java.time.ZoneId
 
 typealias Luminaria = LuminariaReparacionEntity
@@ -34,8 +36,8 @@ data class Parada(val orden: Int, val metros: Double, val punto: Coordenada)
 
 data class QuienLuminaria(val nombre: String, val cedula: String, val esJefatura: Boolean, val vehiculo: Int?, /** Lo que le permite su jefatura. */ val puede: Boolean = true)
 data class PermisosLuminaria(val editaReporte: Boolean, val atiende: Boolean, val corrige: Boolean, val elimina: Boolean)
-enum class CampoLuminaria { LOCALIZACION, EJECUTOR, INICIO, FIN, MOTIVO, CANTIDAD }
-class DatosLuminaria(val localizacion: String, val cantidad: String, val ejecutor: String, val inicio: Int?, val fin: Int?, val motivo: String, val resultado: Resultado)
+enum class CampoLuminaria { LOCALIZACION, EJECUTOR, DIA, INICIO, FIN, MOTIVO, CANTIDAD }
+class DatosLuminaria(val localizacion: String, val cantidad: String, val ejecutor: String, val inicio: Int?, val fin: Int?, val motivo: String, val resultado: Resultado, val dia: LocalDate)
 class ValidacionLuminaria(val errores: Map<CampoLuminaria, String>, val inicio: Long?, val fin: Long?)
 
 class FilaMachote(val hoja: String, val numero: Int, val fila: Map<String, String>)
@@ -200,8 +202,8 @@ object ReglasLuminaria {
         return pendientes.sortedWith(if (antiguas) compareBy<Luminaria> { it.fechaRegistro }.then(ruta) else ruta) to hechas.sortedByDescending { it.fechaReparacion ?: 0 }
     }
 
-    /** [visita]: el técnico estuvo ahí. Al crear un reporte que queda pendiente no se pide motivo. */
-    fun validar(d: DatosLuminaria, visita: Boolean, previo: Luminaria?, ahora: Long, zona: ZoneId): ValidacionLuminaria {
+    /** [visita]: el técnico estuvo ahí. Al crear un reporte que queda pendiente no se pide motivo. Una hora que aún no llega se rechaza: nunca se pasa sola a otro día. */
+    fun validar(d: DatosLuminaria, visita: Boolean, ahora: Long, zona: ZoneId): ValidacionLuminaria {
         val e = linkedMapOf<CampoLuminaria, String>()
         if (localizacion(d.localizacion).isEmpty()) e[CampoLuminaria.LOCALIZACION] = if (d.localizacion.isBlank()) "Ingresa la localización." else "Faltan dígitos: pueblo, calle y poste son 10."
         if (d.cantidad.toIntOrNull() !in 1..99) e[CampoLuminaria.CANTIDAD] = "Indica cuántas lámparas son."
@@ -211,11 +213,19 @@ object ReglasLuminaria {
             return ValidacionLuminaria(e, null, null)
         }
         if (d.ejecutor.isBlank()) e[CampoLuminaria.EJECUTOR] = "Indica quién hizo la reparación."
+        if (d.dia > Instant.ofEpochMilli(ahora).atZone(zona).toLocalDate()) {
+            e[CampoLuminaria.DIA] = "Ese día aún no ha llegado."
+            return ValidacionLuminaria(e, null, null)
+        }
         if (d.inicio == null) {
             e[CampoLuminaria.INICIO] = "Ingresa la hora de inicio."
             return ValidacionLuminaria(e, null, null)
         }
-        val inicio = HorasDeCaso.inicio(d.inicio, previo?.horaInicio ?: previo?.fechaReparacion, ahora, zona)
+        val inicio = d.dia.atTime(d.inicio / 60, d.inicio % 60).atZone(zona).toInstant().toEpochMilli()
+        if (inicio > ahora + 300_000) {
+            e[CampoLuminaria.INICIO] = "Esa hora aún no ha llegado. Revisa el día."
+            return ValidacionLuminaria(e, null, null)
+        }
         val fin = d.fin?.let { HorasDeCaso.posterior(it, inicio, ahora, zona) }?.takeIf { it > inicio }
         if (fin == null) e[CampoLuminaria.FIN] = d.fin?.let { HorasDeCaso.motivo(it, inicio, ahora, zona) } ?: "Ingresa la hora final."
         return ValidacionLuminaria(e, inicio, fin)

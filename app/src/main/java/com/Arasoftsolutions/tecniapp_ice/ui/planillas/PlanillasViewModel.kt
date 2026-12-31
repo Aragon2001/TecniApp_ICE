@@ -19,6 +19,7 @@ import com.Arasoftsolutions.tecniapp_ice.jornada.Trabajador
 import com.Arasoftsolutions.tecniapp_ice.jornada.TramoEntity
 import com.Arasoftsolutions.tecniapp_ice.jornada.aMillis
 import com.Arasoftsolutions.tecniapp_ice.jornada.diaCr
+import com.Arasoftsolutions.tecniapp_ice.ui.inventario.OrdenesSap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,9 +28,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,6 +50,8 @@ data class EstadoMiDia(
 ) {
     val horas: Horas = CalculoJornada.clasificar(tramos.map { it.intervalo(ahora, yo?.contrato) }, parametros)
     val huecos: List<Intervalo> = CalculoJornada.huecos(dia, tramos.map { it.intervalo(ahora, yo?.contrato) }, parametros, ahora)
+    /** Lo que falta para completar la jornada: con algo pendiente no se envía. */
+    val falta: Int = CalculoJornada.porRegistrar(dia, tramos.map { it.intervalo(ahora, yo?.contrato) }, parametros)
     val estado: EstadoPlanilla =
         EstadoPlanilla.values().firstOrNull { it.name == planilla?.estado } ?: EstadoPlanilla.ABIERTA
     val laborEnCurso: TramoEntity? = tramos.lastOrNull { it.fin == null && it.tipo == TipoTramo.LABOR.name }
@@ -117,6 +123,11 @@ class PlanillasViewModel(app: Application) : AndroidViewModel(app) {
             repo.observarSolicitudes(yo.placa), parametros, minutero
         ) { tramos, planilla, solicitudes, p, ahora -> EstadoMiDia(yo, fecha, tramos, planilla, solicitudes, p, ahora) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoMiDia())
+
+    /** La orden SAP de cada trabajo del día; vacía si no hay. Lo que no está aquí todavía se busca. */
+    val ordenes: StateFlow<Map<String, String>> = miDia.map { it.tramos }.distinctUntilChanged()
+        .mapLatest { l -> OrdenesSap.enTramos(app, l).associate { it.id to it.ordenSap.orEmpty() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _sinActividad = MutableStateFlow<List<LocalDate>>(emptyList())
     /** Días de trabajo sin nada registrado, del más viejo al más reciente. */

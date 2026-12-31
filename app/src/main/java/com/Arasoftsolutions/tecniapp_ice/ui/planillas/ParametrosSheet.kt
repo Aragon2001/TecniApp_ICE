@@ -53,6 +53,7 @@ class ParametrosSheet : HojaPlanilla(R.layout.sheet_parametros) {
         }
         b.etEntrada.setOnClickListener { elegirHora(p.entrada, getString(R.string.planilla_entrada)) { p = p.copy(entrada = it); pintar(b) } }
         b.etSalida.setOnClickListener { elegirHora(p.salida, getString(R.string.planilla_salida)) { p = p.copy(salida = it); pintar(b) } }
+        b.etSalidaViernes.setOnClickListener { elegirHora(p.salidaViernes, getString(R.string.planilla_salida_viernes)) { p = p.copy(salidaViernes = it); pintar(b) } }
         b.etAlmuerzo.setOnClickListener { elegirHora(p.almuerzoInicio, getString(R.string.planilla_almuerzo)) { p = p.copy(almuerzoInicio = it); pintar(b) } }
         b.etFeriadosPropios.setOnClickListener {
             elegirFecha(JornadaRepository.hoy(), getString(R.string.planilla_feriados_propios), permitirFuturo = true) {
@@ -72,6 +73,7 @@ class ParametrosSheet : HojaPlanilla(R.layout.sheet_parametros) {
             val almuerzo = b.etAlmuerzoMin.texto().toIntOrNull()
             val minimo = b.etExtraMinimo.texto().ifBlank { "0" }.toIntOrNull()
             if (!b.tilSalida.exigir(p.salida > p.entrada, R.string.planilla_salida_antes)) return@setOnClickListener
+            if (!b.tilSalidaViernes.exigir(p.salidaViernes > p.entrada, R.string.planilla_salida_antes)) return@setOnClickListener
             if (!b.tilAlmuerzoMin.exigir(almuerzo in 0..240, R.string.planilla_minutos_invalidos)) return@setOnClickListener
             if (!b.tilExtraMinimo.exigir(minimo in 0..240, R.string.planilla_minutos_invalidos)) return@setOnClickListener
             val garantia = b.etGarantia.texto().ifBlank { "0" }.toIntOrNull()
@@ -93,6 +95,7 @@ class ParametrosSheet : HojaPlanilla(R.layout.sheet_parametros) {
     private fun pintar(b: SheetParametrosBinding) {
         b.etEntrada.setText(horaTexto(p.entrada))
         b.etSalida.setText(horaTexto(p.salida))
+        b.etSalidaViernes.setText(horaTexto(p.salidaViernes))
         b.etAlmuerzo.setText(horaTexto(p.almuerzoInicio))
         b.etFeriadosPropios.setText(p.feriadosPropios.sorted().joinToString { it.corta() })
     }

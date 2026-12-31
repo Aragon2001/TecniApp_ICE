@@ -70,6 +70,22 @@
                     android:layout_height="wrap_content" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilSalidaViernes"
+            style="@style/Tecni.TextInput.Outlined"
+            android:hint="@string/planilla_salida_viernes"
+            app:startIconDrawable="@drawable/ic_clock_outline"
+            android:layout_width="match_parent"
+            android:layout_marginTop="10dp"
+            android:layout_height="wrap_content">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etSalidaViernes"
+                android:inputType="none"
+                android:focusable="false"
+                android:cursorVisible="false"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </com.google.android.material.textfield.TextInputLayout>
         <LinearLayout
             android:orientation="horizontal"
             android:layout_marginTop="10dp"
